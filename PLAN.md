@@ -47,6 +47,9 @@ One list, one status per item, with evidence. Status: done (proven), in progress
 
 | Item | Status | Evidence |
 |---|---|---|
-| Geography maths, elevation decode, city search (pure modules) | merged, not wired | src/geo.mjs, elevation.mjs, cities.mjs (PRs #34, #35). No map loading yet; needs a tile host and credit line, the GeoNames file hosting, and a street-search service. |
+| Geography maths, elevation decode, city search (pure modules) | merged and wired | src/geo.mjs, elevation.mjs, cities.mjs (PRs #34, #35). |
+| Map-loading design: terrain Mapterhorn (AWS fallback), buildings and roads OpenFreeMap z14, one allowlist, no Nominatim search box | merged | docs/phase3-map-loading.md, src/mapplan.mjs (PR #41). |
+| City jump box (GeoNames cities15000 shipped as a site file, CC BY 4.0) | live | PRs #42 and private #599. 22 Dec 2026, built-in browser pane: typing Kuala lists Kuala Lumpur first, Enter sends lat 3.1412 lon 101.68653, credit shown, no console errors. |
+| Load a real area (Area panel, Load this area button, buildings, roads, terrain in metres, credit saved) | live | PRs #44, #45 and private #602, #604. 22 Dec 2026, built-in browser pane, central Kuala Lumpur 500 m: 43 buildings, 185 road pieces and terrain, 4 requests after the click and none before, credit line saved, no console errors. The first live click failed (compressed tiles vs Content-Length; fixed in #45, one unit-test control changed and disclosed). The GLB credit and Undo are proven in CI e2e with recorded tiles, NOT re-run on the live site. Not checked: other cities, other browsers, ODbL share-alike for shared world files (a licence decision), street search (not built; Nominatim not used), by-eye look of the live scene. |
 
 Phases 1 to 9 follow the masterplan; items are added here when their phase starts.
