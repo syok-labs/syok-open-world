@@ -4,6 +4,7 @@ import { LAYERS, LABELS, validateWorld } from './world.mjs';
 import { KINDS, ALIASES, clampParams } from './kinds.mjs';
 import { WEATHER } from './sky.mjs';
 import { makeCastMember } from './cast.mjs';
+import { FACE_DEFAULTS, FACE_FIELDS, makeFace, validateFace } from './face.mjs';
 import { createCamera, addKeyframe, MAX_DURATION, MAX_FPS } from './shoot.mjs';
 import { createTerrain, applyBrush, checkBrush, TERRAIN_ID, TERRAIN_KIND } from './terrain.mjs';
 
@@ -57,6 +58,15 @@ const tryMake = (i, fn) => { try { return fn(); } catch (e) { throw new Error(`o
 OPS.add_cast = (o) => (isStr(o.id) && isStr(o.kind) ? unknownMsg(o, CAST_FIELDS) || true : 'add_cast needs id and kind (person, vehicle or crowd)');
 OPS.remove_cast = (o) => isStr(o.id) || 'remove_cast needs id';
 OPS.set_cast = (o) => (isStr(o.id) ? unknownMsg(o, CAST_FIELDS.filter((f) => f !== 'kind')) || (Object.keys(o).length > 2 ? true : 'set_cast needs at least one field to change') : 'set_cast needs id');
+OPS.set_face = (o) => {
+  if (!isStr(o.id)) return 'set_face needs id (a cast person)';
+  const u = unknownMsg(o, [...FACE_FIELDS, 'clear']); if (u) return u;
+  if (o.clear !== undefined && o.clear !== true) return 'clear must be true';
+  if (o.clear && Object.keys(o).length > 3) return 'clear removes the face; give no other face field with it';
+  const { op, id, clear, ...fields } = o;
+  if (!clear && !Object.keys(fields).length) return `set_face needs at least one of ${FACE_FIELDS.join(', ')}, or clear:true`;
+  return (clear ? null : validateFace(fields)) || true;
+};
 OPS.add_camera = (o) => (isStr(o.id) ? unknownMsg(o, [...CAMERA_FIELDS, 'keyframes']) || (o.keyframes === undefined || Array.isArray(o.keyframes) ? true : 'keyframes must be an array') : 'add_camera needs id');
 OPS.set_camera = (o) => (isStr(o.id) ? unknownMsg(o, CAMERA_FIELDS) || (Object.keys(o).length > 2 ? true : 'set_camera needs at least one lens field to change') : 'set_camera needs id');
 OPS.add_keyframe = (o) => (isStr(o.camera) && Number.isFinite(o.t) && Array.isArray(o.position) && Array.isArray(o.target) ? unknownMsg({ ...o, id: 0 }, ['camera', 't', 'position', 'target', 'focalLength']) || true : 'add_keyframe needs camera, t (seconds), position [x,y,z] and target [x,y,z]');
@@ -113,6 +123,15 @@ export function applyOperations(world, ops, opts = {}) {
         const { op, id, ...fields } = o;
         items[at] = tryMake(i, () => makeCastMember({ ...items[at], ...fields }));
       }
+      continue;
+    }
+    if (o.op === 'set_face') {
+      const items = w.layers.cast.items;
+      const at = items.indexOf(castFor(w, o.id, i));
+      const { op, id, clear, ...fields } = o;
+      if (items[at].kind !== 'person') throw new Error(`operation ${i}: "${o.id}" is a ${items[at].kind}; only a person can have a face`);
+      const { face: _old, ...rest } = items[at];
+      items[at] = clear ? rest : tryMake(i, () => makeCastMember({ ...rest, face: makeFace({ ...(items[at].face ?? FACE_DEFAULTS), ...fields }) }));
       continue;
     }
     if (o.op === 'add_camera' || o.op === 'set_camera' || o.op === 'add_keyframe') {
@@ -187,6 +206,7 @@ export const OP_SHAPES = {
   set_params: '{"op":"set_params","layer":LAYER,"id":"existing id","params":{"name":number}} (only parameter names listed for the item kind; changes just those)',
   add_cast: '{"op":"add_cast","id":str,"kind":"person"|"vehicle"|"crowd","position":[x,y,z],"heading"?:deg,"scale"?:0.1..10,"name"?:str,"count"?:1..60 (crowd only),"label"?:LABEL}',
   remove_cast: '{"op":"remove_cast","id":existing cast id}',
+  set_face: '{"op":"set_face","id":existing cast person id,"gender"?:"female"|"male","ethnicity"?:"middle_eastern"|"asian"|"white"|"black","seed"?:whole number (same seed = same face),"expression"?:"neutral"|"happy"|"surprise"|"smile_wide"|"squint"|"snarl"|"wink_left"|"wink_right"|... (20 labels, see face.mjs),"strength"?:0..1,"yaw"?:-60..60 deg,"pitch"?:-40..40 deg,"skin"?:"#rrggbb","clear"?:true (removes the face)}',
   set_cast: '{"op":"set_cast","id":existing cast id,"position"?:[x,y,z],"heading"?:deg,"scale"?:n,"name"?:str,"count"?:n,"label"?:LABEL}',
   add_camera: '{"op":"add_camera","id":str,"name"?:str,"focalLength"?:8..400 mm,"aperture"?:"f/2.8","aspect"?:n,"interpolation"?:"linear"|"ease","keyframes"?:[{t,position,target,focalLength}]}',
   set_camera: '{"op":"set_camera","id":existing camera id,"focalLength"?:mm,"aperture"?:"f/2.8","aspect"?:n,"near"?:m,"far"?:m,"interpolation"?:"linear"|"ease","name"?:str}',
