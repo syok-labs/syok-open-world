@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Syok Open World</title>
+<meta name="description" content="Describe a place in words and get an editable 3D world. Open source, Apache-2.0.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top">
+  <span class="brand">Syok Open World</span>
+  <button id="theme-toggle" type="button" aria-pressed="false" aria-label="Switch between dark and light theme">Light theme</button>
+</header>
+<main class="door">
+  <h1>Describe a place. Get a world.</h1>
+  <p class="pitch">An open-source 3D world builder: write what you want, then check and edit the world in your browser.</p>
+  <form id="start" onsubmit="return false">
+    <label for="place">Describe a place</label>
+    <textarea id="place" rows="3" placeholder="A quiet harbour town at dawn, with wooden boats and a stone lighthouse"></textarea>
+    <button id="build" type="submit" disabled aria-describedby="build-note">Build world</button>
+    <p id="build-note" class="note">Editor arrives in Phase 1. Nothing is generated yet.</p>
+  </form>
+</main>
+<footer class="foot">
+  <a href="https://github.com/syok-labs/syok-open-world">Source on GitHub</a>
+  <span>Licensed under Apache-2.0</span>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>
