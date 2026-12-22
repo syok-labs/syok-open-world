@@ -22,7 +22,8 @@ export function createNlController({ nl, voice } = {}) {
       try {
         const r = await nl.run(text);
         if (r && r.ok) {
-          set({ phase: 'done', message: `Done: ${r.applied} ${r.applied === 1 ? 'change' : 'changes'}. Undo reverses it.`, applied: r.applied });
+          const took = typeof r.elapsedMs === 'number' && r.elapsedMs >= 0 ? ` in ${(r.elapsedMs / 1000).toFixed(1)} s` : '';
+          set({ phase: 'done', message: `Done: ${r.applied} ${r.applied === 1 ? 'change' : 'changes'}${took}. Undo reverses it.`, applied: r.applied });
           return { ok: true, applied: r.applied };
         }
         set({ phase: 'error', message: (r && r.error) || 'That did not work. Please try again.', applied: 0 });

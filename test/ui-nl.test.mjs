@@ -21,6 +21,12 @@ test('success goes working -> done with the honest message', async () => {
   const one = createNlController({ nl: { run: async () => ({ ok: true, applied: 1 }) } }); await one.submit('x');
   assert.equal(one.state().message, 'Done: 1 change. Undo reverses it.');
 });
+test('status line shows the measured time when nl.run reports elapsedMs', async () => {
+  const c = createNlController({ nl: { run: async () => ({ ok: true, applied: 3, elapsedMs: 4210 }) } }); await c.submit('x');
+  assert.equal(c.state().message, 'Done: 3 changes in 4.2 s. Undo reverses it.');
+  const one = createNlController({ nl: { run: async () => ({ ok: true, applied: 1, elapsedMs: 60400 }) } }); await one.submit('x');
+  assert.equal(one.state().message, 'Done: 1 change in 60.4 s. Undo reverses it.');
+});
 test('trimmed sentence is passed to nl.run', async () => {
   let got; const c = createNlController({ nl: { run: async (s) => { got = s; return { ok: true, applied: 1 }; } } });
   await c.submit('  hi  '); assert.equal(got, 'hi');
@@ -60,7 +66,7 @@ test('end to end with the real app: signed out, then signed in; undo reverses it
   await net.submit('add a lighthouse'); assert.match(net.state().message, /Could not reach/);
   const inn = createNlController({ nl: createNl({ store: app.nlStore(), complete: createBridgeComplete({ signedIn: () => true, isPaid: () => true, api: async () => ({ text: lighthouse }) }) }) });
   await inn.submit('add a lighthouse');
-  assert.equal(inn.state().message, 'Done: 1 change. Undo reverses it.'); assert.ok(count() > before);
+  assert.match(inn.state().message, /^Done: 1 change in \d+\.\d s\. Undo reverses it\.$/); assert.ok(count() > before);
   app.undo(); assert.equal(count(), before);
   app.newFromTemplate('village'); // the store view follows a swapped world
   const b2 = count(); await inn.submit('again'); assert.ok(count() > b2);
