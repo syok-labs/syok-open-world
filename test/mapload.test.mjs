@@ -63,9 +63,12 @@ test('getBytes joins chunks, and rejects an empty body', async () => {
 test('a Content-Encoding response ignores content-length (it counts compressed bytes) but the decoded size is still capped', async () => {
   globalThis.fetch = async () => streamOf([new Uint8Array(300)], { 'content-length': '10', 'content-encoding': 'gzip' });
   assert.equal((await getBytes(req(1000), budget())).bytes.length, 300);
-  // control: without the encoding the same mismatch is refused
+  // a browser hides Content-Encoding from other-origin pages (found on the live site), so the same mismatch with no visible encoding header must also pass; only the cap applies
   globalThis.fetch = async () => streamOf([new Uint8Array(300)], { 'content-length': '10' });
-  await assert.rejects(getBytes(req(1000), budget()), /more bytes than the content length/);
+  assert.equal((await getBytes(req(1000), budget())).bytes.length, 300);
+  // a declared length above the limit is still refused on the header alone
+  globalThis.fetch = async () => streamOf([new Uint8Array(300)], { 'content-length': '5000' });
+  await assert.rejects(getBytes(req(1000), budget()), /byte limit/);
   // and with the encoding the decoded size is still limited
   globalThis.fetch = async () => streamOf([new Uint8Array(600), new Uint8Array(600)], { 'content-length': '10', 'content-encoding': 'br' });
   await assert.rejects(getBytes(req(1000), budget()), /limit/);

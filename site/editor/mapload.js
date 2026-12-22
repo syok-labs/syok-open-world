@@ -37,7 +37,7 @@ async function getOne(req, budget) {
     let r;
     try { r = await fetch(url, { method: 'GET', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal }); }
     catch (e) { throw Object.assign(new Error(ctl.signal.aborted ? `${hostFor(req.hostKey)} did not answer within ${FETCH_TIMEOUT_MS / 1000} seconds` : `could not reach ${hostFor(req.hostKey)}`), { status: 0 }); }
-    // Content-Length counts the compressed bytes when the server compresses; the body below is the decoded size, so only compare it when there is no encoding.
+    // Content-Length counts the compressed bytes when the server compresses, and Content-Encoding is hidden from other-origin pages, so the length is only used to refuse a header above the limit; the streamed, decoded size is capped separately.
     const encoded = (r.headers.get('content-encoding') ?? 'identity').toLowerCase() !== 'identity';
     const declared = r.headers.get('content-length');
     const head = { status: r.status, contentType: r.headers.get('content-type'), contentLength: encoded || declared === null || !/^\d+$/.test(declared) ? null : Number(declared) };
@@ -56,7 +56,7 @@ async function getOne(req, budget) {
     } catch (e) { ctl.abort(); reader.cancel().catch(() => {}); throw Object.assign(new Error(ctl.signal.aborted && !/limit/.test(e.message) ? `${hostFor(req.hostKey)} stopped sending data` : e.message), { status: r.status }); }
     const bytes = new Uint8Array(limiter.total);
     let o = 0; for (const c of chunks) { bytes.set(c, o); o += c.length; }
-    const e2 = checkResponse(req, { ...head, receivedBytes: bytes.length });
+    const e2 = checkResponse(req, { ...head, contentLength: null, receivedBytes: bytes.length });   // not compared with the declared length: a browser hides Content-Encoding from other-origin pages, so a compressed tile cannot be told apart
     if (e2) throw Object.assign(new Error(e2), { status: r.status });
     return { bytes, status: r.status };
   } finally { clearTimeout(timer); }
