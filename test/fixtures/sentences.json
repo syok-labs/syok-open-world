@@ -190,5 +190,65 @@
     "sentence": "Add a school building, a playground and a football pitch.",
     "expect": "any",
     "kind": "build"
+  },
+  {
+    "id": 33,
+    "sentence": "Build a harbour: a pier 30 metres long, two cranes and four shipping containers.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 34,
+    "sentence": "Put a lighthouse 40 metres tall on the east side and a small boat next to it.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 35,
+    "sentence": "Make a castle with four towers joined by walls and an arch gate.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 36,
+    "sentence": "Add a street with a road, five lamp posts, two benches and a shop with a sign.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 37,
+    "sentence": "Create a camp with three tents, a flag on a tall pole and some rocks and bushes.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 38,
+    "sentence": "Build a stone bridge 25 metres long over a pond, with a fence on each side.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 39,
+    "sentence": "Add a warehouse 30 metres wide, a car parked outside and a container beside it.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 40,
+    "sentence": "Build a house 10 metres wide with a roof, a door and two window frames next to it.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 41,
+    "sentence": "Add a column row: six stone columns 8 metres tall, spaced 5 metres apart, with stairs in front.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 42,
+    "sentence": "Make a small farm: a house, a fence 20 metres long, four trees and a red car, rotated to face south.",
+    "expect": "any",
+    "kind": "build"
   }
 ]
