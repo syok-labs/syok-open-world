@@ -30,4 +30,4 @@ Phases 1 to 9 follow the masterplan; items are added here when their phase start
 
 | Item | Status | Evidence |
 |---|---|---|
-| 30+ parametric object kinds and 10 starting templates | in progress (PR open, not merged) | src/kinds.mjs (36 kinds, pure functions, clamped params, stated bound), src/templates.mjs (10 templates), test/kinds.test.mjs. Parts are simple primitives; not yet rendered in a browser. |
+| 30+ parametric object kinds and 10 starting templates | in progress (PR open, not merged) | src/kinds.mjs (30 kinds, pure functions, clamped params, stated bound), src/templates.mjs (10 templates), test/kinds.test.mjs. Parts are simple primitives; not yet rendered in a browser. |
