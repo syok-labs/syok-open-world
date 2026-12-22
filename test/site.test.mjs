@@ -18,8 +18,8 @@ const URL_RE = /(?:https?:)?\/\/[^\s"')<>]+/g;
 
 test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
-  assert.deepEqual(readdirSync(dir).sort(), [...files, 'editor', 'vendor'].sort());
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['editor.js', 'guide.js', 'panels.js', 'recorder.js', 'shoot-panel.js', 'src']);
+  assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['cities-box.js', 'editor.js', 'guide.js', 'panels.js', 'recorder.js', 'shoot-panel.js', 'src']);
   assert.deepEqual(vendorFiles, ['vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
@@ -178,4 +178,38 @@ test('the Shoot panel is wired in: mount point, editor.js mounts it, it imports 
   assert.ok(!/castGroup\.userData\.helper|object\.userData\.helper/.test(js));
   assert.match(js, /aria-label|setAttribute\('aria-label'/);
   for (const name of ['Add person', 'Add vehicle', 'Add crowd', 'Add camera', 'Set keyframe from current view', 'Apply cut list']) assert.ok(js.includes(`'${name}'`), name);
+});
+
+test('Jump to a city: exact data files, credit text next to the box, box markup, and the script is loaded only after a focus', () => {
+  assert.deepEqual(readdirSync(new URL('data/', dir)).sort(), ['cities15000.js', 'cities15000.tsv']);
+  const h = read('index.html'), box = /<div id="city-box"[\s\S]*?<\/div>/.exec(h)[0];
+  assert.ok(box.includes('GeoNames, CC BY 4.0'), 'credit must sit inside the box');
+  assert.equal((h.match(/GeoNames, CC BY 4\.0/g) || []).length, 1);
+  for (const id of ['city-input', 'city-list', 'city-status']) assert.ok(new RegExp(`id="${id}"`).test(box), id);
+  assert.match(box, /<label for="city-input">Jump to a city<\/label>/);
+  assert.match(box, /role="combobox"[^>]*aria-expanded="false"[^>]*aria-controls="city-list"/);
+  assert.match(box, /<ul id="city-list" role="listbox"[^>]*hidden>/);
+  assert.match(box, /id="city-status"[^>]*aria-live="polite"/);
+  assert.ok(!/cities15000/.test(h), 'the page must not name the data file: it is added by script on first focus');
+  assert.ok(h.indexOf('type="importmap"') < h.indexOf('src="editor/cities-box.js"'));
+  assert.ok(!/<script[^>]*cities15000|<link[^>]*cities15000/.test(h), 'no request for the data on load');
+});
+test('cities-box.js: no network call of its own, no dynamic import, one data constant, imports only the site copy, every id exists in the page', () => {
+  const js = read('editor/cities-box.js'), h = read('index.html');
+  assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/.test(js));
+  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/city-search.mjs']);
+  assert.ok(js.includes("new URL('../data/cities15000.js', import.meta.url).href"));
+  assert.equal((js.match(/'[^']*cities15000[^']*'/g) || []).length, 1, 'one quoted data path');
+  assert.match(js, /s\.type = 'module'; s\.src = DATA;/);
+  assert.match(js, /addEventListener\('focus', load\)/);
+  assert.match(js, /new CustomEvent\('syok:area-picked', \{ bubbles: true, detail: \{ lat: c\.lat, lon: c\.lon, name: label\(c\) \} \}\)/);
+  for (const id of new Set([...js.matchAll(/getElementById\('([\w-]+)'\)/g)].map((m) => m[1]))) assert.ok(new RegExp(`id="${id}"`).test(h), 'missing #' + id);
+  assert.ok(existsSync(new URL('editor/src/city-search.mjs', dir)));
+  assert.ok(!/https?:|\/\/[^\s*]/.test(js.replace(/\/\*[\s\S]*?\*\//g, '')), 'no web address');
+});
+test('the city data text carries no web address or script of its own and credits GeoNames', () => {
+  const js = read('data/cities15000.js');
+  assert.match(js.split('\n')[0], /GeoNames, CC BY 4\.0/);
+  assert.equal(js.split('\n').length, 3);
+  assert.ok(!/<\/?script/i.test(js));
 });
