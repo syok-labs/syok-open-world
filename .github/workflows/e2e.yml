@@ -88,6 +88,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node shotcheck.mjs
+      - name: Run Export level e2e (button downloads a .level.json; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node level.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

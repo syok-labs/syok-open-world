@@ -6,6 +6,7 @@ import { buildScene, sceneToGlbParts, sceneHasHeads } from './scene.mjs';
 import { TEMPLATE_NAMES, buildTemplate } from '../templates.mjs';
 import { saveToStorage, loadFromStorage, StorageError } from '../storage.mjs';
 import { sceneToGlb } from '../glb.mjs';
+import { levelFile } from '../levelexport.mjs';
 import { collectCredits } from '../geo.mjs';
 import { GNM_CREDIT } from '../face.mjs';
 import { DEFAULT_SKY } from '../sky.mjs';
@@ -146,6 +147,13 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
         const boxed = scene.meshes.filter((m) => m.type === 'head').length - heads;
         return { ok: true, bytes, filename: `${fileSlug(scene.name)}.glb`, message: `Exported ${scene.meshes.length} shapes (${bytes.length} bytes).${heads ? ` ${heads} with a human head.` : ''}${boxed > 0 ? ` ${boxed} head${boxed === 1 ? '' : 's'} left as plain boxes because the head model was not loaded.` : ''}` };
       } catch (e) { return fail(e); }
+    },
+    // Game level manifest (src/levelexport.mjs): spawns, cameras, colliders, walkable area, events, as one .level.json text. Never throws.
+    exportLevel() {
+      const r = levelFile(store.getWorld());
+      if (!r.ok) return { ok: false, message: r.errors.join(' ') };
+      const c = r.counts;
+      return { ok: true, text: r.text, filename: r.filename, counts: c, message: `Exported level: ${c.spawns} spawn${c.spawns === 1 ? '' : 's'}, ${c.cameras} camera${c.cameras === 1 ? '' : 's'}, ${c.colliders} collider${c.colliders === 1 ? '' : 's'}, ${c.holes} footprint${c.holes === 1 ? '' : 's'} to cut from the walkable area.${r.warnings.length ? ' Note: ' + r.warnings.join(' ') : ''}` };
     },
     subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
   };
