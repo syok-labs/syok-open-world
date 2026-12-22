@@ -88,7 +88,8 @@ test('page text is honest: no build-from-words claim, no old Phase 1 note, no di
   assert.ok(!/id="build"/.test(h));
   assert.ok(!/\bAI\b/.test(h));
   assert.ok(!/Describe a place/i.test(h));
-  assert.match(h, /not available yet/);
+  assert.match(h, /needs a signed-in Syok account/);
+  assert.ok(!/not available yet/.test(h));
   assert.match(h, /ten templates/);
 });
 test('dark default and light toggle', () => {

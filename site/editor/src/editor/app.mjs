@@ -34,6 +34,8 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
 
   return {
     selection,
+    // A store-shaped view of the CURRENT world (it follows template/load swaps), for createNl. One apply = one undo step.
+    nlStore: () => ({ getWorld: () => store.getWorld(), apply: (ops) => store.apply(ops) }),
     template: () => currentTemplate,
     worldName: () => store.getWorld().name,
     getScene: () => buildScene(store.getWorld(), selection.get()),
