@@ -1,0 +1,11 @@
+{
+  "name": "syok-open-world-scene-test",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "three": "0.188.0",
+    "@sparkjsdev/spark": "2.4.0",
+    "playwright-core": "1.66.1"
+  }
+}

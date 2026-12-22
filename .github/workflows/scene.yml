@@ -1,0 +1,32 @@
+name: scene
+on:
+  pull_request:
+    paths: ["test/scene/**", ".github/workflows/scene.yml"]
+  push:
+    branches: [main]
+    paths: ["test/scene/**", ".github/workflows/scene.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install scene-test deps (pinned)
+        working-directory: test/scene
+        run: npm ci
+      - name: Run scene test (software rendering; frame time is not a laptop number)
+        working-directory: test/scene
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node run.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scene-screenshots
+          path: test/scene/out/*.png
