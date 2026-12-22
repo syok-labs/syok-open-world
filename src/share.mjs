@@ -11,6 +11,19 @@ export const MAX_FRAGMENT_CHARS = 100 * 1024;
 export const MAX_UNPACKED_BYTES = 8 * 1024 * 1024;
 export const REMIX_SUFFIX = ' (remix)';
 
+// Map notice: shown next to the share button and packed inside the link when the world holds map-derived data (label map_data).
+// It is a plain reminder of the map data's licence, not legal advice.
+export const MAP_NOTICE = '(c) OpenStreetMap contributors, ODbL: the map layer in this link stays under the Open Database Licence';
+export const NOTICE_KEY = 'shareNotice';
+// True when any layer, or any item, is labelled map_data (the same test as checkMapCredits in geo.mjs).
+export function hasMapData(world) {
+  for (const layer of Object.values(world?.layers ?? {})) {
+    if (!layer || typeof layer !== 'object') continue;
+    if (layer.label === 'map_data' || (Array.isArray(layer.items) && layer.items.some((it) => it && it.label === 'map_data'))) return true;
+  }
+  return false;
+}
+
 export class ShareError extends Error { constructor(code, message) { super(message); this.name = 'ShareError'; this.code = code; } }
 
 // ---------- base64url ----------
@@ -184,7 +197,9 @@ export function inflate(input, maxBytes = MAX_UNPACKED_BYTES) {
 export function worldToFragment(world) {
   const errors = validateWorld(world);
   if (errors.length) throw new ShareError('bad_world', `This world cannot be shared because it is not valid: ${errors[0]}`);
-  const bytes = new TextEncoder().encode(JSON.stringify(world));
+  const { [NOTICE_KEY]: _old, ...rest } = world;           // an old notice never lingers once the map data is gone
+  const packed = hasMapData(world) ? { ...rest, [NOTICE_KEY]: MAP_NOTICE } : rest;
+  const bytes = new TextEncoder().encode(JSON.stringify(packed));
   const text = `${FORMAT_NUMBER}.${toBase64Url(deflate(bytes))}`;
   if (text.length > MAX_FRAGMENT_CHARS) throw new ShareError('too_big', `This world is too big for a link: it packs to ${Math.ceil(text.length / 1024)} KB and the limit is ${MAX_FRAGMENT_CHARS / 1024} KB. Save it as a file instead, or remove some objects.`);
   return PREFIX + text;

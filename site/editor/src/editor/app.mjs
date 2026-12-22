@@ -52,6 +52,11 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       try { replaceWorld(world); return { ok: true, message: `Opened "${store.getWorld().name}".` }; }
       catch (e) { return fail(e); }
     },
+    // Replaces the current world with another one as one undo step (the Undo button brings the old world back).
+    restoreWorld(world) {
+      try { store.replace(world); return { ok: true, message: `Restored "${store.getWorld().name}". Press Undo to go back.` }; }
+      catch (e) { return fail(e); }
+    },
     canUndo: () => store.canUndo(),
     canRedo: () => store.canRedo(),
     undo: () => store.undo(),
