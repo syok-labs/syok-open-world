@@ -20,7 +20,7 @@ test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
   assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['cities-box.js', 'editor.js', 'guide.js', 'panels.js', 'recorder.js', 'shoot-panel.js', 'src']);
-  assert.deepEqual(vendorFiles, ['vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
+  assert.deepEqual(vendorFiles, ['vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
   const router = 'https://syok-ai-router.hosehmanagement.workers.dev';

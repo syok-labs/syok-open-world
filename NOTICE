@@ -13,3 +13,12 @@ Mediabunny 1.66.8 by Vanilagy and contributors, MPL-2.0 (site/vendor/mediabunny/
 site/vendor/mediabunny/mediabunny.min.mjs is the unmodified minified file from the npm package.
 Source for this MPL-2.0 code: https://github.com/Vanilagy/mediabunny (tag for 1.66.8), or run
 `npm pack mediabunny@1.66.8` (the package contains src/). Our own files are Apache-2.0.
+
+Google GNM Head 4.0, Apache-2.0, Copyright 2026 Google LLC,
+https://github.com/google/GNM (weights: https://huggingface.co/google/gnm-v4).
+site/vendor/gnm/ holds a derived work: a JavaScript port of the GNM Head code (gnm.mjs, changed from
+the original Python) and the model data converted to browser files by tools/gnm/convert_gnm.py
+(identity basis rounded to int8, the other arrays to float16 or float32). These files are not the
+original files from Google. The licence text is site/vendor/gnm/LICENSE-GNM. Measured against Google's
+own code: the port matches to 0.0001 mm on the same weights, and the rounding costs at most 0.17 mm.
+Our own files are Apache-2.0.
