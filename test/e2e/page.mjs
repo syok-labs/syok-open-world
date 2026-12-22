@@ -8,7 +8,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const OUT = path.join(here, "out");
 
 // steps: [{name, run: async ({page, url, assert, responses}) => void}]
-export async function runPage(steps = [], { path: pagePath = "", screenshot = "page.png", root, initScript, timeout } = {}) {
+// beforeGoto(page, srv): runs before the page is opened (to set up request interception).
+// expectedFailures: [regex] for problems a test provokes on purpose (a console error, a failed or non-2xx request). Each must appear at least
+// once, only matching messages are let through, and every other problem is still a failure.
+export async function runPage(steps = [], { path: pagePath = "", screenshot = "page.png", root, initScript, timeout, beforeGoto, expectedFailures = [] } = {}) {
   fs.mkdirSync(OUT, { recursive: true });
   const srv = await startServer(root);
   const failures = [], responses = [];
@@ -18,15 +21,19 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     if (timeout) page.setDefaultTimeout(timeout);
     if (initScript) await page.addInitScript(initScript);
-    page.on("console", m => { if (m.type() === "error") failures.push(`console error: ${m.text()}`); });
+    const seen = new Set();
+    const problem = (msg) => { const k = expectedFailures.findIndex(re => re.test(msg)); if (k >= 0) seen.add(k); else failures.push(msg); };
+    page.on("console", m => { if (m.type() === "error") problem(`console error: ${m.text()}`); });
     page.on("pageerror", e => failures.push(`page error: ${e.message}`));
-    page.on("requestfailed", r => failures.push(`request failed: ${r.url()} (${r.failure()?.errorText})`));
-    page.on("response", r => { responses.push({ url: r.url(), status: r.status() }); if (r.status() >= 400) failures.push(`HTTP ${r.status()}: ${r.url()}`); });
+    page.on("requestfailed", r => problem(`request failed: ${r.url()} (${r.failure()?.errorText})`));
+    page.on("response", r => { responses.push({ url: r.url(), status: r.status() }); if (r.status() >= 400) problem(`HTTP ${r.status()}: ${r.url()}`); });
+    if (beforeGoto) await beforeGoto(page, srv);
     await page.goto(srv.url + pagePath, { waitUntil: "load" });
     for (const s of steps) {
       try { await s.run({ page, url: srv.url, assert, responses, root: srv.root }); console.log(`ok   ${s.name}`); }
       catch (e) { failures.push(`step "${s.name}": ${e.message}`); console.log(`FAIL ${s.name}`); }
     }
+    expectedFailures.forEach((re, k) => { if (!seen.has(k)) failures.push(`expected problem never appeared: ${re}`); });
     await page.screenshot({ path: path.join(OUT, screenshot), fullPage: true });
   } catch (e) { failures.push(`harness: ${e.message}`); }
   finally { if (browser) await browser.close(); await srv.close(); }

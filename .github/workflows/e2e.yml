@@ -53,6 +53,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node faces.mjs
+      - name: Run map loading e2e (Area panel, recorded tiles through route fulfilment, zero requests on load; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node mapload.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

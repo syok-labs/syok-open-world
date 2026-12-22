@@ -1,11 +1,10 @@
 // Map plan: pure planning and guard functions for Phase 3 (real neighbourhood). No network, no DOM, no dependencies.
-// From a validated box (src/geo.mjs) this lists the terrain tiles (src/elevation.mjs) and the vector tiles to fetch, as
-// request plans { hostKey, path, maxBytes }. A plan never holds a scheme, a host or a query string: the one future fetch
+// From a validated box (src/geo.mjs) this lists the terrain tiles (src/elevation.mjs) and the vector tiles to download, as
+// request plans { hostKey, path, maxBytes }. A plan never holds a scheme, a host or a query string: the one future download
 // wrapper joins HOSTS[hostKey] to the path and adds the scheme itself, so every address the page can reach is in HOSTS.
 // It also holds the response guards (status, type, size) and the credit guard. See docs/phase3-map-loading.md.
 import { validateBbox, osmCreditLine, DEFAULT_MAX_AREA_KM2, bboxCentre } from './geo.mjs';
 import { tilesForBounds, zoomForCell, MAX_ZOOM } from './elevation.mjs';
-import { GEONAMES_CREDIT } from './cities.mjs';
 
 // ---- the allowlist: bare host names, no scheme, no path. Adding a host is a reviewed change to this one table. ----
 export const HOSTS = Object.freeze({
@@ -164,12 +163,15 @@ export function makeByteLimiter(maxBytes) {
 }
 
 /* ---------- credits ---------- */
+// Same wording as GEONAMES_CREDIT in src/cities.mjs, but with no web address in it and no import of that file: this module ships to the
+// page, and the page test allows no address in a shipped source file. test/mapplan.test.mjs checks the two lines agree on the facts.
+const GEONAMES_LINE = 'City data: GeoNames (geonames.org), licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0).';
 // Each source: the text saved in the layer's `credit`, and the tokens that must appear in it. Wording sources are in docs/phase3-map-loading.md.
 export const CREDIT_SOURCES = Object.freeze({
   osm_ofm: Object.freeze({ text: `${osmCreditLine()} Tiles: OpenFreeMap (openfreemap.org), © OpenMapTiles.`, tokens: ['OpenStreetMap contributors', 'ODbL', 'OpenFreeMap', 'OpenMapTiles'] }),
   terrain_mapterhorn: Object.freeze({ text: 'Terrain: © Mapterhorn (mapterhorn.com/attribution), built from the open elevation sources listed there.', tokens: ['Mapterhorn', 'mapterhorn.com/attribution'] }),
   terrain_aws: Object.freeze({ text: 'Terrain: Terrain Tiles on AWS (registry.opendata.aws/terrain-tiles). SRTM, 3DEP and GMTED2010 data courtesy of the U.S. Geological Survey; ETOPO1 from NOAA. Sources: github.com/tilezen/joerd/blob/master/docs/attribution.md', tokens: ['Terrain Tiles on AWS', 'U.S. Geological Survey', 'joerd'] }),
-  geonames: Object.freeze({ text: GEONAMES_CREDIT, tokens: ['GeoNames', 'CC BY 4.0'] }),
+  geonames: Object.freeze({ text: GEONAMES_LINE, tokens: ['GeoNames', 'CC BY 4.0'] }),
 });
 export function creditLinesFor(sources) {
   if (!Array.isArray(sources) || sources.length === 0) throw new Error('sources must be a non-empty list');

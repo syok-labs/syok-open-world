@@ -6,7 +6,9 @@ import { WEATHER } from './sky.mjs';
 import { makeCastMember } from './cast.mjs';
 import { FACE_DEFAULTS, FACE_FIELDS, makeFace, validateFace } from './face.mjs';
 import { createCamera, addKeyframe, MAX_DURATION, MAX_FPS } from './shoot.mjs';
-import { createTerrain, applyBrush, checkBrush, TERRAIN_ID, TERRAIN_KIND } from './terrain.mjs';
+import { createTerrain, applyBrush, checkBrush, validateTerrain, TERRAIN_ID, TERRAIN_KIND } from './terrain.mjs';
+import { checkExtrusion, checkRibbon, EXTRUSION_KIND, RIBBON_KIND } from './mapitems.mjs';
+import { CREDIT_SOURCES, checkCreditCovers } from './mapplan.mjs';
 
 // Each check returns true (ok), false (generic "bad fields") or a string (specific reason, fed back to the model).
 // Parameter policy (same style as clampParams / terrain amplitude): a number outside a documented range is CLAMPED
@@ -76,10 +78,58 @@ OPS.set_cut_list = (o) => (Array.isArray(o.cuts) && o.cuts.length > 0 && o.cuts.
   : `set_cut_list needs cuts [{camera,start,end}] (seconds, no gaps, covering 0..duration), optional duration (0..${MAX_DURATION}) and fps (1..${MAX_FPS})`;
 const isStr = (s) => typeof s === 'string' && s.length > 0;
 
+// load_map: the one operation of the map loader (src/mapbuild.mjs makes it from downloaded tiles). It is NOT in OP_NAMES, so the words
+// feature never offers it, and checkOperation refuses it unless the caller passes { internal: true } (the editor app does; words do not).
+// Shape: { op, sources: [source names of src/mapplan.mjs], credit, terrain?: height grid item, buildings: [extrusion items], roads: [ribbon items], clearOthers?: bool }
+// One apply is one undo step. It replaces every earlier map_data item in the ground and build layers, saves `credit` on the layers that
+// hold map data (checkMapCredits then passes), and with clearOthers also empties those two layers first.
+export const MAX_LOAD_BUILDINGS = 3000;
+export const MAX_LOAD_ROADS = 3000;
+const MAP_LAYERS = ['ground', 'build'];
+const LOAD_FIELDS = ['sources', 'credit', 'terrain', 'buildings', 'roads', 'clearOthers'];
+const idOk = (id, prefix) => typeof id === 'string' && new RegExp(`^${prefix}-\\d{1,6}$`).test(id);
+function checkLoadMap(o) {
+  const u = unknownMsg(o, LOAD_FIELDS); if (u) return u;
+  if (!Array.isArray(o.sources) || o.sources.length === 0 || !o.sources.every((s) => typeof s === 'string' && Object.hasOwn(CREDIT_SOURCES, s))) return `sources must list names from: ${Object.keys(CREDIT_SOURCES).join(', ')}`;
+  if (o.sources.length !== new Set(o.sources).size) return 'sources lists a name twice';
+  if (typeof o.credit !== 'string') return 'credit must be text';
+  const ce = checkCreditCovers(o.credit, o.sources); if (ce.length) return ce[0];
+  if (o.credit.length > 2000) return 'credit is longer than 2000 characters';
+  if (o.clearOthers !== undefined && typeof o.clearOthers !== 'boolean') return 'clearOthers must be true or false';
+  const B = o.buildings ?? [], R = o.roads ?? [];
+  if (!Array.isArray(B) || !Array.isArray(R)) return 'buildings and roads must be lists';
+  if (B.length > MAX_LOAD_BUILDINGS || R.length > MAX_LOAD_ROADS) return `at most ${MAX_LOAD_BUILDINGS} buildings and ${MAX_LOAD_ROADS} road pieces`;
+  if (!o.terrain && !B.length && !R.length) return 'load_map has nothing to load';
+  if (o.terrain) {
+    const t = o.terrain;
+    if (t.id !== TERRAIN_ID || t.label !== 'map_data') return `terrain must have id "${TERRAIN_ID}" and label "map_data"`;
+    const te = validateTerrain(t); if (te) return `terrain: ${te}`;
+    if (!(Array.isArray(t.position) && t.position.length === 3 && t.position.every(Number.isFinite))) return 'terrain position must be [x, y, z] numbers';
+  }
+  const ids = new Set();
+  for (const [list, kind, prefix, check] of [[B, EXTRUSION_KIND, 'map-b', checkExtrusion], [R, RIBBON_KIND, 'map-r', checkRibbon]]) {
+    for (const it of list) {
+      if (!it || typeof it !== 'object') return `a ${kind} is not an object`;
+      if (!idOk(it.id, prefix)) return `${kind} id must look like ${prefix}-0`;
+      if (ids.has(it.id)) return `id "${it.id}" is used twice`;
+      ids.add(it.id);
+      if (it.label !== 'map_data') return `${kind} "${it.id}" must have label "map_data"`;
+      const e = check(it); if (e) return `${kind} "${it.id}": ${e}`;
+    }
+  }
+  return null;
+}
+const INTERNAL_OPS = { load_map: checkLoadMap };
+
 // opts.strictKinds: add_item must use a kind from kinds.mjs (or an alias). The model-facing loop (words.mjs) sets it;
 // the editor keeps legacy free-form kinds working. add_item with params always requires a known kind.
 export function checkOperation(o, opts = {}) {
   if (!o || typeof o !== 'object') return 'operation is not an object';
+  if (Object.hasOwn(INTERNAL_OPS, o.op)) {
+    if (!opts.internal) return `unknown operation "${o.op}"`;
+    const r = INTERNAL_OPS[o.op](o);
+    return typeof r === 'string' ? `bad fields for "${o.op}": ${r}` : null;
+  }
   if (!Object.hasOwn(OPS, o.op)) return `unknown operation "${o.op}"`;
   const r = OPS[o.op](o, opts);
   if (typeof r === 'string') return `bad fields for "${o.op}": ${r}`;
@@ -95,6 +145,20 @@ export function applyOperations(world, ops, opts = {}) {
       const prev = w.sky ?? { hour: 12, weather: 'clear', amount: 1 };
       w.sky = { hour: o.hour === undefined ? prev.hour : Math.min(24, Math.max(0, o.hour)), weather: o.weather ?? prev.weather,
         amount: o.amount === undefined ? prev.amount : Math.min(1, Math.max(0, o.amount)) };
+      continue;
+    }
+    if (o.op === 'load_map') {
+      for (const name of MAP_LAYERS) {
+        const layer = w.layers[name];
+        layer.items = o.clearOthers ? [] : layer.items.filter((x) => (x.label ?? layer.label) !== 'map_data' && !(name === 'ground' && o.terrain && x.id === TERRAIN_ID));
+      }
+      if (o.terrain) w.layers.ground.items.push(structuredClone(o.terrain));
+      w.layers.ground.items.push(...structuredClone(o.roads ?? []));
+      w.layers.build.items.push(...structuredClone(o.buildings ?? []));
+      for (const name of MAP_LAYERS) {
+        const layer = w.layers[name];
+        if (layer.items.some((x) => (x.label ?? layer.label) === 'map_data')) layer.credit = o.credit; else delete layer.credit;
+      }
       continue;
     }
     if (o.op === 'terrain_create' || o.op === 'terrain_brush') {

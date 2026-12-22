@@ -80,7 +80,7 @@ export function checkBounds(b) {
   if (!(south < north)) return 'south must be less than north';
   return null;
 }
-// Every tile that covers the bounds, for the caller to fetch. Sorted by y then x.
+// Every tile that covers the bounds, for the caller to download. Sorted by y then x.
 // An east or south edge that lies exactly on a tile line does not pull in the next tile.
 export function tilesForBounds(bounds, z) {
   const e = checkBounds(bounds); if (e) throw new Error(e);

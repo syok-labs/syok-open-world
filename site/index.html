@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://syok-ai-router.hosehmanagement.workers.dev https://tiles.mapterhorn.com https://elevation-tiles-prod.s3.amazonaws.com https://tiles.openfreemap.org">
 <title>Syok Open World</title>
 <meta name="description" content="An open-source 3D world editor in your browser: start from a template, edit, save and export a .glb file. Apache-2.0.">
 <link rel="icon" href="data:,">
@@ -67,6 +68,7 @@
     </div>
     <div id="panels" class="panels"></div>
     <div id="shoot-panel" class="panels"></div>
+    <div id="area-panel" class="panels"></div>
     <p id="status" class="note" role="status" aria-live="polite"></p>
     <div id="city-box" class="city-box">
       <label for="city-input">Jump to a city</label>

@@ -16,9 +16,9 @@ export function createStore(initialWorld, { limit = 200 } = {}) {
   return {
     getWorld: () => structuredClone(world),
     // Applies a batch through ops.mjs. A refused batch changes nothing (no history entry).
-    apply(ops) {
+    apply(ops, opts = {}) {
       if (!Array.isArray(ops) || ops.length === 0) throw new Error('ops must be a non-empty array');
-      const next = applyOperations(world, ops); // throws on any bad op
+      const next = applyOperations(world, ops, opts); // throws on any bad op
       if (!(grouping && groupPushed)) { past.push(world); if (past.length > limit) past.shift(); }
       if (grouping) groupPushed = true;
       world = next;

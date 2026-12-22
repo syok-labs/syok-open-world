@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { closure, ENTRY, TARGET } from '../scripts/build-site.mjs';
+import { HOSTS } from '../src/mapplan.mjs';
 const dir = new URL('../site/', import.meta.url);
 const repo = new URL('../', import.meta.url);
 const files = ['bridge.js', 'index.html', 'site.css', 'site.js'];
@@ -15,18 +16,20 @@ const ours = everything.filter((f) => !f.startsWith('vendor/'));   // every ship
 const copies = everything.filter((f) => f.startsWith('editor/src/'));
 const all = () => files.map(read).join('\n');
 const URL_RE = /(?:https?:)?\/\/[^\s"')<>]+/g;
+const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;
 
 test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['cities-box.js', 'editor.js', 'faces.js', 'guide.js', 'panels.js', 'recorder.js', 'shoot-panel.js', 'src']);
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['area-panel.js', 'cities-box.js', 'editor.js', 'faces.js', 'guide.js', 'mapload.js', 'panels.js', 'recorder.js', 'shoot-panel.js', 'src']);
   assert.deepEqual(vendorFiles, ['vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
   const router = 'https://syok-ai-router.hosehmanagement.workers.dev';
   const repoLink = 'https://github.com/syok-labs/syok-open-world';
   for (const f of ours) {
-    for (const u of read(f).match(URL_RE) || []) {
+    const text = f === 'index.html' ? read(f).replace(CSP_META, '') : read(f); // the one CSP tag is checked exactly by its own test below
+    for (const u of text.match(URL_RE) || []) {
       const ok = f === 'bridge.js' ? u.replace(/[";,]+$/, '') === router : u === repoLink;
       assert.ok(ok, f + ': ' + u);
     }
@@ -34,7 +37,7 @@ test('no external urls in any shipped file we wrote (strict); vendored files are
   assert.ok(read('index.html').includes('href="https://github.com/syok-labs/syok-open-world"'));
 });
 test('the editor code makes no network calls of its own', () => {
-  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/panels.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'site.js')) {
+  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/panels.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'site.js')) {
     let text = read(f);
     // The recorder may load exactly one thing dynamically: the pinned, vendored Mediabunny file, by a constant path.
     if (f === 'editor/recorder.js') {
@@ -124,7 +127,7 @@ test('browser code imports pure modules from site files only', () => {
   const src = read('editor/editor.js');
   const specs = [...src.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
   assert.ok(specs.length >= 3);
-  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s === './shoot-panel.js' || s === './faces.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
+  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s === './shoot-panel.js' || s === './faces.js' || s === './area-panel.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
   for (const f of copies) for (const m of read(f).matchAll(/from\s+'(\.[^']+)'/g)) {
     const target = new URL(m[1], new URL(f, dir)).pathname;
     assert.ok(target.includes('/site/editor/src/') && existsSync(target), `${f} imports ${m[1]}`);
@@ -233,4 +236,60 @@ test('the city data text carries no web address or script of its own and credits
   assert.match(js.split('\n')[0], /GeoNames, CC BY 4\.0/);
   assert.equal(js.split('\n').length, 3);
   assert.ok(!/<\/?script/i.test(js));
+});
+// ---- Phase 3: map loading (docs/phase3-map-loading.md, section c) ----
+const FORBIDDEN_API = /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/;
+const ROUTER = 'https://syok-ai-router.hosehmanagement.workers.dev';
+test('mapload.js is the only file that fetches map data, and it follows the fetch rules exactly', () => {
+  for (const f of ours) {
+    if (f === 'editor/mapload.js' || f === 'bridge.js' || f === 'editor/recorder.js') continue; // bridge.js calls the router; recorder.js has its own exact test
+    // faces.js has one pinned same-origin dynamic import of the head model (checked by its own tests); it still may not use any network API
+    const re = f === 'editor/faces.js' ? /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b/ : FORBIDDEN_API;
+    assert.ok(!re.test(read(f)), f + ' must not call the network');
+  }
+  const t = read('editor/mapload.js');
+  assert.equal((t.match(/\bfetch\s*\(/g) || []).length, 1, 'exactly one fetch call');
+  assert.ok(!/XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|import\s*\(/.test(t), 'no other network API, no dynamic import');
+  assert.equal((t.match(/['"`]https:\/\/['"`]/g) || []).length, 1, 'exactly one scheme constant');
+  assert.ok(!/http:\/\//.test(t));
+  assert.match(t, /method:\s*'GET'/); assert.match(t, /redirect:\s*'error'/); assert.match(t, /credentials:\s*'omit'/); assert.match(t, /referrerPolicy:\s*'no-referrer'/);
+  assert.match(t, /\bfetch\(url, \{/, 'fetch is called with the single built url');
+  assert.ok(!/fetch\s*\(\s*(?!url\b)/.test(t));
+  assert.match(t, /const url = SCHEME \+ hostFor\(req\.hostKey\) \+ req\.path;/);
+  assert.match(t, /import \{[^}]*\bcheckRequest\b[^}]*\bcheckResponse\b[^}]*\bmakeByteLimiter\b[^}]*\} from '\.\/src\/mapplan\.mjs';/);
+  assert.match(t, /checkRequest\(req\)/); assert.match(t, /checkResponse\(req, /); assert.match(t, /makeByteLimiter\(req\.maxBytes\)/);
+  assert.match(t, /FETCH_TIMEOUT_MS/); assert.match(t, /MAX_IN_FLIGHT = 4;/);
+  for (const s of [...t.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])) assert.ok(s.startsWith('./src/'), s);
+});
+test('the page carries a connect-src policy that names exactly the hosts of HOSTS, the router and itself', () => {
+  const m = CSP_META.exec(read('index.html'));
+  assert.ok(m, 'CSP meta tag present');
+  const content = /content="([^"]*)"/.exec(m[0])[1];
+  const directives = content.split(';').map((d) => d.trim()).filter(Boolean);
+  assert.equal(directives.length, 1, 'only the connect-src directive');
+  const [name, ...sources] = directives[0].split(/\s+/);
+  assert.equal(name, 'connect-src');
+  assert.deepEqual([...sources].sort(), ["'self'", ROUTER, ...Object.values(HOSTS).map((h) => 'https://' + h)].sort());
+  assert.ok(read('index.html').indexOf('Content-Security-Policy') < read('index.html').indexOf('<script'), 'policy comes before any script');
+  assert.equal(new Set(sources).size, sources.length, 'no duplicate source');
+  assert.ok(!Object.values(HOSTS).some((h) => /geonames/.test(h)), 'the city list is a site file, not a host');
+  assert.match(read('bridge.js'), new RegExp(ROUTER.replace(/\./g, '\\.')), 'the router in the policy is the router bridge.js calls');
+});
+test('the Area panel is mounted in the page, loads only from its button, and the loader is never called on page load', () => {
+  const h = read('index.html'), panel = read('editor/area-panel.js'), ed = read('editor/editor.js');
+  assert.match(h, /id="area-panel"/);
+  assert.match(ed, /mountAreaPanel\(\{ app, say \}\)/);
+  assert.ok(!/mapload/.test(ed) && !/loadArea/.test(ed), 'editor.js does not touch the loader');
+  assert.match(panel, /textContent: 'Load this area'/);
+  const click = panel.indexOf("addEventListener('click'");
+  assert.ok(click > 0);
+  assert.equal((panel.match(/\bloadArea\(/g) || []).length, 1);
+  assert.ok(panel.indexOf('loadArea(') > click, 'loadArea( is only inside the click handler');
+  for (const s of [...panel.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])) assert.ok(s === './mapload.js' || s.startsWith('./src/'), s);
+  for (const id of new Set([...panel.matchAll(/getElementById\('([\w-]+)'\)/g)].map((m) => m[1]))) assert.ok(new RegExp(`id="${id}"`).test(h), 'missing #' + id);
+  assert.match(panel, /EXAMPLE = Object\.freeze\(\{ lat: '3\.1390', lon: '101\.6869', side: '500'/);
+  assert.ok(!/\bAI\b/.test(panel));
+  // module scope of mapload.js only declares things: no call that starts a download when the file is imported
+  const top = read('editor/mapload.js').split('\n').filter((l) => /^[A-Za-z]/.test(l) && !/^(import|export|const|let|async function|function|\/\/)/.test(l));
+  assert.deepEqual(top, [], 'no top-level statement other than declarations');
 });
