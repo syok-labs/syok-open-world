@@ -40,3 +40,13 @@ export function applyOperations(world, ops) {
   if (errors.length) throw new Error('result invalid: ' + errors.join('; '));
   return w;
 }
+
+// Names of the allowed operations, derived from the table above.
+export const OP_NAMES = Object.keys(OPS);
+// Field shapes shown to a model; kept beside OPS so they change together.
+export const OP_SHAPES = {
+  add_item: '{"op":"add_item","layer":LAYER,"id":"unique string","kind":"string","label":LABEL (optional),"position":[x,y,z] (optional)}',
+  remove_item: '{"op":"remove_item","layer":LAYER,"id":"existing id"}',
+  set_label: '{"op":"set_label","layer":LAYER,"label":LABEL}',
+  move_item: '{"op":"move_item","layer":LAYER,"id":"existing id","position":[x,y,z]}',
+};

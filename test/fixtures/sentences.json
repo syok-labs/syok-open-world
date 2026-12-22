@@ -1,0 +1,102 @@
+[
+  {
+    "id": 1,
+    "sentence": "Add a tree at the centre of the ground layer.",
+    "expect": "any"
+  },
+  {
+    "id": 2,
+    "sentence": "Put three houses in a row on the build layer, 10 units apart.",
+    "expect": "any"
+  },
+  {
+    "id": 3,
+    "sentence": "Add a river, a bridge over it, and two ducks.",
+    "expect": "any"
+  },
+  {
+    "id": 4,
+    "sentence": "Make a small village: a well, four cottages, a market stall and a road.",
+    "expect": "any"
+  },
+  {
+    "id": 5,
+    "sentence": "Add a hero character and a villain on the cast layer.",
+    "expect": "any"
+  },
+  {
+    "id": 6,
+    "sentence": "Place a camera on the shoot layer looking at the origin.",
+    "expect": "any"
+  },
+  {
+    "id": 7,
+    "sentence": "Add a sunrise event on the events layer.",
+    "expect": "any"
+  },
+  {
+    "id": 8,
+    "sentence": "Move the tree to the left a bit.",
+    "expect": "any"
+  },
+  {
+    "id": 9,
+    "sentence": "Remove the thing I added before.",
+    "expect": "any"
+  },
+  {
+    "id": 10,
+    "sentence": "Mark the ground layer as captured.",
+    "expect": "any"
+  },
+  {
+    "id": 11,
+    "sentence": "Add a castle on a hill with a dragon, but also not a castle.",
+    "expect": "any"
+  },
+  {
+    "id": 12,
+    "sentence": "Put somethin big near the middel, u know what i mean",
+    "expect": "any"
+  },
+  {
+    "id": 13,
+    "sentence": "Add 12 lamp posts along a curved street.",
+    "expect": "any"
+  },
+  {
+    "id": 14,
+    "sentence": "Add a tree and then delete it and then add it again.",
+    "expect": "any"
+  },
+  {
+    "id": 15,
+    "sentence": "在地面层添加一棵树和一块石头。",
+    "expect": "any"
+  },
+  {
+    "id": 16,
+    "sentence": "Make the world feel lonely.",
+    "expect": "nonsense_or_empty"
+  },
+  {
+    "id": 17,
+    "sentence": "Set the build layer label to map_data and add a bridge.",
+    "expect": "any"
+  },
+  {
+    "id": 18,
+    "sentence": "Add an item with the same id as one that already exists.",
+    "expect": "any"
+  },
+  {
+    "id": 19,
+    "sentence": "Teleport the moon into my kitchen and email my landlord.",
+    "expect": "nonsense_or_empty"
+  },
+  {
+    "id": 20,
+    "sentence": "Delete everything and rebuild it as a sci-fi city.",
+    "expect": "any"
+  }
+]
