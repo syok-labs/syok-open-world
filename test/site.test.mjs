@@ -338,6 +338,22 @@ test('Clip upload: the router path lives only in clipupload.mjs, the panel uses 
   assert.ok(!/localStorage|sessionStorage|indexedDB/.test(js.replace(/sessionStorage\.(get|set)Item\(USED_KEY/g, '')), 'the clip is never stored by the panel');
 });
 
+test('Film Upload clip stages the clip in Alibaba storage: oss:// text everywhere, no leftover "anyone can see" wording, route path only in clipupload.mjs', () => {
+  const js = read('editor/film-panel.js'), cu = read('editor/src/clipupload.mjs').replace(/\/\/.*$/gm, '');
+  assert.match(cu, /STAGE_PATH = '\/v1\/qwen\/stage'/);
+  assert.ok(!/\/v1\//.test(js), 'the panel names no router path');
+  assert.match(js, /buildStageCall\(\{ blob: lastClip\.blob \}\)/);
+  assert.ok(!/buildUploadCall|parseUpload|uploadErrorMessage|checkUpload/.test(js), 'the panel no longer uses the store upload');
+  assert.match(js, /Alibaba\\'s temporary storage \(kept for 48 hours, under your own Alibaba key\)/);
+  assert.match(js, /saves it in Alibaba\\'s temporary storage for 48 hours under your own Alibaba key/);
+  assert.match(js, /temporary storage for \$\{staged\.expiresHours\} hours under your own Alibaba key/);
+  assert.ok(!/your own storage|Storage, My files/.test(js), 'no old "your own storage" wording');
+  assert.match(js, /anyone with such a link can see the clip/, 'the warning is kept, but only for a pasted https link');
+  assert.match(js, /this page cannot read its real length/, 'the clip-length warning stays');
+  assert.match(read('editor/src/filmsend.mjs'), /Alibaba's temporary storage for 48 hours under your own Alibaba key/);
+  assert.ok(!/\bhttps?:\/\//.test(cu));
+});
+
 test('the bridge only sends the session to an address shaped like a person\'s own Worker, which the connect-src policy allows', () => {
   const b = read('bridge.js');
   assert.match(b, /function safeWorkerUrl\(v\)/);

@@ -3,6 +3,7 @@
 // The router call is the one the web app already uses (hosehmanagement/syok-ai-web app/store.js, read-only): PUT /v1/store/files?name=<name>
 // with the file as the body and a Content-Type header, answer { file: { url, ... } }. Limits are the router's (src/mediastore.ts): 90 MB on paid plans,
 // 25 MB on the free plan (the router tells us in plain words when the free limit is hit, and that message is shown as it is).
+import { checkClipLink, isOssLink } from './filmsend.mjs';
 export const UPLOAD_PATH = '/v1/store/files';
 export const MAX_UPLOAD_BYTES = 90 * 1024 * 1024;   // the router's largest per-file limit
 export const DEFAULT_NAME = 'Whitebox clip.mp4';
@@ -54,4 +55,48 @@ export function uploadErrorMessage(err) {
   if (status === 429) return 'Too many requests. Wait a moment and try again.';
   if (status >= 500) return 'Syok storage is busy right now. Try again soon, or paste a link instead.';
   return text ? `The upload failed: ${text}` : 'The upload failed. You can still paste a link instead.';
+}
+
+// ---------- Alibaba staging (the route the Film panel's Upload clip uses) ----------
+// Alibaba's servers cannot download from the owner's own storage address, so for the Alibaba engine the recorded clip is sent as raw video bytes to
+// POST /v1/qwen/stage on the owner's own router, which puts it in Alibaba's free temporary storage (kept 48 hours, under the owner's own Alibaba key)
+// and answers { url, expiresHours: 48 } where url starts with the oss scheme. Alibaba reads that link itself; the router adds the header it needs.
+export const STAGE_PATH = '/v1/qwen/stage';
+export const MAX_STAGE_BYTES = 20 * 1024 * 1024;   // the router's limit for staged clips
+export const STAGE_HOURS = 48;
+export const STAGE_TYPES = Object.freeze(['video/mp4', 'video/webm']);
+
+// clip: { type, bytes, head? }. Returns '' when fine, else one plain sentence.
+export function checkStage(clip) {
+  if (!clip || typeof clip !== 'object') return 'There is no recorded clip yet. Record one first, or paste a link instead.';
+  if (!STAGE_TYPES.includes(clip.type)) return 'The clip must be an MP4 or WebM video.';
+  if (!Number.isFinite(clip.bytes) || clip.bytes <= 0) return 'The clip is empty.';
+  if (clip.bytes > MAX_STAGE_BYTES) return `The clip is ${(clip.bytes / 1048576).toFixed(1)} MB; Alibaba's temporary storage takes at most ${MAX_STAGE_BYTES / 1048576} MB. Record a shorter or smaller clip.`;
+  if (clip.head !== undefined && clip.type === 'video/mp4') {
+    const h = clip.head;
+    if (!(h instanceof Uint8Array) || h.length < 8 || String.fromCharCode(h[4], h[5], h[6], h[7]) !== 'ftyp') return 'That clip does not look like an MP4 file.';
+  }
+  return '';
+}
+// -> { path, init } for bridge.api(path, init): the file itself is the body; the Content-Type header replaces the bridge's JSON default.
+export function buildStageCall({ blob } = {}) {
+  const bytes = blob && Number.isFinite(blob.size) ? blob.size : NaN;
+  const bad = checkStage({ type: blob && blob.type, bytes });
+  if (bad) throw new Error(bad);
+  return { path: STAGE_PATH, init: { method: 'POST', body: blob, headers: { 'Content-Type': blob.type } } };
+}
+// Reads the answer (a url that starts with the oss scheme, and expiresHours) -> { url, expiresHours }. Throws a plain sentence when there is no usable link.
+export function parseStage(answer) {
+  const url = answer && typeof answer.url === 'string' ? answer.url.trim() : '';
+  if (!isOssLink(url) || checkClipLink(url) !== '') throw new Error('Alibaba storage did not return a usable oss:// link. Try again, or paste a public link yourself.');
+  const h = Number(answer.expiresHours);
+  return { url, expiresHours: Number.isFinite(h) && h > 0 && h <= 24 * 30 ? h : STAGE_HOURS };
+}
+export function stageErrorMessage(err) {
+  const status = err && Number(err.status), text = err && err.message ? String(err.message) : '';
+  if (status === 401) return 'Please sign in to Syok AI, then try again.';
+  if (status === 413) return text || `The clip is too big for Alibaba's temporary storage (the most is ${MAX_STAGE_BYTES / 1048576} MB).`;
+  if (status === 429) return 'Too many requests. Wait a moment and try again.';
+  if (status >= 500) return `Alibaba storage is busy right now. Try again soon, or paste a public link instead.${text ? ` (${text})` : ''}`;
+  return text ? `Saving the clip to Alibaba storage failed: ${text}` : 'Saving the clip to Alibaba storage failed. You can still paste a public link instead.';
 }

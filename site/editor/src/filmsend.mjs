@@ -2,9 +2,9 @@
 // page's own bridge. This file decides: is a send allowed, what exactly is sent, what it will cost (an estimate), and what a job's state is.
 // The router call itself (path, body, answer shape) lives only in ./filmsend-alibaba.mjs because that contract is still a draft.
 //
-// Why a link is needed: Alibaba downloads the clip itself, so it needs a PUBLIC https link to a finished .mp4. The recorded clip lives in this
-// browser, and this page does not upload it. The owner saves it to their own storage (Storage > My files, which is their own Cloudflare R2) and
-// pastes the link. The page then checks the file's size and name locally (the file is never read or sent) and the link's shape.
+// Why a link is needed: Alibaba downloads the clip itself, so it needs a link it can reach: an oss:// link (Upload clip stages the recorded clip in
+// Alibaba's own temporary storage, kept 48 hours under the owner's own key) or a public https link to a finished .mp4 that the owner pasted.
+// The page checks the chosen file's size and name locally (that file is never read or sent) and the link's shape.
 import { ENGINES, estimateCost, ESTIMATE_LABEL } from './film.mjs';
 import { buildStartCall, buildPollCall, parseStart, parsePoll } from './filmsend-alibaba.mjs';
 
@@ -35,6 +35,18 @@ export function checkLink(link, what = 'The clip link', ext = /\.mp4$/i, extWord
   return '';
 }
 
+// The clip link only: either a public https link (the rules above) or an oss:// link, which is what Alibaba's own temporary storage hands back after
+// the page stages the clip there (the stage route, named only in clipupload.mjs). Only the clip link may be an oss link: the reference picture and the finished-clip link still go
+// through checkLink and stay https only. An oss:// link has a bucket name, a path, no sign-in part, no query, no spaces.
+export function isOssLink(link) { return typeof link === 'string' && /^oss:[/][/]/i.test(link.trim()); }
+export function checkClipLink(link, what = 'The clip link') {
+  if (!isOssLink(link)) return checkLink(link, what);
+  const s = link.trim();
+  if (s.length > 2000 || !/^oss:\/\/[A-Za-z0-9._-]+\/[A-Za-z0-9._~%!$()*+,;=:@\/-]+$/.test(s)) return `${what} is not a valid oss:// link from Alibaba's temporary storage.`;
+  if (/\/\.\.?(\/|$)/.test(s)) return `${what} is not a valid oss:// link from Alibaba's temporary storage.`;
+  return '';
+}
+
 // ---------- the clip (name, type and size only: the page never reads or sends the file) ----------
 export function checkClip(clip) {
   if (!clip || typeof clip.name !== 'string') return 'Choose the clip file so its name and size can be checked (it is not uploaded).';
@@ -52,7 +64,7 @@ export function sendProblems({ shot, clip, link, used = 0 } = {}) {
   if (shot.status !== 'draft' || shot.takes.length === 0) p.push('Make a draft first: the package is what gets sent.');
   if (!(shot.seconds > 0) || shot.seconds > MAX_CLIP_SECONDS) p.push(`This shot is ${shot.seconds} s; the engine takes ${MAX_CLIP_SECONDS} s or less. Cut it shorter.`);
   const c = checkClip(clip); if (c) p.push(c);
-  const l = checkLink(link); if (l) p.push(l);
+  const l = checkClipLink(link); if (l) p.push(l);
   if (used >= MAX_SENDS_PER_SESSION) p.push(`Limit reached: ${MAX_SENDS_PER_SESSION} sends per session, to keep cost small. Reload the page to start a new session.`);
   return p;
 }
@@ -85,7 +97,9 @@ export function confirmSummary(request, used = 0) {
     estimate: e,
     lines: [
       `Send one ${request.seconds} s shot to Alibaba (wan2.1-vace-plus) through your own Syok router and your own Alibaba key.`,
-      `Alibaba will download this link, so anyone with it can see the clip: ${request.videoUrl}`,
+      isOssLink(request.videoUrl)
+        ? `The clip is saved in Alibaba's temporary storage for 48 hours under your own Alibaba key, and Alibaba reads it from there: ${request.videoUrl}`
+        : `Alibaba will download this link, so anyone with it can see the clip: ${request.videoUrl}`,
       `Cost: ${e.text}`,
       `This is send ${used + 1} of ${MAX_SENDS_PER_SESSION} allowed in this session.`,
     ],

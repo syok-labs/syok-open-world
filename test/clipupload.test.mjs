@@ -61,3 +61,46 @@ test('uploadErrorMessage: plain words for sign-in, size, plan, rate, busy and un
   assert.match(U.uploadErrorMessage(new Error('Failed to fetch')), /The upload failed: Failed to fetch/);
   assert.match(U.uploadErrorMessage(null), /paste a link/);
 });
+
+// ---- Alibaba staging ----
+const OSS = 'oss://dashscope-instant/abc123/2026-12-23/0f8e7d6c/clip.mp4';
+test('stage limits and path: 20 MB, 48 hours, POST /v1/qwen/stage', () => {
+  assert.equal(U.STAGE_PATH, '/v1/qwen/stage'); assert.equal(U.MAX_STAGE_BYTES, 20 * 1048576); assert.equal(U.STAGE_HOURS, 48);
+});
+test('checkStage: mp4 or webm, not empty, at most 20 MB, real MP4 header when given', () => {
+  assert.equal(U.checkStage({ type: 'video/mp4', bytes: 1 }), '');
+  assert.equal(U.checkStage({ type: 'video/webm', bytes: U.MAX_STAGE_BYTES }), '');
+  assert.equal(U.checkStage({ type: 'video/mp4', bytes: 5000, head: HEAD }), '');
+  assert.match(U.checkStage(null), /Record one first/);
+  assert.match(U.checkStage({ type: 'video/quicktime', bytes: 5 }), /MP4 or WebM/);
+  assert.match(U.checkStage({ type: '', bytes: 5 }), /MP4 or WebM/);
+  assert.match(U.checkStage({ type: 'video/mp4', bytes: 0 }), /empty/);
+  assert.match(U.checkStage({ type: 'video/mp4', bytes: U.MAX_STAGE_BYTES + 1 }), /20 MB/);
+  assert.match(U.checkStage({ type: 'video/mp4', bytes: 50, head: new Uint8Array(12) }), /does not look like an MP4/);
+});
+test('buildStageCall: POST with the file itself as the body and its own video Content-Type', () => {
+  const b = blob(1000), c = U.buildStageCall({ blob: b });
+  assert.equal(c.path, '/v1/qwen/stage'); assert.equal(c.init.method, 'POST'); assert.equal(c.init.body, b); assert.deepEqual(c.init.headers, { 'Content-Type': 'video/mp4' });
+  assert.deepEqual(Object.keys(c.init).sort(), ['body', 'headers', 'method']);
+  assert.deepEqual(U.buildStageCall({ blob: blob(10, 'video/webm') }).init.headers, { 'Content-Type': 'video/webm' });
+  assert.throws(() => U.buildStageCall({ blob: blob(0) }), /empty/);
+  assert.throws(() => U.buildStageCall({ blob: blob(10, 'image/png') }), /MP4 or WebM/);
+  assert.throws(() => U.buildStageCall({ blob: blob(U.MAX_STAGE_BYTES + 1) }), /20 MB/);
+  assert.throws(() => U.buildStageCall({}), /Record one first|MP4/);
+});
+test('parseStage: returns the oss:// link and hours, refuses every other answer', () => {
+  assert.deepEqual(U.parseStage({ url: OSS, expiresHours: 48 }), { url: OSS, expiresHours: 48 });
+  assert.deepEqual(U.parseStage({ url: ` ${OSS} ` }), { url: OSS, expiresHours: 48 });
+  assert.equal(U.parseStage({ url: OSS, expiresHours: 'x' }).expiresHours, 48);
+  assert.equal(checkLink(OSS) !== '', true, 'checkLink alone still refuses oss://');
+  for (const bad of [null, {}, { url: '' }, { url: 5 }, { url: 'https://x.com/a.mp4' }, { url: 'http://x.com/a.mp4' }, { url: 'oss://bucket' }, { url: 'oss://b/a b.mp4' }, { file: { url: OSS } }]) assert.throws(() => U.parseStage(bad), /usable oss:\/\/ link/);
+});
+test('stageErrorMessage: plain words for sign-in, size, rate, busy and unknown errors', () => {
+  const e = (status, message) => Object.assign(new Error(message), { status });
+  assert.match(U.stageErrorMessage(e(401, 'x')), /sign in/);
+  assert.equal(U.stageErrorMessage(e(413, 'Clip over 20 MB.')), 'Clip over 20 MB.');
+  assert.match(U.stageErrorMessage(e(429, 'x')), /Too many/);
+  assert.match(U.stageErrorMessage(e(502, 'x')), /busy/);
+  assert.match(U.stageErrorMessage(e(400, 'No Alibaba key saved.')), /failed: No Alibaba key saved/);
+  assert.match(U.stageErrorMessage(null), /paste a public link/);
+});
