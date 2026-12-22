@@ -299,7 +299,7 @@ test('the Film panel is wired in: mount point, editor.js mounts it, it imports o
   assert.match(read('editor/editor.js'), /mountFilmPanel\(\{ app, say \}\)/);
   assert.match(js, /getElementById\('film-panel'\)/);
   const specs = [...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
-  assert.deepEqual(specs, ['./src/film.mjs', './src/filmsend.mjs']);
+  assert.deepEqual(specs, ['./src/film.mjs', './src/filmsend.mjs', './src/clipupload.mjs']);
   assert.ok(existsSync(new URL('editor/src/film.mjs', dir)));
   assert.match(js, /'film-send', 'Send to engine', \{ disabled: true \}/);
   assert.ok(existsSync(new URL('editor/src/filmsend.mjs', dir)) && existsSync(new URL('editor/src/filmsend-alibaba.mjs', dir)));
@@ -309,7 +309,7 @@ test('the Film panel is wired in: mount point, editor.js mounts it, it imports o
 test('Film send: the panel reaches the router only through the page bridge, stores no key or token, and the router contract sits in one adapter file', () => {
   const js = read('editor/film-panel.js').replace(/\/\/.*$/gm, '');
   assert.equal((js.match(/window\.SyokOpenWorldBridge/g) || []).length, 1, 'one bridge reference');
-  assert.equal((js.match(/\bbridge\(\)\.api\(|\bb\.api\(/g) || []).length, 2, 'exactly two bridge calls: start and poll');
+  assert.equal((js.match(/\bbridge\(\)\.api\(|\bb\.api\(/g) || []).length, 3, 'exactly three bridge calls: start, poll and the clip upload');
   assert.ok(!/localStorage|document\.cookie|Authorization|authHeader|accessToken|Bearer/.test(js), 'no token handling in the panel');
   assert.deepEqual([...js.matchAll(/(?:sessionStorage)\.(\w+)\(([^,)]*)/g)].map((m) => m[1] + ' ' + m[2]), ['getItem USED_KEY', 'setItem USED_KEY']);
   for (const f of ['editor/src/filmsend.mjs', 'editor/src/filmsend-alibaba.mjs']) assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|localStorage|sessionStorage)\b|import\s*\(/.test(read(f).replace(/\/\/.*$/gm, '')), f);
@@ -318,4 +318,14 @@ test('Film send: the panel reaches the router only through the page bridge, stor
   assert.match(read('editor/src/filmsend-alibaba.mjs'), /START_PATH = '\/v1\/qwen\/repaint'/);
   // the policy is unchanged: the router host the bridge already uses is the only connect-src addition ever needed, and none was added
   assert.ok(/id="film-panel"/.test(read('index.html')));
+});
+test('Clip upload: the router path lives only in clipupload.mjs, the panel uses the bridge only, the recorder keeps the clip in memory and never uploads', () => {
+  const js = read('editor/film-panel.js').replace(/\/\/.*$/gm, ''), rec = read('editor/recorder.js').replace(/\/\/.*$/gm, '');
+  assert.match(read('editor/src/clipupload.mjs'), /UPLOAD_PATH = '\/v1\/store\/files'/);
+  assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|localStorage|sessionStorage)\b|import\s*\(/.test(read('editor/src/clipupload.mjs').replace(/\/\/.*$/gm, '')));
+  assert.ok(!/\bhttps?:\/\//.test(read('editor/src/clipupload.mjs').replace(/\/\/.*$/gm, '')));
+  assert.match(js, /id: ?'film-upload'|btn\('film-upload', 'Upload clip'/);
+  assert.match(rec, /dispatchEvent\(new CustomEvent\('syok-clip-ready'/);
+  assert.ok(!/bridge|\.api\(/i.test(rec), 'the recorder never talks to the router');
+  assert.ok(!/localStorage|sessionStorage|indexedDB/.test(js.replace(/sessionStorage\.(get|set)Item\(USED_KEY/g, '')), 'the clip is never stored by the panel');
 });

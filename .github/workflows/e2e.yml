@@ -68,6 +68,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node filmsend.mjs
+      - name: Run Film clip upload e2e (Upload clip through a fake bridge and fake local router, link filled, errors in plain words, nothing sent to Alibaba; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node clipupload.mjs
       - name: Run Share and remix e2e (link round trip; proxy proves the fragment is never sent; no network)
         working-directory: test/e2e
         env:
