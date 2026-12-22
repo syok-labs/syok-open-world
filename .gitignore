@@ -1,2 +1,4 @@
 node_modules/
 results.json
+test/e2e/out/
+test/e2e/node_modules/
