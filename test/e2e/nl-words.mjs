@@ -16,7 +16,7 @@ const steps = [
     const before = await shapes(page); assert.ok(before > 0);
     await page.fill("#nl-input", "add a lighthouse");
     await page.press("#nl-input", "Enter");
-    await page.waitForFunction(() => /^Done: 1 change\. Undo reverses it\.$/.test(document.getElementById("nl-status").textContent));
+    await page.waitForFunction(() => /^Done: 1 change in \d+\.\d s\. Undo reverses it\.$/.test(document.getElementById("nl-status").textContent));
     const after = await shapes(page); assert.ok(after > before, `shapes ${before} -> ${after}`);
     assert.equal(await page.inputValue("#nl-input"), "");
     await page.click("#undo");
