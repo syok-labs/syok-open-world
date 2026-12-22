@@ -168,7 +168,7 @@ export function extrudeFootprint(ring, tags = {}, opts) {
 /* ---------- credit lines ---------- */
 export const OSM_ATTRIBUTION = 'OpenStreetMap contributors';
 export const OSM_LICENCE = 'ODbL 1.0';
-export const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
+export const OSM_COPYRIGHT_URL = 'www.openstreetmap.org/copyright';
 // Standard credit line for OpenStreetMap-derived data.
 export const osmCreditLine = () => `© ${OSM_ATTRIBUTION}. Data under the Open Database Licence (${OSM_LICENCE}): ${OSM_COPYRIGHT_URL}`;
 export const isOsmCreditLine = (s) => typeof s === 'string' && s.includes(OSM_ATTRIBUTION) && s.includes('ODbL');
