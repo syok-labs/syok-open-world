@@ -196,6 +196,16 @@ const steps = [
     assert.deepEqual(log, [], "not one request was made");
     await page.fill("#area-lat", "3.1390"); await page.fill("#area-lon", "101.6869"); await page.fill("#area-side", "500");
   } },
+  { name: "a city picked in the search box (syok:area-picked) fills the Area fields and makes no request; junk events change nothing", async run({ page, assert }) {
+    reset();
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent("syok:area-picked", { detail: { lat: 51.50735, lon: -0.12776, name: "London, GB" } })));
+    assert.equal(await page.inputValue("#area-lat"), "51.5074"); assert.equal(await page.inputValue("#area-lon"), "-0.1278");
+    assert.match(await page.textContent("#area-status"), /London, GB: latitude and longitude filled in/);
+    await page.evaluate(() => { document.dispatchEvent(new CustomEvent("syok:area-picked", { detail: { lat: "x", lon: null } })); document.dispatchEvent(new CustomEvent("syok:area-picked")); });
+    assert.equal(await page.inputValue("#area-lat"), "51.5074");
+    assert.deepEqual(log, [], "picking a city downloads nothing");
+    await page.fill("#area-lat", "3.1390"); await page.fill("#area-lon", "101.6869");
+  } },
   { name: "the connect-src policy blocks any address that is not on the list, even from page code", async run({ page, assert }) {
     reset();
     const r = await page.evaluate(() => fetch("https://example.com/").then(() => "reached", (e) => "blocked: " + e.message));

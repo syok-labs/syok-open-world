@@ -31,6 +31,14 @@ export function mountAreaPanel({ app, say }) {
     el('div', { className: 'bar' }, field('Replace the ground and buildings now in the world', clear), go), status, credit);
   root.append(box);
 
+  // The city search box (cities-box.js) announces a picked city; only the two fields are filled, nothing is loaded until the button is pressed.
+  document.addEventListener('syok:area-picked', (ev) => {
+    const d = ev.detail;
+    if (!d || !Number.isFinite(d.lat) || !Number.isFinite(d.lon)) return;
+    lat.value = String(Math.round(d.lat * 1e4) / 1e4); lon.value = String(Math.round(d.lon * 1e4) / 1e4);
+    status.textContent = `${typeof d.name === 'string' ? d.name : 'The chosen place'}: latitude and longitude filled in. Press "Load this area" to download it.`; status.dataset.state = 'idle';
+  });
+
   let busy = false;
   const show = (state, text) => { status.textContent = text; status.dataset.state = state; };
   go.addEventListener('click', async () => {

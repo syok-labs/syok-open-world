@@ -10,7 +10,6 @@ import { collectCredits } from '../geo.mjs';
 import { GNM_CREDIT } from '../face.mjs';
 import { DEFAULT_SKY } from '../sky.mjs';
 import { TERRAIN_ID, TERRAIN_KIND, heightRange, validateTerrain } from '../terrain.mjs';
-import { collectCredits } from '../geo.mjs';
 
 export const SAVE_NAME = 'syok-open-world-project';
 export const DEFAULT_TEMPLATE = 'seaside_town';

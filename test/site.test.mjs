@@ -236,13 +236,16 @@ test('the city data text carries no web address or script of its own and credits
   assert.match(js.split('\n')[0], /GeoNames, CC BY 4\.0/);
   assert.equal(js.split('\n').length, 3);
   assert.ok(!/<\/?script/i.test(js));
+});
 // ---- Phase 3: map loading (docs/phase3-map-loading.md, section c) ----
 const FORBIDDEN_API = /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/;
 const ROUTER = 'https://syok-ai-router.hosehmanagement.workers.dev';
 test('mapload.js is the only file that fetches map data, and it follows the fetch rules exactly', () => {
   for (const f of ours) {
     if (f === 'editor/mapload.js' || f === 'bridge.js' || f === 'editor/recorder.js') continue; // bridge.js calls the router; recorder.js has its own exact test
-    assert.ok(!FORBIDDEN_API.test(read(f)), f + ' must not call the network');
+    // faces.js has one pinned same-origin dynamic import of the head model (checked by its own tests); it still may not use any network API
+    const re = f === 'editor/faces.js' ? /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b/ : FORBIDDEN_API;
+    assert.ok(!re.test(read(f)), f + ' must not call the network');
   }
   const t = read('editor/mapload.js');
   assert.equal((t.match(/\bfetch\s*\(/g) || []).length, 1, 'exactly one fetch call');
