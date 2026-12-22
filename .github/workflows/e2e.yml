@@ -9,7 +9,7 @@ permissions:
 jobs:
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,6 +33,16 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node guide.mjs
+      - name: Run recorder e2e (Starter shoot, Record, MP4 checks with ffprobe; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node record.mjs
+      - name: Run recorder fallback e2e (no video encoder, PNG frames zip)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node record.mjs fallback
       - uses: actions/upload-artifact@v4
         if: always()
         with:

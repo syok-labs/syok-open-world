@@ -1,0 +1,143 @@
+// Recorder (browser layer): renders the current world's shoot frame by frame with three.js and writes an MP4 with the
+// vendored Mediabunny (site/vendor/mediabunny, loaded only when Record is pressed). No network use: everything stays in the page.
+// The pure parts (shoot from world, starter shoot, frame states, camera-path file, depth range, zip) are in ./src/recorder-ui.mjs.
+import * as THREE from 'three';
+import { shootFromWorld, starterShootOps, frameStates, frameSize, cameraPathFile, depthRangeFor, codecMessage, frameFileName, zipStore, CLIP_NAME, DEPTH_NAME, PATH_NAME, CODEC_LADDER } from './src/recorder-ui.mjs';
+
+const $ = (id) => document.getElementById(id);
+const nextTurn = () => new Promise((r) => setTimeout(r, 0));
+const MEDIABUNNY = '../vendor/mediabunny/mediabunny.min.mjs';
+
+function download(name, bytes, type) {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 20000);
+}
+
+// Depth material: grey = 1 - clamp((z - near) / (far - near)), z = distance along the viewing axis, near is white (8-bit on the canvas).
+function depthMaterial(near, far) {
+  return new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, toneMapped: false, uniforms: { uNear: { value: near }, uFar: { value: far } },
+    vertexShader: 'varying float vZ; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform float uNear; uniform float uFar; varying float vZ; void main() { float d = clamp((vZ - uNear) / (uFar - uNear), 0.0, 1.0); gl_FragColor = vec4(vec3(1.0 - d), 1.0); }'
+  });
+}
+
+export function mountRecorder({ app, scene }) {
+  const btnStarter = $('starter-shoot'), btnRecord = $('record'), btnFrames = $('record-frames'), bar = $('record-progress'), note = $('record-status');
+  if (!btnStarter || !btnRecord) return;
+  let busy = false;
+  const say = (msg, ok = true) => { note.textContent = msg; note.dataset.ok = String(ok); };
+  const lock = (on) => { busy = on; btnStarter.disabled = on; btnRecord.disabled = on; btnFrames.disabled = on; bar.hidden = !on; if (!on) bar.value = 0; };
+  const progress = (label, i, n) => { bar.max = n; bar.value = i; say(`${label}: frame ${i} of ${n}`); };
+
+  btnStarter.addEventListener('click', () => {
+    if (busy) return;
+    try {
+      const world = app.nlStore().getWorld();
+      const { ops, added, kept } = starterShootOps(world);
+      app.nlStore().apply(ops);
+      say(`Starter shoot ready: ${added.length} camera${added.length === 1 ? '' : 's'} added${kept.length ? ` (${kept.join(', ')} already there, kept)` : ''}, 10 seconds, 24 frames a second, three cuts. Press Record.`);
+    } catch (e) { say(`Could not set up the starter shoot: ${e.message}`, false); }
+  });
+
+  // Draws one frame of the shoot with a fresh renderer; helper lines are hidden while drawing and put back after.
+  function makeDrawer(width, height, antialias, depth) {
+    const canvas = document.createElement('canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(1); renderer.setSize(width, height, false);
+    const cam = new THREE.PerspectiveCamera(50, width / height, 0.1, 1000);
+    const hidden = [];
+    scene.traverse((o) => { if ((o.isLine || o.isLineSegments || o.isGridHelper || o.userData.helper) && o.visible) { hidden.push(o); } });
+    const saved = { bg: scene.background, override: scene.overrideMaterial, fog: scene.fog };
+    for (const o of hidden) o.visible = false;
+    if (depth) { scene.background = new THREE.Color(0x000000); scene.fog = null; scene.overrideMaterial = depthMaterial(depth.near, depth.far); }
+    return {
+      canvas,
+      draw(s, shootCam) {
+        cam.fov = s.vfov; cam.near = shootCam.near; cam.far = shootCam.far; cam.updateProjectionMatrix();
+        cam.position.set(...s.position); cam.lookAt(...s.target);
+        renderer.render(scene, cam);
+      },
+      done() {
+        scene.overrideMaterial?.dispose?.();
+        scene.background = saved.bg; scene.overrideMaterial = saved.override; scene.fog = saved.fog;
+        for (const o of hidden) o.visible = true;
+        renderer.dispose();
+      }
+    };
+  }
+
+  const sceneBounds = () => { const b = new THREE.Box3().setFromObject(scene); return b.isEmpty() ? { min: [-1, 0, -1], max: [1, 1, 1] } : { min: b.min.toArray(), max: b.max.toArray() }; };
+
+  async function encodePass(mb, codec, label, shoot, states, size, depth) {
+    const drawer = makeDrawer(size.width, size.height, !depth, depth);
+    try {
+      const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() });
+      const source = new mb.CanvasSource(drawer.canvas, { codec, quality: mb.QUALITY_HIGH });
+      output.addVideoTrack(source, { frameRate: shoot.fps });
+      await output.start();
+      for (const f of states) {
+        drawer.draw(f, shoot.cameras.find((c) => c.id === f.camera));
+        await source.add(f.t, f.duration, f.keyFrame ? { keyFrame: true } : undefined);
+        progress(label, f.index + 1, states.length);
+        if (f.index % 8 === 7) await nextTurn();
+      }
+      source.close();
+      await output.finalize();
+      return new Uint8Array(output.target.buffer);
+    } finally { drawer.done(); }
+  }
+
+  btnRecord.addEventListener('click', async () => {
+    if (busy) return;
+    lock(true); btnFrames.hidden = true;
+    try {
+      const shoot = shootFromWorld(app.nlStore().getWorld());
+      const { states } = frameStates(shoot);
+      const size = frameSize(shoot);
+      say('Loading the video writer...');
+      const mb = await import(MEDIABUNNY);
+      const codec = await mb.getFirstEncodableVideoCodec(CODEC_LADDER, { width: size.width, height: size.height });
+      if (!codec) { say(codecMessage(null), false); btnFrames.hidden = false; return; }
+      const depth = depthRangeFor(shoot, sceneBounds());
+      const clip = await encodePass(mb, codec, 'Colour clip', shoot, states, size, null);
+      download(CLIP_NAME, clip, 'video/mp4');
+      const depthClip = await encodePass(mb, codec, 'Depth clip', shoot, states, size, depth);
+      await nextTurn(); download(DEPTH_NAME, depthClip, 'video/mp4');
+      const cp = cameraPathFile(shoot);
+      await nextTurn(); download(PATH_NAME, cp.text, 'application/json');
+      document.documentElement.dataset.recorded = JSON.stringify({ codec, frames: states.length, fps: shoot.fps, width: size.width, height: size.height, clipBytes: clip.length, depthBytes: depthClip.length, depthNear: depth.near, depthFar: depth.far });
+      say(`${codecMessage(codec)} Saved "${CLIP_NAME}", "${DEPTH_NAME}" (near is white, 8-bit, ${Math.round(depth.near * 100) / 100} to ${Math.round(depth.far * 100) / 100} m) and "${PATH_NAME}".${depth.warning ? ' ' + depth.warning : ''}`);
+    } catch (e) { say(`Recording stopped: ${e.message}`, false); }
+    finally { lock(false); }
+  });
+
+  btnFrames.addEventListener('click', async () => {
+    if (busy) return;
+    lock(true);
+    try {
+      const shoot = shootFromWorld(app.nlStore().getWorld());
+      const { states } = frameStates(shoot);
+      const size = frameSize(shoot);
+      const drawer = makeDrawer(size.width, size.height, true, null);
+      const files = [];
+      try {
+        for (const f of states) {
+          drawer.draw(f, shoot.cameras.find((c) => c.id === f.camera));
+          const blob = await new Promise((res, rej) => drawer.canvas.toBlob((b) => (b ? res(b) : rej(new Error('could not make a PNG'))), 'image/png'));
+          files.push({ name: frameFileName(f.index, states.length), data: new Uint8Array(await blob.arrayBuffer()) });
+          progress('PNG frames', f.index + 1, states.length);
+          if (f.index % 8 === 7) await nextTurn();
+        }
+      } finally { drawer.done(); }
+      files.push({ name: PATH_NAME, data: new TextEncoder().encode(cameraPathFile(shoot).text) });
+      const zip = zipStore(files);
+      download('Whitebox frames.zip', zip, 'application/zip');
+      document.documentElement.dataset.recordedFrames = JSON.stringify({ frames: states.length, zipBytes: zip.length });
+      say(`Saved "Whitebox frames.zip": ${states.length} PNG frames and the camera path. Import them in any video tool at ${shoot.fps} frames a second.`);
+    } catch (e) { say(`Could not save the frames: ${e.message}`, false); }
+    finally { lock(false); }
+  });
+}
