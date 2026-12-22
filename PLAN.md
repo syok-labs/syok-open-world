@@ -21,7 +21,7 @@ One list, one status per item, with evidence. Status: done (proven), in progress
 | Splat and mesh depth occlusion | done | PR #12, test/scene/occlusion.mjs, runs in scene.yml on SwiftShader. Same camera, only depth order swapped: mesh in front hides the splat (green), splat in front hides the mesh (magenta). Red proof: a swapped expectation fails with exit 1. Limit: dense opaque splat sheet only; sparse or translucent splats are alpha-blended and not depth-written, so a mesh shows through them (not tested). |
 | Frame time on a real weak laptop | not started | Needs a real weak laptop; software render numbers do not count. Frame time is tested on the owner's machine once Phase 1 has an editor to measure. |
 | Trial 1: twenty varied sentences each give a usable scene (one week, stop rule) | in progress | One-day run above passes on valid operations. The week-long trial and judging scene quality by eye are still to do. |
-| Trial 2: captured place stays recognisable after a video engine repaints a whitebox shot (one week, stop rule) | not started | |
+| Trial 2: captured place stays recognisable after a video engine repaints a whitebox shot (one week, stop rule) | designed, not run | docs/trial-2.md: Wan 2.1 VACE default (LTX optional), 12 clips, edge/structure scores plus a blind by-eye table for Lau, numeric pass bar P1 to P6 fixed before any run, stop rules R1 to R6, US$5 hard ceiling (planned US$0 on Modal free credit). Nothing generated or paid. Open: the place, the whitebox, thresholds are proposals awaiting Lau's confirmation. |
 | Trademark search by a professional before the name is fixed | not started | owner's call |
 
 ## Phase 1: Build from words
@@ -29,5 +29,7 @@ One list, one status per item, with evidence. Status: done (proven), in progress
 | Item | Status | Evidence |
 |---|---|---|
 | Save and export: world to GLB, save/load to the user's own storage | in progress | src/glb.mjs, src/storage.mjs, test/glb.test.mjs, test/storage.test.mjs (PR open, not merged). GLB checked by an in-test parser and by the official gltf-validator (0 errors, 0 warnings). Not yet: opened in a viewer or Blender, wired to an editor UI. |
+| Phase 1: terrain brushes and sky/weather (pure modules) | in progress | src/terrain.mjs, src/sky.mjs, ops terrain_create and terrain_brush; test/terrain.test.mjs, test/sky.test.mjs (PR #19, merged). Not wired to any editor or renderer yet. |
+| 30+ parametric object kinds and 10 starting templates | in progress (PR #18, merged) | src/kinds.mjs (30 kinds, pure functions, clamped params, stated bound), src/templates.mjs (10 templates), test/kinds.test.mjs. Parts are simple primitives; not yet rendered in a browser. |
 
 Phases 1 to 9 follow the masterplan; items are added here when their phase starts.

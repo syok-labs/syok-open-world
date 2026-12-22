@@ -1,0 +1,153 @@
+// Parametric object kinds. Each kind is a pure function: params -> list of primitive parts.
+// Part: { shape: 'box'|'cylinder'|'cone'|'sphere'|'plane', size:[x,y,z], offset:[x,y,z], colour:'#rrggbb' }
+//  - size is the full extent on each axis (cylinder/cone/sphere: diameter, height, diameter; plane: [w,0,d]).
+//  - offset is the CENTRE of the part, relative to the object origin (origin is on the ground, y up).
+// Stated bound for every kind at any clamped params: |x| <= 60, |z| <= 60, 0 <= y <= 80 (units: metres).
+export const BOUND = { x: 60, z: 60, yMin: 0, yMax: 80 };
+export const SHAPES = ['box', 'cylinder', 'cone', 'sphere', 'plane'];
+
+const P = (name, min, def, max) => ({ name, min, default: def, max });
+const C = { wall: '#d9c9a8', roof: '#8b3a2f', wood: '#8a5a33', stone: '#8d9096', dark: '#3b3f45', leaf: '#3f7d3a', water: '#3a78b5',
+  white: '#f2f2f2', red: '#c0392b', yellow: '#e8c547', metal: '#6c7a89', grass: '#6aa84f', sand: '#d8c690', glass: '#9fd3e6', blue: '#2e5fa8' };
+const part = (shape, size, offset, colour) => ({ shape, size, offset, colour });
+const box = (w, h, d, x, y, z, c) => part('box', [w, h, d], [x, y + h / 2, z], c);          // y = bottom
+const cyl = (dia, h, x, y, z, c) => part('cylinder', [dia, h, dia], [x, y + h / 2, z], c);
+const cone = (dia, h, x, y, z, c) => part('cone', [dia, h, dia], [x, y + h / 2, z], c);
+const ball = (dia, x, y, z, c) => part('sphere', [dia, dia, dia], [x, y + dia / 2, z], c);
+const plane = (w, d, x, y, z, c) => part('plane', [w, 0, d], [x, y, z], c);
+
+export const KINDS = {};
+function def(name, description, params, build) { KINDS[name] = { name, description, params, build }; }
+
+def('house', 'Small house with pitched roof, door and two windows.', [P('width', 3, 8, 30), P('depth', 3, 6, 30), P('height', 2, 3, 12), P('roofHeight', 0.5, 2, 8)],
+  (p) => [box(p.width, p.height, p.depth, 0, 0, 0, C.wall),
+    cone(Math.hypot(p.width, p.depth), p.roofHeight, 0, p.height, 0, C.roof),
+    box(Math.min(1.2, p.width / 3), Math.min(2, p.height * 0.8), 0.1, 0, 0, p.depth / 2, C.wood),
+    box(0.8, 0.8, 0.1, -p.width / 3, p.height * 0.45, p.depth / 2, C.glass), box(0.8, 0.8, 0.1, p.width / 3, p.height * 0.45, p.depth / 2, C.glass)]);
+
+def('tower', 'Round stone tower with a conical cap.', [P('radius', 1, 3, 12), P('height', 4, 15, 60), P('capHeight', 1, 4, 15)],
+  (p) => [cyl(p.radius * 2, p.height, 0, 0, 0, C.stone), cone(p.radius * 2.4, p.capHeight, 0, p.height, 0, C.roof)]);
+
+def('bridge', 'Flat bridge along x with side rails and two piers.', [P('length', 4, 20, 60), P('width', 1, 4, 12), P('height', 0.5, 2, 10)],
+  (p) => [box(p.length, 0.4, p.width, 0, p.height, 0, C.stone),
+    box(p.length, 0.6, 0.2, 0, p.height + 0.4, p.width / 2 - 0.1, C.wood), box(p.length, 0.6, 0.2, 0, p.height + 0.4, -p.width / 2 + 0.1, C.wood),
+    box(1, p.height, p.width, -p.length / 2 + 0.5, 0, 0, C.stone), box(1, p.height, p.width, p.length / 2 - 0.5, 0, 0, C.stone)]);
+
+def('road', 'Flat road strip along x with a centre line.', [P('length', 2, 30, 100), P('width', 1, 5, 20)],
+  (p) => [plane(p.length, p.width, 0, 0.02, 0, C.dark), plane(p.length, Math.min(0.2, p.width / 4), 0, 0.04, 0, C.yellow)]);
+
+def('tree', 'Tree: trunk and round or conical crown.', [P('height', 1, 6, 30), P('crownRadius', 0.5, 2, 10), P('conifer', 0, 0, 1)],
+  (p) => { const t = p.height * 0.35; return [cyl(Math.max(0.2, p.height * 0.06), t, 0, 0, 0, C.wood),
+    p.conifer >= 0.5 ? cone(p.crownRadius * 2, p.height - t * 0.6, 0, t * 0.6, 0, C.leaf) : ball(p.crownRadius * 2, 0, t, 0, C.leaf)]; });
+
+def('lighthouse', 'Tapered tower with lamp room and cap.', [P('height', 6, 25, 70), P('radius', 1, 3, 8)],
+  (p) => [cone(p.radius * 2, p.height, 0, 0, 0, C.white), cyl(p.radius * 1.2, 1.5, 0, p.height, 0, C.yellow), cone(p.radius * 1.6, 1.5, 0, p.height + 1.5, 0, C.red),
+    cyl(p.radius * 2.1, 1, 0, p.height * 0.5, 0, C.red)]);
+
+def('pier', 'Harbour pier along x with posts.', [P('length', 4, 20, 60), P('width', 1, 3, 10), P('height', 0.3, 1, 3)],
+  (p) => { const parts = [box(p.length, 0.3, p.width, 0, p.height, 0, C.wood)];
+    for (let i = 0; i < 5; i++) { const x = -p.length / 2 + 0.3 + (i * (p.length - 0.6)) / 4;
+      parts.push(cyl(0.3, p.height, x, 0, p.width / 2 - 0.2, C.dark), cyl(0.3, p.height, x, 0, -p.width / 2 + 0.2, C.dark)); }
+    return parts; });
+
+def('boat', 'Small boat: hull, cabin and mast.', [P('length', 2, 6, 30), P('width', 1, 2, 8), P('mastHeight', 0, 4, 20)],
+  (p) => [box(p.length, 0.8, p.width, 0, 0, 0, C.blue), box(p.length * 0.3, 0.8, p.width * 0.7, -p.length * 0.1, 0.8, 0, C.white),
+    ...(p.mastHeight > 0.5 ? [cyl(0.15, p.mastHeight, p.length * 0.25, 0.8, 0, C.wood)] : [])]);
+
+def('wall', 'Wall segment along x with a cap.', [P('length', 1, 10, 60), P('height', 0.5, 3, 12), P('thickness', 0.2, 0.6, 3)],
+  (p) => [box(p.length, p.height, p.thickness, 0, 0, 0, C.stone), box(p.length, 0.2, p.thickness * 1.2, 0, p.height, 0, C.dark)]);
+
+def('fence', 'Picket fence along x.', [P('length', 1, 8, 40), P('height', 0.4, 1.2, 4), P('posts', 2, 5, 20)],
+  (p) => { const n = Math.round(p.posts); const parts = [box(p.length, 0.1, 0.08, 0, p.height * 0.7, 0, C.wood), box(p.length, 0.1, 0.08, 0, p.height * 0.3, 0, C.wood)];
+    for (let i = 0; i < n; i++) parts.push(box(0.12, p.height, 0.12, -p.length / 2 + (i * p.length) / (n - 1), 0, 0, C.wood));
+    return parts; });
+
+def('lamp_post', 'Street lamp.', [P('height', 1.5, 4, 12)],
+  (p) => [cyl(0.15, p.height, 0, 0, 0, C.dark), ball(0.5, 0, p.height, 0, C.yellow)]);
+
+def('bench', 'Park bench.', [P('length', 0.8, 1.6, 4)],
+  (p) => [box(p.length, 0.1, 0.5, 0, 0.45, 0, C.wood), box(p.length, 0.5, 0.08, 0, 0.55, -0.25, C.wood), box(0.1, 0.45, 0.45, -p.length / 2 + 0.1, 0, 0, C.dark), box(0.1, 0.45, 0.45, p.length / 2 - 0.1, 0, 0, C.dark)]);
+
+def('car', 'Simple car with four wheels.', [P('length', 2, 4.2, 12), P('width', 1, 1.8, 4), P('bodyColour', 0, 0, 2)],
+  (p) => { const col = [C.red, C.blue, C.white][Math.round(p.bodyColour)];
+    const parts = [box(p.length, 0.7, p.width, 0, 0.35, 0, col), box(p.length * 0.5, 0.6, p.width * 0.9, -p.length * 0.05, 1.05, 0, C.glass)];
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(part('cylinder', [0.7, 0.3, 0.7], [sx * p.length * 0.3, 0.35, sz * p.width / 2], C.dark));
+    return parts; });
+
+def('rock', 'Boulder.', [P('radius', 0.2, 1, 8), P('flatten', 0.3, 0.7, 1)],
+  (p) => [part('sphere', [p.radius * 2, p.radius * 2 * p.flatten, p.radius * 2], [0, p.radius * p.flatten, 0], C.stone)]);
+
+def('hill_marker', 'Low grassy mound marking a hill.', [P('radius', 2, 10, 40), P('height', 0.5, 3, 20)],
+  (p) => [part('sphere', [p.radius * 2, p.height, p.radius * 2], [0, p.height / 2, 0], C.grass)]);
+
+def('pond', 'Pond: flat water disc with a stone rim.', [P('radius', 1, 5, 25)],
+  (p) => [cyl(p.radius * 2.2, 0.1, 0, 0, 0, C.stone), cyl(p.radius * 2, 0.12, 0, 0, 0, C.water)]);
+
+def('tent', 'Tent: cone with a door flap.', [P('radius', 1, 2, 8), P('height', 1, 2.5, 8)],
+  (p) => [cone(p.radius * 2, p.height, 0, 0, 0, C.yellow), box(p.radius * 0.5, p.height * 0.5, 0.05, 0, 0, p.radius * 0.6, C.dark)]);
+
+def('shop', 'Shop with awning and big window.', [P('width', 4, 8, 25), P('depth', 4, 8, 25), P('height', 3, 4, 10)],
+  (p) => [box(p.width, p.height, p.depth, 0, 0, 0, C.wall), box(p.width, 0.2, 1.5, 0, p.height * 0.7, p.depth / 2 + 0.75, C.red),
+    box(p.width * 0.6, p.height * 0.4, 0.1, 0, 0.5, p.depth / 2, C.glass), box(p.width, 0.3, p.depth, 0, p.height, 0, C.dark)]);
+
+def('warehouse', 'Large warehouse with low roof and big door.', [P('width', 8, 20, 50), P('depth', 8, 14, 50), P('height', 4, 6, 15)],
+  (p) => [box(p.width, p.height, p.depth, 0, 0, 0, C.metal), cone(Math.hypot(p.width, p.depth), 1.5, 0, p.height, 0, C.dark), box(Math.min(5, p.width / 2), Math.min(4, p.height * 0.8), 0.1, 0, 0, p.depth / 2, C.dark)]);
+
+def('stairs', 'Staircase rising along z.', [P('steps', 2, 8, 30), P('stepHeight', 0.1, 0.2, 0.5), P('stepDepth', 0.2, 0.3, 1), P('width', 0.6, 1.5, 6)],
+  (p) => { const n = Math.round(p.steps); const parts = [];
+    for (let i = 0; i < n; i++) parts.push(box(p.width, p.stepHeight * (i + 1), p.stepDepth, 0, 0, i * p.stepDepth, C.stone));
+    return parts; });
+
+def('door', 'Door in a frame.', [P('width', 0.6, 1, 4), P('height', 1.5, 2.1, 5)],
+  (p) => [box(0.1, p.height, 0.15, -p.width / 2 - 0.05, 0, 0, C.wood), box(0.1, p.height, 0.15, p.width / 2 + 0.05, 0, 0, C.wood),
+    box(p.width + 0.2, 0.1, 0.15, 0, p.height, 0, C.wood), box(p.width, p.height, 0.06, 0, 0, 0, C.red)]);
+
+def('window_frame', 'Window with frame and glass.', [P('width', 0.4, 1, 4), P('height', 0.4, 1.2, 4)],
+  (p) => [box(p.width + 0.2, p.height + 0.2, 0.1, 0, 0, 0, C.white), box(p.width, p.height, 0.12, 0, 0.1, 0, C.glass)]);
+
+def('roof', 'Pitched roof only.', [P('width', 2, 8, 40), P('depth', 2, 6, 40), P('height', 0.5, 2, 12)],
+  (p) => [cone(Math.hypot(p.width, p.depth), p.height, 0, 0, 0, C.roof)]);
+
+def('column', 'Stone column with base and capital.', [P('radius', 0.2, 0.5, 3), P('height', 1, 5, 25)],
+  (p) => [box(p.radius * 3, 0.3, p.radius * 3, 0, 0, 0, C.stone), cyl(p.radius * 2, p.height, 0, 0.3, 0, C.white), box(p.radius * 3, 0.3, p.radius * 3, 0, p.height + 0.3, 0, C.stone)]);
+
+def('arch', 'Arch: two pillars and a lintel.', [P('width', 2, 5, 20), P('height', 2, 5, 20), P('thickness', 0.4, 1, 4)],
+  (p) => [box(p.thickness, p.height, p.thickness, -p.width / 2, 0, 0, C.stone), box(p.thickness, p.height, p.thickness, p.width / 2, 0, 0, C.stone),
+    box(p.width + p.thickness, p.thickness, p.thickness, 0, p.height, 0, C.stone)]);
+
+def('container', 'Shipping container.', [P('length', 3, 12, 20), P('width', 1.5, 2.4, 4), P('height', 1.5, 2.6, 4), P('colourIndex', 0, 0, 2)],
+  (p) => [box(p.length, p.height, p.width, 0, 0, 0, [C.red, C.blue, C.yellow][Math.round(p.colourIndex)])]);
+
+def('crane', 'Harbour crane: tower, jib and hook line.', [P('height', 6, 20, 60), P('jibLength', 4, 15, 55)],
+  (p) => [box(1.2, p.height, 1.2, 0, 0, 0, C.yellow), box(p.jibLength, 0.8, 0.8, p.jibLength / 2, p.height, 0, C.yellow), box(0.05, p.height * 0.4, 0.05, p.jibLength * 0.9, p.height * 0.6, 0, C.dark)]);
+
+def('sign', 'Sign board on a post.', [P('width', 0.5, 1.5, 6), P('height', 0.3, 0.8, 3), P('postHeight', 0.5, 2, 6)],
+  (p) => [cyl(0.12, p.postHeight, 0, 0, 0, C.wood), box(p.width, p.height, 0.08, 0, p.postHeight, 0, C.white)]);
+
+def('flag', 'Flag on a pole.', [P('poleHeight', 2, 6, 25), P('flagWidth', 0.5, 1.5, 6)],
+  (p) => [cyl(0.1, p.poleHeight, 0, 0, 0, C.metal), box(p.flagWidth, p.flagWidth * 0.6, 0.03, p.flagWidth / 2 + 0.05, p.poleHeight * 0.75, 0, C.red)]);
+
+def('bush', 'Low round bush.', [P('radius', 0.3, 0.8, 4)],
+  (p) => [ball(p.radius * 2, 0, 0, 0, C.leaf)]);
+
+export const KIND_NAMES = Object.keys(KINDS);
+// Names already used elsewhere in the repo that are not parametric kinds themselves.
+export const ALIASES = { building: 'house' };
+
+export function clampParams(kind, params = {}) {
+  const k = KINDS[ALIASES[kind] ?? kind];
+  if (!k) throw new Error(`unknown kind "${kind}"`);
+  const out = {};
+  for (const s of k.params) {
+    let v = Number(params?.[s.name]);
+    if (!Number.isFinite(v)) v = s.default;
+    out[s.name] = Math.min(s.max, Math.max(s.min, v));
+  }
+  return out;
+}
+
+export function buildKind(kind, params = {}) {
+  const k = KINDS[ALIASES[kind] ?? kind];
+  if (!k) throw new Error(`unknown kind "${kind}"`);
+  return k.build(clampParams(kind, params));
+}
