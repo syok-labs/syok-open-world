@@ -1,0 +1,10 @@
+Syok Open World
+Copyright 2026 Syok Labs and contributors.
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Planned base: Blockout by Sam Wasserman (Apache-2.0),
+https://github.com/wassermanproductions/blockout
+No Blockout code is in this repository yet. When it is added, Blockout's own
+NOTICE text is copied into this file and the credit to its author is kept in
+the documentation and on a credits screen.
