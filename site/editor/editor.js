@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
 import { mountPanels } from './panels.js';
+import { mountGuide } from './guide.js';
 import { createNl } from './src/nl.mjs';
 import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { createVoice } from './src/voice.mjs';
@@ -20,6 +21,7 @@ try { adapter = localStorageAdapter(window.localStorage); window.localStorage.ge
 catch (e) { adapter = memoryAdapter(); storageNote = ' Saving to this browser is blocked here, so saves last only until you close the page.'; }
 
 const app = createEditorApp({ adapter, template: DEFAULT_TEMPLATE });
+mountGuide({ app, adapter, say }); // first-run tour + keyboard shortcuts; wraps app actions before any button is wired
 
 // ---- controls ----
 const picker = $('template');

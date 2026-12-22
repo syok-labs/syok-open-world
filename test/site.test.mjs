@@ -19,7 +19,7 @@ const URL_RE = /(?:https?:)?\/\/[^\s"')<>]+/g;
 test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'editor', 'vendor'].sort());
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['editor.js', 'panels.js', 'src']);
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['editor.js', 'guide.js', 'panels.js', 'src']);
   assert.deepEqual(vendorFiles, ['vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
@@ -68,7 +68,7 @@ test('browser code imports pure modules from site files only', () => {
   const src = read('editor/editor.js');
   const specs = [...src.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
   assert.ok(specs.length >= 3);
-  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
+  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
   for (const f of copies) for (const m of read(f).matchAll(/from\s+'(\.[^']+)'/g)) {
     const target = new URL(m[1], new URL(f, dir)).pathname;
     assert.ok(target.includes('/site/editor/src/') && existsSync(target), `${f} imports ${m[1]}`);
@@ -113,4 +113,15 @@ test('forbidden words absent', () => {
   assert.ok(!/testimonial/i.test(t));
   assert.ok(!/new in/i.test(t));
   assert.ok(!/\bv?\d+\.\d+\.\d+\b/.test(t), 'version number');
+});
+test('first-run tour mounts in the page with a live region, a skip button and a show-again link; site files import only site files', () => {
+  const h = read('index.html');
+  for (const id of ['guide', 'guide-steps', 'guide-summary', 'guide-live', 'guide-skip', 'guide-again']) assert.ok(new RegExp(`id="${id}"`).test(h), id);
+  assert.match(h, /id="guide-live"[^>]*aria-live="polite"/);
+  assert.match(h, />Skip tour<\/button>/);
+  assert.match(h, />Show tour again<\/button>/);
+  assert.match(read('editor/editor.js'), /from '\.\/guide\.js'/);
+  for (const s of [...read('editor/guide.js').matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])) assert.ok(s.startsWith('./src/'), s);
+  assert.ok(existsSync(new URL('editor/src/editor/guide.mjs', dir)) && existsSync(new URL('editor/src/editor/keys.mjs', dir)));
+  assert.ok(!/\bAI\b/.test(read('editor/guide.js')) && !/\bAI\b/.test(read('editor/src/editor/guide.mjs')));
 });
