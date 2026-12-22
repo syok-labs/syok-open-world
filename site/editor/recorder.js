@@ -98,6 +98,7 @@ export function mountRecorder({ app, scene }) {
     if (busy) return;
     lock(true); btnFrames.hidden = true;
     try {
+      if (scene.userData.beforeRecord) { say('Preparing the cast...'); await scene.userData.beforeRecord(); }
       const shoot = shootFromWorld(app.nlStore().getWorld());
       const { states } = frameStates(shoot);
       const size = frameSize(shoot);

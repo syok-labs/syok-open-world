@@ -21,6 +21,7 @@ export const COMPACT_SHAPES = {
   add_cast: '{"op":"add_cast","id":str,"kind":"person"|"vehicle"|"crowd","position":[x,y,z],"heading"?:deg}',
   remove_cast: '{"op":"remove_cast","id":existing}',
   set_cast: '{"op":"set_cast","id":existing,"position"?:[x,y,z],"heading"?:deg}',
+  set_face: '{"op":"set_face","id":existing,"gender"?:str,"expression"?:str,"seed"?:n}',
   add_camera: '{"op":"add_camera","id":str,"focalLength"?:mm}',
   set_camera: '{"op":"set_camera","id":existing,"focalLength"?:mm}',
   add_keyframe: '{"op":"add_keyframe","camera":id,"t":s,"position":[x,y,z],"target":[x,y,z]}',
@@ -35,7 +36,7 @@ export function buildPrompt(sentence, world) {
     'Operations (no others):',
     ...OP_NAMES.map((n) => `- ${COMPACT_SHAPES[n] ?? OP_SHAPES[n] ?? n}`),
     `LAYER: ${LAYERS.join(', ')}. LABEL: ${LABELS.join(', ')}.`,
-    `KIND must be exactly one of these ${Object.keys(KINDS).length} (alias: ${Object.entries(ALIASES).map(([a, b]) => `${a}=${b}`).join(', ')}); any other spelling is refused. Only the listed params are accepted:`,
+    `KIND must be exactly one of these ${Object.keys(KINDS).length} (alias: ${Object.entries(ALIASES).map(([a, b]) => `${a}=${b}`).join(', ')}); any other spelling is refused:`,
     ...kindLines(),
     'Params are numbers, clamped to range; unknown names refused. Objects stand on the ground at [x,0,z]; rotationY in degrees. Ids unique within a layer; only remove or move ids that exist. terrain_create before terrain_brush.',
   ].join('\n');

@@ -9,6 +9,7 @@ import { mountGuide } from './guide.js';
 import { mountShootPanel } from './shoot-panel.js';
 import { isPanelItem } from './src/editor/shoot-panel.mjs';
 import { mountRecorder } from './recorder.js';
+import { createFaces } from './faces.js';
 import { createNl } from './src/nl.mjs';
 import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { createVoice } from './src/voice.mjs';
@@ -38,8 +39,15 @@ ui.del.addEventListener('click', () => say(app.removeSelected()));
 for (const b of ui.move) b.addEventListener('click', () => { const [dx, dz] = b.dataset.move.split(',').map(Number); say(app.nudgeSelected(dx, dz)); });
 ui.save.addEventListener('click', async () => say(await app.save()));
 ui.load.addEventListener('click', async () => { const r = await app.load(); say(r); if (r.ok) picker.value = app.template(); });
-ui.exp.addEventListener('click', () => {
-  const r = app.exportGlb(); say(r);
+// ---- human heads: the model loads only when a cast person with a face needs it ----
+const faces = createFaces();
+faces.on((st) => {
+  const message = st === 'loading' ? 'Loading the human head model (about 32 MB, once)...' : st === 'ready' ? 'Head model ready.' : `The head model could not be loaded (${faces.error()}), so heads show as plain boxes.`;
+  say({ ok: st !== 'failed', message });
+});
+ui.exp.addEventListener('click', async () => {
+  if (app.needsHeads()) await faces.ensure();
+  const r = app.exportGlb({ headPieces: (f) => faces.pieces(f) }); say(r);
   if (!r.ok) return;
   const url = URL.createObjectURL(new Blob([r.bytes], { type: 'model/gltf-binary' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: r.filename });
@@ -147,7 +155,8 @@ if (!renderer) {
     if (hit) app.select(hit.object.userData.layer, hit.object.userData.id); else app.clearSelection();
   });
   mountPanels({ app, scene, camera, controls, renderer, host, hemi, sun: dl, say });
-  mountShootPanel({ app, scene, camera, controls, renderer, host, say });
+  mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces });
+  scene.userData.beforeRecord = () => (app.needsHeads() ? faces.ensure() : null); // heads must be real before frames are drawn
   mountRecorder({ app, scene });
   const resize = () => { renderer.setSize(W(), H(), false); camera.aspect = W() / H(); camera.updateProjectionMatrix(); };
   window.addEventListener('resize', resize);

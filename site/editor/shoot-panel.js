@@ -1,12 +1,14 @@
 // Shoot panel (browser layer): draws cast and cameras in the 3D view and lets you add, select, delete and edit them without typing JSON.
 // Browser only: three.js and the DOM. All logic and every world change is in ./src/editor/shoot-panel.mjs and goes through
 // store.apply (operations), so one click is one Undo step. Mounts into <div id="shoot-panel">.
-//  - Cast: person = capsule, vehicle = box with four wheels, crowd = one instanced capsule mesh laid out by generateCrowd.
+//  - Cast: person = capsule (a person with a `face` setting = a plain body plus a real human head from the GNM model, see ./faces.js), vehicle = box with four wheels, crowd = one instanced capsule mesh laid out by generateCrowd.
 //  - Cameras: small camera glyph with a frustum outline. Glyphs, route lines and waypoint markers sit in groups flagged
 //    userData.helper, which recorder.js hides while it draws (the same rule it uses for lines and the grid). Cast is NOT hidden.
 //  - The recorder calls scene.userData.setCastTime(t) before each frame so cast positions follow their routes; Preview uses the same function.
 import * as THREE from 'three';
 import { castList, cameraList, previewDuration, addCastOps, removeCastOps, buildCastPlan, poseAt, routeOf, addWaypointOps, removeLastWaypointOps, clearRouteOps, setSpeedOps, DEFAULT_SPEED, MAX_CROWD, MAX_SPEED, MAX_POINTS, addCameraOps, removeCameraOps, keyframeOps, cameraViews, cutRows, cutOps } from './src/editor/shoot-panel.mjs';
+
+import { addFacePersonOps, BODY_HEIGHT, BODY_WIDTH, BODY_COLOUR, NECK_Y, HEAD_CENTRE, DEFAULT_SKIN } from './src/face.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
@@ -16,7 +18,7 @@ const deg = Math.PI / 180;
 const markerGeo = new THREE.SphereGeometry(0.2, 8, 6);
 const HEIGHT = 1.7, RADIUS = 0.25;
 
-export function mountShootPanel({ app, scene, camera, controls, renderer, host, say }) {
+export function mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces = null }) {
   const root = document.getElementById('shoot-panel');
   if (!root) return;
   const world = () => app.nlStore().getWorld();
@@ -36,6 +38,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   const btn = (id, text, extra = {}) => el('button', { id, type: 'button', textContent: text, ...extra });
   const addPerson = btn('shoot-add-person', 'Add person'), addVehicle = btn('shoot-add-vehicle', 'Add vehicle');
   const addCrowd = btn('shoot-add-crowd', 'Add crowd'), addCam = btn('shoot-add-camera', 'Add camera');
+  const addFace = btn('shoot-add-person-face', 'Add person with a face', { hidden: !faces });
   const list = el('ul', { id: 'shoot-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Cast and cameras');
   const detail = el('div', { id: 'shoot-detail' });
   const play = btn('shoot-play', 'Play preview');
@@ -43,7 +46,8 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   const timeText = el('span', { id: 'shoot-time', className: 'note', textContent: '0.00 s' });
   const cutBox = el('div', { id: 'shoot-cuts' });
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Shoot: cast and cameras' }),
-    el('div', { className: 'bar' }, addPerson, addVehicle, field('Crowd size (1 to 60)', crowdCount), addCrowd, addCam),
+    el('div', { className: 'bar' }, addPerson, addFace, addVehicle, field('Crowd size (1 to 60)', crowdCount), addCrowd, addCam),
+    el('p', { id: 'shoot-face-note', className: 'note', hidden: !faces, textContent: 'A person with a face gets a real human head (Google GNM Head, Apache-2.0). The first one downloads about 32 MB, once; nothing is downloaded before that. Change it by typing, for example: give face-1 a happy expression.' }),
     list, detail,
     el('div', { className: 'bar' }, play, field('Preview time', scrub), timeText), cutBox, status));
   list.addEventListener('click', (e) => {
@@ -75,6 +79,37 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     for (const [x, z] of [[-0.9, 1.4], [0.9, 1.4], [-0.9, -1.4], [0.9, -1.4]]) { const wh = new THREE.Mesh(wheelGeo, dark); wh.position.set(x, 0.35, z); g.add(wh); }
     return g;
   }
+  // ---- a person with a face: plain body + head from the GNM model (loaded on first need; a box until then) ----
+  const faceBodyGeo = new THREE.CylinderGeometry(BODY_WIDTH / 2, BODY_WIDTH / 2, BODY_HEIGHT, 24).translate(0, BODY_HEIGHT / 2, 0);
+  const headGeos = new Map(); // JSON of the face -> [{ name, colour, roughness, geometry }]; kept between redraws, oldest dropped past 16
+  function headGroup(face, selectedNow) {
+    const g = new THREE.Group(); g.position.y = BODY_HEIGHT - NECK_Y;
+    const skin = selectedNow ? SELECTED : (face.skin ?? DEFAULT_SKIN);
+    if (faces.state() !== 'ready') {
+      if (faces.state() === 'idle') faces.ensure();
+      const box = new THREE.Mesh(boxGeo, own(mat(skin))); box.scale.set(0.26, 0.34, 0.3); box.position.set(...HEAD_CENTRE); g.add(box);
+      return g;
+    }
+    const key = JSON.stringify(face);
+    let geos = headGeos.get(key);
+    if (!geos) {
+      geos = faces.pieces(face).map((p) => {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(p.positions, 3)); geometry.setAttribute('normal', new THREE.BufferAttribute(p.normals, 3)); geometry.setIndex(new THREE.BufferAttribute(p.indices, 1));
+        geometry.computeBoundingSphere();
+        return { name: p.name, colour: p.colour, roughness: p.roughness, geometry };
+      });
+      headGeos.set(key, geos);
+      while (headGeos.size > 16) { const k = headGeos.keys().next().value; headGeos.get(k).forEach((x) => x.geometry.dispose()); headGeos.delete(k); }
+    }
+    for (const p of geos) g.add(new THREE.Mesh(p.geometry, own(new THREE.MeshStandardMaterial({ color: p.name === 'skin' ? skin : p.colour, roughness: p.roughness, metalness: 0 }))));
+    return g;
+  }
+  function facePerson(e, selectedNow) {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(faceBodyGeo, own(mat(selectedNow ? SELECTED : BODY_COLOUR))), headGroup(e.face, selectedNow));
+    return g;
+  }
   function drawCast() {
     for (const o of objs.values()) castGroup.remove(o.object);
     while (disposables.length) disposables.pop().dispose();
@@ -83,6 +118,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
       const sel = selected?.type === 'cast' && selected.id === e.id;
       let object;
       if (e.kind === 'vehicle') { object = vehicle(VEHICLE, sel); object.scale.setScalar(e.scale); }
+      else if (e.kind === 'person' && e.face && faces) { object = facePerson(e, sel); object.scale.setScalar(e.scale); }
       else if (e.kind === 'person') {
         object = new THREE.Group(); const m = own(mat(sel ? SELECTED : PERSON));
         object.add(new THREE.Mesh(capsule, m), new THREE.Mesh(nose, own(mat(0xffffff)))); object.scale.setScalar(e.scale);
@@ -233,11 +269,23 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   }
   app.subscribe(() => { if (scene.userData.recording) return; refresh(); });
 
+  // The model finished loading (or failed): draw the heads again. Not while recording, which draws from a fixed set of objects.
+  faces?.on((st) => { if (st !== 'loading' && !scene.userData.recording) { drawCast(); placeCast(t); } });
+
   // ---- add buttons: new things appear where the 3D view is looking ----
   const aim = () => [controls.target.x, controls.target.z];
   const addCast = (kind) => { try { const r = addCastOps(world(), kind, { at: aim(), count: Number(crowdCount.value) }); if (run(r.ops, `Added ${r.id}.`)) { selected = { type: 'cast', id: r.id }; refresh(); } } catch (e) { tell(false, e.message); } };
   addPerson.addEventListener('click', () => addCast('person'));
   addVehicle.addEventListener('click', () => addCast('vehicle'));
+  addFace.addEventListener('click', () => {
+    try {
+      const r = addFacePersonOps(world(), { at: aim() });
+      if (!run(r.ops, `Added ${r.id} with a face. The camera moved to look at it.`)) return;
+      selected = { type: 'cast', id: r.id }; refresh();
+      const m = plan.find((x) => x.id === r.id), c = [m.base.position[0], m.base.position[1] + (BODY_HEIGHT - NECK_Y + HEAD_CENTRE[1]) * m.scale, m.base.position[2]];
+      controls.target.set(...c); camera.position.set(c[0] + 0.45 * m.scale, c[1] + 0.12 * m.scale, c[2] + 1.15 * m.scale); controls.update();
+    } catch (e) { tell(false, e.message); }
+  });
   addCrowd.addEventListener('click', () => addCast('crowd'));
   addCam.addEventListener('click', () => {
     try { const r = addCameraOps(world(), { position: camera.position.toArray(), target: controls.target.toArray() }); if (run(r.ops, `Added ${r.id} at the current view.`)) { selected = { type: 'camera', id: r.id }; refresh(); } } catch (e) { tell(false, e.message); }

@@ -10,6 +10,23 @@ Status: Phase 1 in progress. The page has a template-based editor (move, delete,
 - Syok (syok-ai.com): the hosted page at syok-ai.com/syok-open-world that runs this same code, the sign-in bridge, and the optional app inside Syok. The Syok website copy must match this repository, and a sync check fails when it does not.
 - Your own accounts: heavy jobs run on a GPU you rent yourself, and paid video engines run only on your own key. Nothing is bundled.
 
+## Human heads (GNM)
+
+A cast person can have a real human head instead of a plain box. The head comes from Google's GNM Head, a free parametric 3D head model (Apache-2.0). You pick a few settings and the head is built from them in your browser:
+
+- gender (female or male) and ethnicity (middle eastern, asian, white, black): these steer the shape of the face;
+- a seed number: the same seed and settings always give the same head, on every computer;
+- an expression (happy, surprise, wink and 17 more) and how strong it is (0 to 1);
+- which way the head turns (yaw) and nods (pitch), and an optional skin colour.
+
+How to try it: in the Shoot panel press **Add person with a face** (the camera moves to look at it), or type or say a change such as "give face-1 a happy expression" (this uses the same words feature as everything else, so it needs a signed-in Syok account). Heads are drawn in flat colours (skin, eyes, teeth, tongue): no hair, no textures, on a plain body. The head turns and walks with the person along its route and shows in recorded clips. Export GLB includes the head as four meshes and writes the Google credit into the file.
+
+What it costs: the model is about 32 MB. **It is downloaded only the first time a face is needed**, never when the page opens, and your browser keeps it afterwards. It comes from this site's own folder (`site/vendor/gnm`), not from Google or any other host. The page keeps working without it: heads then show as plain boxes.
+
+How accurate it is (measured, see `test/gnm.test.mjs`): we ported Google's Python code to JavaScript and compared the meshes on four test heads. The port matches Google's code to 0.0001 mm when both use the same numbers. To keep the download small we rounded the stored numbers; against Google's original full-precision weights the largest difference we measured is 0.17 mm (on the most extreme test head), far below what you can see.
+
+Licence: Apache-2.0, Copyright 2026 Google LLC, see NOTICE and `site/vendor/gnm/LICENSE-GNM`. Our `gnm.mjs` and the data files are changed copies, not Google's originals. The one-off tools that made them are in `tools/gnm/` (documented, not run by the site).
+
 ## Licence
 
 Apache-2.0, see LICENSE. See NOTICE for credits. The planned base is Blockout by Sam Wasserman (Apache-2.0).

@@ -2,10 +2,12 @@
 // The browser layer (site/editor/editor.js) only draws this and forwards clicks.
 import { createStore } from './store.mjs';
 import { createSelection } from './selection.mjs';
-import { buildScene, sceneToGlbParts } from './scene.mjs';
+import { buildScene, sceneToGlbParts, sceneHasHeads } from './scene.mjs';
 import { TEMPLATE_NAMES, buildTemplate } from '../templates.mjs';
 import { saveToStorage, loadFromStorage, StorageError } from '../storage.mjs';
 import { sceneToGlb } from '../glb.mjs';
+import { collectCredits } from '../geo.mjs';
+import { GNM_CREDIT } from '../face.mjs';
 import { DEFAULT_SKY } from '../sky.mjs';
 import { TERRAIN_ID, TERRAIN_KIND, heightRange, validateTerrain } from '../terrain.mjs';
 
@@ -107,12 +109,21 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
         return { ok: true, message: r.recoveredFromBackup ? 'The main save was damaged, so the backup copy was loaded.' : 'Loaded your saved project.' };
       } catch (e) { return e?.code === 'not_found' ? { ok: false, message: 'Nothing saved in this browser yet.' } : fail(e); }
     },
+    // True when the scene has cast people with a face: the page must load the head model (about 32 MB) before drawing or exporting them.
+    needsHeads: () => sceneHasHeads(buildScene(store.getWorld(), null)),
     // Returns the .glb bytes for what is on screen. Throws nothing the page cannot show: errors come back as { ok: false }.
-    exportGlb() {
+    // headPieces(face) -> pieces from face.mjs buildHeadMesh, or null while the head model is not loaded (those heads export as plain boxes).
+    // Credits: every layer credit in the world, plus the Google GNM line when at least one real head is in the file.
+    exportGlb({ headPieces = null } = {}) {
       try {
         const scene = this.getScene();
-        const bytes = sceneToGlb({ name: scene.name, parts: sceneToGlbParts(scene) });
-        return { ok: true, bytes, filename: `${fileSlug(scene.name)}.glb`, message: `Exported ${scene.meshes.length} shapes (${bytes.length} bytes).` };
+        let heads = 0;
+        const wrapped = headPieces ? (face) => { const p = headPieces(face); if (p) heads++; return p; } : null;
+        const parts = sceneToGlbParts(scene, wrapped);
+        const credits = [...collectCredits(store.getWorld()), ...(heads ? [GNM_CREDIT] : [])];
+        const bytes = sceneToGlb({ name: scene.name, parts, credits });
+        const boxed = scene.meshes.filter((m) => m.type === 'head').length - heads;
+        return { ok: true, bytes, filename: `${fileSlug(scene.name)}.glb`, message: `Exported ${scene.meshes.length} shapes (${bytes.length} bytes).${heads ? ` ${heads} with a human head.` : ''}${boxed > 0 ? ` ${boxed} head${boxed === 1 ? '' : 's'} left as plain boxes because the head model was not loaded.` : ''}` };
       } catch (e) { return fail(e); }
     },
     subscribe(f) { listeners.add(f); return () => listeners.delete(f); },

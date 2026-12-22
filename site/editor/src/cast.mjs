@@ -1,11 +1,13 @@
 // Cast: stand-in characters, vehicles and crowds, stored as items of the world file's `cast` layer.
 // Item shape (same conventions as other layers: id, kind, label, position [x,y,z] metres, y up):
 //   { id, kind: 'person'|'vehicle'|'crowd', label, position:[x,y,z], heading: degrees [0,360) (0 = +z, 90 = +x),
-//     scale: number in [MIN_SCALE, MAX_SCALE], name?: string up to 60 chars, count?: integer 1..MAX_CROWD (crowd only) }
+//     scale: number in [MIN_SCALE, MAX_SCALE], name?: string up to 60 chars, count?: integer 1..MAX_CROWD (crowd only),
+//     face?: head settings (person only, see face.mjs); the editor then draws a real human head instead of a plain box }
 // Stated bounds: |x|,|z| <= 100000, -1000 <= y <= 1000, crowds 1..60, crowd radius 0.1..10 m, rectangle/route area <= 1e6 m2.
 // Pure functions, deterministic per seed, no DOM, no dependencies.
 import { LABELS } from './world.mjs';
 import { checkRoute, checkBounds, headingOf, MAX_COORD } from './routes.mjs';
+import { validateFace } from './face.mjs';
 
 export const CAST_KINDS = ['person', 'vehicle', 'crowd'];
 export const MAX_CROWD = 60;
@@ -26,6 +28,10 @@ export function validateCastMember(m) {
   if (!isNum(m.heading) || m.heading < 0 || m.heading >= 360) return 'heading must be a number of degrees from 0 up to (not including) 360';
   if (!isNum(m.scale) || m.scale < MIN_SCALE || m.scale > MAX_SCALE) return `scale must be ${MIN_SCALE}..${MAX_SCALE}`;
   if (m.name !== undefined && (typeof m.name !== 'string' || m.name.length > MAX_NAME)) return `name must be a string of at most ${MAX_NAME} characters`;
+  if (m.face !== undefined) {
+    if (m.kind !== 'person') return 'face is only for person';
+    const fe = validateFace(m.face); if (fe) return fe;
+  }
   if (m.kind === 'crowd') {
     if (!Number.isInteger(m.count) || m.count < 1 || m.count > MAX_CROWD) return `crowd count must be an integer 1..${MAX_CROWD}`;
   } else if (m.count !== undefined) return 'count is only for crowd';
