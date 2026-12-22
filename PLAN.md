@@ -35,4 +35,17 @@ One list, one status per item, with evidence. Status: done (proven), in progress
 | Undo/redo, shortcuts, first-run tour | live | PR #25, PR #29, private mirror #594. Tour not checked with a screen reader. |
 | Standalone page is a working editor (template picker, 3D view, undo/redo, save/load, GLB export) | live on syok-ai.com/syok-open-world (PRs #25-#29, private mirrors #588, #591, #594) | src/editor/app.mjs, src/editor/scene.mjs (meshes from kinds.mjs parts), scripts/build-site.mjs (copies src/ modules into site/editor/src, test fails on any difference), site/editor/editor.js, three 0.188.0 vendored unchanged in site/vendor/three and pinned in policy/vendor.json (licence gate checks it). Tests: test/app.test.mjs, test/site.test.mjs, test/editor.test.mjs. A scripted headless Chrome run (software render) loaded the page from a local server, started a template, selected and moved an object, saved, loaded, and downloaded a .glb with no external requests. Live-checked in the built-in browser pane (soft render). Not checked on a real weak laptop, other browsers or touch. |
 
+## Phase 2: Shoot
+
+| Item | Status | Evidence |
+|---|---|---|
+| Cast, routes, cameras, timeline, cut list, export package | modules merged and wired into the world format | src/cast.mjs, routes.mjs, shoot.mjs, package.mjs (PRs #31-#33, #36). Editor shows cast and cameras as plain boxes; no cast/camera editing panel yet. |
+| 10-second, three-camera whitebox clip exports and plays | live | PR #38, private mirror #596. 22 Dec 2026, built-in browser pane: Starter shoot then Record gave Whitebox clip.mp4 (H.264, 10 s, 1280x720), Depth pass.mp4 and Camera path.json in 12 s; video element decoded frames across the cuts. Not checked: other browsers, weak laptop, by-eye quality. |
+
+## Phase 3: Real neighbourhood
+
+| Item | Status | Evidence |
+|---|---|---|
+| Geography maths, elevation decode, city search (pure modules) | merged, not wired | src/geo.mjs, elevation.mjs, cities.mjs (PRs #34, #35). No map loading yet; needs a tile host and credit line, the GeoNames file hosting, and a street-search service. |
+
 Phases 1 to 9 follow the masterplan; items are added here when their phase starts.
