@@ -47,7 +47,7 @@ test('sendProblems: each rule, in plain words, and nothing when all is well', ()
 });
 test('buildSendRequest: built from the draft package, no key or token anywhere in it', () => {
   const s = drafted(), r = S.buildSendRequest({ shot: s, pkg: buildJobPackage(s), clipLink: ` ${LINK} ` });
-  assert.deepEqual(r, { engine: S.SEND_ENGINE, shotId: 's1', take: 1, videoUrl: LINK, prompt: buildJobPackage(s).prompt, control: 'depth', strength: 0.9, seconds: 4 });
+  assert.deepEqual(r, { engine: S.SEND_ENGINE, shotId: 's1', take: 1, videoUrl: LINK, prompt: buildJobPackage(s).prompt, control: 'depth', strength: 1, seconds: 4 });
   assert.ok(!/key|token|secret|bearer/i.test(JSON.stringify(Object.keys(r))));
   assert.equal(S.buildSendRequest({ shot: s, pkg: buildJobPackage(s), clipLink: LINK, strength: 0.8, refImageUrl: 'https://files.example.com/look.png' }).refImageUrl, 'https://files.example.com/look.png');
 });
@@ -96,7 +96,7 @@ test('gate: re-staging a different request drops the confirmation; unstage drops
 test('adapter: the draft contract, in one file (path, body, answers in both spellings)', () => {
   const r = req(), c = A.buildStartCall({ ...r, refImageUrl: 'https://files.example.com/l.png' });
   assert.equal(c.path, '/v1/qwen/repaint'); assert.equal(c.init.method, 'POST'); assert.equal(c.init.headers, undefined);
-  assert.deepEqual(JSON.parse(c.init.body), { videoUrl: LINK, prompt: r.prompt, control: 'depth', strength: 0.9, refImageUrl: 'https://files.example.com/l.png', seconds: 4 });
+  assert.deepEqual(JSON.parse(c.init.body), { videoUrl: LINK, prompt: r.prompt, control: 'depth', strength: 1, refImageUrl: 'https://files.example.com/l.png', seconds: 4 });
   assert.deepEqual(Object.keys(JSON.parse(A.buildStartCall({ videoUrl: LINK, prompt: 'p', control: 'depth', strength: 1 }).init.body)), ['videoUrl', 'prompt', 'control', 'strength']);
   assert.equal(A.parseStart({ taskId: 'task-1234abcd' }), 'task-1234abcd'); assert.equal(A.parseStart({ output: { task_id: 'task-1234abcd' } }), 'task-1234abcd');
   assert.throws(() => A.parseStart({ error: 'No Alibaba key saved.' }), /No Alibaba key/); assert.throws(() => A.parseStart({ taskId: '../etc' }), /task id/); assert.throws(() => A.parseStart(null), /task id/);
