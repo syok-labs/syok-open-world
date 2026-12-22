@@ -1,6 +1,7 @@
 // Film panel (browser layer): lists one shot per camera of the shoot, lets you pick an engine, shows a cost estimate, and walks a shot through
 // Make draft, Approve, Retake and Drop. DOM only: no three.js and no network call of its own. All logic is in ./src/film.mjs and ./src/filmsend.mjs.
 // "Make draft" ONLY builds the film job package (files, size, engine, prompt text) and shows it.
+// "Upload clip" (own button, own confirm: the owner pressing it) saves the clip the recorder just made to the owner's own storage through the same bridge, and fills the link box. It never sends anything to an engine.
 // "Send to engine" works for ONE route only (Alibaba wan2.1-vace-plus) and stays disabled, with a plain reason, until the owner has chosen the clip
 // file, pasted a public link to it, reviewed the estimate and ticked the confirm box. It sends only through window.SyokOpenWorldBridge.api (the
 // page's own signed-in bridge to the owner's router: the panel never sees or stores a key or token), at most 2 times per session.
@@ -8,6 +9,7 @@
 // Mounts into <div id="film-panel">.
 import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, ENGINES, ENGINE_IDS, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL } from './src/film.mjs';
 import { SEND_ENGINE, MAX_SENDS_PER_SESSION, POLL_MS, sendProblems, buildSendRequest, confirmSummary, createGate, createTask, applyPoll, applyPollError, cancelTask, isTerminal, addResult, resultKey, buildStartCall, buildPollCall, parseStart, parsePoll } from './src/filmsend.mjs';
+import { checkUpload, buildUploadCall, parseUpload, uploadErrorMessage, safeName, DEFAULT_NAME } from './src/clipupload.mjs';
 
 const USED_KEY = 'syok_film_sends';   // how many sends this tab has made (a count only; no key, token or link is ever stored)
 const readUsed = () => { try { const n = Number(window.sessionStorage.getItem(USED_KEY)); return Number.isInteger(n) && n >= 0 && n <= MAX_SENDS_PER_SESSION ? n : MAX_SENDS_PER_SESSION; } catch { return 0; } };
@@ -22,6 +24,7 @@ export function mountFilmPanel({ app, say }) {
   const world = () => app.nlStore().getWorld();
   let shots = [], selected = null, retakes = 0, pkg = null;
   const gate = createGate({ used: readUsed() });
+  let lastClip = null, uploading = false;   // lastClip: the recorder's newest finished clip (kept in memory only)
   let clip = null, staged = null, task = null, results = {}, timer = null;
   const status = el('p', { id: 'film-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
@@ -40,6 +43,8 @@ export function mountFilmPanel({ app, say }) {
   // Alibaba route only: the clip file (name and size are checked, the file is not read or uploaded) and the public link to it.
   const clipFile = el('input', { id: 'film-clip-file', type: 'file', accept: 'video/mp4,.mp4' }); clipFile.setAttribute('aria-label', 'Clip file (checked here, not uploaded)');
   const clipLink = el('input', { id: 'film-clip-link', type: 'text', size: 50, autocomplete: 'off', spellcheck: false, placeholder: 'Paste the public link to the .mp4 clip' }); clipLink.setAttribute('aria-label', 'Public link to the clip');
+  const upload = btn('film-upload', 'Upload clip', { disabled: true }); upload.setAttribute('aria-describedby', 'film-upload-note');
+  const uploadNote = el('p', { id: 'film-upload-note', className: 'note', role: 'status' }); uploadNote.setAttribute('aria-live', 'polite');
   const review = btn('film-review', 'Review before sending', { disabled: true });
   const confirmText = el('p', { id: 'film-confirm-text', className: 'note' });
   const confirmCheck = el('input', { id: 'film-confirm-check', type: 'checkbox' });
@@ -48,8 +53,9 @@ export function mountFilmPanel({ app, say }) {
   const taskNote = el('p', { id: 'film-task', className: 'note', role: 'status' }); taskNote.setAttribute('aria-live', 'polite');
   const resultNote = el('p', { id: 'film-result', className: 'note', hidden: true, tabIndex: 0 });
   const sendBox = el('div', { id: 'film-send-box', hidden: true },
-    el('p', { className: 'note', textContent: 'Alibaba downloads the clip itself, so it needs a public link. This page does not upload it: save the clip to your own storage (Storage, My files) and paste its link here. The file chosen below is only checked for its name and size; it is not read or sent. The clip must hold only this shot, 5 seconds or less (this page cannot read its real length).' }),
+    el('p', { className: 'note', textContent: 'Alibaba downloads the clip itself, so it needs a public link. Press Upload clip to save the clip you just recorded to your own storage (Storage, My files) and fill in the link below. Nothing goes to Alibaba until you review and confirm. You can also save a clip yourself and paste its link here. The file chosen below is only checked for its name and size; it is not read or sent. The clip must hold only this shot, 5 seconds or less (this page cannot read its real length).' }),
     el('div', { className: 'bar' }, el('label', { textContent: 'Clip file ' }, clipFile)),
+    el('div', { className: 'bar' }, upload), uploadNote,
     el('div', { className: 'bar' }, el('label', { textContent: 'Public link to the clip ' }, clipLink), review),
     confirmBox, el('div', { className: 'bar' }, stopBtn), taskNote, resultNote);
   const out = el('pre', { id: 'film-package', className: 'note', hidden: true, tabIndex: 0 });
@@ -103,6 +109,7 @@ export function mountFilmPanel({ app, say }) {
       else if (active()) off = 'A send is running. Wait for it to finish or stop checking.';
       else if (!gate.state().confirmed) off = 'Missing: press "Review before sending", read the estimate and tick the confirm box.';
     }
+    drawUpload();
     send.disabled = off !== '';
     send.setAttribute('aria-disabled', String(send.disabled));
     missing.textContent = off ? `Send to engine is off. ${off}` : 'Ready: this exact request was confirmed. Pressing Send to engine sends it once.';
@@ -116,6 +123,29 @@ export function mountFilmPanel({ app, say }) {
     resultNote.textContent = r ? `Finished clip link (Alibaba keeps it for about 24 hours, so save it soon): ${r.url}` : '';
   }
   const bridge = () => window.SyokOpenWorldBridge;
+  function drawUpload() {
+    const problem = lastClip ? checkUpload({ type: lastClip.blob.type, bytes: lastClip.blob.size }) : 'No clip recorded in this tab yet. Press Record in the Shoot panel first, or paste a link below.';
+    upload.disabled = uploading || problem !== '';
+    uploadNote.textContent = uploading ? 'Uploading the clip...' : (problem || `Ready: "${safeName(lastClip.name)}", ${(lastClip.blob.size / 1048576).toFixed(1)} MB. Upload clip saves it to your own storage; it does not send anything to an engine.`);
+  }
+  async function doUpload() {
+    if (uploading || !lastClip) return;
+    const b = bridge();
+    if (!b || typeof b.api !== 'function') { tell(false, 'The Syok connection is not available on this page. Paste a link instead.'); return draw(); }
+    if (typeof b.signedIn === 'function' && !b.signedIn()) { tell(false, 'Please sign in to Syok AI to upload the clip, or paste a link instead.'); return draw(); }
+    let call;
+    try { call = buildUploadCall({ blob: lastClip.blob, name: lastClip.name }); } catch (e) { tell(false, e.message); return draw(); }
+    uploading = true; draw();
+    try {
+      const head = new Uint8Array(await lastClip.blob.slice(0, 12).arrayBuffer());
+      const bad = checkUpload({ type: lastClip.blob.type, bytes: lastClip.blob.size, head });
+      if (bad) throw new Error(bad);
+      const link = parseUpload(await b.api(call.path, call.init));
+      clipLink.value = link; unstage();
+      tell(true, 'Clip saved to your own storage and the link is filled in below. Nothing was sent to an engine; review and confirm when ready.');
+    } catch (e) { tell(false, uploadErrorMessage(e)); }
+    finally { uploading = false; draw(); }
+  }
   const sleep = (ms) => new Promise((go) => { timer = setTimeout(go, ms); });
   async function poll(mine) {
     const ms = Math.min(30000, Math.max(50, Number(root.dataset.pollMs) || POLL_MS));
@@ -183,6 +213,8 @@ export function mountFilmPanel({ app, say }) {
   retakeCount.addEventListener('change', () => { const v = Number(retakeCount.value); if (Number.isInteger(v) && v >= 0 && v <= 20) { retakes = v; tell(true, 'Estimate updated.'); } else tell(false, 'Retakes must be a whole number from 0 to 20.'); draw(); });
   list.addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (!b) return; selected = b.dataset.id; pkg = null; unstage(); draw(); });
   send.addEventListener('click', doSend);
+  upload.addEventListener('click', doUpload);
+  document.addEventListener('syok-clip-ready', (e) => { const d = e.detail; if (d && d.blob && typeof d.blob.size === 'number') { lastClip = { blob: d.blob, name: typeof d.name === 'string' ? d.name : DEFAULT_NAME }; draw(); } });
   const refresh = () => { try { sync(); draw(); } catch (e) { tell(false, e.message); } };
   app.subscribe(refresh);
   refresh();

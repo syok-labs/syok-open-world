@@ -109,6 +109,8 @@ export function mountRecorder({ app, scene }) {
       const depth = depthRangeFor(shoot, sceneBounds());
       const clip = await encodePass(mb, codec, 'Colour clip', shoot, states, size, null);
       download(CLIP_NAME, clip, 'video/mp4');
+      // Keep the finished colour clip in memory (not stored anywhere) so the Film panel can offer "Upload clip"; it is gone when the page is closed.
+      document.dispatchEvent(new CustomEvent('syok-clip-ready', { detail: { blob: new Blob([clip], { type: 'video/mp4' }), name: CLIP_NAME } }));
       const depthClip = await encodePass(mb, codec, 'Depth clip', shoot, states, size, depth);
       await nextTurn(); download(DEPTH_NAME, depthClip, 'video/mp4');
       const cp = cameraPathFile(shoot);
