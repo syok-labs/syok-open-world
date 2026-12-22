@@ -1,0 +1,209 @@
+# Phase 3: how the page loads real map data
+
+Status: design and feasibility. Docs and pure code only (`src/mapplan.mjs`, `test/mapplan.test.mjs`). No site file is changed and the page still makes no network request.
+Checked on 22 Dec 2026. "Verified" means I ran it or read it on that date; "unverified" means I could not, and it is listed again at the end.
+
+Masterplan scope (verbatim): "Pick an area on a map, or jump to a city by name, and load buildings, roads and terrain from open map data as the ground layer, with every source's credit line saved in the world file." Proof: "A chosen real neighbourhood loads in metres with its credit line, and a scene built on it exports as GLB."
+
+## Summary of recommendations
+
+| Question | RECOMMENDED |
+|---|---|
+| (a) Terrain tiles | **Mapterhorn** (`tiles.mapterhorn.com`), with AWS Terrain Tiles kept in the code as a fallback provider. Both send `Access-Control-Allow-Origin: *` on GET (verified). |
+| (b) Buildings and roads | **OpenFreeMap vector tiles at z14** (`tiles.openfreemap.org`), decoded in the browser. Not Overture (too heavy for a browser box query) and not Overpass (its owners discourage use from apps). |
+| (c) Safe fetching | One small module, `site/editor/mapload.js`, that is the only file allowed to call `fetch`, fed only by plans from `src/mapplan.mjs`. A browser-enforced `connect-src` in the page as the backstop. Site test extended by additions only. |
+| (d) Street search | Do **not** wire Nominatim as the search box. Allowed: a "find this address" button that sends one request per click, behind the app's own cache and rate cap, or the user's own key. City jump needs no service. |
+| (e) GeoNames | **Host `cities15000` (about 3.4 MB zipped) as a site file.** Fetching from geonames.org does not work from a browser: no CORS header (verified). |
+
+---
+
+## (a) Terrain tile source
+
+### Exact addresses
+
+| | Mapterhorn | AWS Terrain Tiles |
+|---|---|---|
+| Pattern | `https://tiles.mapterhorn.com/{z}/{x}/{y}.webp` | `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png` (also works as `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png`) |
+| Encoding | Terrarium; 512 px; lossless webp | Terrarium; 256 px; PNG |
+| Zoom | z0 to z12 everywhere; higher only where local data exists | z0 to z15 |
+| Key | none | none |
+
+Sources: Mapterhorn "Data Access" page https://mapterhorn.com/data-access: "Mapterhorn Terrain distributes Terrarium-encoded terrain rgb tiles as lossless webp images with 512 pixel width." and "Mapterhorn Terrain tile zxy endpoint: https://tiles.mapterhorn.com/{z}/{x}/{y}.webp". TileJSON https://tiles.mapterhorn.com/tilejson.json says `"encoding":"terrarium","tileSize":512`. AWS: registry entry https://registry.opendata.aws/terrain-tiles/ ("A global dataset providing bare-earth terrain heights, tiled for easy usage and provided on S3"; bucket `arn:aws:s3:::elevation-tiles-prod`, us-east-1; EU copy `elevation-tiles-prod-eu`).
+
+### CORS (verified with curl through the allowed proxy, 22 Dec 2026, `Origin: https://syok-ai.com`)
+
+- Mapterhorn tile GET and TileJSON: `access-control-allow-origin: *`, `access-control-allow-methods: GET`.
+- AWS GET on both host spellings: `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: GET`.
+- Trap found: a HEAD request to `s3.amazonaws.com/elevation-tiles-prod/...` returned no CORS header. Only GET was checked as GET; browsers use GET for `fetch`, so this does not block, but do not test with HEAD.
+- Not tested from a real browser (only curl). Marked unverified below.
+
+### Two things found by checking that the plan must handle
+
+1. **Mapterhorn answers 404 above the zoom of the local data.** For Kuala Lumpur (3.139 N, 101.687 E): `/12/3204/2012.webp` returns 200 (100,698 bytes); `/13/6409/4024.webp` and `/14/...` return `404` (a 17-byte `text/plain` body). Interlaken `/15/...` returns 200 (91,532 bytes). So the planner defaults to z12 for Mapterhorn and `coarserPlan()` exists for the 404 retry.
+2. **Terrarium decoding works on both.** I decoded the KL z12 tile of each source with Pillow using `R*256 + G + B/256 - 32768` (the formula in `src/elevation.mjs`): Mapterhorn min 16.0, max 258.0, centre 48.0 m; AWS min 14.0, max 255.0, centre 44.0 m. Plausible for Kuala Lumpur, and the two agree to a few metres.
+
+### What resolution to expect
+
+Global Mapterhorn data is 30 m: the home page says "Global, 30 m". A 500 m box is about 17 heights across at 30 m. That is real data but coarse; buildings sit on a gently interpolated surface. Higher resolution exists only where the "Resolutions" list names the country (Switzerland, Germany, Denmark, much of Europe and Japan, partial USA). AWS tiles are older mixed data (the tile I fetched is dated 19 Nov 2017) and are not finer than 30 m in Kuala Lumpur either, even at z14.
+
+### Sizes measured (one tile each)
+
+Mapterhorn z12: 100,698 B. AWS at KL: 36,488 B at z13 and 97,341 B at z14. The caps in `mapplan.mjs` are 512 KiB per terrain tile (five times the largest measured).
+
+### Licence, attribution and terms
+
+- Mapterhorn FAQ https://mapterhorn.com/faq: "Can I use Mapterhorn tiles for commercial purposes? Our goal is that you can use Mapterhorn tiles for commercial and non-commercial purposes. We aim to only include source datasets that are licensed similar to CC-BY or are less restrictive, i.e., we aim to exclude sources that have non-commercial or share-alike clauses." Caching: "Yes, offline storage and caching is in accordance with the source data licenses to the best of our knowledge." Attribution: "Many sources require attribution. You can link to https://mapterhorn.com/attribution for a full list of used sources." and "Do I have to attribute Mapterhorn? No, but ... So please add an attribution to Mapterhorn, but you are not required to do it." Rate: "Currently it does not have rate-limiting. For bulk downloads we recommend using the PMTiles archives".
+- The TileJSON attribution string is `<a href='https://mapterhorn.com/attribution'>© Mapterhorn</a>`.
+- **Wording used in the code (`CREDIT_SOURCES.terrain_mapterhorn`):** "Terrain: © Mapterhorn (mapterhorn.com/attribution), built from the open elevation sources listed there."
+- AWS attribution is per source, from https://github.com/tilezen/joerd/blob/master/docs/attribution.md: "SRTM data courtesy of the U.S. Geological Survey.", "GMTED2010 data courtesy of the U.S. Geological Survey", "3DEP data courtesy of the U.S. Geological Survey." and ETOPO1 "DOC/NOAA/NESDIS/NCEI > National Centers for Environmental Information, NESDIS, NOAA, U.S. Department of Commerce." The registry asks for the citation "Terrain Tiles was accessed on `DATE` from https://registry.opendata.aws/terrain-tiles." I found no stated rate limit or usage terms for the AWS bucket. **Wording in code:** `CREDIT_SOURCES.terrain_aws`.
+- **Licence gate:** these are data sources, not code, so no entry in `policy/approved.json` is needed. They belong in the credits and in a data-sources list in the docs. Owner to decide whether `policy/components.json` should list data sources; the existing gate lists code and models only.
+
+### RECOMMENDED
+
+Mapterhorn as the one provider the page uses at launch: newer, higher resolution where it exists, no stated rate limit, no own licence, and an attribution that is a single link. Keep `provider: 'aws'` in `planTerrain` as the fallback (only enable it in the site if the live proof shows Mapterhorn failing). Credit lines are saved per source, never merged into a generic "map data".
+
+Browser decoding to check in the live proof: draw the image with `createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })` on an `OffscreenCanvas` so no colour management touches the channel values. Unverified (no browser here).
+
+---
+
+## (b) Buildings and roads without a key
+
+| | OpenFreeMap vector tiles | Overture Maps (Parquet in S3) | Overpass API |
+|---|---|---|---|
+| Browsable from a browser | **Yes.** `access-control-allow-origin: *` on the TileJSON (https://tiles.openfreemap.org/planet) and on a z14 tile (verified). | **Yes for the bytes.** The bucket answers with `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: GET, HEAD`, and exposes `Content-Range` (verified on the listing). The STAC catalog https://stac.overturemaps.org/catalog.json also has CORS `*`. | Not verified: a plain GET to `overpass-api.de` returned nothing through this proxy. Policy says no (below). |
+| Format | Mapbox vector tile (protobuf), OpenMapTiles schema | GeoParquet, zstd | JSON / XML |
+| Heights | layer `building` has `render_height`, `render_min_height`, `colour`, `hide_3d` (read from the TileJSON), z13 to z14 only | `height`, `num_floors` fields (not checked, see below) | tags as in OSM |
+| Roads | layer `transportation`, field `class`, z4 to z14 | `theme=transportation` | any |
+
+### Size for a 500 m box
+
+- **OpenFreeMap:** a 500 m box is 1 to 4 z14 tiles (a z14 tile at 3 N is about 2.4 km wide). One real tile, Kuala Lumpur z14 `12819/8049`: **311,519 bytes**, measured. Plan cap is 1 MiB per tile and 9 tiles by default (16 hard). Worst case about 1 MiB x 4 for a corner box, so under 4 MiB. Decoded size is more than transferred size; not measured.
+- Tile geometry is clipped at tile edges and simplified at z14, so a building that crosses a tile edge arrives as two pieces and shapes are slightly generalised. The importer has to merge or accept split buildings. Not tested.
+- **Overture:** the 22 Dec 2026 release `2026-12-16.0` holds `theme=buildings/type=building` as **512 files, 277.7 GB** (I summed object sizes from the bucket listing; each file is about 500 MB). A bounding-box query needs the Parquet footers (metadata) of the files that might hold the box, then the matching row groups. Overture's docs give the query form, `bbox.xmin BETWEEN ... ` with DuckDB `read_parquet(..., filename=true, hive_partitioning=1)`, but **do not say** whether DuckDB-WASM pushes it down over HTTP range requests (https://docs.overturemaps.org/getting-data/). I did not run it: I was told not to download large data. Treat the real size as **unverified**; it is plausibly several MB of range requests plus a 6 to 30 MB DuckDB-WASM download.
+- **Overpass:** a 500 m box in a dense city would be a few hundred KB of JSON. Not run.
+
+### Licence and credit lines
+
+- OpenStreetMap data is ODbL. https://www.openstreetmap.org/copyright: "Provide credit to OpenStreetMap by displaying our attribution notice." and "If you alter or build upon our data, you may distribute the result only under the same license."
+- ODbL 1.0 text, https://opendatacommons.org/licenses/odbl/1-0/: **4.3** "Creating and using a Produced Work does not require the 4.2 notice. However, if you publicly use a Produced Work, you must include a notice that would make anyone exposed to it aware that the content came from the database and is available under this License" (example opens "Contains information from DATABASE NAME, which is made available"). **4.4** "Any Derivative Database that You Publicly Use must be only under the terms of" ODbL, a later version, or a compatible licence. **4.6** if you publicly use a Derivative Database, or a Produced Work from one, you must offer the Derivative Database or a file of the alterations. Collective Database: "this Database in unmodified form as part of a collection of independent databases" is not a Derivative Database.
+- OSMF Produced Work guideline https://osmfoundation.org/wiki/Licence/Community_Guidelines/Produced_Work_-_Guideline: "Database dumps are usually not Produced Works." Images and printed maps are "USUALLY Produced Works".
+- **What this means for Syok (my reading, not legal advice):** a GLB scene is more likely a Produced Work (notice needed, 4.3). A world file that stores the extruded footprints and roads as editable data is closer to a database. The masterplan's rule, "The map layer stays separate from the user's own work, and exports carry the credit", is the right shape: keep OSM-derived items in their own `map_data` layer (already enforced by `checkMapCredits` in `src/geo.mjs`), keep the credit on that layer, and put the credit in the GLB `asset.extras`/`copyright` (already done in `src/glb.mjs`, see its credit test). **Owner decision needed:** whether the world-file layer must be offered under ODbL (4.4/4.6) when a user shares a world publicly. Ask a lawyer; the Phase 3 gate does not need the answer to build, but the first public release does.
+- Exact credit lines:
+  - OpenFreeMap (its own page, https://openfreemap.org/quick_start/): "OpenFreeMap © OpenMapTiles Data from OpenStreetMap", each name linking to its site. TileJSON attribution (verified): `OpenFreeMap © OpenMapTiles Data from OpenStreetMap` with links to openfreemap.org, openmaptiles.org and openstreetmap.org/copyright. **Wording in code (`osm_ofm`):** `© OpenStreetMap contributors. Data under the Open Database Licence (ODbL 1.0): www.openstreetmap.org/copyright Tiles: OpenFreeMap (openfreemap.org), © OpenMapTiles.` (the first sentence is `osmCreditLine()` already in `src/geo.mjs`).
+  - Overture (https://docs.overturemaps.org/attribution/): Buildings and Transportation are "License for theme: ODbL"; the page gives "© OpenStreetMap contributors, Overture Maps Foundation" for OSM-derived themes, and "Overture Maps Foundation, overturemaps.org." as the optional citation. Places sources are mostly CDLA Permissive 2.0, but Phase 3 does not use Places.
+- OpenFreeMap terms, https://openfreemap.org/tos/: bulk downloads must be "at most 3,000 tiles and at most 50 MB," "made with at most 4 parallel requests". Home page: "there are no limits on the number of map views or requests. There's no registration, no user database, no API keys, and no cookies." and "Is commercial usage allowed? Yes." The plan fetches at most 16 tiles, with the wrapper allowed at most 4 in flight (rule for the wrapper below). A unique User-Agent is asked for offline downloads; a browser cannot set User-Agent, so the plan stays far below the bulk limit instead.
+- Overpass (https://wiki.openstreetmap.org/wiki/Overpass_API): overpass-api.de "is for use by the OSM community only" and "Usage in websites and apps that only use OpenStreetMap data is 'strongly discouraged.'" **Not recommended.**
+
+### The tile path rotates
+
+The tile address contains a version (`/planet/20261220_080001_pt/{z}/{x}/{y}.pbf`), published in the TileJSON at `/planet`. So an import is two steps: fetch the TileJSON (cap 64 KiB; it is about 19 KB), take only the version token (`versionFromTileJson` ignores the host in the JSON, so a changed TileJSON cannot send the page elsewhere), then plan the tiles. Both are in `mapplan.mjs`.
+
+### Decoder (new code the page needs)
+
+Vector tiles need a protobuf reader. Candidates `pbf` and `@mapbox/vector-tile` are, as far as I remember, BSD-3-Clause, which is on the approved list; **unverified**: check the licence files and pin the versions in `policy/vendor.json` before use.
+
+### RECOMMENDED
+
+OpenFreeMap z14 tiles for buildings and roads. Smallest and simplest, key-free, CORS verified, height fields present. Overture stays a later option for heights it holds that OSM lacks; it needs a measured spike (DuckDB-WASM range-request size) before anyone commits to it.
+
+---
+
+## (c) Letting a page that makes zero requests fetch map data safely
+
+Today `test/site.test.mjs` pins: every shipped file we wrote has no URL except the router URL in `bridge.js` and the repo link; the editor files contain none of `fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts` nor `import(`, except `recorder.js` which may have one dynamic import of the pinned Mediabunny file; the directory listings are exact.
+
+### Proposal
+
+1. **`src/mapplan.mjs` (this PR)** is the allowlist: `HOSTS` (bare host names, no scheme), `METHOD = 'GET'`, size caps (`MAX_TERRAIN_TILE_BYTES` 512 KiB, `MAX_VECTOR_TILE_BYTES` 1 MiB, `MAX_TILEJSON_BYTES` 64 KiB, `MAX_TILES` 16, `MAX_TOTAL_BYTES` 32 MiB), `FETCH_TIMEOUT_MS` 15 s, request plans `{ hostKey, path, maxBytes }` and nothing else, `checkRequest`, `checkPlan`, `checkResponse`, `makeByteLimiter`, and the credit guard. It contains no `fetch`, no scheme, and is copied to `site/editor/src/` by the existing build, so the existing "no network calls" test already covers it unchanged.
+2. **One new file, `site/editor/mapload.js`** (a later PR), is the only file allowed to call `fetch`. Its shape (this exact text is tested in `test/mapplan.test.mjs` as the model that passes the proposed rules):
+   - the one scheme constant `const SCHEME = 'https://';`, joined as `SCHEME + hostFor(req.hostKey) + req.path`;
+   - `checkRequest(req)` before, and `checkResponse(req, { status, contentType, contentLength })` on the headers, then `makeByteLimiter(req.maxBytes)` while reading the stream, then `checkResponse` again with the real byte count;
+   - `fetch(url, { method: 'GET', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal })`, with an `AbortController` timeout of `FETCH_TIMEOUT_MS` and at most 4 requests in flight;
+   - the plan is made only by `planTerrain`, `planTileJson`, `planVectorTiles`; the wrapper accepts no URL string from anywhere else;
+   - it runs only on a user click ("Load this neighbourhood"), never on page load, so the page still opens with zero requests.
+3. **Browser-enforced backstop:** add to `index.html` a `<meta http-equiv="Content-Security-Policy" content="... connect-src 'self' https://tiles.mapterhorn.com https://tiles.openfreemap.org">` (plus the router host the bridge already uses). Even a bug in the wrapper then cannot reach another host. Note: `bridge.js` already calls the router, so `connect-src` must include `https://syok-ai-router.hosehmanagement.workers.dev`. There is no CSP in `site/index.html` today (grep checked).
+
+### Exactly how `test/site.test.mjs` is extended (additions only; no existing assertion changes except one list)
+
+Existing tests stay as they are and keep passing: the URL test only matches `//` followed by a character other than a quote, so `'https://'` as a lone string constant does not match it (checked with the same regex: no match). The "no network calls" file list does not include `editor/mapload.js`, so that test is untouched.
+
+Changes:
+
+1. The exact-listing assertion `assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), [...])` gains one name, `'mapload.js'`. That is a deliberate, reviewed addition to an exact list, not a loosening.
+2. New test "mapload.js is the only file that fetches": for every file in `ours` except `editor/mapload.js`, the forbidden pattern (the same regex as today) must still not match, with the existing `recorder.js` carve-out unchanged. For `editor/mapload.js`: exactly one `fetch(` call; none of `XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|import(`; exactly one quoted `https://` and no `http://`; contains `method: 'GET'`, `redirect: 'error'`, `credentials: 'omit'`, `referrerPolicy: 'no-referrer'`; imports `checkRequest`, `checkResponse`, `makeByteLimiter` from `./src/mapplan.mjs`; `fetch(` is called with the single built `url` variable. (Rules coded and checked against a good and eight bad samples in `test/mapplan.test.mjs`.)
+3. New test "the CSP names exactly the allowed hosts": parse `connect-src` from the meta tag; its hosts must equal `['self', router, ...Object.values(HOSTS).map(h => 'https://' + h)]` as a set. Adding a host to `HOSTS` without the CSP, or the reverse, fails the build.
+4. New test "no allowlisted host is geonames": `Object.values(HOSTS)` must not include `geonames.org` (the city file is a site file, see (e)).
+5. New test "the page still makes zero requests on load": in the existing headless-Chrome check (scripts/e2e), assert zero network requests before any click, and that the loader is only reachable from the button's handler.
+
+Nothing is loosened: no URL exemption beyond one constant, no extra file in the "no network" list, and every new host needs a code change in `HOSTS`, the CSP and the test together.
+
+---
+
+## (d) Street-level search
+
+Policy, https://operations.osmfoundation.org/policies/nominatim/ (read 22 Dec 2026; the page is long, so these are my paraphrases of it, not quotes):
+
+- The absolute maximum is 1 request per second, and for a website or app the limit covers all users together.
+- Autocomplete is not supported: do not build search-as-you-type on the client side.
+- A valid HTTP Referer or an identifying User-Agent is required; default library agents do not count.
+- Requests triggered directly by end users, such as a search, are fine if the number of users is moderate; apps should cache; and the app must be able to switch the service off without a software update when the OSMF asks. Attribution must be shown (ODbL).
+- Periodic or bulk requests are treated as bulk geocoding and only tolerated with few users and caching.
+
+I checked that the endpoint sends `access-control-allow-origin: *`, so it is technically reachable from a browser. That does not make it allowed to power the search box, which matches the masterplan: "its policy allows one request a second for the whole app, forbids search-as-you-type, and bars platforms from wiring it in as a general search without a deliberate decision by the developer."
+
+### What is allowed and free
+
+- **City jump: GeoNames list in the page (see (e)). No service, no key, no limit.**
+- **Pick on the map:** the user drags a box on the map. No search service.
+- **Street or address search:** only as an explicit "Find" button, one request per click, never on keystroke; the app's own cap (for example 1 per 5 seconds per page) and a cache of past answers in the user's storage; a per-app kill switch that is a setting, not a code release. This still shares the 1 per second across all Syok users, so at scale it fails. It is acceptable for a first public release with few users, with the Nominatim host added to `HOSTS` and the CSP only when that decision is made.
+- **The masterplan's own answer:** "Street-level search needs a search service on the user's own key." That is **RECOMMENDED** for anything beyond a demo: a provider the user pastes a key for (the Syok BYOK pattern), or a self-hosted Nominatim/Photon. I did not verify any specific provider's free tier, and none is added to `HOSTS` here.
+
+Nominatim is **not** added to `HOSTS` in `src/mapplan.mjs`.
+
+---
+
+## (e) GeoNames cities file
+
+- Licence (https://download.geonames.org/export/dump/readme.txt, line 6): "This work is licensed under a Creative Commons Attribution 4.0 License, see https://creativecommons.org/licenses/by/4.0/". https://www.geonames.org/export/: "You should give credit to GeoNames when using data or web services with a link or another reference to GeoNames." and "commercial usage is allowed". Credit line already in `src/cities.mjs` (`GEONAMES_CREDIT`), reused in `mapplan.mjs` as source `geonames`.
+- Sizes (Content-Length, 22 Dec 2026): cities500.zip 13,961,153 B; cities1000.zip 11,121,776; cities5000.zip 5,739,912; **cities15000.zip 3,373,041** (about 34,300 places; unzipped 8,565,522 B, gzip of that 3,363,405 B). The masterplan's "3 to 14 MB" is correct.
+- **CORS (verified): `download.geonames.org` sends no `Access-Control-Allow-Origin` header.** A browser page cannot fetch it directly. It also is not on the allowlist, so it must not be.
+- A trimmed copy (id, name, ascii name, lat, lon, country, admin1, population, timezone; dropping the long alternate-names column) is about 2.5 MB raw and 0.9 MB gzipped (measured by `cut` on the real file). But dropping alternate names loses searches by native-script and translated names; keep `alternatenames` for cities15000 only if 3.4 MB is acceptable.
+
+### RECOMMENDED
+
+Host `cities15000.txt` as a static site file (text, served gzipped by Cloudflare), fetched by the page from its own origin only when the user opens "Jump to a city" (`connect-src 'self'` already covers it). Refresh with a monthly Action that downloads the zip, checks the column count with `parseGeonames` and commits the file, saving the build date next to the credit. If 3.4 MB is too much on first use, ship the trimmed 0.9 MB form and offer cities1000 on demand. Owner decisions: the file adds a shipped file, so `test/site.test.mjs`'s exact listing needs one more name; and CC BY 4.0 requires the credit to be visible wherever the city list is used.
+
+---
+
+## What `src/mapplan.mjs` does (this PR)
+
+Pure functions only, no network, no DOM, no dependencies; built on `src/geo.mjs`, `src/elevation.mjs`, `src/cities.mjs`.
+
+| Function | Purpose |
+|---|---|
+| `planTerrain(bbox, { provider, cell, zoom, maxTiles, maxAreaKm2 })` | Validates the box with `validateBbox`, picks the zoom (Mapterhorn is one zoom coarser than AWS for the same cell, because its tiles are 512 px; defaults capped at 12 for Mapterhorn), lists tiles with `tilesForBounds`, returns frozen requests `{ hostKey, path, maxBytes }`. |
+| `coarserPlan(plan)` | The same plan one zoom lower, for a Mapterhorn 404. |
+| `planTileJson()`, `versionFromTileJson(json)`, `planVectorTiles(bbox, version, opts)` | The two-step OpenFreeMap plan at z14, version checked against `^\d{8}_\d{6}_pt$`. |
+| `checkRequest`, `checkPlan` | Exact keys, allowlisted host key (`Object.hasOwn`, so `constructor` fails), path only `[A-Za-z0-9_\-./]` with no `..`, `//`, `?`, `#`, byte cap range, total 32 MiB cap. |
+| `checkResponse(req, meta)`, `makeByteLimiter(n)`, `expectedTypes(req)` | Status 200 only, content type per kind, declared and received size against `maxBytes`, empty body refused, stream limiter that throws at the limit. |
+| `CREDIT_SOURCES`, `creditFor(sources)`, `checkCreditCovers(credit, sources)`, `checkPlanCredit(plan, credit)` | Credit text per source, with required tokens; a result may be saved only if the layer credit covers every source in its plan. Works with `checkMapCredits` in `src/geo.mjs`. |
+| `HOSTS`, `hostFor(key)`, `METHOD` | The allowlist, bare host names. |
+
+Credit lines (`CREDIT_SOURCES`): the OSM line reuses `osmCreditLine()`; the Mapterhorn and AWS lines are written from the sources quoted above; the GeoNames line is `GEONAMES_CREDIT` from `src/cities.mjs`.
+
+Tests: `test/mapplan.test.mjs`, 21 tests, strict equality on real values (the live-checked tile numbers 3204/2012 at z12 and 12819/8049 at z14 for Kuala Lumpur).
+
+## Not verified (everything I could not confirm)
+
+1. **CORS from a real browser.** Only curl with an `Origin` header; preflight (OPTIONS) not tested for any host. `fetch` with no custom headers is a simple request and needs no preflight, but I did not test it in Chrome.
+2. **Decoding in a browser.** Webp/PNG decode with exact channel values (`colorSpaceConversion: 'none'`) is untested; I decoded with Pillow only.
+3. **Vector tile decode and geometry.** No tile was decoded in JS; the building/road extraction from OpenFreeMap tiles (clipped, simplified at z14, split across tile edges) is untested. Decoder library licences unchecked.
+4. **Overture size.** Not run. The 277.7 GB and 512-file figures are from the bucket listing; the bytes needed for a 500 m box and whether DuckDB-WASM prunes over range requests are unknown.
+5. **Overpass.** A plain GET returned nothing through this proxy, so its CORS and speed are unknown. The wiki page was read only up to 100,000 of 146,182 characters; I did not see per-day limits.
+6. **Mapterhorn zoom coverage elsewhere.** z12 works everywhere I tried (KL); the 404 above local data was seen only at KL z13/z14. The "z12 is guaranteed" claim rests on their home page ("Global, 30 m") and the `planet.pmtiles (z0-z12)` note on the Data Access page, not a global test.
+7. **Mapterhorn longevity and terms.** "Currently it does not have rate-limiting" can change; the FAQ gives no service guarantee. AWS has no published rate limit that I found, and its bucket tile I fetched dates from 2017.
+8. **ODbL fit.** Whether a world file or a GLB is a Produced Work or a Derivative Database is a legal question I did not settle. Nothing here is legal advice.
+9. **Nominatim policy** was read as a summary, not word for word; re-read the live page before wiring it.
+10. **No real-browser load of any of this**: the Phase 3 live proof ("A chosen real neighbourhood loads in metres with its credit line, and a scene built on it exports as GLB") is not attempted by this PR.
+11. **Rotating OpenFreeMap version:** the pattern was seen once (`20261220_080001_pt`); if its format changes, `versionFromTileJson` will refuse it (fail closed) and the plan needs a code change.
+12. The 4-in-flight and 15 s timeout rules are written for the future wrapper and are not enforced by anything yet.
