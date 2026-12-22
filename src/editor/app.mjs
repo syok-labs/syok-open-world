@@ -1,0 +1,92 @@
+// Editor model for the page: template picker, edit, undo/redo, save/load, GLB export. Pure: no DOM, no three.js.
+// The browser layer (site/editor/editor.js) only draws this and forwards clicks.
+import { createStore } from './store.mjs';
+import { createSelection } from './selection.mjs';
+import { buildScene, sceneToGlbParts } from './scene.mjs';
+import { TEMPLATE_NAMES, buildTemplate } from '../templates.mjs';
+import { saveToStorage, loadFromStorage, StorageError } from '../storage.mjs';
+import { sceneToGlb } from '../glb.mjs';
+
+export const SAVE_NAME = 'syok-open-world-project';
+export const DEFAULT_TEMPLATE = 'seaside_town';
+const NUDGE_LIMIT = 1000;
+
+export function templateChoices() {
+  return TEMPLATE_NAMES.map((id) => ({ id, label: buildTemplate(id).name }));
+}
+
+const fileSlug = (name) => (String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'world');
+
+export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
+  let store = createStore(buildTemplate(template));
+  let currentTemplate = template;
+  const selection = createSelection();
+  const listeners = new Set();
+  let unsub = null;
+  // `reframe` tells the view to point the camera at a freshly loaded world (not after every edit).
+  const emit = (reframe = false) => { for (const f of listeners) f({ reframe }); };
+  const attach = () => { unsub?.(); unsub = store.subscribe(() => { selection.reconcile(store.getWorld()); emit(false); }); };
+  attach();
+  selection.subscribe(() => emit(false));
+
+  const replaceWorld = (world) => { store = createStore(world); attach(); selection.clear(); emit(true); };
+  const fail = (e) => ({ ok: false, message: e instanceof StorageError ? e.message : `Could not do that: ${e.message}` });
+
+  return {
+    selection,
+    template: () => currentTemplate,
+    worldName: () => store.getWorld().name,
+    getScene: () => buildScene(store.getWorld(), selection.get()),
+    newFromTemplate(id) {
+      replaceWorld(buildTemplate(id)); currentTemplate = id;
+      return { ok: true, message: `Started from the "${store.getWorld().name}" template.` };
+    },
+    canUndo: () => store.canUndo(),
+    canRedo: () => store.canRedo(),
+    undo: () => store.undo(),
+    redo: () => store.redo(),
+    select: (layer, id) => selection.select(layer, id),
+    clearSelection: () => selection.clear(),
+    selectedItem() {
+      const s = selection.get(); if (!s) return null;
+      const it = store.getWorld().layers[s.layer].items.find((i) => i.id === s.id);
+      return it ? { layer: s.layer, id: s.id, kind: it.kind, position: [...(it.position ?? [0, 0, 0])] } : null;
+    },
+    // Moves the selected item by (dx, dz) metres on the ground plane. One call is one undo step.
+    nudgeSelected(dx, dz) {
+      const it = this.selectedItem();
+      if (!it) return { ok: false, message: 'Click an object first.' };
+      if (![dx, dz].every(Number.isFinite)) return { ok: false, message: 'Bad move.' };
+      const p = [it.position[0] + dx, it.position[1], it.position[2] + dz];
+      if (p.some((v) => Math.abs(v) > NUDGE_LIMIT)) return { ok: false, message: 'That is outside the world.' };
+      try { store.apply([{ op: 'move_item', layer: it.layer, id: it.id, position: p }]); } catch (e) { return fail(e); }
+      return { ok: true, message: `Moved ${it.id}.` };
+    },
+    removeSelected() {
+      const it = this.selectedItem();
+      if (!it) return { ok: false, message: 'Click an object first.' };
+      try { store.apply([{ op: 'remove_item', layer: it.layer, id: it.id }]); } catch (e) { return fail(e); }
+      return { ok: true, message: `Removed ${it.id}. Undo brings it back.` };
+    },
+    async save() {
+      try { const r = await saveToStorage(adapter, SAVE_NAME, store.getWorld()); return { ok: true, message: `Saved in this browser (${r.bytes} characters).` }; }
+      catch (e) { return fail(e); }
+    },
+    async load() {
+      try {
+        const r = await loadFromStorage(adapter, SAVE_NAME, { recover: true });
+        replaceWorld(r.world);
+        return { ok: true, message: r.recoveredFromBackup ? 'The main save was damaged, so the backup copy was loaded.' : 'Loaded your saved project.' };
+      } catch (e) { return e?.code === 'not_found' ? { ok: false, message: 'Nothing saved in this browser yet.' } : fail(e); }
+    },
+    // Returns the .glb bytes for what is on screen. Throws nothing the page cannot show: errors come back as { ok: false }.
+    exportGlb() {
+      try {
+        const scene = this.getScene();
+        const bytes = sceneToGlb({ name: scene.name, parts: sceneToGlbParts(scene) });
+        return { ok: true, bytes, filename: `${fileSlug(scene.name)}.glb`, message: `Exported ${scene.meshes.length} shapes (${bytes.length} bytes).` };
+      } catch (e) { return fail(e); }
+    },
+    subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
+  };
+}

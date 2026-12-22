@@ -15,7 +15,7 @@
     try { localStorage.setItem('syok-ow-theme', t); } catch (e) {}
   });
   // Show whether this browser is signed in to Syok AI, after the existing note text (which stays as it is).
-  var note = document.getElementById('build-note');
+  var note = document.getElementById('account-note');
   var bridge = window.SyokOpenWorldBridge;
   if (note && bridge && typeof bridge.signedIn === 'function') {
     var who = document.createElement('span');

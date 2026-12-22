@@ -11,7 +11,7 @@ const steps = [
     const refs = referenced(html); assert.ok(refs.length >= 3, "expected css and js references");
     for (const ref of refs) { const r = await page.request.get(new URL(ref, url).href); assert.equal(r.status(), 200, `${ref} -> ${r.status()}`); }
   } },
-  { name: "heading text", async run({ page, assert }) { assert.equal((await page.locator("h1").innerText()).trim(), "Describe a place. Get a world."); } },
+  { name: "heading text", async run({ page, assert }) { assert.equal((await page.locator("h1").innerText()).trim(), "Build a 3D world in your browser"); } },
   { name: "footer licence text", async run({ page, assert }) { assert.match(await page.locator("footer").innerText(), /Licensed under Apache-2\.0/); } },
   { name: "theme toggle works", async run({ page, assert }) {
     const theme = () => page.locator("html").getAttribute("data-theme");
