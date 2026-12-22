@@ -1,7 +1,11 @@
 // Words become checked operations: ask a model for a JSON list of operations,
 // check them with applyOperations, and feed any error back for a retry.
 import { LAYERS, LABELS } from './world.mjs';
+import { KINDS, ALIASES } from './kinds.mjs';
 import { OP_NAMES, OP_SHAPES, applyOperations } from './ops.mjs';
+
+// One line per kind: name, what it is, and every parameter with its range and default.
+export const kindLines = () => Object.values(KINDS).map((k) => `- ${k.name}: ${k.description} params: ${k.params.map((p) => `${p.name} ${p.min}..${p.max} (default ${p.default})`).join(', ')}`);
 
 export function buildPrompt(sentence, world) {
   const system = [
@@ -11,6 +15,10 @@ export function buildPrompt(sentence, world) {
     ...OP_NAMES.map((n) => `- ${n}: ${OP_SHAPES[n] ?? ''}`),
     `LAYER is one of: ${LAYERS.join(', ')}.`,
     `LABEL is one of: ${LABELS.join(', ')}.`,
+    `KIND must be exactly one of these ${Object.keys(KINDS).length} names (alias: ${Object.entries(ALIASES).map(([a, b]) => `${a}=${b}`).join(', ')}). Any other spelling is refused. Each lists the only params it accepts:`,
+    ...kindLines(),
+    'params are optional numbers; values outside a range are clamped, unknown param names are refused. Objects stand on the ground at position [x,0,z]; rotationY is in degrees.',
+    'Ground shape and sky: terrain_create then terrain_brush edit the ground; set_sky sets time of day, weather and its strength.',
     'Item ids must be unique within a layer. Only remove or move ids that exist.',
     'If the request cannot be done with these operations, answer [].',
   ].join('\n');
@@ -67,7 +75,7 @@ export async function wordsToOps({ sentence, world, callModel, maxRetries = 2 })
       let ops = extractJson(reply);
       if (ops && !Array.isArray(ops) && Array.isArray(ops.operations)) ops = ops.operations;
       if (!Array.isArray(ops)) throw new Error('reply JSON must be an array of operations');
-      const next = applyOperations(world, ops);
+      const next = applyOperations(world, ops, { strictKinds: true });
       return { ok: true, world: next, attempts, errors };
     } catch (e) {
       errors.push(e.message);
