@@ -1,0 +1,151 @@
+/* Syok Open World: the bridge between the standalone page (syok-ai.com/syok-open-world/) and a Syok AI account.
+ * Copies the token, refresh, base-URL and signed-in logic of the Syok 3D Studio bridge (same three localStorage keys as the app).
+ * It signs nobody in (signInUrl only points to the app's sign-in, which returns here), holds no secret, and never logs tokens.
+ * The one address below is the public one the app already uses in the browser.
+ */
+(function (root) {
+  "use strict";
+  var TOKEN_KEY = "syok_access_token", REFRESH_KEY = "syok_refresh_token", EXPIRY_KEY = "syok_token_expiry"; // as in app/index.html
+  var BASE_KEY = "myok_base_url", DEFAULT_BASE_URL = "https://syok-ai-router.hosehmanagement.workers.dev";
+  var REFRESH_EARLY_MS = 5 * 60000;
+  var HOME = "/syok-open-world/";
+
+  // ---- storage / tokens ------------------------------------------------------------------------------------------
+  function getBaseUrl() { try { return root.localStorage.getItem(BASE_KEY) || DEFAULT_BASE_URL; } catch (e) { return DEFAULT_BASE_URL; } }
+  function getTokens() {
+    try {
+      return { accessToken: root.localStorage.getItem(TOKEN_KEY), refreshToken: root.localStorage.getItem(REFRESH_KEY), expiry: Number(root.localStorage.getItem(EXPIRY_KEY) || 0) };
+    } catch (e) { return { accessToken: null, refreshToken: null, expiry: 0 }; }
+  }
+  function saveTokens(t) {
+    root.localStorage.setItem(TOKEN_KEY, t.accessToken);
+    if (t.refreshToken) root.localStorage.setItem(REFRESH_KEY, t.refreshToken);
+    root.localStorage.setItem(EXPIRY_KEY, String(Date.now() + t.expiresIn * 1000));
+  }
+  function deviceId() {
+    try { var d = root.localStorage.getItem("myok_device"); if (!d) { d = root.crypto.randomUUID(); root.localStorage.setItem("myok_device", d); } return d; } catch (e) { return ""; }
+  }
+  var tokenFresh = function () { var t = getTokens(); return !!t.accessToken && t.expiry - Date.now() > REFRESH_EARLY_MS; };
+  /** Signed in = this browser holds a session that is still usable (a live access token, or a refresh token to renew it). */
+  function signedIn() { var t = getTokens(); return !!t.accessToken && (!!t.refreshToken || t.expiry > Date.now()); }
+
+  // ---- renewing the access token (copy of refreshNow / ensureFreshToken, app/index.html) --------------------------
+  async function refreshNow(force, seenToken) {
+    var t = getTokens(); // re-read: another tab may have refreshed already
+    if (t.accessToken && t.expiry - Date.now() > REFRESH_EARLY_MS && (!force || t.accessToken !== seenToken)) return true;
+    if (!t.refreshToken) return !!t.accessToken && t.expiry > Date.now();
+    try {
+      var res = await root.fetch(getBaseUrl() + "/v1/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: t.refreshToken }) });
+      if (!res.ok) {
+        if (res.status >= 500) return !!t.accessToken && t.expiry > Date.now(); // Syok busy: keep what we have
+        var now = getTokens();
+        if (now.refreshToken !== t.refreshToken) return !!now.accessToken && now.expiry > Date.now(); // another tab saved a NEW pair: never delete it
+        try { root.localStorage.removeItem(REFRESH_KEY); } catch (e) {}
+        return !!t.accessToken && t.expiry > Date.now();
+      }
+      saveTokens(await res.json());
+      return true;
+    } catch (e) { return !!t.accessToken && t.expiry > Date.now(); } // network hiccup
+  }
+  var refreshing = null;
+  async function ensureFreshToken(force) {
+    if (!force && tokenFresh()) return true;
+    var seen = getTokens().accessToken;
+    if (!refreshing) {
+      refreshing = (async function () {
+        try {
+          if (root.navigator && root.navigator.locks && root.navigator.locks.request) return await root.navigator.locks.request("syok-token-refresh", function () { return refreshNow(force, seen); });
+          return await refreshNow(force, seen);
+        } finally { setTimeout(function () { refreshing = null; }, 0); }
+      })();
+    }
+    return refreshing;
+  }
+  async function authHeader() {
+    await ensureFreshToken();
+    var t = getTokens();
+    return t.accessToken ? { Authorization: "Bearer " + t.accessToken, "X-Device-Id": deviceId() } : {};
+  }
+
+  // ---- which calls go to the person's own Worker (copy of PERSONAL_ROUTE_PREFIXES / isPersonalRoute) -------------
+  var PERSONAL_ROUTE_PREFIXES = ["/v1/keys", "/v1/lock", "/v1/compare", "/v1/code", "/v1/tencent", "/v1/keybook", "/v1/agents", "/v1/flows", "/v1/hub", "/v1/guard", "/v1/govern", "/v1/savings", "/v1/history", "/v1/usage", "/v1/switch-log", "/v1/exam", "/v1/settings/routing-mode", "/v1/settings/retry-policy", "/v1/settings/pollinations", "/v1/settings/skills", "/v1/skills", "/v1/custom-providers", "/v1/chat", "/v1/chats", "/v1/prompts", "/v1/media", "/v1/dev-keys", "/v1/memory", "/v1/settings/memory", "/v1/support/chat", "/v1/support/history", "/v1/search", "/v1/contacts", "/v1/planner", "/v1/reminders", "/v1/tasks", "/v1/push", "/v1/weather", "/v1/voice", "/v1/aws", "/v1/translate", "/v1/read", "/v1/convert", "/v1/studio", "/v1/work", "/v1/team", "/v1/mesh", "/v1/effects", "/v1/store", "/v1/cloud", "/v1/jobs", "/v1/ws", "/v1/qwen", "/v1/fal", "/v1/gen", "/v1/fish", "/v1/models/health", "/v1/bot", "/v1/pane"];
+  function isPersonalRoute(path) { return PERSONAL_ROUTE_PREFIXES.some(function (p) { return path === p || path.indexOf(p + "/") === 0 || path.indexOf(p + "?") === 0; }); }
+
+  // ---- the account: /v1/me once, to learn the personal Worker's address and the plan --------------------------------
+  var personalWorkerUrl = null, ME = null, accountReady = false, accountWaiters = [];
+  function setAccountReady(on) { accountReady = on; if (on) { var w = accountWaiters; accountWaiters = []; w.forEach(function (r) { r(); }); } }
+  function untilAccountReady(ms) { ms = ms || 15000; return accountReady ? Promise.resolve() : new Promise(function (r) { accountWaiters.push(r); setTimeout(r, ms); }); }
+  async function waitForPersonal(path) { if (!personalWorkerUrl && !accountReady && isPersonalRoute(path) && getTokens().accessToken) await untilAccountReady(); }
+  function saSid() { // the app's per-tab session id (sessionStorage "syok_sa"), used only for its own usage counting
+    var s = null;
+    try { s = JSON.parse(root.sessionStorage.getItem("syok_sa") || "null"); } catch (e) {}
+    var now = Date.now();
+    if (!s || typeof s.sid !== "string" || now - (s.last || 0) > 30 * 60000) s = { sid: (root.crypto.randomUUID().replace(/[^a-z0-9]/g, "") + "000000000000").slice(0, 32), last: now };
+    s.last = now;
+    try { root.sessionStorage.setItem("syok_sa", JSON.stringify(s)); } catch (e) {}
+    return s.sid;
+  }
+  var readyPromise = null, readyWasSignedOut = false;
+  /** Resolves when the personal Worker's address is known, or at once when signed out; never rejects. */
+  function ready() {
+    if (readyPromise && !(readyWasSignedOut && getTokens().accessToken)) return readyPromise; // signed in since (another tab): learn the account now
+    readyWasSignedOut = false; setAccountReady(false);
+    readyPromise = (async function () {
+      if (!getTokens().accessToken) { readyWasSignedOut = true; setAccountReady(true); return; }
+      try {
+        var me = await api("/v1/me?sid=" + encodeURIComponent(saSid()) + "&via=web");
+        ME = me; personalWorkerUrl = (me && me.personalWorkerUrl) || null;
+      } catch (e) { /* offline or signed out meanwhile: the page still works without the account */ }
+      setAccountReady(true);
+    })();
+    return readyPromise;
+  }
+  function workerUrl() { return personalWorkerUrl; }
+  function isPaid() { try { return !ME || !!ME.isAdmin || !!(ME.entitlement && ME.entitlement.allowed); } catch (e) { return true; } }
+
+  // ---- calls (copy of api / apiRaw) -------------------------------------------------------------------------------
+  async function send(path, opts) {
+    var base = personalWorkerUrl && isPersonalRoute(path) ? personalWorkerUrl : getBaseUrl();
+    var h = Object.assign({ "Content-Type": "application/json" }, await authHeader(), opts.headers || {});
+    return root.fetch(base + path, Object.assign({}, opts, { headers: h }));
+  }
+  async function raw(path, opts) {
+    opts = opts || {};
+    if (path !== "/v1/me" && path.indexOf("/v1/me?") !== 0) await ready(); // learn the personal Worker first (a no-op once known / signed out)
+    await waitForPersonal(path);
+    var res = await send(path, opts);
+    if (res.status === 401 && getTokens().accessToken) {
+      // The token ran out between checks: renew once and try again before giving up.
+      if (await ensureFreshToken(true)) res = await send(path, opts);
+    }
+    return res;
+  }
+  async function apiRaw(path, opts) { return raw(path, opts); }
+  async function api(path, opts) {
+    var res = await raw(path, opts);
+    var data = await res.json().catch(function () { return {}; });
+    if (res.status === 429) { var e429 = new Error(data.message || "Too many requests — slow down a moment."); e429.code = data.error; e429.status = 429; e429.data = data; throw e429; }
+    if (!res.ok) { var e = new Error(data.message || data.error || "Request failed (" + res.status + ")"); e.code = data.error; e.status = res.status; e.data = data; throw e; }
+    return data;
+  }
+
+  // ---- signing in: the app's sign-in, coming back here ----------------------------------------------------------------
+  /** Same rule as safeReturnPath in app/index.html: only a path on this same site, starting with a single "/". */
+  function safeReturnPath(v) {
+    if (typeof v !== "string" || v.length > 300 || v[0] !== "/" || v[1] === "/" || v[1] === "\\" || /[\u0000-\u001f\u007f\\]/.test(v)) return null;
+    try { var u = new URL(v, root.location.origin); if (u.origin !== root.location.origin || u.pathname.slice(0, 2) === "//" || /^\/app(\/|$)/.test(u.pathname)) return null; return u.pathname + u.search + u.hash; } catch (e) { return null; }
+  }
+  /** Where to send a person to sign in; after signing in the app brings them back to `back` (default: this page). */
+  function signInUrl(back) { return "/app/?return=" + encodeURIComponent(safeReturnPath(back) || HOME); }
+
+  // renew ahead of time and when the tab comes back to the front (as the app does)
+  if (root.document) {
+    setInterval(function () { if (getTokens().accessToken && !tokenFresh()) ensureFreshToken(); }, 60000);
+    root.document.addEventListener("visibilitychange", function () { if (!root.document.hidden && getTokens().accessToken && !tokenFresh()) ensureFreshToken(); });
+  }
+
+  // The account's first letter for the top bar (the e-mail is never shown or sent anywhere by this file).
+  function account() { var e = ME && ME.user && ME.user.email ? String(ME.user.email) : ""; var c = e.trim().charAt(0).toUpperCase(); return signedIn() ? { initial: /[A-Z0-9]/.test(c) ? c : "" } : null; }
+
+  root.SyokOpenWorldBridge = { account: account, api: api, apiRaw: apiRaw, isPaid: isPaid, workerUrl: workerUrl, authHeader: authHeader, signedIn: signedIn, signInUrl: signInUrl, ready: ready, safeReturnPath: safeReturnPath };
+})(typeof window !== "undefined" ? window : globalThis);
