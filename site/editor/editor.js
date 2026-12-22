@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
 import { mountPanels } from './panels.js';
 import { mountAreaPanel } from './area-panel.js';
+import { mountLibraryPanel } from './library-panel.js';
 import { mountGuide } from './guide.js';
 import { mountShootPanel } from './shoot-panel.js';
 import { isPanelItem } from './src/editor/shoot-panel.mjs';
@@ -64,6 +65,7 @@ function refreshButtons() {
   $('selection').textContent = sel ? `Selected: ${sel.id} (${sel.kind}) at ${sel.position.map((v) => Math.round(v * 10) / 10).join(', ')}` : 'Nothing selected. Click an object.';
 }
 
+mountLibraryPanel({ app, say, adapter }); // takes, clips, references and sounds with stars, kept in this browser
 mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
 
 // ---- words and voice (the model call goes only through window.SyokOpenWorldBridge) ----

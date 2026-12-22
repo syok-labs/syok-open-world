@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'editor/app.mjs', 'editor/store.mjs', 'editor/selection.mjs', 'editor/scene.mjs', 'editor/ui-nl.mjs', 'editor/guide.mjs', 'editor/keys.mjs', 'editor/panels.mjs', 'editor/shoot-panel.mjs', 'nl.mjs', 'nl-bridge.mjs', 'voice.mjs', 'templates.mjs', 'glb.mjs', 'storage.mjs', 'world.mjs', 'recorder-ui.mjs', 'zip.mjs', 'city-search.mjs', 'share.mjs'];
+export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'editor/app.mjs', 'editor/store.mjs', 'editor/selection.mjs', 'editor/scene.mjs', 'editor/ui-nl.mjs', 'editor/guide.mjs', 'editor/keys.mjs', 'editor/panels.mjs', 'editor/shoot-panel.mjs', 'nl.mjs', 'nl-bridge.mjs', 'voice.mjs', 'templates.mjs', 'glb.mjs', 'storage.mjs', 'world.mjs', 'recorder-ui.mjs', 'zip.mjs', 'city-search.mjs', 'share.mjs', 'library.mjs', 'editexport.mjs', 'charsheet.mjs', 'shotcheck.mjs'];
 const root = new URL('../', import.meta.url);
 
 // Every module reachable from ENTRY through relative imports, sorted.

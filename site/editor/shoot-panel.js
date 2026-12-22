@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { castList, cameraList, previewDuration, addCastOps, removeCastOps, buildCastPlan, poseAt, routeOf, addWaypointOps, removeLastWaypointOps, clearRouteOps, setSpeedOps, DEFAULT_SPEED, MAX_CROWD, MAX_SPEED, MAX_POINTS, addCameraOps, removeCameraOps, keyframeOps, cameraViews, cutRows, cutOps } from './src/editor/shoot-panel.mjs';
 
+import { checkShots, summarise } from './src/shotcheck.mjs';
 import { addFacePersonOps, BODY_HEIGHT, BODY_WIDTH, BODY_COLOUR, NECK_Y, HEAD_CENTRE, DEFAULT_SKIN } from './src/face.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -45,11 +46,13 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   const scrub = el('input', { id: 'shoot-scrub', type: 'range', min: 0, max: 10, step: 0.01, value: 0 }); scrub.setAttribute('aria-label', 'Preview time in seconds');
   const timeText = el('span', { id: 'shoot-time', className: 'note', textContent: '0.00 s' });
   const cutBox = el('div', { id: 'shoot-cuts' });
+  const checkBtn = btn('shoot-check', 'Check shots');
+  const checkList = el('ul', { id: 'shoot-check-results', className: 'shoot-list' }); checkList.setAttribute('aria-label', 'Shot check results'); checkList.setAttribute('aria-live', 'polite');
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Shoot: cast and cameras' }),
     el('div', { className: 'bar' }, addPerson, addFace, addVehicle, field('Crowd size (1 to 60)', crowdCount), addCrowd, addCam),
     el('p', { id: 'shoot-face-note', className: 'note', hidden: !faces, textContent: 'A person with a face gets a real human head (Google GNM Head, Apache-2.0). The first one downloads about 32 MB, once; nothing is downloaded before that. Change it by typing, for example: give face-1 a happy expression.' }),
     list, detail,
-    el('div', { className: 'bar' }, play, field('Preview time', scrub), timeText), cutBox, status));
+    el('div', { className: 'bar' }, play, field('Preview time', scrub), timeText), cutBox, el('div', { className: 'bar' }, checkBtn, el('span', { className: 'note', textContent: 'Looks for problems before you pay for a video: a camera inside a building or through a wall, a subject too small, action no camera sees.' })), checkList, status));
   list.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-act]'); if (!b) return;
     const w = world(), { type, id } = b.dataset;
@@ -271,6 +274,14 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
 
   // The model finished loading (or failed): draw the heads again. Not while recording, which draws from a fixed set of objects.
   faces?.on((st) => { if (st !== 'loading' && !scene.userData.recording) { drawCast(); placeCast(t); } });
+
+  // ---- Check shots: the checks live in ./src/shotcheck.mjs; this only lists them ----
+  checkBtn.addEventListener('click', () => {
+    const results = checkShots(world());
+    checkList.replaceChildren(...results.map((r) => { const li = el('li', { className: 'note', textContent: `${r.level === 'block' ? 'Fix first' : 'Warning'}: ${r.message}` }); li.dataset.level = r.level; li.dataset.code = r.code; return li; }));
+    root.dataset.checked = String(results.length);
+    tell(!results.some((r) => r.level === 'block'), summarise(results));
+  });
 
   // ---- add buttons: new things appear where the 3D view is looking ----
   const aim = () => [controls.target.x, controls.target.z];

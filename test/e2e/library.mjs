@@ -1,0 +1,56 @@
+// e2e for the Library tab (headless Chrome, no network): add records, star them, filter, delete, survive a page reload,
+// and list records the world itself keeps in its events layer.
+import { main } from "./page.mjs";
+import { createWorld } from "../../src/world.mjs";
+import { makeEnvelope } from "../../src/storage.mjs";
+
+const text = (page, sel) => page.locator(sel).innerText();
+const ids = (page) => page.locator("#library-list li[data-id]").evaluateAll((n) => n.map((x) => x.dataset.id));
+const steps = [
+  { name: "add a take and a reference, star one, filter by stars", async run({ page, assert }) {
+    await page.waitForSelector("#library-add", { state: "attached" });
+    await page.click("#library-box summary");
+    await page.waitForFunction(() => !/Loading/.test(document.getElementById("library-list").innerText));
+    assert.match(await text(page, "#library-list"), /Nothing here yet/);
+    await page.click("#library-add");
+    assert.match(await text(page, "#library-status"), /title must be 1 to 120/);
+    await page.fill("#library-title", "Harbour dawn take 1"); await page.fill("#library-note", "soft light");
+    await page.click("#library-add");
+    assert.match(await text(page, "#library-status"), /Added take-1/);
+    await page.selectOption("#library-type", "reference"); await page.fill("#library-title", "Lighthouse photo");
+    await page.click("#library-add");
+    assert.deepEqual(await ids(page), ["reference-1", "take-1"]);
+    await page.click("#library-star-take-1-4");
+    assert.equal(await page.getAttribute('#library-list li[data-id="take-1"]', "data-stars"), "4");
+    await page.selectOption("#library-filter-stars", "3");
+    assert.deepEqual(await ids(page), ["take-1"]);
+    await page.selectOption("#library-filter-stars", "0");
+    await page.click("#library-star-take-1-4"); // pressing the same star again clears it
+    assert.equal(await page.getAttribute('#library-list li[data-id="take-1"]', "data-stars"), "0");
+    await page.click("#library-star-take-1-2");
+  } },
+  { name: "records survive a reload; delete removes one", async run({ page, assert }) {
+    await page.reload();
+    await page.click("#library-box summary");
+    await page.waitForFunction(() => !/Loading/.test(document.getElementById("library-list").innerText));
+    assert.deepEqual(await ids(page), ["reference-1", "take-1"]);
+    assert.equal(await page.getAttribute('#library-list li[data-id="take-1"]', "data-stars"), "2");
+    await page.fill("#library-search", "lighthouse");
+    assert.deepEqual(await ids(page), ["reference-1"]);
+    await page.fill("#library-search", "");
+    await page.click("#library-delete-reference-1");
+    assert.deepEqual(await ids(page), ["take-1"]);
+  } },
+  { name: "records kept in the world's events layer are listed, read only", async run({ page, assert }) {
+    const w = createWorld("Lib");
+    w.layers.events.items.push({ id: "lib~clip-1", kind: "library_whitebox", label: "hand_made", position: [0, 0, 0], title: "Harbour whitebox", stars: 4 });
+    await page.evaluate(([k, v]) => localStorage.setItem(k, v), ["syok-open-world:syok-open-world-project", makeEnvelope(w)]);
+    await page.click("#load");
+    await page.waitForFunction(() => /Loaded your saved project/.test(document.getElementById("status").textContent));
+    assert.deepEqual(await ids(page), ["take-1", "lib~clip-1"]);
+    assert.equal(await page.getAttribute('#library-list li[data-id="lib~clip-1"]', "data-from"), "world");
+    assert.equal(await page.locator('[id="library-star-lib~clip-1-3"]').isDisabled(), true);
+    assert.match(await text(page, '#library-list li[data-id="lib~clip-1"]'), /Whitebox clip: Harbour whitebox \(kept in this world\)/);
+  } },
+];
+await main(steps, { screenshot: "library.png", timeout: 60000 });
