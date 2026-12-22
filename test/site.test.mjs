@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 const dir = new URL('../site/', import.meta.url);
-const files = ['index.html', 'site.css', 'site.js'];
+const files = ['bridge.js', 'index.html', 'site.css', 'site.js'];
 const read = (f) => readFileSync(new URL(f, dir), 'utf8');
 const all = () => files.map(read).join('\n');
 
@@ -12,7 +12,12 @@ test('site files exist', () => {
 });
 test('no external urls except the github repo link', () => {
   const urls = all().match(/(?:https?:)?\/\/[^\s"')<>]+/g) || [];
-  for (const u of urls) assert.equal(u, 'https://github.com/syok-labs/syok-open-world', u);
+  // bridge.js may name only the app's public router address (no secret); every other file only the repo link
+  const router = 'https://syok-ai-router.hosehmanagement.workers.dev';
+  for (const f of files) for (const u of read(f).match(/(?:https?:)?\/\/[^\s"')<>]+/g) || []) {
+    const ok = f === 'bridge.js' ? [router].includes(u.replace(/[";,]+$/, '')) : u === 'https://github.com/syok-labs/syok-open-world';
+    assert.ok(ok, f + ': ' + u);
+  }
   assert.ok(read('index.html').includes('href="https://github.com/syok-labs/syok-open-world"'));
 });
 test('no external script, link or font', () => {
