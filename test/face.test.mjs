@@ -6,7 +6,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { loadGnmHead, makeRng } from '../site/vendor/gnm/gnm.mjs';
-import { EXPRESSIONS, GENDERS, ETHNICITIES, FACE_DEFAULTS, FACE_FIELDS, GNM_CREDIT, validateFace, makeFace, faceKey, faceParams, buildHeadMesh, headPlacement, headBoxCentre, BODY_HEIGHT, NECK_Y } from '../src/face.mjs';
+import { addFacePersonOps, EXPRESSIONS, GENDERS, ETHNICITIES, FACE_DEFAULTS, FACE_FIELDS, GNM_CREDIT, validateFace, makeFace, faceKey, faceParams, buildHeadMesh, headPlacement, headBoxCentre, BODY_HEIGHT, NECK_Y } from '../src/face.mjs';
 import { validateCastMember, makeCastMember } from '../src/cast.mjs';
 import { checkOperation, applyOperations, OP_NAMES, OP_SHAPES } from '../src/ops.mjs';
 import { COMPACT_SHAPES, buildPrompt } from '../src/words.mjs';
@@ -85,6 +85,19 @@ test('set_face is in every op table, and the model prompt stays inside the uncha
   const sys = buildPrompt('x', createWorld('w'))[0].content;
   assert.ok(sys.includes('set_face'));
   assert.ok(sys.length < 4200, `system prompt ${sys.length} chars (cap 4200, same as test/latency.test.mjs)`);
+});
+
+test('addFacePersonOps (the page button): valid ops, fresh ids, spread positions, varied heads, applies cleanly many times', () => {
+  let w = createWorld('w'); const seen = new Set(), looks = new Set();
+  for (let i = 0; i < 13; i++) {
+    const { id, ops } = addFacePersonOps(w);
+    assert.ok(!seen.has(id)); seen.add(id);
+    for (const o of ops) assert.equal(checkOperation(o), null);
+    w = applyOperations(w, ops); looks.add(w.layers.cast.items.at(-1).face.gender + w.layers.cast.items.at(-1).face.ethnicity);
+  }
+  assert.equal(w.layers.cast.items.length, 13); assert.equal(validateWorld(w).length, 0);
+  assert.equal(looks.size, 8, 'all 2 genders x 4 ethnicities appear within 8 clicks');
+  assert.equal(new Set(w.layers.cast.items.map((m) => m.position.join())).size, 13, 'no two people on the same spot');
 });
 
 // ---------- placement and scene ----------

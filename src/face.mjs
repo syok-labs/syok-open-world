@@ -138,3 +138,15 @@ export function headGlbParts(pieces, { id, position, rotationY = 0, scale = 1 })
   return pieces.map((p) => ({ id: `${id}/${p.name}`, kind: 'trimesh', position: [...position], rotation: [0, rotationY, 0], scale: [scale, scale, scale],
     positions: Array.from(p.positions), normals: Array.from(p.normals), indices: Array.from(p.indices), color: p.colour, roughness: p.roughness }));
 }
+
+// ---- "Add a person with a face" button: the operations for it ----
+// Picks a free id, a spot on a grid in front of the default view, and cycles gender and ethnicity so a few clicks show different heads.
+export function addFacePersonOps(world, { seed } = {}) {
+  const items = world?.layers?.cast?.items ?? [];
+  let n = 1; while (items.some((i) => i.id === `face-${n}`)) n++;
+  const k = items.filter((i) => i.kind === 'person' && i.face).length, id = `face-${n}`;
+  const face = { gender: GENDERS[k % GENDERS.length], ethnicity: ETHNICITIES[Math.floor(k / GENDERS.length) % ETHNICITIES.length],
+    seed: seed ?? (n * 7919 + 11) % 100000, expression: k % 3 === 0 ? 'neutral' : 'happy', strength: 0.8 };
+  const position = [(k % 6) * 1.6 - 4, 0, 6 + Math.floor(k / 6) * 1.6];
+  return { id, ops: [{ op: 'add_cast', id, kind: 'person', position, heading: 0, scale: 1, name: `Person ${n}` }, { op: 'set_face', id, ...face }] };
+}

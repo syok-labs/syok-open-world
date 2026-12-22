@@ -19,7 +19,7 @@ const URL_RE = /(?:https?:)?\/\/[^\s"')<>]+/g;
 test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['cities-box.js', 'editor.js', 'guide.js', 'panels.js', 'recorder.js', 'shoot-panel.js', 'src']);
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['cities-box.js', 'editor.js', 'faces.js', 'guide.js', 'panels.js', 'recorder.js', 'shoot-panel.js', 'src']);
   assert.deepEqual(vendorFiles, ['vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
@@ -34,13 +34,21 @@ test('no external urls in any shipped file we wrote (strict); vendored files are
   assert.ok(read('index.html').includes('href="https://github.com/syok-labs/syok-open-world"'));
 });
 test('the editor code makes no network calls of its own', () => {
-  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/panels.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'site.js')) {
+  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/panels.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'site.js')) {
     let text = read(f);
     // The recorder may load exactly one thing dynamically: the pinned, vendored Mediabunny file, by a constant path.
     if (f === 'editor/recorder.js') {
       assert.equal(text.match(/import\s*\(/g).length, 1, 'recorder.js: exactly one dynamic import');
       assert.ok(text.includes("const MEDIABUNNY = '../vendor/mediabunny/mediabunny.min.mjs';") && text.includes('await import(MEDIABUNNY)'));
       text = text.replace('await import(MEDIABUNNY)', '');
+    }
+    // The head loader may load exactly one thing dynamically: our own pinned GNM module, by a constant relative path. The model's
+    // data files are then read by that module (site/vendor/gnm/gnm.mjs) from the folder next to it, on the same origin.
+    if (f === 'editor/faces.js') {
+      assert.equal(text.match(/import\s*\(/g).length, 1, 'faces.js: exactly one dynamic import');
+      assert.ok(text.includes("const GNM = '../vendor/gnm/gnm.mjs';") && text.includes('import(GNM)'));
+      assert.ok(text.includes("new URL('../vendor/gnm/data/', import.meta.url)"));
+      text = text.replace('import(GNM)', '');
     }
     assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/.test(text), f);
   }
@@ -91,6 +99,19 @@ test('the recorder is wired into the page: buttons exist, editor.js mounts it, i
   for (const name of ['Whitebox clip.mp4', 'Depth pass.mp4', 'Camera path.json']) assert.ok(read('editor/src/recorder-ui.mjs').includes(name), name);
   assert.ok(existsSync(new URL('editor/src/recorder-ui.mjs', dir)) && existsSync(new URL('editor/src/zip.mjs', dir)) && existsSync(new URL('editor/src/recorder-plan.mjs', dir)));
 });
+test('human heads: the model is our own copy under site/vendor/gnm, loaded only on demand, never at page start, from no other host', () => {
+  const h = read('index.html'), js = read('editor/faces.js'), ed = read('editor/editor.js');
+  assert.match(h, /id="add-face"[^>]*>Add a person with a face</);
+  for (const s of [...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])) assert.ok(s.startsWith('./src/'), s);
+  assert.ok(!/gnm/i.test(h.replace(/Google GNM Head/g, '')), 'index.html must not load the model');
+  assert.ok(!/vendor\/gnm/.test(ed) && !/vendor\/gnm/.test(read('site.js')) && !/vendor\/gnm/.test(read('bridge.js')), 'only faces.js names the model path');
+  assert.ok(!/^\s*import\s.*gnm/m.test(js), 'no static import of the model: it loads on demand');
+  assert.match(ed, /faces\.ensure\(\)/);
+  assert.ok(existsSync(new URL('vendor/gnm/gnm.mjs', dir)) && existsSync(new URL('vendor/gnm/data/gnm-head.json', dir)));
+  const gnm = read('vendor/gnm/gnm.mjs');
+  assert.ok(!/(?:https?:)\/\/(?!github\.com\/google\/GNM)/.test(gnm.replace(/\/\/ .*/g, '')) , 'gnm.mjs names no host in code');
+  assert.ok(!/cdn|unpkg|jsdelivr|huggingface/i.test(gnm.replace(/^\s*\/\/.*$/gm, '')), 'no CDN in gnm.mjs code');
+});
 test('copies of src/ modules in site/editor/src are byte-identical to src/ (one source of truth)', () => {
   const need = closure();
   assert.deepEqual(copies.map((f) => f.slice('editor/src/'.length)), need, 'stale or missing copy: run npm run build:site');
@@ -103,7 +124,7 @@ test('browser code imports pure modules from site files only', () => {
   const src = read('editor/editor.js');
   const specs = [...src.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
   assert.ok(specs.length >= 3);
-  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s === './shoot-panel.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
+  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s === './shoot-panel.js' || s === './faces.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
   for (const f of copies) for (const m of read(f).matchAll(/from\s+'(\.[^']+)'/g)) {
     const target = new URL(m[1], new URL(f, dir)).pathname;
     assert.ok(target.includes('/site/editor/src/') && existsSync(target), `${f} imports ${m[1]}`);
