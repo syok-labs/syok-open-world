@@ -2,6 +2,7 @@ import { checkSky } from './sky.mjs';
 import { validateCastMember, CAST_KINDS } from './cast.mjs';
 import { validateCamera, createShoot, MAX_DURATION, MAX_FPS } from './shoot.mjs';
 import { checkMapCredits } from './geo.mjs';
+import { checkMapItem } from './mapitems.mjs';
 // cast.mjs, shoot.mjs and geo.mjs import from this file too; they only use LAYERS/LABELS inside functions, so the cycle is safe.
 // World file format: one open JSON file, five layers, every layer labelled.
 export const LAYERS = ['ground', 'build', 'cast', 'shoot', 'events'];
@@ -35,11 +36,18 @@ export function validateWorld(w) {
       if (!LABELS.includes(it.label ?? layer.label)) errors.push(`item "${it.id}" has an unknown label`);
     }
   }
-  errors.push(...checkCastLayer(w.layers.cast), ...checkShootLayer(w.layers.shoot));
+  errors.push(...checkCastLayer(w.layers.cast), ...checkShootLayer(w.layers.shoot), ...checkMapLayers(w.layers));
   errors.push(...checkMapCredits(w).filter((e) => !errors.includes(e)));
   if (w.sky !== undefined) { const se = checkSky(w.sky); if (se) errors.push(se); }
   for (const k of Object.keys(w.layers)) if (!LAYERS.includes(k)) errors.push(`unknown layer "${k}"`);
   return errors;
+}
+
+// Map items (kind extrusion or ribbon, src/mapitems.mjs) must be well formed wherever they are. Other kinds are left alone.
+function checkMapLayers(layers) {
+  const out = [];
+  for (const l of LAYERS) for (const it of layers[l]?.items ?? []) { const e = it && checkMapItem(it); if (e) out.push(`${l} item "${it.id}": ${e}`); }
+  return out;
 }
 
 // Cast layer: items whose kind is person, vehicle or crowd must be valid cast members (cast.mjs). Other kinds (the build kinds

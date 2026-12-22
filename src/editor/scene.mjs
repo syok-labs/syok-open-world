@@ -5,7 +5,7 @@
 // A cast person with a valid `face` (src/face.mjs) becomes two meshes: a plain body cylinder and a head mesh of type 'head'
 // ({ ..., size: fallback box, scale: [s,s,s], face: full settings }); the page fills the head in from the GNM model when it is loaded.
 // A mesh is { key, layer, id, kind, type, size, position, rotation, scale, colour, label, selected }:
-//   type is one of box|cylinder|cone|sphere|plane, size is the full extent on each axis
+//   type is one of box|cylinder|cone|sphere|plane (or terrain, or trimesh for a loaded building or road, with a `trimesh` mesh), size is the full extent on each axis
 //   (cylinder/cone/sphere: diameter, height, diameter; plane: [w,0,d]); rotation is Euler degrees.
 import { LAYERS } from '../world.mjs';
 import { buildKind } from '../kinds.mjs';
@@ -13,6 +13,7 @@ import { validateTerrain, terrainMesh, MATERIAL_COLOURS, MATERIALS, TERRAIN_KIND
 import { skyView } from '../sky.mjs';
 import { ROUTE_POINT, ROUTE_SPEED } from './shoot-panel.mjs';
 import { validateFace, makeFace, headPlacement, BODY_HEIGHT, BODY_WIDTH, BODY_COLOUR, DEFAULT_SKIN, headBoxCentre, headGlbParts } from '../face.mjs';
+import { isMapItem, checkMapItem, mapItemMesh, DEFAULT_COLOURS } from '../mapitems.mjs';
 
 // Used only for items whose kind is not a parametric kind (for example the terrain grid or an unknown name).
 function fallbackShape(item) {
@@ -28,6 +29,16 @@ function fallbackShape(item) {
 export const LABEL_COLOURS = { captured: '#3a86ff', map_data: '#2a9d8f', generated: '#f4a261', hand_made: '#b0b0b0' };
 export const SELECTED_COLOUR = '#ff2d55';
 
+// Loaded items do not change between redraws, so their meshes are kept (keyed by the item's exact content). The same arrays come back
+// for an unchanged item, which lets the page keep its GPU geometry too.
+const MESH_CACHE_LIMIT = 8000;
+const meshCache = new Map();
+function cachedMesh(item) {
+  const key = JSON.stringify(item);
+  let m = meshCache.get(key);
+  if (!m) { m = mapItemMesh(item); if (meshCache.size >= MESH_CACHE_LIMIT) meshCache.delete(meshCache.keys().next().value); meshCache.set(key, m); }
+  return m;
+}
 const r6 = (n) => { const v = Math.round(n * 1e6) / 1e6; return v === 0 ? 0 : v; };
 
 export function buildScene(world, selected = null) {
@@ -58,6 +69,17 @@ export function buildScene(world, selected = null) {
           position: [at[0], r6(at[1] + (BODY_HEIGHT * sc) / 2), at[2]], rotation: rot, scale: [1, 1, 1], colour: isSel ? SELECTED_COLOUR : BODY_COLOUR, label, selected: isSel });
         meshes.push({ key: `${layerName}/${item.id}#1`, layer: layerName, id: item.id, kind: item.kind, type: 'head', size: [r6(0.26 * sc), r6(0.34 * sc), r6(0.3 * sc)],
           position: [r6(hp.position[0]), r6(hp.position[1]), r6(hp.position[2])], rotation: rot, scale: [sc, sc, sc], colour: isSel ? SELECTED_COLOUR : (face.skin ?? DEFAULT_SKIN), label, selected: isSel, face });
+        continue;
+      }
+      if (isMapItem(item) && !checkMapItem(item)) {
+        // A loaded building or road: one triangle mesh, drawn by the page and written to the GLB as a trimesh.
+        const mesh = cachedMesh(item);
+        meshes.push({
+          key: `${layerName}/${item.id}#0`, layer: layerName, id: item.id, kind: item.kind, type: 'trimesh', size: [1, 1, 1],
+          position: [r6(base[0]), r6(base[1]), r6(base[2])], rotation: [0, 0, 0], scale: [1, 1, 1],
+          colour: isSel ? SELECTED_COLOUR : (item.colour ?? DEFAULT_COLOURS[item.kind]), label, selected: isSel,
+          trimesh: { positions: mesh.positions, normals: mesh.normals, indices: mesh.indices },
+        });
         continue;
       }
       let parts = null;
@@ -104,6 +126,7 @@ export function sceneToGlbParts(scene, headPieces = null) {
       const t = m.terrain, mesh = terrainMesh({ kind: TERRAIN_KIND, ...t });
       return mesh.groups.map((g) => ({ id: `${m.key}/${MATERIALS[g.material]}`, kind: 'trimesh', position: [...m.position], positions: mesh.positions, normals: mesh.normals, indices: g.indices, color: MATERIAL_COLOURS[g.material], roughness: 0.95 }));
     }
+    if (m.type === 'trimesh') return [{ id: m.key, kind: 'trimesh', position: [...m.position], positions: m.trimesh.positions, normals: m.trimesh.normals, indices: m.trimesh.indices, color: m.colour, roughness: 0.9 }];
     const part = { id: m.key, kind: m.type, position: [...m.position], rotation: [...m.rotation], color: m.colour };
     if (m.type === 'box' || m.type === 'plane') part.size = [...m.size];
     else { part.radius = 0.5; part.height = 1; part.scale = [...m.size]; }

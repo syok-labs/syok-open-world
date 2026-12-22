@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
 import { mountPanels } from './panels.js';
+import { mountAreaPanel } from './area-panel.js';
 import { mountGuide } from './guide.js';
 import { mountShootPanel } from './shoot-panel.js';
 import { isPanelItem } from './src/editor/shoot-panel.mjs';
@@ -62,6 +63,8 @@ function refreshButtons() {
   $('selection').textContent = sel ? `Selected: ${sel.id} (${sel.kind}) at ${sel.position.map((v) => Math.round(v * 10) / 10).join(', ')}` : 'Nothing selected. Click an object.';
 }
 
+mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
+
 // ---- words and voice (the model call goes only through window.SyokOpenWorldBridge) ----
 const nlCtl = createNlController({
   nl: createNl({ store: app.nlStore(), complete: createBridgeComplete(window.SyokOpenWorldBridge) }),
@@ -109,6 +112,20 @@ if (!renderer) {
     sphere: new THREE.SphereGeometry(0.5, 24, 16),
     plane: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
   };
+  // One BufferGeometry per distinct mesh: the scene gives the same arrays back while an item is unchanged, so edits elsewhere do not rebuild them.
+  const trimeshGeos = new WeakMap();
+  function trimeshGeometry(t) {
+    let g = trimeshGeos.get(t.positions);
+    if (!g) {
+      g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(t.positions, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(t.normals, 3));
+      g.setIndex(t.indices);
+      g.computeBoundingSphere();
+      trimeshGeos.set(t.positions, g);
+    }
+    return g;
+  }
   const deg = Math.PI / 180;
   let group = new THREE.Group(); scene.add(group);
 
@@ -127,6 +144,14 @@ if (!renderer) {
     for (const m of app.getScene().meshes) {
       if (m.type === 'terrain') continue; // drawn by panels.js
       if (isPanelItem(m.layer, m)) continue; // cast, cameras and routes are drawn by shoot-panel.js
+      if (m.type === 'trimesh') { // a loaded building or road
+        const road = m.kind === 'ribbon';
+        const tm = new THREE.Mesh(trimeshGeometry(m.trimesh), new THREE.MeshStandardMaterial({ color: m.colour, roughness: 0.9, polygonOffset: road, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+        tm.position.set(...m.position);
+        tm.userData = { layer: m.layer, id: m.id };
+        group.add(tm);
+        continue;
+      }
       const mat = new THREE.MeshStandardMaterial({ color: m.colour, side: m.type === 'plane' ? THREE.DoubleSide : THREE.FrontSide });
       const mesh = new THREE.Mesh(GEO[m.type] ?? GEO.box, mat);
       mesh.position.set(...m.position);

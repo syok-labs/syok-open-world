@@ -10,6 +10,7 @@ import { collectCredits } from '../geo.mjs';
 import { GNM_CREDIT } from '../face.mjs';
 import { DEFAULT_SKY } from '../sky.mjs';
 import { TERRAIN_ID, TERRAIN_KIND, heightRange, validateTerrain } from '../terrain.mjs';
+import { collectCredits } from '../geo.mjs';
 
 export const SAVE_NAME = 'syok-open-world-project';
 export const DEFAULT_TEMPLATE = 'seaside_town';
@@ -96,6 +97,17 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       try { store.apply([{ op: 'set_sky', ...fields }]); } catch (e) { return fail(e); }
       return { ok: true, message: 'Sky changed.' };
     },
+    // ---- real neighbourhood (src/mapbuild.mjs makes the operation from downloaded tiles; site/editor/mapload.js does the download) ----
+    // Applies a load_map operation as ONE undo step. The credit travels with it: layers keep it and the GLB export writes it.
+    loadMap(op) {
+      if (!op || op.op !== 'load_map') return { ok: false, message: 'Could not do that: this is not a map load.' };
+      try { store.apply([op], { internal: true }); } catch (e) { return fail(e); }
+      const n = (op.buildings?.length ?? 0), r = (op.roads?.length ?? 0);
+      emit(true);
+      return { ok: true, message: `Loaded ${n} buildings and ${r} road pieces${op.terrain ? ' with terrain' : ' on flat ground'}. Undo takes it back.` };
+    },
+    // The credit lines saved in the world (map data licences), for the status line.
+    credits: () => collectCredits(store.getWorld()),
     beginGroup: () => store.beginGroup(),
     endGroup: () => store.endGroup(),
     async save() {
