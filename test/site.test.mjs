@@ -8,7 +8,9 @@ const all = () => files.map(read).join('\n');
 
 test('site files exist', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
-  assert.deepEqual(readdirSync(dir).sort(), [...files].sort());
+  // 'editor' is the Phase 1 editor folder (not linked from the page yet); anything else is still refused.
+  assert.deepEqual(readdirSync(dir).sort(), [...files, 'editor'].sort());
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['editor.js']);
 });
 test('no external urls except the github repo link', () => {
   const urls = all().match(/(?:https?:)?\/\/[^\s"')<>]+/g) || [];
