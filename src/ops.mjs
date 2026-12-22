@@ -1,0 +1,42 @@
+// Operation schema: words become a list of operations; each one is checked
+// before it touches a world. Unknown or malformed operations are refused.
+import { LAYERS, LABELS, validateWorld } from './world.mjs';
+
+const OPS = {
+  add_item: (o) => LAYERS.includes(o.layer) && isStr(o.id) && isStr(o.kind) && LABELS.includes(o.label ?? 'hand_made'),
+  remove_item: (o) => LAYERS.includes(o.layer) && isStr(o.id),
+  set_label: (o) => LAYERS.includes(o.layer) && LABELS.includes(o.label),
+  move_item: (o) => LAYERS.includes(o.layer) && isStr(o.id) && Array.isArray(o.position) && o.position.length === 3 && o.position.every(Number.isFinite),
+};
+const isStr = (s) => typeof s === 'string' && s.length > 0;
+
+export function checkOperation(o) {
+  if (!o || typeof o !== 'object') return 'operation is not an object';
+  if (!Object.hasOwn(OPS, o.op)) return `unknown operation "${o.op}"`;
+  return OPS[o.op](o) ? null : `bad fields for "${o.op}"`;
+}
+
+export function applyOperations(world, ops) {
+  const w = structuredClone(world);
+  for (const [i, o] of ops.entries()) {
+    const err = checkOperation(o);
+    if (err) throw new Error(`operation ${i}: ${err}`);
+    const layer = w.layers[o.layer];
+    if (o.op === 'add_item') {
+      if (layer.items.some((x) => x.id === o.id)) throw new Error(`operation ${i}: id "${o.id}" exists`);
+      layer.items.push({ id: o.id, kind: o.kind, label: o.label ?? 'hand_made', position: o.position ?? [0, 0, 0] });
+    } else if (o.op === 'remove_item') {
+      const n = layer.items.length;
+      layer.items = layer.items.filter((x) => x.id !== o.id);
+      if (layer.items.length === n) throw new Error(`operation ${i}: no item "${o.id}"`);
+    } else if (o.op === 'set_label') layer.label = o.label;
+    else if (o.op === 'move_item') {
+      const it = layer.items.find((x) => x.id === o.id);
+      if (!it) throw new Error(`operation ${i}: no item "${o.id}"`);
+      it.position = o.position;
+    }
+  }
+  const errors = validateWorld(w);
+  if (errors.length) throw new Error('result invalid: ' + errors.join('; '));
+  return w;
+}
