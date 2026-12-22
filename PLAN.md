@@ -7,10 +7,10 @@ One list, one status per item, with evidence. Status: done (proven), in progress
 | Item | Status | Evidence |
 |---|---|---|
 | Public repo, Apache-2.0, NOTICE with Blockout credit, README with the open line | done | github.com/syok-labs/syok-open-world, files LICENSE, NOTICE, README.md on main |
-| Licence gate (fails on a model or library outside the approved list) | in progress | policy/approved.json, src/gate.mjs, test/gate.test.mjs (red on a non-commercial model, green once removed). Done when merged and the public run is green |
-| World file format, five layers, save and reload unchanged | in progress | src/world.mjs, test/world.test.mjs. Done when merged and green |
-| Operation schema (words become checked operations) | in progress | src/ops.mjs, test/ops.test.mjs. Done when merged and green |
-| Plan list in the repo | in progress | this file |
+| Licence gate (fails on a model or library outside the approved list) | done | policy/approved.json, src/gate.mjs, test/gate.test.mjs (red on a non-commercial model, green once removed). Merged in PR #1, public run green on main bdf2dc5. |
+| World file format, five layers, save and reload unchanged | done | src/world.mjs, test/world.test.mjs. Merged in PR #1, public run green on main bdf2dc5. |
+| Operation schema (words become checked operations) | done | src/ops.mjs, test/ops.test.mjs. Merged in PR #1, public run green on main bdf2dc5. |
+| Plan list in the repo | done | this file Merged in PR #1, public run green on main bdf2dc5. |
 | Page shell at syok-ai.com/syok-open-world, sign-in bridge, sync check against the Syok website copy | not started | |
 | Trial job: Syok Code builds and tests a 3D scene (headless browser, screenshots) | not started | unproven on record |
 | Hands-on comparison of open director stages (Blockout, 3D Director Desk, Director Stage), one choice | not started | front-runner: Blockout's code in the browser (decision 1) |
