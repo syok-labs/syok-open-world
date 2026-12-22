@@ -1,71 +1,109 @@
-// Browser layer of the editor core. The only file that touches three.js and the DOM.
-// Not linked from the live page yet: call mountEditor(el) from a page that has an
-// import map for "three" and "three/addons/" (same style as test/scene/index.html).
+// Browser layer of the editor. The only file that touches three.js and the DOM.
+// three.js comes from site/vendor/three through the import map in index.html (no CDN).
+// The editor logic lives in ./src/ (copied from the repo's src/ by `npm run build:site`).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createStore } from '../../src/editor/store.mjs';
-import { createSelection } from '../../src/editor/selection.mjs';
-import { buildScene } from '../../src/editor/scene.mjs';
-import { createWorld } from '../../src/world.mjs';
+import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
+import { localStorageAdapter, memoryAdapter } from './src/storage.mjs';
 
-const GEOMETRY = {
-  box: (s) => new THREE.BoxGeometry(...s),
-  cylinder: (s) => new THREE.CylinderGeometry(s[0], s[0], s[1], 24),
-  cone: (s) => new THREE.ConeGeometry(s[0], s[1], 24),
-  sphere: (s) => new THREE.SphereGeometry(s[0], 24, 16),
-  plane: (s) => new THREE.BoxGeometry(s[0], s[1], s[2]),
-};
+const $ = (id) => document.getElementById(id);
+const status = $('status');
+const say = (r) => { status.textContent = r.message; status.dataset.ok = String(r.ok); };
 
-export function mountEditor(host, world = createWorld('Untitled')) {
-  host.hidden = true; // stays hidden until the page shows it
-  const store = createStore(world);
-  const selection = createSelection();
+let adapter, storageNote = '';
+try { adapter = localStorageAdapter(window.localStorage); window.localStorage.getItem('syok-open-world:probe'); }
+catch (e) { adapter = memoryAdapter(); storageNote = ' Saving to this browser is blocked here, so saves last only until you close the page.'; }
 
-  const bar = document.createElement('div');
-  const undoBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Undo' });
-  const redoBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Redo' });
-  bar.append(undoBtn, redoBtn);
-  const canvasHost = document.createElement('div');
-  host.append(bar, canvasHost);
+const app = createEditorApp({ adapter, template: DEFAULT_TEMPLATE });
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  const W = () => host.clientWidth || 640, H = () => host.clientHeight || 360;
-  renderer.setSize(W(), H());
-  canvasHost.appendChild(renderer.domElement);
+// ---- controls ----
+const picker = $('template');
+for (const t of templateChoices()) picker.append(Object.assign(document.createElement('option'), { value: t.id, textContent: t.label }));
+picker.value = app.template();
+const ui = { undo: $('undo'), redo: $('redo'), save: $('save'), load: $('load'), exp: $('export'), del: $('delete'), move: [...document.querySelectorAll('[data-move]')], start: $('start-template') };
+ui.start.addEventListener('click', () => say(app.newFromTemplate(picker.value)));
+ui.undo.addEventListener('click', () => app.undo());
+ui.redo.addEventListener('click', () => app.redo());
+ui.del.addEventListener('click', () => say(app.removeSelected()));
+for (const b of ui.move) b.addEventListener('click', () => { const [dx, dz] = b.dataset.move.split(',').map(Number); say(app.nudgeSelected(dx, dz)); });
+ui.save.addEventListener('click', async () => say(await app.save()));
+ui.load.addEventListener('click', async () => { const r = await app.load(); say(r); if (r.ok) picker.value = app.template(); });
+ui.exp.addEventListener('click', () => {
+  const r = app.exportGlb(); say(r);
+  if (!r.ok) return;
+  const url = URL.createObjectURL(new Blob([r.bytes], { type: 'model/gltf-binary' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: r.filename });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+});
+function refreshButtons() {
+  ui.undo.disabled = !app.canUndo(); ui.redo.disabled = !app.canRedo();
+  const sel = app.selectedItem();
+  ui.del.disabled = !sel; for (const b of ui.move) b.disabled = !sel;
+  $('selection').textContent = sel ? `Selected: ${sel.id} (${sel.kind}) at ${sel.position.map((v) => Math.round(v * 10) / 10).join(', ')}` : 'Nothing selected. Click an object.';
+}
+
+// ---- viewport ----
+$('editor').hidden = false; // show before measuring the viewport
+const host = $('viewport');
+let renderer = null;
+try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) { renderer = null; }
+if (!renderer) {
+  host.textContent = 'This browser cannot draw 3D (WebGL is off or missing). Templates, Save, Load and Export GLB still work.';
+  host.classList.add('nogl');
+  app.subscribe(refreshButtons); refreshButtons();
+} else {
+  const W = () => host.clientWidth || 640, H = () => host.clientHeight || 400;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(W(), H(), false); // CSS sets the displayed size
+  host.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x101018);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.2));
-  const dl = new THREE.DirectionalLight(0xffffff, 2); dl.position.set(3, 5, 4); scene.add(dl);
-  const camera = new THREE.PerspectiveCamera(50, W() / H(), 0.1, 500);
-  camera.position.set(12, 10, 16);
+  const dl = new THREE.DirectionalLight(0xffffff, 2); dl.position.set(30, 50, 40); scene.add(dl);
+  const camera = new THREE.PerspectiveCamera(50, W() / H(), 0.1, 2000);
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0, 1, 0);
 
+  const GEO = {
+    box: new THREE.BoxGeometry(1, 1, 1),
+    cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 24),
+    cone: new THREE.ConeGeometry(0.5, 1, 24),
+    sphere: new THREE.SphereGeometry(0.5, 24, 16),
+    plane: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+  };
+  const deg = Math.PI / 180;
   let group = new THREE.Group(); scene.add(group);
-  function rebuild() {
-    selection.reconcile(store.getWorld());
+
+  function frame() {
+    const box = new THREE.Box3().setFromObject(group);
+    if (box.isEmpty()) return;
+    const c = box.getCenter(new THREE.Vector3()), r = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 10);
+    controls.target.copy(c);
+    camera.position.set(c.x + r * 0.9, c.y + r * 0.7, c.z + r * 1.1);
+    controls.update();
+  }
+  function rebuild(ev = {}) {
     scene.remove(group);
-    group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+    group.traverse((o) => o.material?.dispose());
     group = new THREE.Group();
-    for (const m of buildScene(store.getWorld(), selection.get()).meshes) {
-      const mesh = new THREE.Mesh((GEOMETRY[m.type] ?? GEOMETRY.box)(m.size), new THREE.MeshStandardMaterial({ color: m.colour }));
+    for (const m of app.getScene().meshes) {
+      const mat = new THREE.MeshStandardMaterial({ color: m.colour, side: m.type === 'plane' ? THREE.DoubleSide : THREE.FrontSide });
+      const mesh = new THREE.Mesh(GEO[m.type] ?? GEO.box, mat);
       mesh.position.set(...m.position);
-      mesh.rotation.set(...m.rotation);
-      mesh.scale.set(...m.scale);
+      mesh.rotation.set(m.rotation[0] * deg, m.rotation[1] * deg, m.rotation[2] * deg);
+      mesh.scale.set(m.size[0] || 1, m.type === 'plane' ? 1 : m.size[1], m.size[2] || 1);
       mesh.userData = { layer: m.layer, id: m.id };
       group.add(mesh);
     }
     scene.add(group);
-    undoBtn.disabled = !store.canUndo();
-    redoBtn.disabled = !store.canRedo();
+    if (ev.reframe) frame();
+    refreshButtons();
   }
-  store.subscribe(rebuild);
-  selection.subscribe(rebuild);
-  undoBtn.addEventListener('click', () => store.undo());
-  redoBtn.addEventListener('click', () => store.redo());
+  app.subscribe(rebuild);
+  rebuild({ reframe: true });
 
-  // Click-to-select (a drag is an orbit, not a click).
-  const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
+  // Click selects (a drag is an orbit, not a click).
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   let down = null;
   renderer.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
   renderer.domElement.addEventListener('pointerup', (e) => {
@@ -74,16 +112,10 @@ export function mountEditor(host, world = createWorld('Untitled')) {
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hit = ray.intersectObjects(group.children, false)[0];
-    if (hit) selection.select(hit.object.userData.layer, hit.object.userData.id); else selection.clear();
+    if (hit) app.select(hit.object.userData.layer, hit.object.userData.id); else app.clearSelection();
   });
-
-  let running = true;
-  (function loop() { if (!running) return; controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
-  rebuild();
-
-  return {
-    store, selection,
-    show() { host.hidden = false; renderer.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); },
-    destroy() { running = false; renderer.dispose(); host.replaceChildren(); },
-  };
+  const resize = () => { renderer.setSize(W(), H(), false); camera.aspect = W() / H(); camera.updateProjectionMatrix(); };
+  window.addEventListener('resize', resize);
+  (function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
 }
+say({ ok: true, message: 'Ready. Pick a template, click an object to move or delete it, then Save or Export GLB.' + storageNote });

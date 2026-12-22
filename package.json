@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "licence-gate": "node scripts/licence-gate.mjs"
+    "licence-gate": "node scripts/licence-gate.mjs",
+    "build:site": "node scripts/build-site.mjs"
   },
   "devDependencies": {
     "gltf-validator": "^2.0.0-dev.3.10"
