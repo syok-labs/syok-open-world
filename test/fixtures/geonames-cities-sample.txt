@@ -1,0 +1,20 @@
+1735161	Kuala Lumpur	Kuala Lumpur	Kuala Lumpur,KL,Kuala Lumpor,吉隆坡	3.1412	101.68653	P	PPLC	MY		14				1453975		50	Asia/Kuala_Lumpur	2024-01-01
+1733432	Klang	Klang	Kelang,Klang	3.03667	101.44	P	PPLA2	MY		12				879867		20	Asia/Kuala_Lumpur	2024-01-01
+1733046	Kuching	Kuching	Kuching	1.55	110.33333	P	PPLA	MY		13				325132		25	Asia/Kuching	2024-01-01
+1735106	George Town	George Town	Georgetown,George Town,Penang	5.41123	100.33543	P	PPLA	MY		08				708127		5	Asia/Kuala_Lumpur	2024-01-01
+1880252	Singapore	Singapore	Singapore,Singapura,新加坡	1.28967	103.85007	P	PPLC	SG		00				3547809		16	Asia/Singapore	2024-01-01
+1850147	Tokyo	Tokyo	Tokyo,Tokio,東京	35.6895	139.69171	P	PPLC	JP		40				8336599		40	Asia/Tokyo	2024-01-01
+3448439	São Paulo	Sao Paulo	Sao Paulo,São Paulo,Sampa	-23.5475	-46.63611	P	PPLA	BR		27				10021295		760	America/Sao_Paulo	2024-01-01
+2657896	Zürich	Zurich	Zurich,Zuerich,Zürich,Zurigo	47.36667	8.55	P	PPLA	CH		ZH				341730		429	Europe/Zurich	2024-01-01
+2692969	Malmö	Malmo	Malmo,Malmö	55.60587	13.00073	P	PPLA	SE		28				258020		12	Europe/Stockholm	2024-01-01
+6325494	Québec	Quebec	Quebec,Québec,Quebec City	46.81228	-71.21454	P	PPLA	CA		10				624177		98	America/Toronto	2024-01-01
+4409896	Springfield	Springfield	Springfield	37.21533	-93.29824	P	PPLA2	US		MO	109			169176		396	America/Chicago	2024-01-01
+4951788	Springfield	Springfield	Springfield	42.10148	-72.58981	P	PPLA2	US		MA	013			153606		21	America/New_York	2024-01-01
+4250542	Springfield	Springfield	Springfield	39.80172	-89.64371	P	PPLA2	US		IL	167			114230		179	America/Chicago	2024-01-01
+2643743	London	London	London,Londres,Londra,Lundun	51.50853	-0.12574	P	PPLC	GB		ENG	GLA			8961989		25	Europe/London	2024-01-01
+6058560	London	London	London	42.98339	-81.23304	P	PPL	CA		08				346765		251	America/Toronto	2024-01-01
+2988507	Paris	Paris	Paris,Parijs,Pariz,巴黎	48.85341	2.3488	P	PPLC	FR		11	75	751	75056	2138551		42	Europe/Paris	2024-01-01
+3030300	Brest	Brest	Brest	48.39029	-4.48628	P	PPLA3	FR		53	29	292	29019	144899		52	Europe/Paris	2024-01-01
+620127	Brest	Brest	Brest,Brzesc	52.09755	23.68775	P	PPLA	BY		01				340723		137	Europe/Minsk	2024-01-01
+2147714	Sydney	Sydney	Sydney,Sidney	-33.86785	151.20732	P	PPLA	AU		02				4627345		58	Australia/Sydney	2024-01-01
+3441575	Montevideo	Montevideo	Montevideo,Montevideu	-34.90328	-56.18816	P	PPLC	UY		10				1319108		43	America/Montevideo	2024-01-01
