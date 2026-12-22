@@ -1,0 +1,9 @@
+{
+  "name": "syok-open-world-port-test",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "playwright-core": "1.66.1"
+  }
+}
