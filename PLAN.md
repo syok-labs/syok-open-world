@@ -24,4 +24,10 @@ One list, one status per item, with evidence. Status: done (proven), in progress
 | Trial 2: captured place stays recognisable after a video engine repaints a whitebox shot (one week, stop rule) | not started | |
 | Trademark search by a professional before the name is fixed | not started | owner's call |
 
+## Phase 1: Build from words
+
+| Item | Status | Evidence |
+|---|---|---|
+| Save and export: world to GLB, save/load to the user's own storage | in progress | src/glb.mjs, src/storage.mjs, test/glb.test.mjs, test/storage.test.mjs (PR open, not merged). GLB checked by an in-test parser and by the official gltf-validator (0 errors, 0 warnings). Not yet: opened in a viewer or Blender, wired to an editor UI. |
+
 Phases 1 to 9 follow the masterplan; items are added here when their phase starts.
