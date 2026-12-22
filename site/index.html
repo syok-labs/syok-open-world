@@ -4,8 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Syok Open World</title>
-<meta name="description" content="Describe a place in words and get an editable 3D world. Open source, Apache-2.0.">
+<meta name="description" content="An open-source 3D world editor in your browser: start from a template, edit, save and export a .glb file. Apache-2.0.">
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="site.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head>
 <body>
 <header class="top">
@@ -13,14 +15,54 @@
   <button id="theme-toggle" type="button" aria-pressed="false" aria-label="Switch between dark and light theme">Light theme</button>
 </header>
 <main class="door">
-  <h1>Describe a place. Get a world.</h1>
-  <p class="pitch">An open-source 3D world builder: write what you want, then check and edit the world in your browser.</p>
-  <form id="start" onsubmit="return false">
-    <label for="place">Describe a place</label>
-    <textarea id="place" rows="3" placeholder="A quiet harbour town at dawn, with wooden boats and a stone lighthouse"></textarea>
-    <button id="build" type="submit" disabled aria-describedby="build-note">Build world</button>
-    <p id="build-note" class="note">Editor arrives in Phase 1. Nothing is generated yet.</p>
-  </form>
+  <h1>Build a 3D world in your browser</h1>
+  <p class="pitch">Start from one of ten templates, click an object to move or delete it, then save the project in this browser or export it as a .glb file. Typing or saying a change, such as &ldquo;add a lighthouse&rdquo;, needs a signed-in Syok account; without one, every other editor function still works.</p>
+  <section id="editor" aria-label="World editor" hidden>
+    <section id="guide" class="guide" aria-labelledby="guide-title" tabindex="-1" hidden>
+      <h2 id="guide-title">Quick tour</h2>
+      <p class="note">The Seaside town is already loaded. These steps tick off by themselves as you do them. No account or key is needed.</p>
+      <ol id="guide-steps"></ol>
+      <p id="guide-summary" class="note"></p>
+      <p class="note">Keys: Ctrl+Z or Cmd+Z undo, Ctrl+Shift+Z or Ctrl+Y redo, Delete removes the selected object, arrow keys move it (hold Shift for bigger steps).</p>
+      <button id="guide-skip" type="button">Skip tour</button>
+    </section>
+    <button id="guide-again" class="linklike" type="button" hidden>Show tour again</button>
+    <p id="guide-live" class="sr-only" role="status" aria-live="polite"></p>
+    <div class="bar">
+      <label for="template">Template</label>
+      <select id="template"></select>
+      <button id="start-template" type="button">Start from template</button>
+    </div>
+    <div class="bar">
+      <button id="undo" type="button" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo</button>
+      <button id="redo" type="button" aria-keyshortcuts="Control+Shift+Z Control+Y" disabled>Redo</button>
+      <button id="save" type="button">Save</button>
+      <button id="load" type="button">Load</button>
+      <button id="export" type="button">Export GLB</button>
+    </div>
+    <form id="nl-form" class="bar" role="group" aria-label="Change the world with words" autocomplete="off">
+      <label for="nl-input">Say what to change</label>
+      <input id="nl-input" type="text" maxlength="500" placeholder="For example: add a lighthouse on the left">
+      <button id="nl-build" type="submit">Build</button>
+      <button id="nl-mic" type="button" hidden aria-label="Speak instead of typing">Mic</button>
+    </form>
+    <p id="nl-status" class="note" role="status" aria-live="polite"></p>
+    <div id="viewport" class="viewport" role="img" aria-label="3D view of the world. Drag to look around, scroll to zoom, click an object to select it."></div>
+    <div class="bar">
+      <span id="selection" class="note">Nothing selected. Click an object.</span>
+    </div>
+    <div class="bar" role="group" aria-label="Move the selected object">
+      <button type="button" data-move="-1,0" disabled>Move left</button>
+      <button type="button" data-move="1,0" disabled>Move right</button>
+      <button type="button" data-move="0,-1" disabled>Move back</button>
+      <button type="button" data-move="0,1" disabled>Move forward</button>
+      <button id="delete" type="button" aria-keyshortcuts="Delete" disabled>Delete selected</button>
+    </div>
+    <div id="panels" class="panels"></div>
+    <p id="status" class="note" role="status" aria-live="polite"></p>
+  </section>
+  <noscript><p class="note">The editor needs JavaScript.</p></noscript>
+  <p id="account-note" class="note"></p>
 </main>
 <footer class="foot">
   <a href="https://github.com/syok-labs/syok-open-world">Source on GitHub</a>
@@ -28,5 +70,6 @@
 </footer>
 <script src="bridge.js"></script>
 <script src="site.js"></script>
+<script type="module" src="editor/editor.js"></script>
 </body>
 </html>

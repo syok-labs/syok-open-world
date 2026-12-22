@@ -1,3 +1,4 @@
+import { checkSky } from './sky.mjs';
 // World file format: one open JSON file, five layers, every layer labelled.
 export const LAYERS = ['ground', 'build', 'cast', 'shoot', 'events'];
 export const LABELS = ['captured', 'map_data', 'generated', 'hand_made'];
@@ -30,6 +31,7 @@ export function validateWorld(w) {
       if (!LABELS.includes(it.label ?? layer.label)) errors.push(`item "${it.id}" has an unknown label`);
     }
   }
+  if (w.sky !== undefined) { const se = checkSky(w.sky); if (se) errors.push(se); }
   for (const k of Object.keys(w.layers)) if (!LAYERS.includes(k)) errors.push(`unknown layer "${k}"`);
   return errors;
 }

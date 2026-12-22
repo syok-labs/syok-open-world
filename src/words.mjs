@@ -1,18 +1,36 @@
 // Words become checked operations: ask a model for a JSON list of operations,
 // check them with applyOperations, and feed any error back for a retry.
 import { LAYERS, LABELS } from './world.mjs';
+import { KINDS, ALIASES } from './kinds.mjs';
 import { OP_NAMES, OP_SHAPES, applyOperations } from './ops.mjs';
+
+// One line per kind: name and every parameter with its range and default. Descriptions are left out on purpose:
+// the kind names are plain words and the prompt is sent on every request (see test/latency.test.mjs for the size cap).
+export const kindLines = () => Object.values(KINDS).map((k) => `- ${k.name}: ${k.params.map((p) => `${p.name} ${p.min}..${p.max} (default ${p.default})`).join(', ')}`);
+
+// Terse operation shapes, same fields as OP_SHAPES in ops.mjs. Any op missing here falls back to its long OP_SHAPES line,
+// and test/latency.test.mjs fails if a new op appears without a compact line.
+export const COMPACT_SHAPES = {
+  add_item: '{"op":"add_item","layer":LAYER,"id":str,"kind":KIND,"label"?:LABEL,"position"?:[x,y,z],"params"?:{name:number},"rotationY"?:deg}',
+  remove_item: '{"op":"remove_item","layer":LAYER,"id":existing}',
+  set_label: '{"op":"set_label","layer":LAYER,"label":LABEL}',
+  move_item: '{"op":"move_item","layer":LAYER,"id":existing,"position":[x,y,z]}',
+  rotate_item: '{"op":"rotate_item","layer":LAYER,"id":existing,"rotationY":deg}',
+  set_params: '{"op":"set_params","layer":LAYER,"id":existing,"params":{name:number}}',
+  set_sky: '{"op":"set_sky","hour"?:0..24,"weather"?:"clear"|"overcast"|"rain"|"snow"|"fog","amount"?:0..1}',
+  terrain_create: '{"op":"terrain_create","size"?:2..513,"cell"?:m,"seed"?:n,"amplitude"?:0..100}',
+  terrain_brush: '{"op":"terrain_brush","tool":"raise"|"lower"|"smooth"|"flatten"|"paint","x":n,"z":n,"radius":n>0,"strength"?:n,"material"?:"grass"|"dirt"|"sand"|"rock"|"snow" (paint),"height"?:n (flatten)}',
+};
 
 export function buildPrompt(sentence, world) {
   const system = [
-    'You edit a 3D world file by answering with operations.',
-    'Answer with ONLY a JSON array of operations. No prose, no code fences.',
-    `Allowed operations (and no others): ${OP_NAMES.join(', ')}.`,
-    ...OP_NAMES.map((n) => `- ${n}: ${OP_SHAPES[n] ?? ''}`),
-    `LAYER is one of: ${LAYERS.join(', ')}.`,
-    `LABEL is one of: ${LABELS.join(', ')}.`,
-    'Item ids must be unique within a layer. Only remove or move ids that exist.',
-    'If the request cannot be done with these operations, answer [].',
+    'Edit a 3D world. Reply with ONLY a JSON array of operations: no prose, no code fences. If impossible, reply [].',
+    `Operations (no others): ${OP_NAMES.join(', ')}.`,
+    ...OP_NAMES.map((n) => `- ${COMPACT_SHAPES[n] ?? OP_SHAPES[n] ?? n}`),
+    `LAYER: ${LAYERS.join(', ')}. LABEL: ${LABELS.join(', ')}.`,
+    `KIND must be exactly one of these ${Object.keys(KINDS).length} (alias: ${Object.entries(ALIASES).map(([a, b]) => `${a}=${b}`).join(', ')}); any other spelling is refused. Only the listed params are accepted:`,
+    ...kindLines(),
+    'Params are numbers, clamped to range; unknown names refused. Objects stand on the ground at [x,0,z]; rotationY in degrees. Ids unique within a layer; only remove or move ids that exist. terrain_create then terrain_brush shape the ground; set_sky sets time, weather and strength.',
   ].join('\n');
   const user = `Current world:\n${JSON.stringify(world)}\n\nRequest: ${sentence}`;
   return [{ role: 'system', content: system }, { role: 'user', content: user }];
@@ -55,6 +73,9 @@ function balanced(s, start) {
   return -1;
 }
 
+// A failed reply is echoed back on retry; very long ones are cut so the retry stays small.
+const MAX_ECHO = 1500;
+
 export async function wordsToOps({ sentence, world, callModel, maxRetries = 2 }) {
   const messages = buildPrompt(sentence, world);
   const errors = [];
@@ -67,11 +88,12 @@ export async function wordsToOps({ sentence, world, callModel, maxRetries = 2 })
       let ops = extractJson(reply);
       if (ops && !Array.isArray(ops) && Array.isArray(ops.operations)) ops = ops.operations;
       if (!Array.isArray(ops)) throw new Error('reply JSON must be an array of operations');
-      const next = applyOperations(world, ops);
+      const next = applyOperations(world, ops, { strictKinds: true });
       return { ok: true, world: next, attempts, errors };
     } catch (e) {
       errors.push(e.message);
-      if (typeof reply === 'string') messages.push({ role: 'assistant', content: reply });
+      if (e && e.friendly) break; // sign-in, plan, timeout or network problems: asking again at once cannot fix them and would multiply the wait
+      if (typeof reply === 'string') messages.push({ role: 'assistant', content: reply.length > MAX_ECHO ? reply.slice(0, MAX_ECHO) : reply });
       messages.push({ role: 'user', content: `That failed: ${e.message}\nAnswer again with ONLY the corrected JSON array of operations.` });
     }
   }

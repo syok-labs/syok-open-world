@@ -1,0 +1,34 @@
+// Copies the pure modules the browser editor needs from src/ into site/editor/src/, byte for byte,
+// so src/ stays the one source of truth and the live site (which serves only site/) can import them.
+// Run: npm run build:site. Test: test/site.test.mjs fails if a copy differs from src/.
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+export const ENTRY = ['editor/app.mjs', 'editor/store.mjs', 'editor/selection.mjs', 'editor/scene.mjs', 'editor/ui-nl.mjs', 'editor/guide.mjs', 'editor/keys.mjs', 'editor/panels.mjs', 'nl.mjs', 'nl-bridge.mjs', 'voice.mjs', 'templates.mjs', 'glb.mjs', 'storage.mjs', 'world.mjs'];
+const root = new URL('../', import.meta.url);
+
+// Every module reachable from ENTRY through relative imports, sorted.
+export function closure() {
+  const seen = new Set();
+  const visit = (rel) => {
+    if (seen.has(rel)) return;
+    seen.add(rel);
+    const text = readFileSync(new URL('src/' + rel, root), 'utf8');
+    for (const m of text.matchAll(/^\s*(?:import|export)\b[^'"\n]*?from\s+['"](\.[^'"]+)['"]/gm)) {
+      visit(new URL(m[1], 'file:///src/' + rel).pathname.replace('/src/', ''));
+    }
+  };
+  ENTRY.forEach(visit);
+  return [...seen].sort();
+}
+
+export const TARGET = 'site/editor/src/';
+
+if (process.argv[1]?.endsWith('build-site.mjs')) {
+  for (const rel of closure()) {
+    const to = new URL(TARGET + rel, root);
+    mkdirSync(dirname(to.pathname), { recursive: true });
+    writeFileSync(to, readFileSync(new URL('src/' + rel, root)));
+    console.log('copied src/' + rel + ' -> ' + TARGET + rel);
+  }
+}

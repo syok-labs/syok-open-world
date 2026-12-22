@@ -1,0 +1,161 @@
+// Terrain: a deterministic height grid stored as one item (id "terrain") in the ground layer.
+// Pure functions, no DOM. Vertex (i,j) sits at world x = i*cell, z = j*cell.
+export const TERRAIN_ID = 'terrain';
+export const TERRAIN_KIND = 'heightgrid';
+export const MIN_HEIGHT = -100; // metres, heights are always clamped to [MIN_HEIGHT, MAX_HEIGHT]
+export const MAX_HEIGHT = 100;
+export const MIN_SIZE = 2;      // vertices per side
+export const MAX_SIZE = 513;
+export const TOOLS = ['raise', 'lower', 'smooth', 'flatten', 'paint'];
+export const MATERIALS = ['grass', 'dirt', 'sand', 'rock', 'snow'];
+export const STRENGTH_MAX = 10; // raise/lower: metres per stroke at the brush centre. smooth/flatten: clamped to 0..1.
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+// mulberry32: small seeded PRNG-free hash noise so the same seed always gives the same ground.
+function hash(ix, iz, seed) {
+  let h = (Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(seed | 0, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296; // 0..1
+}
+function valueNoise(x, z, seed) {
+  const x0 = Math.floor(x), z0 = Math.floor(z);
+  const fx = x - x0, fz = z - z0;
+  const sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
+  const a = hash(x0, z0, seed), b = hash(x0 + 1, z0, seed), c = hash(x0, z0 + 1, seed), d = hash(x0 + 1, z0 + 1, seed);
+  return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sz;
+}
+
+// amplitude 0 gives flat ground at height 0. Otherwise heights are in [-amplitude, amplitude].
+export function createTerrain({ size = 33, cell = 1, seed = 0, amplitude = 0 } = {}) {
+  if (!Number.isInteger(size) || size < MIN_SIZE || size > MAX_SIZE) throw new Error(`size must be an integer ${MIN_SIZE}..${MAX_SIZE}`);
+  if (!(cell > 0) || !Number.isFinite(cell)) throw new Error('cell must be a positive number');
+  const amp = clamp(Number.isFinite(amplitude) ? amplitude : 0, 0, MAX_HEIGHT);
+  const heights = new Array(size * size).fill(0);
+  if (amp > 0) {
+    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+      const n = valueNoise(i / 8, j / 8, seed) * 0.65 + valueNoise(i / 4, j / 4, seed + 1) * 0.35; // 0..1
+      heights[j * size + i] = Math.round((n * 2 - 1) * amp * 1000) / 1000;
+    }
+  }
+  return { id: TERRAIN_ID, kind: TERRAIN_KIND, label: 'generated', size, cell, seed, heights, materials: new Array(size * size).fill(0), palette: [...MATERIALS] };
+}
+
+export function validateTerrain(t) {
+  if (!t || t.kind !== TERRAIN_KIND) return 'not a heightgrid';
+  const { size, cell, heights, materials } = t;
+  if (!Number.isInteger(size) || size < MIN_SIZE || size > MAX_SIZE) return 'bad size';
+  if (!(cell > 0)) return 'bad cell';
+  if (!Array.isArray(heights) || heights.length !== size * size || !heights.every((h) => Number.isFinite(h) && h >= MIN_HEIGHT && h <= MAX_HEIGHT)) return 'bad heights';
+  if (!Array.isArray(materials) || materials.length !== size * size || !materials.every((m) => Number.isInteger(m) && m >= 0 && m < MATERIALS.length)) return 'bad materials';
+  return null;
+}
+
+export function checkBrush(b) {
+  if (!b || typeof b !== 'object') return 'brush is not an object';
+  if (!TOOLS.includes(b.tool)) return `unknown tool "${b.tool}"`;
+  if (!Number.isFinite(b.x) || !Number.isFinite(b.z)) return 'x and z must be numbers';
+  if (!Number.isFinite(b.radius) || b.radius <= 0) return 'radius must be a positive number';
+  if (b.strength !== undefined && !Number.isFinite(b.strength)) return 'strength must be a number';
+  if (b.tool === 'paint' && !MATERIALS.includes(b.material)) return `material must be one of ${MATERIALS.join(', ')}`;
+  if (b.height !== undefined && !Number.isFinite(b.height)) return 'height must be a number';
+  return null;
+}
+
+// Falloff: 1 at the centre, 0 at and beyond the radius, smooth in between.
+export function falloff(d, radius) {
+  if (d >= radius) return 0;
+  const t = 1 - d / radius;
+  return t * t * (3 - 2 * t);
+}
+
+// Returns a new terrain; the input is never changed. Strength defaults to 1.
+export function applyBrush(terrain, brush) {
+  const e = validateTerrain(terrain); if (e) throw new Error('terrain: ' + e);
+  const be = checkBrush(brush); if (be) throw new Error('brush: ' + be);
+  const { size, cell } = terrain;
+  const out = { ...terrain, heights: terrain.heights.slice(), materials: terrain.materials.slice() };
+  const src = terrain.heights;
+  const raw = brush.strength ?? 1;
+  const s = brush.tool === 'smooth' || brush.tool === 'flatten' || brush.tool === 'paint' ? clamp(raw, 0, 1) : clamp(raw, 0, STRENGTH_MAX);
+  const r = brush.radius;
+  const i0 = Math.max(0, Math.floor((brush.x - r) / cell)), i1 = Math.min(size - 1, Math.ceil((brush.x + r) / cell));
+  const j0 = Math.max(0, Math.floor((brush.z - r) / cell)), j1 = Math.min(size - 1, Math.ceil((brush.z + r) / cell));
+  let target = brush.height;
+  if (brush.tool === 'flatten' && target === undefined) target = sampleHeight(terrain, brush.x, brush.z);
+  target = clamp(target ?? 0, MIN_HEIGHT, MAX_HEIGHT);
+  const matIndex = brush.tool === 'paint' ? MATERIALS.indexOf(brush.material) : 0;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const w = falloff(Math.hypot(i * cell - brush.x, j * cell - brush.z), r);
+    if (w <= 0) continue;
+    const k = j * size + i;
+    let h = src[k];
+    if (brush.tool === 'raise') h += s * w;
+    else if (brush.tool === 'lower') h -= s * w;
+    else if (brush.tool === 'flatten') h += (target - h) * s * w;
+    else if (brush.tool === 'smooth') {
+      let sum = 0, n = 0;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const ni = i + di, nj = j + dj;
+        if (ni >= 0 && nj >= 0 && ni < size && nj < size) { sum += src[nj * size + ni]; n++; }
+      }
+      h += (sum / n - h) * s * w;
+    } else if (brush.tool === 'paint' && s * w >= 0.25) out.materials[k] = matIndex;
+    out.heights[k] = clamp(Math.round(h * 1e6) / 1e6, MIN_HEIGHT, MAX_HEIGHT);
+  }
+  return out;
+}
+
+// Bilinear height at a world position; positions outside the grid use the nearest edge.
+export function sampleHeight(terrain, x, z) {
+  const { size, cell, heights } = terrain;
+  const fx = clamp(x / cell, 0, size - 1), fz = clamp(z / cell, 0, size - 1);
+  const i = Math.min(Math.floor(fx), size - 2), j = Math.min(Math.floor(fz), size - 2);
+  const tx = fx - i, tz = fz - j;
+  const h = (a, b) => heights[b * size + a];
+  const top = h(i, j) * (1 - tx) + h(i + 1, j) * tx;
+  const bot = h(i, j + 1) * (1 - tx) + h(i + 1, j + 1) * tx;
+  return top * (1 - tz) + bot * tz;
+}
+
+// SRGB hex colour per material index (same order as MATERIALS). Used by the page and the GLB export.
+export const MATERIAL_COLOURS = ['#5a9e4b', '#8b6b4a', '#d9c58b', '#8a8d91', '#f2f5f7'];
+
+// Deterministic mesh for a height grid. Vertex (i,j) is at (i*cell, height, j*cell), index j*size+i.
+// Returns plain arrays: positions and normals (3 per vertex), indices (3 per triangle, counter-clockwise seen from above),
+// and groups: one { material, indices } per material that is used, so each can become its own coloured mesh.
+// A quad takes the material of its vertex (i,j). Normals come from central differences (one-sided on the edges).
+export function terrainMesh(terrain) {
+  const e = validateTerrain(terrain); if (e) throw new Error('terrain: ' + e);
+  const { size, cell, heights, materials } = terrain;
+  const positions = new Array(size * size * 3), normals = new Array(size * size * 3);
+  const at = (i, j) => heights[clamp(j, 0, size - 1) * size + clamp(i, 0, size - 1)];
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const k = (j * size + i) * 3;
+    positions[k] = i * cell; positions[k + 1] = heights[j * size + i]; positions[k + 2] = j * cell;
+    const dx = (at(i + 1, j) - at(i - 1, j)) / ((Math.min(i + 1, size - 1) - Math.max(i - 1, 0)) * cell);
+    const dz = (at(i, j + 1) - at(i, j - 1)) / ((Math.min(j + 1, size - 1) - Math.max(j - 1, 0)) * cell);
+    const len = Math.hypot(dx, 1, dz);
+    normals[k] = r6(-dx / len); normals[k + 1] = r6(1 / len); normals[k + 2] = r6(-dz / len);
+  }
+  const indices = [], byMat = new Map();
+  for (let j = 0; j < size - 1; j++) for (let i = 0; i < size - 1; i++) {
+    const a = j * size + i, b = a + size, c = a + 1, d = b + 1;
+    const tri = [a, b, c, c, b, d];
+    indices.push(...tri);
+    const m = materials[a];
+    if (!byMat.has(m)) byMat.set(m, []);
+    byMat.get(m).push(...tri);
+  }
+  const groups = [...byMat.keys()].sort((x, y) => x - y).map((m) => ({ material: m, indices: byMat.get(m) }));
+  return { positions, normals, indices, groups };
+}
+const r6 = (n) => { const v = Math.round(n * 1e6) / 1e6; return v === 0 ? 0 : v; };
+
+// Highest and lowest vertex height, for the panel read-out.
+export function heightRange(terrain) {
+  let min = Infinity, max = -Infinity;
+  for (const h of terrain.heights) { if (h < min) min = h; if (h > max) max = h; }
+  return { min, max };
+}
