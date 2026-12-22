@@ -140,13 +140,14 @@ export function headGlbParts(pieces, { id, position, rotationY = 0, scale = 1 })
 }
 
 // ---- "Add a person with a face" button: the operations for it ----
-// Picks a free id, a spot on a grid in front of the default view, and cycles gender and ethnicity so a few clicks show different heads.
-export function addFacePersonOps(world, { seed } = {}) {
+// Picks a free id, a spot on a small grid around `at` ([x, z], default in front of the starting view), and cycles gender and ethnicity so a few clicks show different heads.
+export function addFacePersonOps(world, { seed, at } = {}) {
   const items = world?.layers?.cast?.items ?? [];
   let n = 1; while (items.some((i) => i.id === `face-${n}`)) n++;
   const k = items.filter((i) => i.kind === 'person' && i.face).length, id = `face-${n}`;
   const face = { gender: GENDERS[k % GENDERS.length], ethnicity: ETHNICITIES[Math.floor(k / GENDERS.length) % ETHNICITIES.length],
     seed: seed ?? (n * 7919 + 11) % 100000, expression: k % 3 === 0 ? 'neutral' : 'happy', strength: 0.8 };
-  const position = [(k % 6) * 1.6 - 4, 0, 6 + Math.floor(k / 6) * 1.6];
-  return { id, ops: [{ op: 'add_cast', id, kind: 'person', position, heading: 0, scale: 1, name: `Person ${n}` }, { op: 'set_face', id, ...face }] };
+  const spot = Array.isArray(at) && at.length === 2 && at.every(isNum) ? at : [0, 6]; // x, z: where the 3D view is looking
+  const position = [Math.round((spot[0] + (k % 6) * 1.6 - 4) * 1000) / 1000, 0, Math.round((spot[1] + Math.floor(k / 6) * 1.6) * 1000) / 1000];
+  return { id, ops: [{ op: 'add_cast', id, kind: 'person', position, heading: 0, scale: 1, name: `Face ${n}` }, { op: 'set_face', id, ...face }] };
 }

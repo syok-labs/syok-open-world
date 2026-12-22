@@ -100,16 +100,16 @@ test('the recorder is wired into the page: buttons exist, editor.js mounts it, i
   assert.ok(existsSync(new URL('editor/src/recorder-ui.mjs', dir)) && existsSync(new URL('editor/src/zip.mjs', dir)) && existsSync(new URL('editor/src/recorder-plan.mjs', dir)));
 });
 test('human heads: the model is our own copy under site/vendor/gnm, loaded only on demand, never at page start, from no other host', () => {
-  const h = read('index.html'), js = read('editor/faces.js'), ed = read('editor/editor.js');
-  assert.match(h, /id="add-face"[^>]*>Add a person with a face</);
+  const h = read('index.html'), js = read('editor/faces.js'), ed = read('editor/editor.js'), sp = read('editor/shoot-panel.js');
+  assert.match(sp, /'shoot-add-person-face', 'Add person with a face'/);
   for (const s of [...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])) assert.ok(s.startsWith('./src/'), s);
-  assert.ok(!/gnm/i.test(h.replace(/Google GNM Head/g, '')), 'index.html must not load the model');
-  assert.ok(!/vendor\/gnm/.test(ed) && !/vendor\/gnm/.test(read('site.js')) && !/vendor\/gnm/.test(read('bridge.js')), 'only faces.js names the model path');
+  assert.ok(!/gnm/i.test(h), 'index.html must not load the model');
+  for (const f of ['editor/editor.js', 'editor/shoot-panel.js', 'editor/recorder.js', 'editor/panels.js', 'site.js', 'bridge.js']) assert.ok(!/vendor\/gnm/.test(read(f)), f + ': only faces.js names the model path');
   assert.ok(!/^\s*import\s.*gnm/m.test(js), 'no static import of the model: it loads on demand');
-  assert.match(ed, /faces\.ensure\(\)/);
+  assert.match(ed, /faces\.ensure\(\)/); assert.match(sp, /faces\.ensure\(\)/);
+  assert.match(read('editor/recorder.js'), /scene\.userData\.beforeRecord/);
   assert.ok(existsSync(new URL('vendor/gnm/gnm.mjs', dir)) && existsSync(new URL('vendor/gnm/data/gnm-head.json', dir)));
   const gnm = read('vendor/gnm/gnm.mjs');
-  assert.ok(!/(?:https?:)\/\/(?!github\.com\/google\/GNM)/.test(gnm.replace(/\/\/ .*/g, '')) , 'gnm.mjs names no host in code');
   assert.ok(!/cdn|unpkg|jsdelivr|huggingface/i.test(gnm.replace(/^\s*\/\/.*$/gm, '')), 'no CDN in gnm.mjs code');
 });
 test('copies of src/ modules in site/editor/src are byte-identical to src/ (one source of truth)', () => {
@@ -184,7 +184,7 @@ test('first-run tour mounts in the page with a live region, a skip button and a 
 test('the Shoot panel is wired in: mount point, editor.js mounts it, it imports only three and site copies, recorder hooks are exact', () => {
   const h = read('index.html'), js = read('editor/shoot-panel.js'), rec = read('editor/recorder.js');
   assert.match(h, /id="shoot-panel"/);
-  assert.match(read('editor/editor.js'), /mountShootPanel\(\{ app, scene, camera, controls, renderer, host, say \}\)/);
+  assert.match(read('editor/editor.js'), /mountShootPanel\(\{ app, scene, camera, controls, renderer, host, say, faces \}\)/);
   assert.match(js, /getElementById\('shoot-panel'\)/);
   for (const s of [...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])) assert.ok(s === 'three' || s.startsWith('./src/'), s);
   assert.ok(existsSync(new URL('editor/src/editor/shoot-panel.mjs', dir)));

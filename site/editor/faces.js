@@ -7,12 +7,14 @@ const GNM = '../vendor/gnm/gnm.mjs';
 const DATA = new URL('../vendor/gnm/data/', import.meta.url).href;
 const KEEP = 16; // finished heads kept in memory (each is about 1 MB)
 
-// onChange() is called whenever the state changes: 'loading' -> 'ready' or 'failed'.
-export function createFaces({ onChange = () => {} } = {}) {
+// on(fn) registers fn(state) for every change: 'loading' -> 'ready' or 'failed'.
+export function createFaces() {
+  const listeners = new Set();
   let state = 'idle', error = '', head = null, makeRng = null, loading = null;
   const cache = new Map();
-  const set = (s, e = '') => { state = s; error = e; onChange(s); };
+  const set = (s, e = '') => { state = s; error = e; for (const f of listeners) f(s); };
   return {
+    on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     state: () => state,
     error: () => error,
     // Starts loading once; later calls return the same promise. Never throws: a failure is state 'failed' and heads stay plain boxes.

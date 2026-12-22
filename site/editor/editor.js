@@ -10,7 +10,6 @@ import { mountShootPanel } from './shoot-panel.js';
 import { isPanelItem } from './src/editor/shoot-panel.mjs';
 import { mountRecorder } from './recorder.js';
 import { createFaces } from './faces.js';
-import { headBoxCentre, addFacePersonOps } from './src/face.mjs';
 import { createNl } from './src/nl.mjs';
 import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { createVoice } from './src/voice.mjs';
@@ -41,18 +40,10 @@ for (const b of ui.move) b.addEventListener('click', () => { const [dx, dz] = b.
 ui.save.addEventListener('click', async () => say(await app.save()));
 ui.load.addEventListener('click', async () => { const r = await app.load(); say(r); if (r.ok) picker.value = app.template(); });
 // ---- human heads: the model loads only when a cast person with a face needs it ----
-let faceNote = '';
-const faces = createFaces({ onChange: (st) => {
-  if (st === 'loading') faceNote = 'Loading the human head model (about 32 MB, once)...';
-  else if (st === 'ready') faceNote = 'Head model ready.';
-  else if (st === 'failed') faceNote = `The head model could not be loaded (${faces.error()}), so heads show as plain boxes.`;
-  say({ ok: st !== 'failed', message: faceNote });
-  if (st !== 'loading') rebuildHeads(); // never from inside a rebuild: 'loading' is reported while one is running
-} });
-let rebuildHeads = () => {}, focusOn = () => {}; // set once the 3D view exists
-$('add-face').addEventListener('click', () => {
-  try { const { id, ops } = addFacePersonOps(app.nlStore().getWorld()); app.nlStore().apply(ops); app.select('cast', id); focusOn(id); say({ ok: true, message: `Added ${id} with a face. Use "Say what to change" to change it, for example: give ${id} a happy face.` }); }
-  catch (e) { say({ ok: false, message: `Could not add a person: ${e.message}` }); }
+const faces = createFaces();
+faces.on((st) => {
+  const message = st === 'loading' ? 'Loading the human head model (about 32 MB, once)...' : st === 'ready' ? 'Head model ready.' : `The head model could not be loaded (${faces.error()}), so heads show as plain boxes.`;
+  say({ ok: st !== 'failed', message });
 });
 ui.exp.addEventListener('click', async () => {
   if (app.needsHeads()) await faces.ensure();
@@ -129,35 +120,6 @@ if (!renderer) {
     camera.position.set(c.x + r * 0.9, c.y + r * 0.7, c.z + r * 1.1);
     controls.update();
   }
-  // A head is up to four meshes (skin, eyes, teeth, tongue) sharing one placement. Until the model is loaded it is a plain box.
-  const headGeo = new Map(); // faceKey -> [{ name, geometry }]
-  function addHead(m) {
-    const ready = faces.state() === 'ready';
-    if (!ready) {
-      if (faces.state() === 'idle') faces.ensure();
-      const box = new THREE.Mesh(GEO.box, new THREE.MeshStandardMaterial({ color: m.colour }));
-      box.position.set(...headBoxCentre({ position: m.position, rotationY: m.rotation[1], scale: m.scale[0] }));
-      box.rotation.set(0, m.rotation[1] * deg, 0); box.scale.set(...m.size);
-      box.userData = { layer: m.layer, id: m.id }; group.add(box);
-      return;
-    }
-    const key = JSON.stringify(m.face);
-    let geos = headGeo.get(key);
-    if (!geos) {
-      geos = faces.pieces(m.face).map((p) => {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(p.positions, 3)); g.setAttribute('normal', new THREE.BufferAttribute(p.normals, 3)); g.setIndex(new THREE.BufferAttribute(p.indices, 1));
-        g.computeBoundingSphere(); return { name: p.name, colour: p.colour, roughness: p.roughness, geometry: g };
-      });
-      headGeo.set(key, geos);
-      while (headGeo.size > 16) { const k = headGeo.keys().next().value; headGeo.get(k).forEach((x) => x.geometry.dispose()); headGeo.delete(k); }
-    }
-    for (const p of geos) {
-      const mesh = new THREE.Mesh(p.geometry, new THREE.MeshStandardMaterial({ color: p.name === 'skin' ? m.colour : p.colour, roughness: p.roughness, metalness: 0 }));
-      mesh.position.set(...m.position); mesh.rotation.set(0, m.rotation[1] * deg, 0); mesh.scale.set(...m.scale);
-      mesh.userData = { layer: m.layer, id: m.id }; group.add(mesh);
-    }
-  }
   function rebuild(ev = {}) {
     scene.remove(group);
     group.traverse((o) => o.material?.dispose());
@@ -179,13 +141,6 @@ if (!renderer) {
   }
   app.subscribe(rebuild);
   rebuild({ reframe: true });
-  rebuildHeads = () => rebuild();
-  // Moves the camera to a metre or so in front of a cast person's head (the face looks toward +z).
-  focusOn = (id) => {
-    const m = app.getScene().meshes.find((x) => x.id === id && x.type === 'head'); if (!m) return;
-    const c = headBoxCentre({ position: m.position, rotationY: m.rotation[1], scale: m.scale[0] });
-    controls.target.set(...c); camera.position.set(c[0] + 0.45, c[1] + 0.12, c[2] + 1.15); controls.update();
-  };
 
   // Click selects (a drag is an orbit, not a click).
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -200,7 +155,8 @@ if (!renderer) {
     if (hit) app.select(hit.object.userData.layer, hit.object.userData.id); else app.clearSelection();
   });
   mountPanels({ app, scene, camera, controls, renderer, host, hemi, sun: dl, say });
-  mountShootPanel({ app, scene, camera, controls, renderer, host, say });
+  mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces });
+  scene.userData.beforeRecord = () => (app.needsHeads() ? faces.ensure() : null); // heads must be real before frames are drawn
   mountRecorder({ app, scene });
   const resize = () => { renderer.setSize(W(), H(), false); camera.aspect = W() / H(); camera.updateProjectionMatrix(); };
   window.addEventListener('resize', resize);

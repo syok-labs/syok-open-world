@@ -122,7 +122,7 @@ export function buildCastPlan(world) {
   return castList(world).map((m) => {
     const r = routeOf(world, m.id);
     const route = r && !checkRoute(r.points) && !checkSpeed(r.speed) && r.points.some((p, i) => i && (p[0] !== r.points[i - 1][0] || p[1] !== r.points[i - 1][1])) ? r : null;
-    return { id: m.id, kind: m.kind, name: m.name ?? m.id, scale: m.scale, base: { position: [...m.position], heading: m.heading }, route, people: m.kind === 'crowd' ? crowdLayout(m) : null };
+    return { id: m.id, kind: m.kind, name: m.name ?? m.id, scale: m.scale, base: { position: [...m.position], heading: m.heading }, route, people: m.kind === 'crowd' ? crowdLayout(m) : null, ...(m.kind === 'person' && m.face ? { face: m.face } : {}) };
   });
 }
 // { position: [x,y,z], heading } of one plan entry at t seconds. A member with a route walks it at its speed and stops at the end.

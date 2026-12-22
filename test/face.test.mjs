@@ -12,6 +12,7 @@ import { checkOperation, applyOperations, OP_NAMES, OP_SHAPES } from '../src/ops
 import { COMPACT_SHAPES, buildPrompt } from '../src/words.mjs';
 import { createWorld, validateWorld } from '../src/world.mjs';
 import { buildScene, sceneToGlbParts, sceneHasHeads } from '../src/editor/scene.mjs';
+import { buildCastPlan } from '../src/editor/shoot-panel.mjs';
 import { createEditorApp } from '../src/editor/app.mjs';
 import { memoryAdapter } from '../src/storage.mjs';
 import { sceneToGlb } from '../src/glb.mjs';
@@ -98,6 +99,16 @@ test('addFacePersonOps (the page button): valid ops, fresh ids, spread positions
   assert.equal(w.layers.cast.items.length, 13); assert.equal(validateWorld(w).length, 0);
   assert.equal(looks.size, 8, 'all 2 genders x 4 ethnicities appear within 8 clicks');
   assert.equal(new Set(w.layers.cast.items.map((m) => m.position.join())).size, 13, 'no two people on the same spot');
+});
+
+test('the Shoot panel plan carries the face of a person (and nothing extra for a plain person), and addFacePersonOps starts where the view looks', () => {
+  const { id, ops } = addFacePersonOps(createWorld('w'), { at: [10, -20] });
+  const w = applyOperations(createWorld('w'), [...ops, { op: 'add_cast', id: 'plain', kind: 'person', position: [0, 0, 0] }]);
+  assert.deepEqual(w.layers.cast.items[0].position, [6, 0, -20]); // 10 - 4 for the first slot of the row
+  const plan = buildCastPlan(w);
+  assert.equal(plan.find((e) => e.id === id).face.seed, w.layers.cast.items[0].face.seed);
+  assert.equal('face' in plan.find((e) => e.id === 'plain'), false);
+  assert.throws(() => applyOperations(w, [{ op: 'set_face', id: 'plain', seed: -3 }]), /seed/);
 });
 
 // ---------- placement and scene ----------

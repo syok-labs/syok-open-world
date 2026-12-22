@@ -19,7 +19,7 @@ A cast person can have a real human head instead of a plain box. The head comes 
 - an expression (happy, surprise, wink and 17 more) and how strong it is (0 to 1);
 - which way the head turns (yaw) and nods (pitch), and an optional skin colour.
 
-How to try it: press **Add a person with a face**, or type or say a change such as "give face-1 a happy expression" (this uses the same words feature as everything else, so it needs a signed-in Syok account). Heads are drawn in flat colours (skin, eyes, teeth, tongue): no hair, no textures. Export GLB includes the head as four meshes and writes the Google credit into the file.
+How to try it: in the Shoot panel press **Add person with a face** (the camera moves to look at it), or type or say a change such as "give face-1 a happy expression" (this uses the same words feature as everything else, so it needs a signed-in Syok account). Heads are drawn in flat colours (skin, eyes, teeth, tongue): no hair, no textures, on a plain body. The head turns and walks with the person along its route and shows in recorded clips. Export GLB includes the head as four meshes and writes the Google credit into the file.
 
 What it costs: the model is about 32 MB. **It is downloaded only the first time a face is needed**, never when the page opens, and your browser keeps it afterwards. It comes from this site's own folder (`site/vendor/gnm`), not from Google or any other host. The page keeps working without it: heads then show as plain boxes.
 
