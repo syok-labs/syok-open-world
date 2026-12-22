@@ -166,6 +166,12 @@ test('dark default and light toggle', () => {
   assert.match(read('site.css'), /\[data-theme="light"\]/);
   assert.match(read('site.js'), /'light'/);
 });
+test('phone width: share link shrinks and the words row wraps', () => {
+  const c = read('site.css');
+  assert.match(c, /#share-link\{[^}]*min-width:0/);
+  assert.match(c, /\.panel\{min-width:0\}/);
+  assert.match(c, /@media \(max-width:520px\)\{#nl-form\{flex-wrap:wrap\}/);
+});
 test('licence mention', () => assert.match(read('index.html'), /Apache-2\.0/));
 test('forbidden words absent', () => {
   const t = all();
