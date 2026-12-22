@@ -28,8 +28,10 @@ One list, one status per item, with evidence. Status: done (proven), in progress
 
 | Item | Status | Evidence |
 |---|---|---|
-| Save and export: world to GLB, save/load to the user's own storage | in progress | src/glb.mjs, src/storage.mjs, test/glb.test.mjs, test/storage.test.mjs (PR #20, merged). GLB checked by an in-test parser and by the official gltf-validator (0 errors, 0 warnings). Not yet: opened in a viewer or Blender, wired to an editor UI. |
-| Phase 1: terrain brushes and sky/weather (pure modules) | in progress | src/terrain.mjs, src/sky.mjs, ops terrain_create and terrain_brush; test/terrain.test.mjs, test/sky.test.mjs (PR #19, merged). Not wired to any editor or renderer yet. |
-| 30+ parametric object kinds and 10 starting templates | in progress (PR #18, merged) | src/kinds.mjs (30 kinds, pure functions, clamped params, stated bound), src/templates.mjs (10 templates), test/kinds.test.mjs. Parts are simple primitives; not yet rendered in a browser. |
+| Save and export: world to GLB, save/load to the user's own storage | live on the page | src/glb.mjs, src/storage.mjs (PR #20) and Save/Load/Export GLB buttons (PR #25), live on syok-ai.com/syok-open-world. GLB checked by an in-test parser and the official gltf-validator (0 errors). Not yet: opened in Blender. |
+| Phase 1: terrain brushes and sky/weather (pure modules) | live on the page | src/terrain.mjs, src/sky.mjs (PR #19) and terrain/sky panels (PR #27). Live look checked only once, soft render. Rain/snow have no particles yet. |
+| 30+ parametric object kinds and 10 starting templates | live on the page | src/kinds.mjs, src/templates.mjs (PR #18), template picker (PR #25). Known issue: castle house sits inside the hill. |
+| Typed and spoken commands | live (typed); voice untested | src/nl.mjs, ui-nl.mjs (PRs #22, #26, #28). Live: one sentence took 24.5 s for 2 changes (22 Dec 2026, one run). 60 s whole-town target not yet shown. Mic not tested with real speech. |
+| Undo/redo, shortcuts, first-run tour | live | PR #25, PR #29, private mirror #594. Tour not checked with a screen reader. |
 
 Phases 1 to 9 follow the masterplan; items are added here when their phase starts.
