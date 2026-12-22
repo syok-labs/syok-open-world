@@ -1,0 +1,182 @@
+// Checks on a shot before money is spent (before a paid video is made from a whitebox clip).
+// Pure: no DOM, no network, no dependencies. Units: metres, seconds, degrees. Plain English messages.
+// Each result is { code, level: 'block' | 'warn', message, ids }.
+//   block = the shot cannot work as set up (the camera is inside a building or goes through a wall): fix it before paying.
+//   warn  = it may not give you what you want (the subject is tiny, or action happens off camera): your call.
+// Cameras are only checked while they are the camera on screen (the cut list). Buildings are map "extrusion" items
+// (any layer) and building-like parametric kinds (house, shop, warehouse, tower, lighthouse), taken as the box around their parts.
+import { createShoot, sampleCamera } from './shoot.mjs';
+import { buildKind } from './kinds.mjs';
+import { EXTRUSION_KIND, checkExtrusion } from './mapitems.mjs';
+import { buildCastPlan, poseAt } from './editor/shoot-panel.mjs';
+
+export const BUILDING_KINDS = ['house', 'shop', 'warehouse', 'tower', 'lighthouse'];
+export const MIN_SUBJECT_FRACTION = 0.05;   // a subject shorter than 5% of the frame height is "too small"
+export const SUBJECT_HEIGHT = { person: 1.7, vehicle: 1.5, crowd: 1.7 };   // metres at scale 1
+const MAX_SAMPLES_PER_CUT = 2000;
+const r1 = (v) => Math.round(v * 10) / 10;
+
+// ---- buildings: { id, ring:[[x,z]...] (absolute, open), y0, y1 } ----
+function rotate(x, z, deg) { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return [x * c + z * s, -x * s + z * c]; }
+export function buildingsOf(world) {
+  const out = [];
+  for (const layer of Object.keys(world?.layers ?? {})) for (const it of world.layers[layer]?.items ?? []) {
+    if (!it) continue;
+    if (it.kind === EXTRUSION_KIND) {
+      if (checkExtrusion(it)) continue;
+      out.push({ id: it.id, ring: it.ring.map(([dx, dz]) => [it.position[0] + dx, it.position[2] + dz]), y0: it.y0, y1: it.y1 });
+    } else if (BUILDING_KINDS.includes(it.kind) && Array.isArray(it.position)) {
+      let parts; try { parts = buildKind(it.kind, it.params); } catch { continue; }
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const p of parts) {
+        if (p.shape === 'plane') continue;
+        const [sx, sy, sz] = p.size, [ox, oy, oz] = p.offset;
+        x0 = Math.min(x0, ox - sx / 2); x1 = Math.max(x1, ox + sx / 2); z0 = Math.min(z0, oz - sz / 2); z1 = Math.max(z1, oz + sz / 2);
+        y0 = Math.min(y0, oy - sy / 2); y1 = Math.max(y1, oy + sy / 2);
+      }
+      if (!(x1 > x0 && z1 > z0 && y1 > y0)) continue;
+      const rot = Number(it.rotationY) || 0;
+      const ring = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => { const [rx, rz] = rotate(x, z, rot); return [it.position[0] + rx, it.position[2] + rz]; });
+      out.push({ id: it.id, ring, y0: it.position[1] + y0, y1: it.position[1] + y1 });
+    }
+  }
+  return out;
+}
+
+const EPS = 1e-9;
+function pointInRing(x, z, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i], [xj, zj] = ring[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+export const pointInBuilding = (p, b) => p[1] > b.y0 + EPS && p[1] < b.y1 - EPS && pointInRing(p[0], p[2], b.ring);
+
+// True when the 3D segment a->b passes through a wall of the building (crosses its outline between the floor and the roof).
+export function segmentCrossesWall(a, b, bld) {
+  // clip the segment to the building's height band
+  let lo = 0, hi = 1;
+  const dy = b[1] - a[1];
+  if (Math.abs(dy) < EPS) { if (!(a[1] > bld.y0 && a[1] < bld.y1)) return false; }
+  else {
+    let t0 = (bld.y0 - a[1]) / dy, t1 = (bld.y1 - a[1]) / dy;
+    if (t0 > t1) [t0, t1] = [t1, t0];
+    lo = Math.max(lo, t0); hi = Math.min(hi, t1);
+    if (!(hi > lo)) return false;
+  }
+  const p = [a[0] + (b[0] - a[0]) * lo, a[2] + (b[2] - a[2]) * lo], q = [a[0] + (b[0] - a[0]) * hi, a[2] + (b[2] - a[2]) * hi];
+  const cross = (o, u, v) => (u[0] - o[0]) * (v[1] - o[1]) - (u[1] - o[1]) * (v[0] - o[0]);
+  const n = bld.ring.length;
+  for (let i = 0; i < n; i++) {
+    const c = bld.ring[i], d = bld.ring[(i + 1) % n];
+    const d1 = cross(c, d, p), d2 = cross(c, d, q), d3 = cross(p, q, c), d4 = cross(p, q, d);
+    if (((d1 > EPS && d2 < -EPS) || (d1 < -EPS && d2 > EPS)) && ((d3 > EPS && d4 < -EPS) || (d3 < -EPS && d4 > EPS))) return true;
+  }
+  return false;
+}
+
+// ---- sampling: [{ t, cameraId, position, target, hfov, vfov, focalLength, sensorHeight }] for every frame of every cut ----
+function samples(shoot) {
+  const out = [];
+  for (const cut of shoot.cuts) {
+    const cam = shoot.cameras.find((c) => c.id === cut.camera);
+    const step = Math.max(1 / shoot.fps, (cut.end - cut.start) / MAX_SAMPLES_PER_CUT);
+    for (let t = cut.start; t < cut.end - 1e-9; t += step) out.push({ t, cut, cam, ...sampleCamera(cam, t), sensorHeight: cam.sensorWidth / cam.aspect });
+    out.push({ t: cut.end, last: true, cut, cam, ...sampleCamera(cam, cut.end), sensorHeight: cam.sensorWidth / cam.aspect });
+  }
+  return out;
+}
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+// Where a point appears for a camera sample: null if behind the camera, else { depth, x, y } with x, y in -1..1 inside the frame.
+export function project(s, point) {
+  const fwd = unit(sub(s.target, s.position));
+  let right = cross3(fwd, [0, 1, 0]);
+  if (Math.hypot(...right) < 1e-6) right = [1, 0, 0];
+  right = unit(right);
+  const up = cross3(right, fwd);
+  const d = sub(point, s.position), depth = dot(d, fwd);
+  if (!(depth > 0)) return null;
+  const halfW = s.cam.sensorWidth / 2, halfH = s.sensorHeight / 2;
+  return { depth, x: (dot(d, right) * s.focalLength) / depth / halfW, y: (dot(d, up) * s.focalLength) / depth / halfH };
+}
+const inFrame = (pr) => !!pr && Math.abs(pr.x) <= 1 && Math.abs(pr.y) <= 1;
+
+const list = (ids) => ids.join(', ');
+const secs = (a, b) => (b - a < 0.05 ? `${r1(a)} s` : `${r1(a)} s to ${r1(b)} s`);
+
+// world -> array of results (empty = nothing to warn about). Never throws on a world with no shoot set up: it says so as a block.
+export function checkShots(world) {
+  const layer = world?.layers?.shoot;
+  const cams = (layer?.items ?? []).filter((i) => i.kind === 'camera');
+  if (!cams.length || !Array.isArray(layer?.cuts) || !layer.cuts.length) {
+    return [{ code: 'no_shoot', level: 'block', message: 'There is nothing to check yet: add a camera and give it a cut (try "Starter 3-camera shoot").', ids: [] }];
+  }
+  let shoot;
+  try {
+    const cameras = cams.map(({ kind, label, position, hfov, vfov, sensorHeight, ...cam }) => cam);
+    shoot = createShoot({ duration: layer.duration ?? 10, fps: layer.fps ?? 24, cameras, cuts: layer.cuts });
+  } catch (e) { return [{ code: 'bad_shoot', level: 'block', message: `The shoot is not set up correctly: ${e.message}`, ids: [] }]; }
+  const results = [], S = samples(shoot), buildings = buildingsOf(world), plan = buildCastPlan(world);
+
+  // 1 + 4: cameras inside buildings, and camera paths through walls (one result per camera and building)
+  const seenInside = new Set(), seenWall = new Set();
+  for (const b of buildings) {
+    for (let i = 0; i < S.length; i++) {
+      const s = S[i], key = `${s.cam.id}|${b.id}`;
+      if (!seenInside.has(key) && pointInBuilding(s.position, b)) {
+        seenInside.add(key);
+        results.push({ code: 'camera_inside_building', level: 'block', ids: [s.cam.id, b.id], message: `${s.cam.name} is inside the building ${b.id} at ${r1(s.t)} s, so the shot would show the inside of a wall. Move the camera outside, or move the building.` });
+      }
+      const n = S[i + 1];
+      if (n && !s.last && n.cut === s.cut && !seenInside.has(key) && !seenWall.has(key) && segmentCrossesWall(s.position, n.position, b)) {
+        seenWall.add(key);
+        results.push({ code: 'camera_through_wall', level: 'block', ids: [s.cam.id, b.id], message: `${s.cam.name} flies through a wall of ${b.id} around ${r1(s.t)} s. Add a keyframe to steer it round the building, or lift it over the roof.` });
+      }
+    }
+  }
+
+  // 2 + 3: cast members, too small / not covered
+  for (const m of plan) {
+    const h = (SUBJECT_HEIGHT[m.kind] ?? 1.7) * (m.scale ?? 1);
+    const moving = !!m.route;
+    let seen = 0, best = 0, bestT = 0;
+    const gaps = []; let gap = null;
+    for (const s of S) {
+      if (s.last) continue;
+      const p = poseAt(m, s.t).position, mid = [p[0], p[1] + h / 2, p[2]];
+      const pr = project(s, mid);
+      const visible = inFrame(pr);
+      if (visible) {
+        seen++;
+        const frac = (h * s.focalLength) / (pr.depth * s.sensorHeight);
+        if (frac > best) { best = frac; bestT = s.t; }
+      }
+      if (moving && !visible) { if (!gap) gap = [s.t, s.t]; else gap[1] = s.t; }
+      else if (gap) { gaps.push(gap); gap = null; }
+    }
+    if (gap) gaps.push(gap);
+    if (seen && best < MIN_SUBJECT_FRACTION) {
+      results.push({ code: 'subject_too_small', level: 'warn', ids: [m.id], message: `${m.name} is never more than ${Math.round(best * 1000) / 10}% of the frame height (at best at ${r1(bestT)} s), so a video model will not see it clearly. Move a camera closer or use a longer lens.` });
+    }
+    if (moving) {
+      // a gap is only worth a message if it is at least a tenth of a second
+      const real = gaps.filter(([a, b]) => b - a + 1 / shoot.fps >= 0.1);
+      if (!seen) results.push({ code: 'action_not_covered', level: 'warn', ids: [m.id], message: `${m.name} moves but no camera ever sees it. Aim a camera at its route.` });
+      else if (real.length) results.push({ code: 'action_not_covered', level: 'warn', ids: [m.id], message: `${m.name} is moving but off camera at ${real.slice(0, 3).map(([a, b]) => secs(a, b + 1 / shoot.fps)).join(' and ')}${real.length > 3 ? ' and later' : ''}. Add a keyframe or a cut to a camera that sees it.` });
+    }
+  }
+  return results;
+}
+
+// One line for a panel: "2 problems to fix, 1 warning" or "All clear".
+export function summarise(results) {
+  const b = results.filter((r) => r.level === 'block').length, w = results.length - b;
+  if (!results.length) return 'All clear: no problems found.';
+  return `${b} to fix before paying, ${w} warning${w === 1 ? '' : 's'}.`;
+}

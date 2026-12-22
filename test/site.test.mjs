@@ -201,7 +201,7 @@ test('the Shoot panel is wired in: mount point, editor.js mounts it, it imports 
   // cast meshes are never flagged as helpers, so they are drawn in the recording
   assert.ok(!/castGroup\.userData\.helper|object\.userData\.helper/.test(js));
   assert.match(js, /aria-label|setAttribute\('aria-label'/);
-  for (const name of ['Add person', 'Add vehicle', 'Add crowd', 'Add camera', 'Set keyframe from current view', 'Apply cut list']) assert.ok(js.includes(`'${name}'`), name);
+  for (const name of ['Add person', 'Add vehicle', 'Add crowd', 'Add camera', 'Set keyframe from current view', 'Apply cut list', 'Check shots']) assert.ok(js.includes(`'${name}'`), name);
 });
 
 test('Jump to a city: exact data files, credit text next to the box, box markup, and the script is loaded only after a focus', () => {
