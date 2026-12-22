@@ -28,6 +28,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node nl-words.mjs
+      - name: Run first-run tour e2e (no account, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node guide.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
