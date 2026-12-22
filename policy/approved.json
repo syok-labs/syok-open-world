@@ -1,0 +1,4 @@
+{
+  "allowed_licences": ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "CC0-1.0", "Zlib", "MPL-2.0"],
+  "note": "Anything outside this list fails the build. Non-commercial, research-only and unknown licences are never allowed. LTX is an optional route and is never bundled (decision 6)."
+}
