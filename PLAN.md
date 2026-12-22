@@ -24,4 +24,10 @@ One list, one status per item, with evidence. Status: done (proven), in progress
 | Trial 2: captured place stays recognisable after a video engine repaints a whitebox shot (one week, stop rule) | not started | |
 | Trademark search by a professional before the name is fixed | not started | owner's call |
 
+## Phase 1: Build from words
+
+| Item | Status | Evidence |
+|---|---|---|
+| Phase 1: terrain brushes and sky/weather (pure modules) | in progress | src/terrain.mjs, src/sky.mjs, ops terrain_create and terrain_brush; test/terrain.test.mjs, test/sky.test.mjs (PR pending). Not wired to any editor or renderer yet. |
+
 Phases 1 to 9 follow the masterplan; items are added here when their phase starts.
