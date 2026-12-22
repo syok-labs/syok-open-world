@@ -35,7 +35,7 @@ mountGuide({ app, adapter, say }); // first-run tour + keyboard shortcuts; wraps
 const picker = $('template');
 for (const t of templateChoices()) picker.append(Object.assign(document.createElement('option'), { value: t.id, textContent: t.label }));
 picker.value = app.template();
-const ui = { undo: $('undo'), redo: $('redo'), save: $('save'), load: $('load'), exp: $('export'), del: $('delete'), move: [...document.querySelectorAll('[data-move]')], start: $('start-template') };
+const ui = { undo: $('undo'), redo: $('redo'), save: $('save'), load: $('load'), exp: $('export'), expLevel: $('export-level'), del: $('delete'), move: [...document.querySelectorAll('[data-move]')], start: $('start-template') };
 ui.start.addEventListener('click', () => say(app.newFromTemplate(picker.value)));
 ui.undo.addEventListener('click', () => app.undo());
 ui.redo.addEventListener('click', () => app.redo());
@@ -54,6 +54,14 @@ ui.exp.addEventListener('click', async () => {
   const r = app.exportGlb({ headPieces: (f) => faces.pieces(f) }); say(r);
   if (!r.ok) return;
   const url = URL.createObjectURL(new Blob([r.bytes], { type: 'model/gltf-binary' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: r.filename });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+});
+ui.expLevel.addEventListener('click', () => {
+  const r = app.exportLevel(); say(r);
+  if (!r.ok) return;
+  const url = URL.createObjectURL(new Blob([r.text], { type: 'application/json' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: r.filename });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);

@@ -1,0 +1,202 @@
+// Game level export (Phase 7, first step): a world -> a small JSON "level manifest" a game engine can read.
+// Pure: no network, no DOM, no dependencies. Never throws, never changes the world it is given.
+// Units: metres. Axes as in the world file and glTF: x east, y up, z south (right-handed). Angles in degrees.
+//   heading: 0 = facing +z, 90 = facing +x (same as cast.mjs). rotationY of a box: degrees about +y, same as the editor.
+//
+// levelManifest(world) -> { ok: true, manifest, warnings: string[] } or { ok: false, errors: string[] }
+// manifest = {
+//   format: 'syok-level', version: 1, name, units: 'metres', up: 'y',
+//   spawns:    [{ id, kind: 'person'|'vehicle'|'crowd', name?, position:[x,y,z], heading, scale, count?, route?: { points:[[x,z]...], speed } }],
+//   cameras:   [{ id, name, position:[x,y,z], target:[x,y,z], focalLength, hfov, vfov, aspect, near, far }],   // first keyframe, or a default view
+//   colliders: [{ id, source: 'layer/itemId', shape: 'box', center:[x,y,z], size:[w,h,d], rotationY, approximate? }
+//              | { id, source, shape: 'heightfield', origin:[x,y,z], size:[n,n], cell, minHeight, maxHeight }],  // terrain: heights stay in the GLB mesh
+//   walkable:  [{ id, y, polygon:[[x,z]...] (counter-clockwise seen from above, open), holes:[[[x,z]...]...], flat: boolean }],
+//   events:    [{ id, kind, position?, params? }],
+//   credits:   string[], counts: {...}, truncated: string[]
+// }
+// "walkable" is navmesh-READY input (one outline and the footprints to cut out of it), not a finished navmesh: the engine or
+// recast-navigation-js turns it into one. Slopes are not modelled: flat is false when the ground is a height grid with any hill.
+// Stated caps: see CAPS. When a cap is hit the list is cut at the cap, `truncated` names it and a warning says so.
+import { buildKind } from './kinds.mjs';
+import { TERRAIN_KIND, validateTerrain, heightRange } from './terrain.mjs';
+import { CAST_KINDS } from './cast.mjs';
+import { collectCredits } from './geo.mjs';
+
+export const FORMAT = 'syok-level';
+export const VERSION = 1;
+export const CAPS = Object.freeze({ spawns: 500, cameras: 100, colliders: 2000, walkable: 50, holes: 500, events: 1000, polygonPoints: 200 });
+const FLAT_KINDS = new Set(['road', 'bridge', 'pond', 'hill_marker']);   // never solid blocks (a pond is a hole, a road or bridge is walking surface)
+const POND_SIDES = 16;
+const DEFAULT_PAD = 5;
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const r4 = (n) => { const v = Math.round(n * 1e4) / 1e4; return v === 0 ? 0 : v; };
+const vec3 = (p) => Array.isArray(p) && p.length === 3 && p.every(isNum);
+const items = (world, layer) => (Array.isArray(world?.layers?.[layer]?.items) ? world.layers[layer].items : []);
+const baseOf = (it) => (vec3(it?.position) ? it.position : [0, 0, 0]);
+
+function rotXZ(x, z, deg) {   // same as the editor: x' = x cos + z sin, z' = -x sin + z cos
+  const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return [x * c + z * s, -x * s + z * c];
+}
+const rectPoly = (cx, cz, w, d, deg) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => { const [x, z] = rotXZ(sx * w / 2, sz * d / 2, deg); return [r4(cx + x), r4(cz + z)]; });
+// Counter-clockwise as seen from above (+y toward the viewer, x east, z south): that is a NEGATIVE shoelace sum in (x, z).
+const area2 = (poly) => poly.reduce((s, p, i) => { const q = poly[(i + 1) % poly.length]; return s + (p[0] * q[1] - q[0] * p[1]); }, 0);
+const ccw = (poly) => (area2(poly) > 0 ? [...poly].reverse() : poly);
+const cw = (poly) => (area2(poly) < 0 ? [...poly].reverse() : poly);
+
+// One box (centre, size, rotationY) from the solid parts of a parametric kind; null when the kind is unknown or has no solid part.
+function kindBox(it) {
+  let parts;
+  try { parts = buildKind(it.kind, it.params); } catch { return null; }
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const p of parts) {
+    if (!(p.size[0] > 0 && p.size[1] > 0 && p.size[2] > 0)) continue;   // planes have no thickness
+    for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], p.offset[k] - p.size[k] / 2); max[k] = Math.max(max[k], p.offset[k] + p.size[k] / 2); }
+  }
+  if (!min.every(Number.isFinite)) return null;
+  const rotY = isNum(it.rotationY) ? it.rotationY : 0, b = baseOf(it);
+  const [cx, cz] = rotXZ((min[0] + max[0]) / 2, (min[2] + max[2]) / 2, rotY);
+  return { center: [r4(b[0] + cx), r4(b[1] + (min[1] + max[1]) / 2), r4(b[2] + cz)], size: [r4(max[0] - min[0]), r4(max[1] - min[1]), r4(max[2] - min[2])], rotationY: r4(rotY) };
+}
+
+// Box from a loaded building (kind 'extrusion'): the box around its footprint, flagged approximate; footprint ring in world metres.
+function extrusionBox(it) {
+  if (!Array.isArray(it.ring) || it.ring.length < 3 || !it.ring.every((p) => Array.isArray(p) && p.length === 2 && p.every(isNum)) || !isNum(it.y0) || !isNum(it.y1) || !(it.y1 > it.y0)) return null;
+  const b = baseOf(it), ring = it.ring.map(([dx, dz]) => [r4(b[0] + dx), r4(b[2] + dz)]);
+  const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+  return { center: [r4((x0 + x1) / 2), r4((it.y0 + it.y1) / 2), r4((z0 + z1) / 2)], size: [r4(x1 - x0), r4(it.y1 - it.y0), r4(z1 - z0)], rotationY: 0, ring };
+}
+
+function capList(list, cap, name, truncated, warnings) {
+  if (list.length <= cap) return list;
+  truncated.push(name); warnings.push(`${name}: ${list.length} found, only the first ${cap} are written.`);
+  return list.slice(0, cap);
+}
+function simplifyRing(ring, cap) {   // keep at most cap points, evenly spaced, so a huge outline cannot make a huge file
+  if (ring.length <= cap) return ring;
+  return Array.from({ length: cap }, (_, i) => ring[Math.floor((i * ring.length) / cap)]);
+}
+
+function routeOfCast(world, castId) {
+  const p = `route~${castId}~`, evs = items(world, 'events').filter((i) => typeof i?.id === 'string' && i.id.startsWith(p) && /^(\d+|speed)$/.test(i.id.slice(p.length)));
+  const pts = evs.filter((i) => i.kind === 'route_point' && vec3(i.position)).sort((a, b) => Number(a.id.slice(p.length)) - Number(b.id.slice(p.length)));
+  if (!pts.length) return null;
+  const sp = evs.find((i) => i.kind === 'route_speed');
+  return { points: pts.map((i) => [r4(i.position[0]), r4(i.position[2])]), speed: sp && vec3(sp.position) ? r4(sp.position[0]) : 1.4 };
+}
+
+export function levelManifest(world) {
+  try {
+    if (!world || typeof world !== 'object' || !world.layers || typeof world.layers !== 'object') return { ok: false, errors: ['This is not a world file (no layers).'] };
+    const warnings = [], truncated = [], skippedList = [];
+    const name = typeof world.name === 'string' && world.name ? world.name : 'Untitled';
+
+    // ---- spawns (cast) ----
+    let spawns = [];
+    for (const m of items(world, 'cast')) {
+      if (!m || !CAST_KINDS.includes(m.kind) || typeof m.id !== 'string' || !vec3(m.position)) { if (m?.id) skippedList.push(`cast/${m.id}`); continue; }
+      const s = { id: m.id, kind: m.kind, position: m.position.map(r4), heading: isNum(m.heading) ? r4(((m.heading % 360) + 360) % 360) : 0, scale: isNum(m.scale) ? r4(m.scale) : 1 };
+      if (typeof m.name === 'string' && m.name) s.name = m.name.slice(0, 60);
+      if (m.kind === 'crowd' && Number.isInteger(m.count)) s.count = m.count;
+      const route = routeOfCast(world, m.id); if (route) s.route = route;
+      spawns.push(s);
+    }
+    spawns = capList(spawns, CAPS.spawns, 'spawns', truncated, warnings);
+
+    // ---- cameras ----
+    let cameras = [];
+    for (const c of items(world, 'shoot')) {
+      if (!c || c.kind !== 'camera' || typeof c.id !== 'string') continue;
+      const k = Array.isArray(c.keyframes) && c.keyframes.length ? c.keyframes[0] : null;
+      const position = k && vec3(k.position) ? k.position : [0, 1.6, 10], target = k && vec3(k.target) ? k.target : [0, 1.6, 0];
+      const fl = isNum(c.focalLength) ? c.focalLength : 35;
+      cameras.push({ id: c.id, name: typeof c.name === 'string' && c.name ? c.name : c.id, position: position.map(r4), target: target.map(r4), focalLength: r4(fl),
+        hfov: isNum(c.hfov) ? r4(c.hfov) : null, vfov: isNum(c.vfov) ? r4(c.vfov) : null, aspect: isNum(c.aspect) ? r4(c.aspect) : null, near: isNum(c.near) ? c.near : 0.1, far: isNum(c.far) ? c.far : 1000 });
+    }
+    cameras = capList(cameras, CAPS.cameras, 'cameras', truncated, warnings);
+
+    // ---- colliders, obstacle footprints, ground ----
+    let colliders = [];
+    const obstacles = [];    // footprints (open polygons, world x/z) to cut out of the walkable area
+    let terrain = null, terrainItem = null, hill = false;
+    for (const it of items(world, 'ground')) {
+      if (!it || typeof it.id !== 'string') continue;
+      if (it.kind === TERRAIN_KIND) {
+        if (validateTerrain(it)) { warnings.push(`ground/${it.id}: the height grid is damaged, so it is left out.`); continue; }
+        if (!terrain) { terrain = it; terrainItem = it; } else warnings.push(`ground/${it.id}: only the first height grid is used.`);
+      } else if (it.kind === 'pond') {
+        let r = 5; try { r = Math.max(...buildKind('pond', it.params).map((p) => p.size[0])) / 2; } catch { /* default radius */ }
+        const b = baseOf(it);
+        obstacles.push({ source: `ground/${it.id}`, polygon: Array.from({ length: POND_SIDES }, (_, i) => { const a = (i / POND_SIDES) * 2 * Math.PI; return [r4(b[0] + Math.cos(a) * r), r4(b[2] - Math.sin(a) * r)]; }) });
+      } else if (it.kind === 'hill_marker') hill = true;
+    }
+    for (const layer of ['build', 'ground']) for (const it of items(world, layer)) {
+      if (!it || typeof it.id !== 'string' || it.kind === TERRAIN_KIND) continue;
+      if (layer === 'ground' && it.kind !== 'extrusion') continue;
+      const source = `${layer}/${it.id}`;
+      if (it.kind === 'extrusion') {
+        const e = extrusionBox(it); if (!e) { skippedList.push(source); continue; }
+        colliders.push({ id: `col-${source}`, source, shape: 'box', center: e.center, size: e.size, rotationY: 0, approximate: true });
+        obstacles.push({ source, polygon: simplifyRing(e.ring, CAPS.polygonPoints) });
+        continue;
+      }
+      if (it.kind === 'ribbon') continue;   // flat road from map data: walking surface, not an obstacle
+      if (FLAT_KINDS.has(it.kind)) continue;
+      const b = kindBox(it); if (!b) { skippedList.push(source); continue; }
+      colliders.push({ id: `col-${source}`, source, shape: 'box', center: b.center, size: b.size, rotationY: b.rotationY });
+      obstacles.push({ source, polygon: rectPoly(b.center[0], b.center[2], b.size[0], b.size[2], b.rotationY) });
+    }
+    if (terrain) {
+      const o = baseOf(terrain), { min, max } = heightRange(terrain);
+      colliders.unshift({ id: `col-ground/${terrain.id}`, source: `ground/${terrain.id}`, shape: 'heightfield', origin: o.map(r4), size: [terrain.size, terrain.size], cell: r4(terrain.cell), minHeight: r4(min), maxHeight: r4(max) });
+      if (max - min > 0.05) hill = true;
+    }
+    colliders = capList(colliders, CAPS.colliders, 'colliders', truncated, warnings);
+
+    // ---- walkable area: one outline plus the footprints to cut out ----
+    let outline, y = 0, source;
+    if (terrain) {
+      const e = (terrain.size - 1) * terrain.cell, o = baseOf(terrain);
+      outline = [[o[0], o[2]], [o[0] + e, o[2]], [o[0] + e, o[2] + e], [o[0], o[2] + e]]; y = r4(o[1]); source = `ground/${terrain.id}`;
+    } else {
+      const pts = [...spawns.map((s) => [s.position[0], s.position[2]]), ...obstacles.flatMap((o) => o.polygon)];
+      let x0 = -20, x1 = 20, z0 = -20, z1 = 20;
+      if (pts.length) { x0 = Math.min(...pts.map((p) => p[0])) - DEFAULT_PAD; x1 = Math.max(...pts.map((p) => p[0])) + DEFAULT_PAD; z0 = Math.min(...pts.map((p) => p[1])) - DEFAULT_PAD; z1 = Math.max(...pts.map((p) => p[1])) + DEFAULT_PAD; }
+      outline = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]; source = 'bounds';
+      warnings.push('There is no height grid, so the walkable area is a flat box around everything, with a 5 m margin.');
+    }
+    if (hill) warnings.push('The ground has hills or a hill marker. The walkable area is written flat; a real navmesh must be built from the ground mesh in the GLB.');
+    const holes = capList(obstacles.map((o) => cw(o.polygon.map((p) => [r4(p[0]), r4(p[1])]))).filter((h) => h.length >= 3), CAPS.holes, 'holes', truncated, warnings);
+    const walkable = [{ id: 'walk-1', source, y, polygon: ccw(outline.map((p) => [r4(p[0]), r4(p[1])])), holes, flat: !hill }];
+
+    // ---- events (route points are already part of their spawn) ----
+    let events = [];
+    for (const ev of items(world, 'events')) {
+      if (!ev || typeof ev.id !== 'string' || typeof ev.kind !== 'string') continue;
+      if (ev.kind === 'route_point' || ev.kind === 'route_speed' || ev.kind.startsWith('library_')) continue;
+      const e = { id: ev.id, kind: ev.kind };
+      if (vec3(ev.position)) e.position = ev.position.map(r4);
+      if (ev.params && typeof ev.params === 'object' && !Array.isArray(ev.params)) { const p = {}; for (const [k, v] of Object.entries(ev.params).slice(0, 20)) if (isNum(v) || typeof v === 'string' || typeof v === 'boolean') p[k] = typeof v === 'string' ? v.slice(0, 200) : v; e.params = p; }
+      events.push(e);
+    }
+    events = capList(events, CAPS.events, 'events', truncated, warnings);
+
+    if (skippedList.length) warnings.push(`Left out (not understood): ${skippedList.slice(0, 10).join(', ')}${skippedList.length > 10 ? ` and ${skippedList.length - 10} more` : ''}.`);
+    if (!spawns.length) warnings.push('There is no cast, so the level has no spawn points.');
+    let credits = []; try { credits = collectCredits(world).filter((c) => typeof c === 'string'); } catch { credits = []; }
+    const manifest = { format: FORMAT, version: VERSION, name, units: 'metres', up: 'y', spawns, cameras, colliders, walkable, events, credits,
+      counts: { spawns: spawns.length, cameras: cameras.length, colliders: colliders.length, walkable: walkable.length, holes: holes.length, events: events.length }, truncated };
+    return { ok: true, manifest, warnings };
+  } catch (e) {
+    return { ok: false, errors: [`The level could not be built: ${e?.message ?? 'unknown problem'}`] };
+  }
+}
+
+// Text of the manifest (stable key order, two-space indent) and a file name. Never throws.
+export function levelFile(world) {
+  const r = levelManifest(world);
+  if (!r.ok) return r;
+  const slug = (String(r.manifest.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'world');
+  return { ok: true, text: JSON.stringify(r.manifest, null, 2) + '\n', filename: `${slug}.level.json`, warnings: r.warnings, counts: r.manifest.counts };
+}
