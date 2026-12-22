@@ -87,3 +87,21 @@ Route: Alibaba (US$0 with free quota only on; worst case US$0.50 if the quota is
 - Magic Hour per-second price is a calculator estimate; free credit amount unknown.
 - Modal VACE run time and cost: nothing measured.
 - The project docs (Dec 22 router PRs, Modal Studio build record) could not be read: the Projects tool was not available. The router and web repos and the syok-swap repo were read directly instead.
+
+## Film "Send to engine" (Alibaba route only): how the clip gets a public link, and what is built
+
+Alibaba downloads the clip itself, so it needs a PUBLIC https link to a finished .mp4 (5 s or less, 50 MB or less). The recorded clip lives in the
+browser, and the recorder only saves it as a download. What already exists (read in `hosehmanagement/syok-ai-router` `src/mediastore.ts` and
+`syok-ai-web` `app/store.js`, read-only): the signed-in page can `PUT /v1/store/files?name=...` with the file as the body and gets back
+`{ file: { url } }`, a public link of the form `<router>/m/<id>.<ext>` on the owner's own storage (up to 90 MB). `GET /v1/cloud/share` makes a
+temporary presigned link when the owner uses their own cloud instead.
+
+Smallest honest design (built): the owner saves the clip to Storage, My files (their own R2) and pastes the link into the Film panel. The panel checks
+the link (https, public host, ends in .mp4) and the chosen file's name and size (MP4, 50 MB or less; the file is not read or uploaded), then shows the
+estimate, then needs a ticked confirm box, then sends through the page's own bridge: `window.SyokOpenWorldBridge.api`. The bridge adds the sign-in
+header and picks the owner's own Worker; the panel never sees or stores a key or token. At most 2 sends per session (the count is kept in the tab's
+session storage, a count only).
+
+Not built (the next step, needs a decision): uploading the clip from the page. It needs the recorder to keep the clip bytes (today it only
+downloads them) and one more bridge call to `PUT /v1/store/files`. The page would then ask for the link itself. The router call is a draft and lives
+only in `src/filmsend-alibaba.mjs` (`POST /v1/qwen/repaint`, poll `GET /v1/qwen/video/:id`; both spellings of the poll answer are read).

@@ -1,0 +1,153 @@
+// Film "Send to engine" (Phase 4, Alibaba route ONLY). Pure: no DOM, no network, no keys. site/editor/film-panel.js draws it and sends through the
+// page's own bridge. This file decides: is a send allowed, what exactly is sent, what it will cost (an estimate), and what a job's state is.
+// The router call itself (path, body, answer shape) lives only in ./filmsend-alibaba.mjs because that contract is still a draft.
+//
+// Why a link is needed: Alibaba downloads the clip itself, so it needs a PUBLIC https link to a finished .mp4. The recorded clip lives in this
+// browser, and this page does not upload it. The owner saves it to their own storage (Storage > My files, which is their own Cloudflare R2) and
+// pastes the link. The page then checks the file's size and name locally (the file is never read or sent) and the link's shape.
+import { ENGINES, estimateCost, ESTIMATE_LABEL } from './film.mjs';
+import { buildStartCall, buildPollCall, parseStart, parsePoll } from './filmsend-alibaba.mjs';
+
+export { buildStartCall, buildPollCall, parseStart, parsePoll };
+export const SEND_ENGINE = 'alibaba-wan21-vace-plus';
+export const MAX_CLIP_SECONDS = 5;
+export const MAX_CLIP_BYTES = 50 * 1024 * 1024;
+export const MAX_SENDS_PER_SESSION = 2;            // the plan's cost guard
+export const DEFAULT_STRENGTH = 0.9;               // docs/phase4-engines.md: 0.8 to 1.0
+export const CONTROL = 'depth';
+export const MAX_PROMPT = 800;
+export const POLL_MS = 5000;
+export const POLL_TIMEOUT_MS = 10 * 60 * 1000;
+export const MAX_POLL_ERRORS = 3;
+export const TASK_STATES = Object.freeze(['queued', 'running', 'done', 'failed', 'cancelled']);
+
+// ---------- the link ----------
+// Returns '' when fine, else a plain sentence. Must be https, a plain host name (no sign-in part, no IP address), and end in .mp4.
+export function checkLink(link, what = 'The clip link', ext = /\.mp4$/i, extWords = 'an .mp4 file') {
+  if (typeof link !== 'string' || !link.trim()) return `${what} is empty.`;
+  const s = link.trim();
+  if (s.length > 2000 || !/^https:\/\/[\x21-\x7e]+$/.test(s)) return `${what} must be a public https link with no spaces.`;
+  let u; try { u = new URL(s); } catch { return `${what} is not a valid link.`; }
+  if (u.username || u.password) return `${what} must not contain a name or password.`;
+  const h = u.hostname.toLowerCase();
+  if (h === 'localhost' || !h.includes('.') || h.endsWith('.local') || h.endsWith('.internal') || /^[\d.]+$/.test(h) || h.includes(':') || h.startsWith('[')) return `${what} must use a public host name that Alibaba can reach (not localhost or an IP address).`;
+  if (!ext.test(u.pathname)) return `${what} must point straight at ${extWords}.`;
+  return '';
+}
+
+// ---------- the clip (name, type and size only: the page never reads or sends the file) ----------
+export function checkClip(clip) {
+  if (!clip || typeof clip.name !== 'string') return 'Choose the clip file so its name and size can be checked (it is not uploaded).';
+  if (!/\.mp4$/i.test(clip.name) || (clip.type && clip.type !== 'video/mp4')) return 'The clip must be an MP4 file.';
+  if (!Number.isFinite(clip.bytes) || clip.bytes <= 0) return 'The clip file looks empty.';
+  if (clip.bytes > MAX_CLIP_BYTES) return `The clip is ${(clip.bytes / 1048576).toFixed(1)} MB; the limit is ${MAX_CLIP_BYTES / 1048576} MB.`;
+  return '';
+}
+
+// Everything that stops a send, in plain words. Empty list = a send may be confirmed. `used` = sends already made this session.
+export function sendProblems({ shot, clip, link, used = 0 } = {}) {
+  const p = [];
+  if (!shot) return ['There is no shot selected.'];
+  if (shot.engine !== SEND_ENGINE) p.push(`Sending is built for one engine only: ${ENGINES[SEND_ENGINE].name}. Pick it under Engine.`);
+  if (shot.status !== 'draft' || shot.takes.length === 0) p.push('Make a draft first: the package is what gets sent.');
+  if (!(shot.seconds > 0) || shot.seconds > MAX_CLIP_SECONDS) p.push(`This shot is ${shot.seconds} s; the engine takes ${MAX_CLIP_SECONDS} s or less. Cut it shorter.`);
+  const c = checkClip(clip); if (c) p.push(c);
+  const l = checkLink(link); if (l) p.push(l);
+  if (used >= MAX_SENDS_PER_SESSION) p.push(`Limit reached: ${MAX_SENDS_PER_SESSION} sends per session, to keep cost small. Reload the page to start a new session.`);
+  return p;
+}
+
+// ---------- the request (what is sent, built from the draft package) ----------
+// pkg = buildJobPackage(shot). Returns a plain object; nothing in it is a key or a token.
+export function buildSendRequest({ shot, pkg, clipLink, strength = DEFAULT_STRENGTH, refImageUrl } = {}) {
+  const bad = sendProblems({ shot, clip: { name: 'x.mp4', type: 'video/mp4', bytes: 1 }, link: clipLink });
+  if (bad.length) throw new Error(bad[0]);
+  if (!pkg || pkg.shotId !== shot.id || pkg.engine !== SEND_ENGINE) throw new Error('The draft package does not match this shot.');
+  if (typeof strength !== 'number' || !(strength >= 0 && strength <= 1)) throw new Error('strength must be a number from 0 to 1');
+  const prompt = String(pkg.prompt ?? '').trim();
+  if (!prompt) throw new Error('The prompt is empty.');
+  if (prompt.length > MAX_PROMPT) throw new Error(`The prompt is ${prompt.length} characters; the limit for sending is ${MAX_PROMPT}.`);
+  const req = { engine: SEND_ENGINE, shotId: shot.id, take: shot.takes.length, videoUrl: clipLink.trim(), prompt, control: CONTROL, strength, seconds: shot.seconds };
+  if (refImageUrl) { const e = checkLink(refImageUrl, 'The reference picture link', /\.(png|jpe?g|webp)$/i, 'a .png, .jpg or .webp picture'); if (e) throw new Error(e); req.refImageUrl = refImageUrl.trim(); }
+  return req;
+}
+
+// ---------- the estimate shown before sending ----------
+const usd = (v) => `US$${v.toFixed(2)}`;
+export function sendEstimate(request, freeSecondsLeft) {
+  const e = estimateCost({ seconds: request.seconds, engine: SEND_ENGINE, retakes: 0, ...(freeSecondsLeft === undefined ? {} : { freeSecondsLeft }) });
+  return { ...e, text: `${usd(e.lowUsd)} to ${usd(e.highUsd)} for ${e.billedSeconds} s (${ESTIMATE_LABEL}). The first ${Math.min(50, e.billedSeconds)} s may be free, once, if your Alibaba account is still inside its free part (not checked).` };
+}
+// The words of the confirm step. Always contains the estimate and its label.
+export function confirmSummary(request, used = 0) {
+  const e = sendEstimate(request);
+  return {
+    estimate: e,
+    lines: [
+      `Send one ${request.seconds} s shot to Alibaba (wan2.1-vace-plus) through your own Syok router and your own Alibaba key.`,
+      `Alibaba will download this link, so anyone with it can see the clip: ${request.videoUrl}`,
+      `Cost: ${e.text}`,
+      `This is send ${used + 1} of ${MAX_SENDS_PER_SESSION} allowed in this session.`,
+    ],
+  };
+}
+
+// ---------- the confirm gate: nothing is sent unless the exact request on screen was confirmed, and sends are counted ----------
+export function createGate({ used = 0, max = MAX_SENDS_PER_SESSION } = {}) {
+  if (!Number.isInteger(used) || used < 0 || !Number.isInteger(max) || max < 1) throw new Error('bad gate settings');
+  let staged = null, confirmed = false, count = used;
+  const fp = (r) => JSON.stringify(r);
+  return {
+    state: () => ({ used: count, left: Math.max(0, max - count), staged: staged !== null, confirmed }),
+    stage(request) { const f = fp(request); if (f !== staged) { staged = f; confirmed = false; } },
+    unstage() { staged = null; confirmed = false; },
+    confirm() { if (staged === null) throw new Error('Review the send first.'); if (count >= max) throw new Error(`Limit reached: ${max} sends per session.`); confirmed = true; },
+    unconfirm() { confirmed = false; },
+    // Call right before the network call. Throws unless this exact request was confirmed and a send is left; then the confirmation is used up.
+    beginSend(request) {
+      if (staged === null || fp(request) !== staged) throw new Error('This is not the request you reviewed.');
+      if (!confirmed) throw new Error('Confirm the send first.');
+      if (count >= max) throw new Error(`Limit reached: ${max} sends per session.`);
+      count += 1; confirmed = false; staged = null;
+      return { n: count };
+    },
+  };
+}
+
+// ---------- the job: poll state machine ----------
+export const isTerminal = (t) => t.state === 'done' || t.state === 'failed' || t.state === 'cancelled';
+export function createTask({ shotId, take, taskId, now }) {
+  return { shotId, take, taskId, state: 'queued', startedAt: now, polls: 0, errors: 0, resultUrl: null, error: null, reason: null };
+}
+// parsed = parsePoll(answer). A finished task never changes again (so one take has one result).
+export function applyPoll(task, parsed, now, { timeoutMs = POLL_TIMEOUT_MS } = {}) {
+  if (isTerminal(task)) return task;
+  const t = { ...task, polls: task.polls + 1, errors: 0 };
+  if (parsed.state === 'done') {
+    const bad = checkLink(parsed.videoUrl ?? '', 'The finished clip link');
+    if (bad) return { ...t, state: 'failed', error: 'Alibaba said the clip is done but sent no usable link.', reason: 'no_link' };
+    return { ...t, state: 'done', resultUrl: parsed.videoUrl.trim() };
+  }
+  if (parsed.state === 'failed') return { ...t, state: 'failed', error: parsed.error || 'Alibaba could not make this clip.', reason: 'engine' };
+  if (parsed.state === 'cancelled') return { ...t, state: 'cancelled', reason: 'engine' };
+  if (now - task.startedAt > timeoutMs) return { ...t, state: 'failed', error: `No answer after ${Math.round(timeoutMs / 60000)} minutes. Check Alibaba's console before trying again; the job may still be running there.`, reason: 'timeout' };
+  return { ...t, state: parsed.state };
+}
+// A poll that could not be read or reached. Three in a row fail the task (the job may still run at Alibaba).
+export function applyPollError(task, message, now, { timeoutMs = POLL_TIMEOUT_MS } = {}) {
+  if (isTerminal(task)) return task;
+  const t = { ...task, errors: task.errors + 1 };
+  if (t.errors >= MAX_POLL_ERRORS) return { ...t, state: 'failed', error: `Could not check the job ${MAX_POLL_ERRORS} times in a row (${message}). It may still be running at Alibaba.`, reason: 'poll_errors' };
+  if (now - task.startedAt > timeoutMs) return { ...t, state: 'failed', error: 'No answer in time.', reason: 'timeout' };
+  return t;
+}
+// Stops this page from asking. It does NOT stop the job at Alibaba (no cancel call is built), so it may still be billed.
+export function cancelTask(task) { return isTerminal(task) ? task : { ...task, state: 'cancelled', reason: 'user' }; }
+// One result per take: a second result for the same shot and take is refused, and only a done task can be recorded.
+export const resultKey = (t) => `${t.shotId}#${t.take}`;
+export function addResult(results, task) {
+  if (task.state !== 'done' || !task.resultUrl) throw new Error('Only a finished job has a result.');
+  const k = resultKey(task);
+  if (Object.hasOwn(results, k)) throw new Error('This take already has its result.');
+  return { ...results, [k]: { url: task.resultUrl, taskId: task.taskId } };
+}
