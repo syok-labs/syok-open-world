@@ -118,7 +118,7 @@ const steps = [
     assert.equal(start.url, "/v1/qwen/repaint");
     const body = JSON.parse(start.body);
     assert.deepEqual(Object.keys(body).sort(), ["control", "prompt", "seconds", "strength", "videoUrl"]);
-    assert.equal(body.videoUrl, LINK); assert.equal(body.control, "depth"); assert.equal(body.strength, 0.9); assert.ok(body.prompt.length > 0);
+    assert.equal(body.videoUrl, LINK); assert.equal(body.control, "depth"); assert.equal(body.strength, 1); assert.ok(body.prompt.length > 0);
     assert.equal(start.auth, "Bearer " + TOKEN);                                                  // the bridge, not the panel, added it
     assert.ok(log.filter((l) => l.method === "GET").length >= 2);
     assert.match(await text(page, "#film-task"), /Take 1: failed\. Free quota used up \(fixture\)\./);
