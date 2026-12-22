@@ -19,7 +19,7 @@ const URL_RE = /(?:https?:)?\/\/[^\s"')<>]+/g;
 test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'editor', 'vendor'].sort());
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['editor.js', 'guide.js', 'panels.js', 'recorder.js', 'src']);
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['editor.js', 'guide.js', 'panels.js', 'recorder.js', 'shoot-panel.js', 'src']);
   assert.deepEqual(vendorFiles, ['vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
@@ -34,7 +34,7 @@ test('no external urls in any shipped file we wrote (strict); vendored files are
   assert.ok(read('index.html').includes('href="https://github.com/syok-labs/syok-open-world"'));
 });
 test('the editor code makes no network calls of its own', () => {
-  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/panels.js' || x === 'editor/recorder.js' || x.startsWith('editor/src/') || x === 'site.js')) {
+  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/panels.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'site.js')) {
     let text = read(f);
     // The recorder may load exactly one thing dynamically: the pinned, vendored Mediabunny file, by a constant path.
     if (f === 'editor/recorder.js') {
@@ -103,7 +103,7 @@ test('browser code imports pure modules from site files only', () => {
   const src = read('editor/editor.js');
   const specs = [...src.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
   assert.ok(specs.length >= 3);
-  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
+  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s === './shoot-panel.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
   for (const f of copies) for (const m of read(f).matchAll(/from\s+'(\.[^']+)'/g)) {
     const target = new URL(m[1], new URL(f, dir)).pathname;
     assert.ok(target.includes('/site/editor/src/') && existsSync(target), `${f} imports ${m[1]}`);
@@ -159,4 +159,23 @@ test('first-run tour mounts in the page with a live region, a skip button and a 
   for (const s of [...read('editor/guide.js').matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])) assert.ok(s.startsWith('./src/'), s);
   assert.ok(existsSync(new URL('editor/src/editor/guide.mjs', dir)) && existsSync(new URL('editor/src/editor/keys.mjs', dir)));
   assert.ok(!/\bAI\b/.test(read('editor/guide.js')) && !/\bAI\b/.test(read('editor/src/editor/guide.mjs')));
+});
+test('the Shoot panel is wired in: mount point, editor.js mounts it, it imports only three and site copies, recorder hooks are exact', () => {
+  const h = read('index.html'), js = read('editor/shoot-panel.js'), rec = read('editor/recorder.js');
+  assert.match(h, /id="shoot-panel"/);
+  assert.match(read('editor/editor.js'), /mountShootPanel\(\{ app, scene, camera, controls, renderer, host, say \}\)/);
+  assert.match(js, /getElementById\('shoot-panel'\)/);
+  for (const s of [...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])) assert.ok(s === 'three' || s.startsWith('./src/'), s);
+  assert.ok(existsSync(new URL('editor/src/editor/shoot-panel.mjs', dir)));
+  // the recorder hides helpers (camera glyphs, route lines) by the flag the panel sets, and asks the panel for cast positions each frame
+  assert.match(js, /helperGroup\.userData\.helper = true/);
+  assert.match(js, /g\.userData\.helper = true/);
+  assert.match(rec, /o\.userData\.helper/);
+  assert.match(rec, /scene\.userData\.setCastTime\?\.\(s\.t\)/);
+  assert.match(rec, /scene\.userData\.recording = true/);
+  assert.match(rec, /#ifdef USE_INSTANCING/);
+  // cast meshes are never flagged as helpers, so they are drawn in the recording
+  assert.ok(!/castGroup\.userData\.helper|object\.userData\.helper/.test(js));
+  assert.match(js, /aria-label|setAttribute\('aria-label'/);
+  for (const name of ['Add person', 'Add vehicle', 'Add crowd', 'Add camera', 'Set keyframe from current view', 'Apply cut list']) assert.ok(js.includes(`'${name}'`), name);
 });

@@ -19,7 +19,8 @@ function download(name, bytes, type) {
 function depthMaterial(near, far) {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide, toneMapped: false, uniforms: { uNear: { value: near }, uFar: { value: far } },
-    vertexShader: 'varying float vZ; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
+    // USE_INSTANCING is defined by three.js for instanced meshes (the crowd): without instanceMatrix every person would be drawn at the origin.
+    vertexShader: 'varying float vZ; void main() { vec4 p = vec4(position, 1.0);\n#ifdef USE_INSTANCING\np = instanceMatrix * p;\n#endif\nvec4 mv = modelViewMatrix * p; vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
     fragmentShader: 'uniform float uNear; uniform float uFar; varying float vZ; void main() { float d = clamp((vZ - uNear) / (uFar - uNear), 0.0, 1.0); gl_FragColor = vec4(vec3(1.0 - d), 1.0); }'
   });
 }
@@ -52,10 +53,12 @@ export function mountRecorder({ app, scene }) {
     scene.traverse((o) => { if ((o.isLine || o.isLineSegments || o.isGridHelper || o.userData.helper) && o.visible) { hidden.push(o); } });
     const saved = { bg: scene.background, override: scene.overrideMaterial, fog: scene.fog };
     for (const o of hidden) o.visible = false;
+    scene.userData.recording = true; // the Shoot panel pauses its Preview and live redraw while this is set
     if (depth) { scene.background = new THREE.Color(0x000000); scene.fog = null; scene.overrideMaterial = depthMaterial(depth.near, depth.far); }
     return {
       canvas,
       draw(s, shootCam) {
+        scene.userData.setCastTime?.(s.t); // the Shoot panel puts the cast where its routes say at this frame's time
         cam.fov = s.vfov; cam.near = shootCam.near; cam.far = shootCam.far; cam.updateProjectionMatrix();
         cam.position.set(...s.position); cam.lookAt(...s.target);
         renderer.render(scene, cam);
@@ -64,6 +67,7 @@ export function mountRecorder({ app, scene }) {
         scene.overrideMaterial?.dispose?.();
         scene.background = saved.bg; scene.overrideMaterial = saved.override; scene.fog = saved.fog;
         for (const o of hidden) o.visible = true;
+        scene.userData.recording = false; scene.userData.restoreCast?.();
         renderer.dispose();
       }
     };

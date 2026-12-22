@@ -43,6 +43,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node record.mjs fallback
+      - name: Run Shoot panel e2e (person with a two-point route, keyframe, cut list, Record, 240 frames; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node shoot.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
