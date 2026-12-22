@@ -17,6 +17,8 @@
 // worldToParts(world) maps the build/cast/ground layers of a world file (src/world.mjs) to parts.
 
 export const PRIMITIVES = ['box', 'cylinder', 'cone', 'sphere', 'plane'];
+// Also accepted by sceneToGlb: 'trimesh' = { positions, normals, indices } flat arrays (used for terrain).
+const GEOMETRY_KINDS = [...PRIMITIVES, 'trimesh'];
 const LAYERS_EXPORTED = ['ground', 'build', 'cast'];
 
 export function worldToParts(world, layers = LAYERS_EXPORTED) {
@@ -123,11 +125,18 @@ function cylinder(r, h, seg, cone) {
 function buildGeometry(part, idx) {
   const where = `part ${idx} (${part.id ?? part.kind})`;
   if (!part || typeof part !== 'object') throw new Error(`part ${idx} is not an object`);
-  if (!PRIMITIVES.includes(part.kind)) throw new Error(`${where}: unsupported kind "${part.kind}"`);
+  if (!GEOMETRY_KINDS.includes(part.kind)) throw new Error(`${where}: unsupported kind "${part.kind}"`);
   const seg = part.segments ?? 24;
   if (!Number.isInteger(seg) || seg < 3 || seg > 64) throw new Error(`${where}: segments must be an integer 3..64`);
   const posNum = (v, name, def) => { const x = v ?? def; if (!isNum(x) || x <= 0) throw new Error(`${where}: ${name} must be a positive number`); return x; };
   try {
+    if (part.kind === 'trimesh') {
+      const { positions: p, normals: n, indices: ix } = part;
+      if (![p, n, ix].every(Array.isArray) || p.length === 0 || p.length % 3 || n.length !== p.length || ix.length === 0 || ix.length % 3) throw new Error('trimesh needs positions, normals (3 per vertex) and indices (3 per triangle)');
+      if (!p.every(isNum) || !n.every(isNum)) throw new Error('trimesh positions and normals must be finite numbers');
+      if (!ix.every((v) => Number.isInteger(v) && v >= 0 && v < p.length / 3)) throw new Error('trimesh index out of range');
+      return { p, n, i: ix };
+    }
     if (part.kind === 'box') { const s = vec(part.size, 3, 'size', [1, 1, 1]); s.forEach((x) => { if (x <= 0) throw new Error('size must be positive'); }); return box(s); }
     if (part.kind === 'plane') { const s = part.size ?? [1, 1]; const wd = s.length === 3 ? [s[0], s[2]] : s; if (!Array.isArray(wd) || wd.length !== 2 || !wd.every((x) => isNum(x) && x > 0)) throw new Error('size must be [w,d] or [w,h,d] positive'); return plane(wd); }
     if (part.kind === 'sphere') return sphere(posNum(part.radius, 'radius', 0.5), seg);

@@ -66,3 +66,40 @@ export function skyState(hour, weather = 'clear', amount = 1) {
     ambient: scale(s.ambient), fogDensity: w.fogDensity, lightMultiplier: w.lightMultiplier,
   };
 }
+
+export const DEFAULT_SKY = { hour: 12, weather: 'clear', amount: 1 };
+
+// Returns an error string, or null when `sky` is a valid world.sky: { hour 0..24, weather in WEATHER, amount 0..1 }.
+export function checkSky(sky) {
+  if (!sky || typeof sky !== 'object' || Array.isArray(sky)) return 'sky must be an object';
+  for (const k of Object.keys(sky)) if (!['hour', 'weather', 'amount'].includes(k)) return `sky has unknown field "${k}"`;
+  if (!Number.isFinite(sky.hour) || sky.hour < 0 || sky.hour > 24) return 'sky.hour must be a number from 0 to 24';
+  if (!WEATHER.includes(sky.weather)) return `sky.weather must be one of ${WEATHER.join(', ')}`;
+  if (!Number.isFinite(sky.amount) || sky.amount < 0 || sky.amount > 1) return 'sky.amount must be a number from 0 to 1';
+  return null;
+}
+
+const SKY_DAY = [0.42, 0.62, 0.92], SKY_TWILIGHT = [0.95, 0.55, 0.35], SKY_NIGHT = [0.02, 0.03, 0.08], SKY_GREY = [0.62, 0.64, 0.68];
+// How far each weather pulls the sky toward grey at full amount (clear 0 .. fog 0.9).
+const GREY_PULL = { clear: 0, overcast: 0.6, rain: 0.75, snow: 0.8, fog: 0.9 };
+const hex = (c) => '#' + c.map((v) => Math.round(clamp(v, 0, 1) * 255).toString(16).padStart(2, '0')).join('');
+
+// Sky colour for a time and weather. Dark at night, orange near sunrise and sunset, blue by day, greyer in bad weather
+// (grey is dimmed with the light so night stays dark). Fog uses the same colour so distant objects fade into the sky.
+export function skyBackground(hour, weather = 'clear', amount = 1) {
+  const { elevationDeg } = sunPosition(hour);
+  const base = elevationDeg <= 0
+    ? mix(SKY_NIGHT, SKY_TWILIGHT, clamp((elevationDeg + 12) / 12, 0, 1) ** 2)
+    : mix(SKY_TWILIGHT, SKY_DAY, clamp(elevationDeg / 25, 0, 1));
+  const bright = clamp((base[0] + base[1] + base[2]) / (SKY_DAY[0] + SKY_DAY[1] + SKY_DAY[2]), 0.04, 1);
+  const pull = (GREY_PULL[weather] ?? 0) * clamp(Number.isFinite(amount) ? amount : 1, 0, 1);
+  const rgb = mix(base, SKY_GREY.map((v) => v * bright), pull);
+  return { rgb, hex: hex(rgb) };
+}
+
+// Everything the page needs for a world.sky (or the default): light values plus the background colour.
+export function skyView(sky = DEFAULT_SKY) {
+  const s = sky ?? DEFAULT_SKY;
+  const st = skyState(s.hour, s.weather, s.amount), bg = skyBackground(s.hour, s.weather, s.amount);
+  return { hour: s.hour, weather: s.weather, amount: s.amount, ...st, background: bg.rgb, backgroundHex: bg.hex };
+}

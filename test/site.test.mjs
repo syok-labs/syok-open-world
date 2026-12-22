@@ -19,7 +19,7 @@ const URL_RE = /(?:https?:)?\/\/[^\s"')<>]+/g;
 test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'editor', 'vendor'].sort());
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['editor.js', 'src']);
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['editor.js', 'panels.js', 'src']);
   assert.deepEqual(vendorFiles, ['vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
@@ -34,7 +34,7 @@ test('no external urls in any shipped file we wrote (strict); vendored files are
   assert.ok(read('index.html').includes('href="https://github.com/syok-labs/syok-open-world"'));
 });
 test('the editor code makes no network calls of its own', () => {
-  for (const f of ours.filter((x) => x === 'editor/editor.js' || x.startsWith('editor/src/') || x === 'site.js')) {
+  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/panels.js' || x.startsWith('editor/src/') || x === 'site.js')) {
     assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/.test(read(f)), f);
   }
 });
@@ -68,7 +68,7 @@ test('browser code imports pure modules from site files only', () => {
   const src = read('editor/editor.js');
   const specs = [...src.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
   assert.ok(specs.length >= 3);
-  for (const s of specs) assert.ok(s === 'three' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
+  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
   for (const f of copies) for (const m of read(f).matchAll(/from\s+'(\.[^']+)'/g)) {
     const target = new URL(m[1], new URL(f, dir)).pathname;
     assert.ok(target.includes('/site/editor/src/') && existsSync(target), `${f} imports ${m[1]}`);
@@ -81,6 +81,14 @@ test('every element id the editor uses exists in the page', () => {
   for (const id of ids) assert.ok(new RegExp(`id="${id}"`).test(h), 'missing #' + id);
   assert.ok(/data-move="-1,0"/.test(h) && /data-move="0,1"/.test(h));
   for (const label of ['Undo', 'Redo', 'Save', 'Load', 'Export GLB']) assert.ok(h.includes('>' + label + '</button>'), label);
+});
+test('the Terrain and Sky panels mount into the page and import only site files', () => {
+  assert.match(read('index.html'), /id="panels"/);
+  assert.match(read('editor/editor.js'), /from '\.\/panels\.js'/);
+  const src = read('editor/panels.js');
+  assert.match(src, /getElementById\('panels'\)/);
+  for (const s of [...src.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])) assert.ok(s === 'three' || s.startsWith('./src/'), s);
+  assert.ok(existsSync(new URL('editor/src/editor/panels.mjs', dir)));
 });
 test('page text is honest: no build-from-words claim, no old Phase 1 note, no disabled build button', () => {
   const h = read('index.html');

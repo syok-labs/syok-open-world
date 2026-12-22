@@ -118,3 +118,44 @@ export function sampleHeight(terrain, x, z) {
   const bot = h(i, j + 1) * (1 - tx) + h(i + 1, j + 1) * tx;
   return top * (1 - tz) + bot * tz;
 }
+
+// SRGB hex colour per material index (same order as MATERIALS). Used by the page and the GLB export.
+export const MATERIAL_COLOURS = ['#5a9e4b', '#8b6b4a', '#d9c58b', '#8a8d91', '#f2f5f7'];
+
+// Deterministic mesh for a height grid. Vertex (i,j) is at (i*cell, height, j*cell), index j*size+i.
+// Returns plain arrays: positions and normals (3 per vertex), indices (3 per triangle, counter-clockwise seen from above),
+// and groups: one { material, indices } per material that is used, so each can become its own coloured mesh.
+// A quad takes the material of its vertex (i,j). Normals come from central differences (one-sided on the edges).
+export function terrainMesh(terrain) {
+  const e = validateTerrain(terrain); if (e) throw new Error('terrain: ' + e);
+  const { size, cell, heights, materials } = terrain;
+  const positions = new Array(size * size * 3), normals = new Array(size * size * 3);
+  const at = (i, j) => heights[clamp(j, 0, size - 1) * size + clamp(i, 0, size - 1)];
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const k = (j * size + i) * 3;
+    positions[k] = i * cell; positions[k + 1] = heights[j * size + i]; positions[k + 2] = j * cell;
+    const dx = (at(i + 1, j) - at(i - 1, j)) / ((Math.min(i + 1, size - 1) - Math.max(i - 1, 0)) * cell);
+    const dz = (at(i, j + 1) - at(i, j - 1)) / ((Math.min(j + 1, size - 1) - Math.max(j - 1, 0)) * cell);
+    const len = Math.hypot(dx, 1, dz);
+    normals[k] = r6(-dx / len); normals[k + 1] = r6(1 / len); normals[k + 2] = r6(-dz / len);
+  }
+  const indices = [], byMat = new Map();
+  for (let j = 0; j < size - 1; j++) for (let i = 0; i < size - 1; i++) {
+    const a = j * size + i, b = a + size, c = a + 1, d = b + 1;
+    const tri = [a, b, c, c, b, d];
+    indices.push(...tri);
+    const m = materials[a];
+    if (!byMat.has(m)) byMat.set(m, []);
+    byMat.get(m).push(...tri);
+  }
+  const groups = [...byMat.keys()].sort((x, y) => x - y).map((m) => ({ material: m, indices: byMat.get(m) }));
+  return { positions, normals, indices, groups };
+}
+const r6 = (n) => { const v = Math.round(n * 1e6) / 1e6; return v === 0 ? 0 : v; };
+
+// Highest and lowest vertex height, for the panel read-out.
+export function heightRange(terrain) {
+  let min = Infinity, max = -Infinity;
+  for (const h of terrain.heights) { if (h < min) min = h; if (h > max) max = h; }
+  return { min, max };
+}
