@@ -36,4 +36,9 @@ for (const s of sentences) {
 const usableCount = results.filter((r) => r.usable).length;
 const mean = results.reduce((a, r) => a + r.attempts, 0) / results.length;
 console.log(`usable ${usableCount}/${results.length}, mean attempts ${mean.toFixed(2)}`);
-writeFileSync('results.json', JSON.stringify({ model: MODEL_NAME, usableCount, total: results.length, meanAttempts: mean, results }, null, 2) + '\n');
+// Pass bar, fixed by the owner before the run (22 Dec 2026): at least 15 of 20 usable AND mean attempts <= 1.5.
+const PASS_USABLE = 15, PASS_MEAN = 1.5;
+const pass = usableCount >= PASS_USABLE && mean <= PASS_MEAN;
+console.log(pass ? 'TRIAL 1 PASS' : `TRIAL 1 FAIL (needs usable >= ${PASS_USABLE} and mean attempts <= ${PASS_MEAN})`);
+writeFileSync('results.json', JSON.stringify({ model: MODEL_NAME, usableCount, total: results.length, meanAttempts: mean, pass, results }, null, 2) + '\n');
+process.exit(pass ? 0 : 1);
