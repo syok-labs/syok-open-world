@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-export const ENTRY = ['editor/app.mjs', 'editor/store.mjs', 'editor/selection.mjs', 'editor/scene.mjs', 'templates.mjs', 'glb.mjs', 'storage.mjs', 'world.mjs'];
+export const ENTRY = ['editor/app.mjs', 'editor/store.mjs', 'editor/selection.mjs', 'editor/scene.mjs', 'editor/panels.mjs', 'templates.mjs', 'glb.mjs', 'storage.mjs', 'world.mjs'];
 const root = new URL('../', import.meta.url);
 
 // Every module reachable from ENTRY through relative imports, sorted.

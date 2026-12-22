@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
+import { mountPanels } from './panels.js';
 import { localStorageAdapter, memoryAdapter } from './src/storage.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -59,8 +60,8 @@ if (!renderer) {
   host.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x101018);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.2));
-  const dl = new THREE.DirectionalLight(0xffffff, 2); dl.position.set(30, 50, 40); scene.add(dl);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 2.2); scene.add(hemi); // colours and strength follow the Sky panel
+  const dl = new THREE.DirectionalLight(0xffffff, 2); dl.position.set(30, 50, 40); scene.add(dl, dl.target);
   const camera = new THREE.PerspectiveCamera(50, W() / H(), 0.1, 2000);
   const controls = new OrbitControls(camera, renderer.domElement);
 
@@ -87,6 +88,7 @@ if (!renderer) {
     group.traverse((o) => o.material?.dispose());
     group = new THREE.Group();
     for (const m of app.getScene().meshes) {
+      if (m.type === 'terrain') continue; // drawn by panels.js
       const mat = new THREE.MeshStandardMaterial({ color: m.colour, side: m.type === 'plane' ? THREE.DoubleSide : THREE.FrontSide });
       const mesh = new THREE.Mesh(GEO[m.type] ?? GEO.box, mat);
       mesh.position.set(...m.position);
@@ -114,6 +116,7 @@ if (!renderer) {
     const hit = ray.intersectObjects(group.children, false)[0];
     if (hit) app.select(hit.object.userData.layer, hit.object.userData.id); else app.clearSelection();
   });
+  mountPanels({ app, scene, camera, controls, renderer, host, hemi, sun: dl, say });
   const resize = () => { renderer.setSize(W(), H(), false); camera.aspect = W() / H(); camera.updateProjectionMatrix(); };
   window.addEventListener('resize', resize);
   (function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();

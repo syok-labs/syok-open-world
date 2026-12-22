@@ -10,6 +10,7 @@ export function createStore(initialWorld, { limit = 200 } = {}) {
   let past = [];
   let future = [];
   const listeners = new Set();
+  let grouping = false, groupPushed = false; // inside a group (a brush stroke, a slider drag) only the first apply makes an undo step
   const emit = () => { for (const f of listeners) f(); };
 
   return {
@@ -18,17 +19,21 @@ export function createStore(initialWorld, { limit = 200 } = {}) {
     apply(ops) {
       if (!Array.isArray(ops) || ops.length === 0) throw new Error('ops must be a non-empty array');
       const next = applyOperations(world, ops); // throws on any bad op
-      past.push(world);
-      if (past.length > limit) past.shift();
+      if (!(grouping && groupPushed)) { past.push(world); if (past.length > limit) past.shift(); }
+      if (grouping) groupPushed = true;
       world = next;
       future = [];
       emit();
       return structuredClone(world);
     },
+    // beginGroup/endGroup: every apply between them joins one undo step (the step exists once the first apply succeeds).
+    beginGroup() { grouping = true; groupPushed = false; },
+    endGroup() { grouping = false; groupPushed = false; },
     canUndo: () => past.length > 0,
     canRedo: () => future.length > 0,
     undo() {
       if (!past.length) return false;
+      grouping = false; groupPushed = false;
       future.push(world);
       world = past.pop();
       emit();
@@ -36,6 +41,7 @@ export function createStore(initialWorld, { limit = 200 } = {}) {
     },
     redo() {
       if (!future.length) return false;
+      grouping = false; groupPushed = false;
       past.push(world);
       world = future.pop();
       emit();

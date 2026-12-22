@@ -6,6 +6,8 @@ import { buildScene, sceneToGlbParts } from './scene.mjs';
 import { TEMPLATE_NAMES, buildTemplate } from '../templates.mjs';
 import { saveToStorage, loadFromStorage, StorageError } from '../storage.mjs';
 import { sceneToGlb } from '../glb.mjs';
+import { DEFAULT_SKY } from '../sky.mjs';
+import { TERRAIN_ID, TERRAIN_KIND, heightRange, validateTerrain } from '../terrain.mjs';
 
 export const SAVE_NAME = 'syok-open-world-project';
 export const DEFAULT_TEMPLATE = 'seaside_town';
@@ -68,6 +70,30 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       try { store.apply([{ op: 'remove_item', layer: it.layer, id: it.id }]); } catch (e) { return fail(e); }
       return { ok: true, message: `Removed ${it.id}. Undo brings it back.` };
     },
+    // ---- terrain and sky (the panels in site/editor/panels.js drive these) ----
+    // The current height grid, or null. Returned as a copy.
+    terrain() {
+      const t = store.getWorld().layers.ground.items.find((i) => i.id === TERRAIN_ID && i.kind === TERRAIN_KIND);
+      return t && !validateTerrain(t) ? t : null;
+    },
+    terrainInfo() { const t = this.terrain(); return t ? { size: t.size, cell: t.cell, extent: (t.size - 1) * t.cell, ...heightRange(t) } : null; },
+    // Flat ground of `size` x `size` vertices, `cell` metres apart. Replaces any terrain. One undo step.
+    createTerrain({ size = 33, cell = 2 } = {}) {
+      try { store.apply([{ op: 'terrain_create', size, cell, amplitude: 0 }]); } catch (e) { return fail(e); }
+      return { ok: true, message: `Made flat terrain, ${(size - 1) * cell} metres across. Pick a brush tool and drag on the ground.` };
+    },
+    // A brush dab (a terrain_brush operation without the "op" key). Use between beginGroup and endGroup for one undo step per stroke.
+    brush(dab) {
+      try { store.apply([{ op: 'terrain_brush', ...dab }]); } catch (e) { return fail(e); }
+      return { ok: true, message: 'Brushed.' };
+    },
+    sky: () => ({ ...DEFAULT_SKY, ...(store.getWorld().sky ?? {}) }),
+    setSky(fields) {
+      try { store.apply([{ op: 'set_sky', ...fields }]); } catch (e) { return fail(e); }
+      return { ok: true, message: 'Sky changed.' };
+    },
+    beginGroup: () => store.beginGroup(),
+    endGroup: () => store.endGroup(),
     async save() {
       try { const r = await saveToStorage(adapter, SAVE_NAME, store.getWorld()); return { ok: true, message: `Saved in this browser (${r.bytes} characters).` }; }
       catch (e) { return fail(e); }

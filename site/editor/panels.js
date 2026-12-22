@@ -1,0 +1,127 @@
+// Terrain and Sky panels. Browser layer only: three.js and the DOM. The logic is in ./src/editor/panels.mjs.
+// editor.js calls mountPanels() once the 3D view exists. Everything is drawn into <div id="panels">.
+import * as THREE from 'three';
+import { TOOLS, MATERIALS, WEATHER, TERRAIN_SIZES, TERRAIN_CELL, RADIUS_RANGE, STRENGTH_RANGE, createStroke, hourLabel, terrainSummary } from './src/editor/panels.mjs';
+import { terrainMesh, MATERIAL_COLOURS } from './src/terrain.mjs';
+
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
+const option = (value, text = value) => el('option', { value, textContent: text });
+
+export function mountPanels({ app, scene, camera, controls, renderer, host, hemi, sun, say }) {
+  const root = document.getElementById('panels');
+  if (!root) return;
+
+  // ---- Terrain panel ----
+  const size = el('select', { id: 'terrain-size' }, ...TERRAIN_SIZES.map((n) => option(String(n), `${n} x ${n} points (${(n - 1) * TERRAIN_CELL} m)`)));
+  size.value = '33';
+  const make = el('button', { id: 'terrain-make', type: 'button', textContent: 'Make flat terrain' });
+  const tool = el('select', { id: 'terrain-tool' }, option('off', 'Off (drag orbits the view)'), ...TOOLS.map((t) => option(t)));
+  const material = el('select', { id: 'terrain-material' }, ...MATERIALS.map((m) => option(m)));
+  const radius = el('input', { id: 'terrain-radius', type: 'range', min: RADIUS_RANGE[0], max: RADIUS_RANGE[1], step: 0.5, value: 6 });
+  const strength = el('input', { id: 'terrain-strength', type: 'range', min: STRENGTH_RANGE[0], max: STRENGTH_RANGE[1], step: 0.05, value: 0.6 });
+  const tInfo = el('p', { id: 'terrain-info', className: 'note' });
+  const terrainBox = el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Terrain' }),
+    el('div', { className: 'bar' }, field('Size', size), make),
+    el('div', { className: 'bar' }, field('Brush', tool), field('Paint material', material), field('Radius', radius), field('Strength', strength)), tInfo);
+
+  // ---- Sky panel ----
+  const hour = el('input', { id: 'sky-hour', type: 'range', min: 0, max: 24, step: 0.25, value: 12 });
+  const hourText = el('span', { id: 'sky-hour-text', className: 'note', textContent: '12:00' });
+  const weather = el('select', { id: 'sky-weather' }, ...WEATHER.map((w) => option(w)));
+  const sInfo = el('p', { id: 'sky-info', className: 'note' });
+  const skyBox = el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Sky' }),
+    el('div', { className: 'bar' }, field('Hour', hour), hourText, field('Weather', weather)), sInfo);
+  root.append(terrainBox, skyBox);
+
+  // ---- drawing the terrain ----
+  let terrainObj = null;
+  const colours = MATERIAL_COLOURS.map((h) => new THREE.Color(h));
+  function drawTerrain(sceneDesc) {
+    if (terrainObj) { scene.remove(terrainObj); terrainObj.geometry.dispose(); terrainObj.material.dispose(); terrainObj = null; }
+    const m = sceneDesc.meshes.find((x) => x.type === 'terrain');
+    if (!m) return;
+    const mesh = terrainMesh({ kind: 'heightgrid', ...m.terrain });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(mesh.positions, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(mesh.normals, 3));
+    const col = new Float32Array(m.terrain.materials.length * 3);
+    m.terrain.materials.forEach((mi, k) => { col[k * 3] = colours[mi].r; col[k * 3 + 1] = colours[mi].g; col[k * 3 + 2] = colours[mi].b; });
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setIndex(mesh.indices);
+    g.computeBoundingSphere();
+    // polygonOffset pushes the terrain back a little so flat roads and ponds of a template draw over flat ground.
+    terrainObj = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    terrainObj.position.set(...m.position);
+    scene.add(terrainObj);
+  }
+
+  // ---- drawing the sky ----
+  const d = (v) => Math.round(v * 100) / 100;
+  function drawSky(s) {
+    scene.background = new THREE.Color(s.backgroundHex);
+    scene.fog = new THREE.FogExp2(new THREE.Color(s.backgroundHex), s.fogDensity);
+    sun.color.setRGB(...s.sunColor);
+    sun.intensity = 3 * s.sunIntensity;
+    const c = controls.target;
+    sun.position.set(c.x + s.direction[0] * 80, c.y + s.direction[1] * 80, c.z + s.direction[2] * 80);
+    sun.target.position.copy(c); sun.target.updateMatrixWorld();
+    hemi.color.setRGB(...s.ambient.map((v) => Math.min(1, v * 1.6)));
+    hemi.groundColor.setRGB(...s.ambient.map((v) => v * 0.6));
+    hemi.intensity = 2.2;
+    hour.value = String(s.hour); weather.value = s.weather;
+    hourText.textContent = hourLabel(s.hour);
+    sInfo.dataset.background = s.backgroundHex; sInfo.dataset.weather = s.weather;
+    sInfo.textContent = `${s.weather}, sun ${d(s.elevationDeg)} degrees ${s.elevationDeg > 0 ? 'above' : 'below'} the horizon, fog density ${s.fogDensity}, sky ${s.backgroundHex}`;
+  }
+
+  let hadTerrain = false;
+  function refresh() {
+    const sceneDesc = app.getScene();
+    drawTerrain(sceneDesc); drawSky(sceneDesc.sky);
+    const info = app.terrainInfo();
+    tInfo.textContent = terrainSummary(info);
+    if (info) { tInfo.dataset.max = String(info.max); tInfo.dataset.min = String(info.min); } else { delete tInfo.dataset.max; delete tInfo.dataset.min; }
+    tool.disabled = !info;
+    if (info && !hadTerrain) { // first terrain: look at it
+      const e = info.extent;
+      controls.target.set(e / 2, 0, e / 2); camera.position.set(e / 2, e * 0.6, e / 2 + e * 0.75); controls.update();
+    }
+    hadTerrain = !!info;
+  }
+  app.subscribe(refresh);
+
+  // ---- terrain actions ----
+  make.addEventListener('click', () => say(app.createTerrain({ size: Number(size.value), cell: TERRAIN_CELL })));
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function groundPoint(e) {
+    if (!terrainObj) return null;
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hit = ray.intersectObject(terrainObj, false)[0];
+    return hit ? [hit.point.x - terrainObj.position.x, hit.point.z - terrainObj.position.z] : null;
+  }
+  let stroke = null;
+  // Capture on the viewport box so the brush sees the press before OrbitControls and click-to-select do.
+  host.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || tool.value === 'off' || stroke) return;
+    const p = groundPoint(e); if (!p) return;
+    e.stopPropagation(); e.preventDefault();
+    stroke = createStroke(app, { tool: tool.value, radius: Number(radius.value), strength: Number(strength.value), material: material.value });
+    const r = stroke.start(...p);
+    if (!r.ok) { say(r); stroke = null; }
+  }, true);
+  window.addEventListener('pointermove', (e) => { if (!stroke) return; const p = groundPoint(e); if (p) stroke.move(...p); });
+  const finish = () => { if (!stroke) return; const n = stroke.end(); stroke = null; say({ ok: true, message: `Brush stroke done (${n} dabs). Undo takes the whole stroke back.` }); };
+  window.addEventListener('pointerup', finish);
+  window.addEventListener('pointercancel', finish);
+
+  // ---- sky actions: a slider drag is one undo step ----
+  let dragging = false;
+  hour.addEventListener('input', () => { if (!dragging) { dragging = true; app.beginGroup(); } app.setSky({ hour: Number(hour.value) }); });
+  hour.addEventListener('change', () => { if (dragging) { app.endGroup(); dragging = false; } });
+  weather.addEventListener('change', () => say(app.setSky({ weather: weather.value })));
+
+  refresh();
+}
