@@ -47,6 +47,11 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       replaceWorld(buildTemplate(id)); currentTemplate = id;
       return { ok: true, message: `Started from the "${store.getWorld().name}" template.` };
     },
+    // Opens a world that did not come from a save (for example a share link). It is checked first; a bad one changes nothing.
+    openWorld(world) {
+      try { replaceWorld(world); return { ok: true, message: `Opened "${store.getWorld().name}".` }; }
+      catch (e) { return fail(e); }
+    },
     canUndo: () => store.canUndo(),
     canRedo: () => store.canRedo(),
     undo: () => store.undo(),

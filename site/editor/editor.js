@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
 import { mountPanels } from './panels.js';
 import { mountAreaPanel } from './area-panel.js';
+import { mountLibraryPanel } from './library-panel.js';
 import { mountGuide } from './guide.js';
 import { mountShootPanel } from './shoot-panel.js';
 import { mountFilmPanel } from './film-panel.js';
@@ -17,6 +18,7 @@ import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { createVoice } from './src/voice.mjs';
 import { createNlController } from './src/editor/ui-nl.mjs';
 import { localStorageAdapter, memoryAdapter } from './src/storage.mjs';
+import { mountSharePanel } from './share-panel.js';
 
 const $ = (id) => document.getElementById(id);
 const status = $('status');
@@ -64,6 +66,7 @@ function refreshButtons() {
   $('selection').textContent = sel ? `Selected: ${sel.id} (${sel.kind}) at ${sel.position.map((v) => Math.round(v * 10) / 10).join(', ')}` : 'Nothing selected. Click an object.';
 }
 
+mountLibraryPanel({ app, say, adapter }); // takes, clips, references and sounds with stars, kept in this browser
 mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
 
 // ---- words and voice (the model call goes only through window.SyokOpenWorldBridge) ----
@@ -190,3 +193,6 @@ if (!renderer) {
   (function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
 }
 say({ ok: true, message: 'Ready. Pick a template, click an object to move or delete it, then Save or Export GLB.' + storageNote });
+
+// Share and remix links: opens a world from the address fragment (#world=...) and makes links. Last, so every panel already listens for world changes.
+mountSharePanel({ app, say });
