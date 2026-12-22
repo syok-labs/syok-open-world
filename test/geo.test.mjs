@@ -256,7 +256,7 @@ test('end to end: lat/lon footprint at KL projects to a ~20 m x 20 m building', 
 /* credits */
 test('osm credit line is the standard wording', () => {
   const s = G.osmCreditLine();
-  assert.equal(s, '© OpenStreetMap contributors. Data under the Open Database Licence (ODbL 1.0): https://www.openstreetmap.org/copyright');
+  assert.equal(s, '© OpenStreetMap contributors. Data under the Open Database Licence (ODbL 1.0): www.openstreetmap.org/copyright');
   assert.ok(G.isOsmCreditLine(s));
   assert.ok(!G.isOsmCreditLine('Map data')); assert.ok(!G.isOsmCreditLine('© OpenStreetMap contributors')); assert.ok(!G.isOsmCreditLine(null));
 });

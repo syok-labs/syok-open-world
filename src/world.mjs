@@ -1,4 +1,8 @@
 import { checkSky } from './sky.mjs';
+import { validateCastMember, CAST_KINDS } from './cast.mjs';
+import { validateCamera, createShoot, MAX_DURATION, MAX_FPS } from './shoot.mjs';
+import { checkMapCredits } from './geo.mjs';
+// cast.mjs, shoot.mjs and geo.mjs import from this file too; they only use LAYERS/LABELS inside functions, so the cycle is safe.
 // World file format: one open JSON file, five layers, every layer labelled.
 export const LAYERS = ['ground', 'build', 'cast', 'shoot', 'events'];
 export const LABELS = ['captured', 'map_data', 'generated', 'hand_made'];
@@ -31,9 +35,35 @@ export function validateWorld(w) {
       if (!LABELS.includes(it.label ?? layer.label)) errors.push(`item "${it.id}" has an unknown label`);
     }
   }
+  errors.push(...checkCastLayer(w.layers.cast), ...checkShootLayer(w.layers.shoot));
+  errors.push(...checkMapCredits(w).filter((e) => !errors.includes(e)));
   if (w.sky !== undefined) { const se = checkSky(w.sky); if (se) errors.push(se); }
   for (const k of Object.keys(w.layers)) if (!LAYERS.includes(k)) errors.push(`unknown layer "${k}"`);
   return errors;
+}
+
+// Cast layer: items whose kind is person, vehicle or crowd must be valid cast members (cast.mjs). Other kinds (the build kinds
+// used by older worlds and templates) are left alone, so existing world files stay valid.
+function checkCastLayer(layer) {
+  const out = [];
+  if (!layer || !Array.isArray(layer.items)) return out;
+  for (const it of layer.items) if (it && CAST_KINDS.includes(it.kind)) { const e = validateCastMember(it); if (e) out.push(`cast item "${it.id}": ${e}`); }
+  return out;
+}
+
+// Shoot layer: items of kind "camera" are cameras (shoot.mjs); the layer may carry duration (s), fps and a cut list `cuts`.
+// With no cuts and no duration/fps the layer is just a set of cameras. With cuts, the whole clip is checked with createShoot.
+function checkShootLayer(layer) {
+  const out = [];
+  if (!layer || !Array.isArray(layer.items)) return out;
+  const cams = layer.items.filter((it) => it && it.kind === 'camera');
+  for (const c of cams) { const e = validateCamera(c); if (e) out.push(`shoot: ${e}`); }
+  if (layer.duration !== undefined && !(Number.isFinite(layer.duration) && layer.duration > 0 && layer.duration <= MAX_DURATION)) out.push(`shoot: duration must be greater than 0 and at most ${MAX_DURATION} seconds`);
+  if (layer.fps !== undefined && !(Number.isInteger(layer.fps) && layer.fps >= 1 && layer.fps <= MAX_FPS)) out.push(`shoot: fps must be an integer 1..${MAX_FPS}`);
+  if (layer.cuts !== undefined && !Array.isArray(layer.cuts)) out.push('shoot: cuts must be an array');
+  if (out.length || !Array.isArray(layer.cuts) || layer.cuts.length === 0) return out;
+  try { createShoot({ duration: layer.duration ?? 10, fps: layer.fps ?? 24, cameras: cams, cuts: layer.cuts }); } catch (e) { out.push(`shoot: ${e.message}`); }
+  return out;
 }
 
 export function saveWorld(w) {

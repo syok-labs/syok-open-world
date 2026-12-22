@@ -11,6 +11,7 @@ test('save then load returns the same world, and a second save is byte-identical
   const w = createWorld('Town');
   w.layers.build.items.push({ id: 'a', kind: 'box', label: 'generated', position: [1, 2, 3] });
   w.layers.ground.label = 'map_data';
+  w.layers.ground.credit = '© OpenStreetMap contributors. Data under the Open Database Licence (ODbL 1.0)'; // map_data now needs a credit line
   const text = saveWorld(w);
   const back = loadWorld(text);
   assert.deepEqual(back, w);
