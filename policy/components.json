@@ -1,6 +1,7 @@
 {
   "components": [
     { "name": "three", "kind": "library", "licence": "MIT", "version": "0.188.0", "note": "vendored unchanged in site/vendor/three (policy/vendor.json)" },
+    { "name": "mediabunny", "kind": "library", "licence": "MPL-2.0", "version": "1.66.8", "note": "vendored unchanged in site/vendor/mediabunny (policy/vendor.json)" },
     { "name": "blockout", "kind": "library", "licence": "Apache-2.0", "note": "planned base, credit in NOTICE" },
     { "name": "spark", "kind": "library", "licence": "MIT" },
     { "name": "wan-2.1-vace", "kind": "model", "licence": "Apache-2.0" }

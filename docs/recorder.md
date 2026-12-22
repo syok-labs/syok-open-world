@@ -99,3 +99,11 @@ Steps:
 - OpenH264 or any WASM H.264 fallback: undecided and unvetted.
 - Legal read of MPL §3.2 for a minified vendored file: not done.
 - `scripts/build-site.mjs` handling of the new vendor directory: not read.
+
+## 7. Status after the vendoring and Record button PR (2026-12-22)
+
+- Vendored Mediabunny 1.66.8 unchanged (tarball and both file sha256 values from section 4 matched before copying). `policy/vendor.json`, `policy/components.json`, `NOTICE` updated; the licence gate passes. `test/site.test.mjs` exempts only pinned vendor files from the URL scan, and lets `site/editor/recorder.js` make exactly one dynamic import, of the vendored file by a constant path.
+- Decisions applied: codec ladder avc, vp9, av1 inside MP4; no WASM H.264; if none is encodable, a PNG-sequence zip plus the camera path ("Download PNG frames"); depth near = white, 8-bit.
+- Page: "Starter 3-camera shoot" (applies `threeCameraShoot` through `add_camera` and `set_cut_list`, one undo step) and "Record" (colour clip, depth clip, camera path). Pure parts are in `src/recorder-ui.mjs` and `src/zip.mjs`; the browser part is `site/editor/recorder.js`.
+- Depth range is fitted per clip (cameras to the world's bounding box) and reported in the status line; depth video is 8-bit grey in a normal (limited-range) video, so decoded values are not guaranteed to be exactly the bytes drawn.
+- Not covered: audio, per-camera aspect (every cut uses the first cut's aspect), 1920x1080 (the recorder writes 1280x720), real GPU speed.

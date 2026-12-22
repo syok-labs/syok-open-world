@@ -19,8 +19,8 @@ const URL_RE = /(?:https?:)?\/\/[^\s"')<>]+/g;
 test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'editor', 'vendor'].sort());
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['editor.js', 'guide.js', 'panels.js', 'src']);
-  assert.deepEqual(vendorFiles, ['vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['editor.js', 'guide.js', 'panels.js', 'recorder.js', 'src']);
+  assert.deepEqual(vendorFiles, ['vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
   const router = 'https://syok-ai-router.hosehmanagement.workers.dev';
@@ -34,8 +34,15 @@ test('no external urls in any shipped file we wrote (strict); vendored files are
   assert.ok(read('index.html').includes('href="https://github.com/syok-labs/syok-open-world"'));
 });
 test('the editor code makes no network calls of its own', () => {
-  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/panels.js' || x.startsWith('editor/src/') || x === 'site.js')) {
-    assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/.test(read(f)), f);
+  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/panels.js' || x === 'editor/recorder.js' || x.startsWith('editor/src/') || x === 'site.js')) {
+    let text = read(f);
+    // The recorder may load exactly one thing dynamically: the pinned, vendored Mediabunny file, by a constant path.
+    if (f === 'editor/recorder.js') {
+      assert.equal(text.match(/import\s*\(/g).length, 1, 'recorder.js: exactly one dynamic import');
+      assert.ok(text.includes("const MEDIABUNNY = '../vendor/mediabunny/mediabunny.min.mjs';") && text.includes('await import(MEDIABUNNY)'));
+      text = text.replace('await import(MEDIABUNNY)', '');
+    }
+    assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/.test(text), f);
   }
 });
 test('no external script, link or font; three.js comes from the import map pointing at site/vendor', () => {
@@ -56,6 +63,34 @@ test('vendored three.js is exactly the pinned files, with its MIT licence text',
   assert.match(read('vendor/three/LICENSE'), /MIT License/);
   assert.match(read('vendor/three/LICENSE'), /three\.js authors/);
 });
+test('vendored Mediabunny is the exact pinned npm file, MPL-2.0, with the licence text and a NOTICE pointer to the source', () => {
+  const { entries } = JSON.parse(readFileSync(new URL('policy/vendor.json', repo)));
+  const mb = entries.filter((e) => e.component === 'mediabunny');
+  assert.deepEqual(mb.map((e) => e.path).sort(), ['site/vendor/mediabunny/LICENSE', 'site/vendor/mediabunny/mediabunny.min.mjs']);
+  for (const e of mb) { assert.equal(e.version, '1.66.8'); assert.equal(e.licence, 'MPL-2.0'); }
+  assert.equal(mb.find((e) => e.path.endsWith('.mjs')).sha256, 'e3792bdb58f6ea8de3d74a30b380057661a7621447a54df21090a0b3c8da8d8b');
+  assert.equal(mb.find((e) => e.path.endsWith('LICENSE')).sha256, '3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04');
+  assert.match(read('vendor/mediabunny/LICENSE'), /Mozilla Public License Version 2\.0/);
+  assert.match(read('vendor/mediabunny/mediabunny.min.mjs'), /Mozilla Public\s+\*\s+License, v\. 2\.0/);
+  const notice = readFileSync(new URL('NOTICE', repo), 'utf8');
+  assert.match(notice, /Mediabunny 1\.66\.8/);
+  assert.match(notice, /MPL-2\.0/);
+  assert.ok(notice.includes('https://github.com/Vanilagy/mediabunny'));
+  const comps = JSON.parse(readFileSync(new URL('policy/components.json', repo))).components;
+  assert.ok(comps.some((c) => c.name === 'mediabunny' && c.licence === 'MPL-2.0' && c.version === '1.66.8'));
+});
+test('the recorder is wired into the page: buttons exist, editor.js mounts it, it imports only three and site src copies', () => {
+  const h = read('index.html'), js = read('editor/recorder.js');
+  for (const id of ['starter-shoot', 'record', 'record-frames', 'record-progress', 'record-status']) assert.ok(new RegExp(`id="${id}"`).test(h), id);
+  assert.match(h, />Starter 3-camera shoot<\/button>/);
+  assert.match(h, />Record<\/button>/);
+  assert.match(h, /id="record-status"[^>]*aria-live="polite"/);
+  assert.match(read('editor/editor.js'), /mountRecorder\(\{ app, scene \}\)/);
+  for (const s of [...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])) assert.ok(s === 'three' || s.startsWith('./src/'), s);
+  for (const id of new Set([...js.matchAll(/\$\('([\w-]+)'\)/g)].map((m) => m[1]))) assert.ok(new RegExp(`id="${id}"`).test(h), 'missing #' + id);
+  for (const name of ['Whitebox clip.mp4', 'Depth pass.mp4', 'Camera path.json']) assert.ok(read('editor/src/recorder-ui.mjs').includes(name), name);
+  assert.ok(existsSync(new URL('editor/src/recorder-ui.mjs', dir)) && existsSync(new URL('editor/src/zip.mjs', dir)) && existsSync(new URL('editor/src/recorder-plan.mjs', dir)));
+});
 test('copies of src/ modules in site/editor/src are byte-identical to src/ (one source of truth)', () => {
   const need = closure();
   assert.deepEqual(copies.map((f) => f.slice('editor/src/'.length)), need, 'stale or missing copy: run npm run build:site');
@@ -68,7 +103,7 @@ test('browser code imports pure modules from site files only', () => {
   const src = read('editor/editor.js');
   const specs = [...src.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
   assert.ok(specs.length >= 3);
-  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
+  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
   for (const f of copies) for (const m of read(f).matchAll(/from\s+'(\.[^']+)'/g)) {
     const target = new URL(m[1], new URL(f, dir)).pathname;
     assert.ok(target.includes('/site/editor/src/') && existsSync(target), `${f} imports ${m[1]}`);

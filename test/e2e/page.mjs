@@ -8,7 +8,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const OUT = path.join(here, "out");
 
 // steps: [{name, run: async ({page, url, assert, responses}) => void}]
-export async function runPage(steps = [], { path: pagePath = "", screenshot = "page.png", root } = {}) {
+export async function runPage(steps = [], { path: pagePath = "", screenshot = "page.png", root, initScript, timeout } = {}) {
   fs.mkdirSync(OUT, { recursive: true });
   const srv = await startServer(root);
   const failures = [], responses = [];
@@ -16,6 +16,8 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true, args: ["--no-sandbox"] });
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    if (timeout) page.setDefaultTimeout(timeout);
+    if (initScript) await page.addInitScript(initScript);
     page.on("console", m => { if (m.type() === "error") failures.push(`console error: ${m.text()}`); });
     page.on("pageerror", e => failures.push(`page error: ${e.message}`));
     page.on("requestfailed", r => failures.push(`request failed: ${r.url()} (${r.failure()?.errorText})`));

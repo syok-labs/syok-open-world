@@ -8,3 +8,8 @@ https://github.com/wassermanproductions/blockout
 No Blockout code is in this repository yet. When it is added, Blockout's own
 NOTICE text is copied into this file and the credit to its author is kept in
 the documentation and on a credits screen.
+
+Mediabunny 1.66.8 by Vanilagy and contributors, MPL-2.0 (site/vendor/mediabunny/LICENSE).
+site/vendor/mediabunny/mediabunny.min.mjs is the unmodified minified file from the npm package.
+Source for this MPL-2.0 code: https://github.com/Vanilagy/mediabunny (tag for 1.66.8), or run
+`npm pack mediabunny@1.66.8` (the package contains src/). Our own files are Apache-2.0.

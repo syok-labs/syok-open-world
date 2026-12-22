@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
 import { mountPanels } from './panels.js';
 import { mountGuide } from './guide.js';
+import { mountRecorder } from './recorder.js';
 import { createNl } from './src/nl.mjs';
 import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { createVoice } from './src/voice.mjs';
@@ -77,6 +78,7 @@ try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) { ren
 if (!renderer) {
   host.textContent = 'This browser cannot draw 3D (WebGL is off or missing). Templates, Save, Load and Export GLB still work.';
   host.classList.add('nogl');
+  for (const id of ['starter-shoot', 'record']) { $(id).disabled = true; $(id).title = 'Needs 3D drawing (WebGL), which is off here.'; }
   app.subscribe(refreshButtons); refreshButtons();
 } else {
   const W = () => host.clientWidth || 640, H = () => host.clientHeight || 400;
@@ -142,6 +144,7 @@ if (!renderer) {
     if (hit) app.select(hit.object.userData.layer, hit.object.userData.id); else app.clearSelection();
   });
   mountPanels({ app, scene, camera, controls, renderer, host, hemi, sun: dl, say });
+  mountRecorder({ app, scene });
   const resize = () => { renderer.setSize(W(), H(), false); camera.aspect = W() / H(); camera.updateProjectionMatrix(); };
   window.addEventListener('resize', resize);
   (function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
