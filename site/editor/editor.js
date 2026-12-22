@@ -5,6 +5,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
 import { mountPanels } from './panels.js';
+import { createNl } from './src/nl.mjs';
+import { createBridgeComplete } from './src/nl-bridge.mjs';
+import { createVoice } from './src/voice.mjs';
+import { createNlController } from './src/editor/ui-nl.mjs';
 import { localStorageAdapter, memoryAdapter } from './src/storage.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -38,11 +42,30 @@ ui.exp.addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 });
 function refreshButtons() {
+  host.dataset.shapes = String(app.getScene().meshes.length);
   ui.undo.disabled = !app.canUndo(); ui.redo.disabled = !app.canRedo();
   const sel = app.selectedItem();
   ui.del.disabled = !sel; for (const b of ui.move) b.disabled = !sel;
   $('selection').textContent = sel ? `Selected: ${sel.id} (${sel.kind}) at ${sel.position.map((v) => Math.round(v * 10) / 10).join(', ')}` : 'Nothing selected. Click an object.';
 }
+
+// ---- words and voice (the model call goes only through window.SyokOpenWorldBridge) ----
+const nlCtl = createNlController({
+  nl: createNl({ store: app.nlStore(), complete: createBridgeComplete(window.SyokOpenWorldBridge) }),
+  voice: createVoice({ root: window }),
+});
+const nlInput = $('nl-input'), nlBuild = $('nl-build'), nlMic = $('nl-mic'), nlStatus = $('nl-status');
+nlMic.hidden = !nlCtl.voiceSupported;
+nlCtl.subscribe((st) => {
+  nlStatus.textContent = st.message; nlStatus.dataset.state = st.phase;
+  const busy = st.phase === 'working'; nlBuild.disabled = busy; nlMic.disabled = busy; nlInput.disabled = busy;
+  if (st.phase === 'done') nlInput.value = '';
+});
+$('nl-form').addEventListener('submit', (e) => { e.preventDefault(); nlCtl.submit(nlInput.value); });
+nlMic.addEventListener('click', async () => {
+  const r = await nlCtl.listen();
+  if (r.ok) { nlInput.value = r.text; nlCtl.submit(r.text); }
+});
 
 // ---- viewport ----
 $('editor').hidden = false; // show before measuring the viewport
