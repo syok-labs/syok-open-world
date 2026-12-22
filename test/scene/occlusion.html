@@ -1,0 +1,52 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>occlusion test</title>
+<style>html,body{margin:0;background:#111}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/","@sparkjsdev/spark":"/node_modules/@sparkjsdev/spark/dist/spark.module.js"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from "three";
+import { SplatMesh, SparkRenderer } from "@sparkjsdev/spark";
+// Two same-size slabs seen from one camera: an unlit pure-green mesh plane and a dense pure-magenta splat sheet.
+// They overlap horizontally in the middle. Only their depth order changes between frames.
+const W = 640, H = 360;
+const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1); renderer.setClearColor(0x000000, 1);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, W / H, 0.1, 100);
+camera.position.set(0, 0, 6); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+const spark = new SparkRenderer({ renderer }); scene.add(spark);
+
+const meshObj = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ color: 0x00ff00 }));
+meshObj.position.x = -0.5; scene.add(meshObj);       // covers x in [-1.5, 0.5]
+
+const step = 0.04, half = 1;                          // 2x2 sheet of splats, spacing 0.04, sigma 0.04 => heavily overlapped
+const splat = new SplatMesh({
+  maxSplats: 60 * 60,
+  constructSplats: (s) => {
+    const c = new THREE.Vector3(), sc = new THREE.Vector3(0.04, 0.04, 0.04), q = new THREE.Quaternion(), col = new THREE.Color(1, 0, 1);
+    for (let x = -half; x <= half; x += step) for (let y = -half; y <= half; y += step) { c.set(x, y, 0); s.pushSplat(c, sc, q, 1.0, col); }
+  },
+});
+splat.position.x = 0.5; scene.add(splat);             // covers x in [-0.5, 1.5]
+await splat.initialized;
+
+const px = (v) => { const p = v.clone().project(camera); return [Math.round((p.x * 0.5 + 0.5) * W), Math.round((1 - (p.y * 0.5 + 0.5)) * H)]; };
+const points = { meshOnlyRegion: px(new THREE.Vector3(-1.0, 0, 0)), overlapRegion: px(new THREE.Vector3(0, 0, 0)), splatOnlyRegion: px(new THREE.Vector3(1.0, 0, 0)), empty: px(new THREE.Vector3(0, 1.8, 0)) };
+const gl = renderer.getContext();
+const read = ([x, y]) => { const b = new Uint8Array(4); gl.readPixels(x, H - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); return [b[0], b[1], b[2]]; };
+const sleep = () => new Promise(r => requestAnimationFrame(r));
+// order: "meshFront" => mesh z=+1, splat z=-1 ; "splatFront" => splat z=+1, mesh z=-1 ; "meshOnly"/"splatOnly" controls
+window.__capture = async (order) => {
+  meshObj.visible = order !== "splatOnly"; splat.visible = order !== "meshOnly";
+  const zFront = 1, zBack = -1;
+  meshObj.position.z = order === "splatFront" ? zBack : zFront;
+  splat.position.z = order === "meshFront" ? zBack : zFront;
+  if (order === "meshOnly") meshObj.position.z = 0; if (order === "splatOnly") splat.position.z = 0;
+  for (let i = 0; i < 12; i++) { renderer.render(scene, camera); await sleep(); } // let Spark's async sort settle
+  renderer.render(scene, camera);
+  const out = {}; for (const k in points) out[k] = read(points[k]); return { points, out };
+};
+window.__info = { threeRevision: THREE.REVISION, glRenderer: (() => { const e = gl.getExtension("WEBGL_debug_renderer_info"); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : "n/a"; })() };
+window.__ready = true;
+</script></body></html>
