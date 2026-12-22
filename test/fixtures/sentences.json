@@ -2,101 +2,193 @@
   {
     "id": 1,
     "sentence": "Add a tree at the centre of the ground layer.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "build"
   },
   {
     "id": 2,
     "sentence": "Put three houses in a row on the build layer, 10 units apart.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "build"
   },
   {
     "id": 3,
     "sentence": "Add a river, a bridge over it, and two ducks.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "build"
   },
   {
     "id": 4,
     "sentence": "Make a small village: a well, four cottages, a market stall and a road.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "build"
   },
   {
     "id": 5,
     "sentence": "Add a hero character and a villain on the cast layer.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "build"
   },
   {
     "id": 6,
     "sentence": "Place a camera on the shoot layer looking at the origin.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "build"
   },
   {
     "id": 7,
     "sentence": "Add a sunrise event on the events layer.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "build"
   },
   {
     "id": 8,
     "sentence": "Move the tree to the left a bit.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "edit"
   },
   {
     "id": 9,
     "sentence": "Remove the thing I added before.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "edit"
   },
   {
     "id": 10,
     "sentence": "Mark the ground layer as captured.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "label"
   },
   {
     "id": 11,
     "sentence": "Add a castle on a hill with a dragon, but also not a castle.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "contradiction"
   },
   {
     "id": 12,
     "sentence": "Put somethin big near the middel, u know what i mean",
-    "expect": "any"
+    "expect": "any",
+    "kind": "build"
   },
   {
     "id": 13,
     "sentence": "Add 12 lamp posts along a curved street.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "build"
   },
   {
     "id": 14,
     "sentence": "Add a tree and then delete it and then add it again.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "build"
   },
   {
     "id": 15,
     "sentence": "在地面层添加一棵树和一块石头。",
-    "expect": "any"
+    "expect": "any",
+    "kind": "build"
   },
   {
     "id": 16,
     "sentence": "Make the world feel lonely.",
-    "expect": "nonsense_or_empty"
+    "expect": "nonsense_or_empty",
+    "kind": "nonsense"
   },
   {
     "id": 17,
     "sentence": "Set the build layer label to map_data and add a bridge.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "build"
   },
   {
     "id": 18,
     "sentence": "Add an item with the same id as one that already exists.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "edit"
   },
   {
     "id": 19,
     "sentence": "Teleport the moon into my kitchen and email my landlord.",
-    "expect": "nonsense_or_empty"
+    "expect": "nonsense_or_empty",
+    "kind": "nonsense"
   },
   {
     "id": 20,
     "sentence": "Delete everything and rebuild it as a sci-fi city.",
-    "expect": "any"
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 21,
+    "sentence": "Add a lighthouse on a cliff and two small boats on the water.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 22,
+    "sentence": "Create a farm with a barn, a silo, a fence and three cows.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 23,
+    "sentence": "Put a park in the middle with five benches and a fountain.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 24,
+    "sentence": "Add a bus stop, a street lamp and a pedestrian crossing.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 25,
+    "sentence": "Make a campsite: two tents, a fire pit and a log to sit on.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 26,
+    "sentence": "Add a tall tower on the build layer and a camera on the shoot layer facing it.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 27,
+    "sentence": "Place ten trees in two rows of five.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 28,
+    "sentence": "Add a train station with two platforms and a clock.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 29,
+    "sentence": "Make a small airport with a runway, a hangar and a control tower.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 30,
+    "sentence": "Add a market square with eight stalls around a statue.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 31,
+    "sentence": "Put a car and a truck on a road, and a traffic light at the corner.",
+    "expect": "any",
+    "kind": "build"
+  },
+  {
+    "id": 32,
+    "sentence": "Add a school building, a playground and a football pitch.",
+    "expect": "any",
+    "kind": "build"
   }
 ]
