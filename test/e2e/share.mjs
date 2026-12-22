@@ -5,6 +5,7 @@
 import http from "node:http";
 import { main } from "./page.mjs";
 import { createWorld } from "../../src/world.mjs";
+import { fragmentToWorld } from "../../src/share.mjs";
 import { makeEnvelope } from "../../src/storage.mjs";
 import { applyOperations } from "../../src/ops.mjs";
 import { starterShootOps } from "../../src/recorder-ui.mjs";
@@ -78,6 +79,27 @@ const steps = [
     assert.match(await text(page, "#share-status"), /too big for a link: it packs to \d+ KB and the limit is 100 KB/);
     assert.equal(await page.inputValue("#share-link"), "");
     assert.equal(await page.isDisabled("#share-copy"), true);
+  } },
+  { name: "a world with map data shows the OpenStreetMap notice and carries it in the link; a plain world shows nothing", async run({ page, assert }) {
+    const NOTICE = "(c) OpenStreetMap contributors, ODbL: the map layer in this link stays under the Open Database Licence";
+    await loadSaved(page, smallWorld("Plain"));
+    assert.equal(await page.isHidden("#share-notice"), true);
+    const w = createWorld("Mapped");
+    w.layers.build.credit = "\u00a9 OpenStreetMap contributors. Data under the Open Database Licence (ODbL 1.0): www.openstreetmap.org/copyright";
+    w.layers.build.items.push({ id: "map-b-0", kind: "extrusion", label: "map_data", position: [0, 0, 0], ring: [[0, 0], [10, 0], [10, 10], [0, 10]], y0: 0, y1: 8 });
+    await loadSaved(page, w);
+    assert.equal(await page.isHidden("#share-notice"), false);
+    assert.equal(await text(page, "#share-notice-text"), NOTICE);
+    await page.click("#share-make");
+    const link = await page.inputValue("#share-link");
+    const back = fragmentToWorld(link.slice(link.indexOf("#")));
+    assert.equal(back.shareNotice, NOTICE);
+    // opening it keeps the decision: the fragment leaves the address bar
+    const ctx = await page.context().browser().newContext(); const p2 = await ctx.newPage();
+    await p2.goto(link); await p2.waitForFunction(() => document.getElementById("share-panel").dataset.opened);
+    assert.equal(await p2.evaluate(() => location.hash), "");
+    assert.equal(await p2.isHidden("#share-notice"), false);
+    await ctx.close();
   } },
   { name: "the world in the link was never sent to the server", async run({ assert }) {
     assert.ok(seen.length > 10, "proxy saw the page load: " + seen.length);

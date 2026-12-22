@@ -52,5 +52,35 @@ const steps = [
     assert.equal(await page.locator('[id="library-star-lib~clip-1-3"]').isDisabled(), true);
     assert.match(await text(page, '#library-list li[data-id="lib~clip-1"]'), /Whitebox clip: Harbour whitebox \(kept in this world\)/);
   } },
+  { name: "save a version, change the world, restore asks first, Undo brings the changed world back", async run({ page, assert }) {
+    const load = async (w) => {
+      await page.evaluate(([k, v]) => localStorage.setItem(k, v), ["syok-open-world:syok-open-world-project", makeEnvelope(w)]);
+      await page.click("#load");
+      await page.waitForFunction(() => /Loaded your saved project/.test(document.getElementById("status").textContent));
+    };
+    const cast = (page) => page.getAttribute("#shoot-panel", "data-cast");
+    await load(createWorld("Versioned"));
+    await page.fill("#library-version-name", "Before the cast");
+    await page.click("#library-save-version");
+    assert.match(await text(page, "#library-status"), /Saved a version of your world as version-1/);
+    const changed = createWorld("Changed");
+    changed.layers.cast.items.push({ id: "person-1", kind: "person", label: "hand_made", name: "Ana", position: [0, 0, 0], heading: 0, scale: 1 });
+    await load(changed);
+    assert.equal(await cast(page), "1");
+    await page.click("#library-restore-version-1");
+    assert.equal(await page.isHidden("#library-restore-confirm"), false);
+    assert.match(await text(page, "#library-restore-text"), /Replace the world you have open with "Before the cast"/);
+    await page.click("#library-restore-no");
+    assert.equal(await page.isHidden("#library-restore-confirm"), true);
+    assert.match(await text(page, "#library-status"), /Nothing was changed/);
+    assert.equal(await cast(page), "1");
+    await page.click("#library-restore-version-1");
+    await page.click("#library-restore-yes");
+    assert.match(await text(page, "#library-status"), /Restored version-1/);
+    assert.equal(await cast(page), "0");
+    assert.equal(await page.isDisabled("#undo"), false);
+    await page.click("#undo");
+    assert.equal(await cast(page), "1");
+  } },
 ];
 await main(steps, { screenshot: "library.png", timeout: 60000 });

@@ -26,6 +26,17 @@ export function createStore(initialWorld, { limit = 200 } = {}) {
       emit();
       return structuredClone(world);
     },
+    // Swaps in a whole other world as ONE undo step (used by "Restore" in the Library). Checked first; a bad world changes nothing.
+    replace(next) {
+      const errs = validateWorld(next);
+      if (errs.length) throw new Error('invalid world: ' + errs.join('; '));
+      past.push(world); if (past.length > limit) past.shift();
+      grouping = false; groupPushed = false;
+      world = structuredClone(next);
+      future = [];
+      emit();
+      return structuredClone(world);
+    },
     // beginGroup/endGroup: every apply between them joins one undo step (the step exists once the first apply succeeds).
     beginGroup() { grouping = true; groupPushed = false; },
     endGroup() { grouping = false; groupPushed = false; },
