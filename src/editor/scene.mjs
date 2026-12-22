@@ -9,6 +9,7 @@ import { LAYERS } from '../world.mjs';
 import { buildKind } from '../kinds.mjs';
 import { validateTerrain, terrainMesh, MATERIAL_COLOURS, MATERIALS, TERRAIN_KIND } from '../terrain.mjs';
 import { skyView } from '../sky.mjs';
+import { ROUTE_POINT, ROUTE_SPEED } from './shoot-panel.mjs';
 
 // Used only for items whose kind is not a parametric kind (for example the terrain grid or an unknown name).
 function fallbackShape(item) {
@@ -31,6 +32,7 @@ export function buildScene(world, selected = null) {
   for (const layerName of LAYERS) {
     const layer = world.layers[layerName];
     for (const item of layer.items) {
+      if (layerName === 'events' && (item.kind === ROUTE_POINT || item.kind === ROUTE_SPEED)) continue; // route data, not a shape (Shoot panel draws it)
       const isSel = !!selected && selected.layer === layerName && selected.id === item.id;
       const label = item.label ?? layer.label;
       const base = Array.isArray(item.position) && item.position.length === 3 && item.position.every(Number.isFinite) ? item.position : [0, 0, 0];

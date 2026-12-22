@@ -6,6 +6,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
 import { mountPanels } from './panels.js';
 import { mountGuide } from './guide.js';
+import { mountShootPanel } from './shoot-panel.js';
+import { isPanelItem } from './src/editor/shoot-panel.mjs';
 import { mountRecorder } from './recorder.js';
 import { createNl } from './src/nl.mjs';
 import { createBridgeComplete } from './src/nl-bridge.mjs';
@@ -116,6 +118,7 @@ if (!renderer) {
     group = new THREE.Group();
     for (const m of app.getScene().meshes) {
       if (m.type === 'terrain') continue; // drawn by panels.js
+      if (isPanelItem(m.layer, m)) continue; // cast, cameras and routes are drawn by shoot-panel.js
       const mat = new THREE.MeshStandardMaterial({ color: m.colour, side: m.type === 'plane' ? THREE.DoubleSide : THREE.FrontSide });
       const mesh = new THREE.Mesh(GEO[m.type] ?? GEO.box, mat);
       mesh.position.set(...m.position);
@@ -144,6 +147,7 @@ if (!renderer) {
     if (hit) app.select(hit.object.userData.layer, hit.object.userData.id); else app.clearSelection();
   });
   mountPanels({ app, scene, camera, controls, renderer, host, hemi, sun: dl, say });
+  mountShootPanel({ app, scene, camera, controls, renderer, host, say });
   mountRecorder({ app, scene });
   const resize = () => { renderer.setSize(W(), H(), false); camera.aspect = W() / H(); camera.updateProjectionMatrix(); };
   window.addEventListener('resize', resize);
