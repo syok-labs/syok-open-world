@@ -3,6 +3,8 @@
 import { LAYERS, LABELS, validateWorld } from './world.mjs';
 import { KINDS, ALIASES, clampParams } from './kinds.mjs';
 import { WEATHER } from './sky.mjs';
+import { makeCastMember } from './cast.mjs';
+import { createCamera, addKeyframe, MAX_DURATION, MAX_FPS } from './shoot.mjs';
 import { createTerrain, applyBrush, checkBrush, TERRAIN_ID, TERRAIN_KIND } from './terrain.mjs';
 
 // Each check returns true (ok), false (generic "bad fields") or a string (specific reason, fed back to the model).
@@ -43,6 +45,25 @@ const OPS = {
   terrain_create: (o) => [o.size, o.cell, o.seed, o.amplitude].every((v) => v === undefined || Number.isFinite(v)),
   terrain_brush: (o) => !checkBrush(o),
 };
+// Cast and shoot operations (cast.mjs, shoot.mjs). Fields are whitelisted; values are validated by those modules when applied.
+const CAST_FIELDS = ['kind', 'label', 'position', 'heading', 'scale', 'name', 'count'];
+const CAMERA_FIELDS = ['name', 'focalLength', 'sensorWidth', 'aspect', 'aperture', 'near', 'far', 'interpolation'];
+const unknownMsg = (o, allowed) => { const u = Object.keys(o).filter((k) => k !== 'op' && k !== 'id' && !allowed.includes(k)); return u.length ? `unknown field "${u[0]}" (allowed: ${allowed.join(', ')})` : null; };
+const castFor = (w, id, i) => { const it = w.layers.cast.items.find((x) => x.id === id); if (!it) throw new Error(`operation ${i}: no cast member "${id}"`); return it; };
+const cameraFor = (w, id, i) => { const it = w.layers.shoot.items.find((x) => x.id === id && x.kind === 'camera'); if (!it) throw new Error(`operation ${i}: no camera "${id}"`); return it; };
+// A camera item is the shoot.mjs camera plus kind "camera", a label, and a position (first keyframe, for the 3D view).
+const cameraItem = (cam, label) => ({ ...cam, kind: 'camera', label, position: cam.keyframes.length ? [...cam.keyframes[0].position] : [0, 0, 0] });
+const tryMake = (i, fn) => { try { return fn(); } catch (e) { throw new Error(`operation ${i}: ${e.message}`); } };
+OPS.add_cast = (o) => (isStr(o.id) && isStr(o.kind) ? unknownMsg(o, CAST_FIELDS) || true : 'add_cast needs id and kind (person, vehicle or crowd)');
+OPS.remove_cast = (o) => isStr(o.id) || 'remove_cast needs id';
+OPS.set_cast = (o) => (isStr(o.id) ? unknownMsg(o, CAST_FIELDS.filter((f) => f !== 'kind')) || (Object.keys(o).length > 2 ? true : 'set_cast needs at least one field to change') : 'set_cast needs id');
+OPS.add_camera = (o) => (isStr(o.id) ? unknownMsg(o, [...CAMERA_FIELDS, 'keyframes']) || (o.keyframes === undefined || Array.isArray(o.keyframes) ? true : 'keyframes must be an array') : 'add_camera needs id');
+OPS.set_camera = (o) => (isStr(o.id) ? unknownMsg(o, CAMERA_FIELDS) || (Object.keys(o).length > 2 ? true : 'set_camera needs at least one lens field to change') : 'set_camera needs id');
+OPS.add_keyframe = (o) => (isStr(o.camera) && Number.isFinite(o.t) && Array.isArray(o.position) && Array.isArray(o.target) ? unknownMsg({ ...o, id: 0 }, ['camera', 't', 'position', 'target', 'focalLength']) || true : 'add_keyframe needs camera, t (seconds), position [x,y,z] and target [x,y,z]');
+OPS.set_cut_list = (o) => (Array.isArray(o.cuts) && o.cuts.length > 0 && o.cuts.every((c) => c && typeof c === 'object' && isStr(c.camera) && Number.isFinite(c.start) && Number.isFinite(c.end))
+  && (o.duration === undefined || Number.isFinite(o.duration)) && (o.fps === undefined || Number.isInteger(o.fps)))
+  ? (unknownMsg({ ...o, id: 0 }, ['cuts', 'duration', 'fps']) || true)
+  : `set_cut_list needs cuts [{camera,start,end}] (seconds, no gaps, covering 0..duration), optional duration (0..${MAX_DURATION}) and fps (1..${MAX_FPS})`;
 const isStr = (s) => typeof s === 'string' && s.length > 0;
 
 // opts.strictKinds: add_item must use a kind from kinds.mjs (or an alias). The model-facing loop (words.mjs) sets it;
@@ -76,6 +97,49 @@ export function applyOperations(world, ops, opts = {}) {
         if (at < 0 || items[at].kind !== TERRAIN_KIND) throw new Error(`operation ${i}: no terrain, use terrain_create first`);
         try { items[at] = applyBrush(items[at], o); } catch (e) { throw new Error(`operation ${i}: ${e.message}`); }
       }
+      continue;
+    }
+    if (o.op === 'add_cast' || o.op === 'remove_cast' || o.op === 'set_cast') {
+      const items = w.layers.cast.items;
+      if (o.op === 'add_cast') {
+        if (items.some((x) => x.id === o.id)) throw new Error(`operation ${i}: id "${o.id}" exists`);
+        const { op, ...member } = o;
+        items.push(tryMake(i, () => makeCastMember(member)));
+      } else if (o.op === 'remove_cast') {
+        castFor(w, o.id, i);
+        w.layers.cast.items = items.filter((x) => x.id !== o.id);
+      } else {
+        const at = items.indexOf(castFor(w, o.id, i));
+        const { op, id, ...fields } = o;
+        items[at] = tryMake(i, () => makeCastMember({ ...items[at], ...fields }));
+      }
+      continue;
+    }
+    if (o.op === 'add_camera' || o.op === 'set_camera' || o.op === 'add_keyframe') {
+      const items = w.layers.shoot.items;
+      if (o.op === 'add_camera') {
+        if (items.some((x) => x.id === o.id)) throw new Error(`operation ${i}: id "${o.id}" exists`);
+        const { op, ...cam } = o;
+        items.push(cameraItem(tryMake(i, () => createCamera(cam)), 'hand_made'));
+      } else if (o.op === 'set_camera') {
+        const at = items.indexOf(cameraFor(w, o.id, i));
+        const { op, id, ...lens } = o;
+        const { kind, label, position, hfov, vfov, sensorHeight, ...cur } = items[at];
+        items[at] = cameraItem(tryMake(i, () => createCamera({ ...cur, ...lens })), label);
+      } else {
+        const at = items.indexOf(cameraFor(w, o.camera, i));
+        const { op, camera, ...key } = o;
+        const { kind, label, position, ...cam } = items[at];
+        items[at] = cameraItem(tryMake(i, () => addKeyframe(cam, key)), label);
+      }
+      continue;
+    }
+    if (o.op === 'set_cut_list') {
+      const s = w.layers.shoot;
+      s.cuts = o.cuts.map((c) => ({ camera: c.camera, start: c.start, end: c.end }));
+      if (o.duration !== undefined) s.duration = o.duration;
+      if (o.fps !== undefined) s.fps = o.fps;
+      if (s.duration === undefined) s.duration = o.cuts[o.cuts.length - 1].end;
       continue;
     }
     const layer = w.layers[o.layer];
@@ -121,6 +185,13 @@ export const OP_SHAPES = {
   move_item: '{"op":"move_item","layer":LAYER,"id":"existing id","position":[x,y,z]}',
   rotate_item: '{"op":"rotate_item","layer":LAYER,"id":"existing id","rotationY":degrees about the vertical axis}',
   set_params: '{"op":"set_params","layer":LAYER,"id":"existing id","params":{"name":number}} (only parameter names listed for the item kind; changes just those)',
+  add_cast: '{"op":"add_cast","id":str,"kind":"person"|"vehicle"|"crowd","position":[x,y,z],"heading"?:deg,"scale"?:0.1..10,"name"?:str,"count"?:1..60 (crowd only),"label"?:LABEL}',
+  remove_cast: '{"op":"remove_cast","id":existing cast id}',
+  set_cast: '{"op":"set_cast","id":existing cast id,"position"?:[x,y,z],"heading"?:deg,"scale"?:n,"name"?:str,"count"?:n,"label"?:LABEL}',
+  add_camera: '{"op":"add_camera","id":str,"name"?:str,"focalLength"?:8..400 mm,"aperture"?:"f/2.8","aspect"?:n,"interpolation"?:"linear"|"ease","keyframes"?:[{t,position,target,focalLength}]}',
+  set_camera: '{"op":"set_camera","id":existing camera id,"focalLength"?:mm,"aperture"?:"f/2.8","aspect"?:n,"near"?:m,"far"?:m,"interpolation"?:"linear"|"ease","name"?:str}',
+  add_keyframe: '{"op":"add_keyframe","camera":existing camera id,"t":seconds,"position":[x,y,z],"target":[x,y,z],"focalLength"?:mm}',
+  set_cut_list: '{"op":"set_cut_list","cuts":[{"camera":id,"start":s,"end":s}] (no gaps, from 0 to duration),"duration"?:seconds,"fps"?:n}',
   set_sky: '{"op":"set_sky","hour":0..24 (optional),"weather":"clear"|"overcast"|"rain"|"snow"|"fog" (optional),"amount":0..1 (optional, weather strength)}',
   terrain_create: '{"op":"terrain_create","size":33 (optional, 2..513 vertices per side),"cell":1 (optional metres),"seed":0 (optional),"amplitude":0 (optional, 0..100 metres of hills)}',
   terrain_brush: '{"op":"terrain_brush","tool":"raise"|"lower"|"smooth"|"flatten"|"paint","x":number,"z":number,"radius":number>0,"strength":number (optional),"material":"grass"|"dirt"|"sand"|"rock"|"snow" (paint only),"height":number (flatten target, optional)}',

@@ -18,6 +18,13 @@ export const COMPACT_SHAPES = {
   rotate_item: '{"op":"rotate_item","layer":LAYER,"id":existing,"rotationY":deg}',
   set_params: '{"op":"set_params","layer":LAYER,"id":existing,"params":{name:number}}',
   set_sky: '{"op":"set_sky","hour"?:0..24,"weather"?:"clear"|"overcast"|"rain"|"snow"|"fog","amount"?:0..1}',
+  add_cast: '{"op":"add_cast","id":str,"kind":"person"|"vehicle"|"crowd","position":[x,y,z],"heading"?:deg}',
+  remove_cast: '{"op":"remove_cast","id":existing}',
+  set_cast: '{"op":"set_cast","id":existing,"position"?:[x,y,z],"heading"?:deg}',
+  add_camera: '{"op":"add_camera","id":str,"focalLength"?:mm}',
+  set_camera: '{"op":"set_camera","id":existing,"focalLength"?:mm}',
+  add_keyframe: '{"op":"add_keyframe","camera":id,"t":s,"position":[x,y,z],"target":[x,y,z]}',
+  set_cut_list: '{"op":"set_cut_list","cuts":[{"camera":id,"start":s,"end":s}]}',
   terrain_create: '{"op":"terrain_create","size"?:2..513,"cell"?:m,"seed"?:n,"amplitude"?:0..100}',
   terrain_brush: '{"op":"terrain_brush","tool":"raise"|"lower"|"smooth"|"flatten"|"paint","x":n,"z":n,"radius":n>0,"strength"?:n,"material"?:"grass"|"dirt"|"sand"|"rock"|"snow" (paint),"height"?:n (flatten)}',
 };
@@ -25,12 +32,12 @@ export const COMPACT_SHAPES = {
 export function buildPrompt(sentence, world) {
   const system = [
     'Edit a 3D world. Reply with ONLY a JSON array of operations: no prose, no code fences. If impossible, reply [].',
-    `Operations (no others): ${OP_NAMES.join(', ')}.`,
+    'Operations (no others):',
     ...OP_NAMES.map((n) => `- ${COMPACT_SHAPES[n] ?? OP_SHAPES[n] ?? n}`),
     `LAYER: ${LAYERS.join(', ')}. LABEL: ${LABELS.join(', ')}.`,
     `KIND must be exactly one of these ${Object.keys(KINDS).length} (alias: ${Object.entries(ALIASES).map(([a, b]) => `${a}=${b}`).join(', ')}); any other spelling is refused. Only the listed params are accepted:`,
     ...kindLines(),
-    'Params are numbers, clamped to range; unknown names refused. Objects stand on the ground at [x,0,z]; rotationY in degrees. Ids unique within a layer; only remove or move ids that exist. terrain_create then terrain_brush shape the ground; set_sky sets time, weather and strength.',
+    'Params are numbers, clamped to range; unknown names refused. Objects stand on the ground at [x,0,z]; rotationY in degrees. Ids unique within a layer; only remove or move ids that exist. terrain_create before terrain_brush.',
   ].join('\n');
   const user = `Current world:\n${JSON.stringify(world)}\n\nRequest: ${sentence}`;
   return [{ role: 'system', content: system }, { role: 'user', content: user }];

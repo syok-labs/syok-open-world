@@ -250,5 +250,41 @@
     "sentence": "Make a small farm: a house, a fence 20 metres long, four trees and a red car, rotated to face south.",
     "expect": "any",
     "kind": "build"
+  },
+  {
+    "id": 43,
+    "sentence": "Add a person named Mara at x 5, z 3, facing east.",
+    "expect": "any",
+    "kind": "shoot"
+  },
+  {
+    "id": 44,
+    "sentence": "Add a crowd of 12 people near the market at x 10, z 10.",
+    "expect": "any",
+    "kind": "shoot"
+  },
+  {
+    "id": 45,
+    "sentence": "Put a red car on the road at x 0, z 20 facing north, then rotate it to face west.",
+    "expect": "any",
+    "kind": "shoot"
+  },
+  {
+    "id": 46,
+    "sentence": "Add a camera called cam-main with a 50 mm lens at f/1.8.",
+    "expect": "any",
+    "kind": "shoot"
+  },
+  {
+    "id": 47,
+    "sentence": "Give cam-main two keyframes: at 0 seconds it sits at [-20, 5, 20] looking at [0, 1, 0], at 6 seconds it sits at [-5, 3, 8].",
+    "expect": "any",
+    "kind": "shoot"
+  },
+  {
+    "id": 48,
+    "sentence": "Make a 6 second cut list that uses cam-main for the whole clip.",
+    "expect": "any",
+    "kind": "shoot"
   }
 ]

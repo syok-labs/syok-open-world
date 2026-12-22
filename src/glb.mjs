@@ -15,6 +15,7 @@
 // }
 // Cylinder/cone are centred on their origin with the axis along Y. Plane lies in XZ, normal +Y.
 // worldToParts(world) maps the build/cast/ground layers of a world file (src/world.mjs) to parts.
+import { collectCredits } from './geo.mjs';
 
 export const PRIMITIVES = ['box', 'cylinder', 'cone', 'sphere', 'plane'];
 // Also accepted by sceneToGlb: 'trimesh' = { positions, normals, indices } flat arrays (used for terrain).
@@ -211,6 +212,9 @@ export function sceneToGlb(scene) {
   };
   if (nodes.length) json.nodes = nodes; // glTF forbids empty arrays
   if (meshes.length) Object.assign(json, { meshes, materials, accessors, bufferViews, buffers: [{ byteLength: bin.length }] });
+  // Credits (map data licences, attributions) travel with the file: asset.extras.credits (list) and asset.copyright (one line).
+  const credits = (!Array.isArray(scene) && Array.isArray(scene.credits) ? scene.credits : []).filter((c) => typeof c === 'string' && c.trim());
+  if (credits.length) { json.asset.extras = { credits: [...credits] }; json.asset.copyright = credits.join(' | '); }
   let jsonBytes = new TextEncoder().encode(JSON.stringify(json));
   const jsonLen = pad4(jsonBytes.length);
   const hasBin = bin.length > 0;
@@ -225,5 +229,5 @@ export function sceneToGlb(scene) {
 
 export function worldToGlb(world, layers) {
   const { parts, skipped } = worldToParts(world, layers);
-  return { glb: sceneToGlb({ name: world?.name, parts }), skipped };
+  return { glb: sceneToGlb({ name: world?.name, parts, credits: collectCredits(world) }), skipped };
 }
