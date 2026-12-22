@@ -144,3 +144,36 @@ test('poll machine: failed from the engine, done without a usable link, timeout,
   assert.equal(S.cancelTask(f), f);
   assert.equal(S.applyPoll(c, { state: 'done', videoUrl: LINK }, 20), c);
 });
+
+const OSS = 'oss://dashscope-instant/abc123/2026-12-23/0f8e7d6c/Whitebox_clip.mp4';
+test('oss:// clip link: accepted for the clip only, with every other scheme and bad shape refused', () => {
+  assert.equal(S.checkClipLink(OSS), '');
+  assert.equal(S.checkClipLink(`  ${OSS}  `), '');
+  assert.equal(S.checkClipLink('https://files.example.com/a.mp4'), '');
+  for (const bad of ['', 'oss://', 'oss://bucket', 'oss://bucket/', 'oss://bucket/a b.mp4', 'oss://u:p@bucket/a.mp4', 'oss://bucket/../a.mp4', 'oss://bucket/a.mp4?x=1', 'oss://bucket/a#b', 'oss://' + 'a'.repeat(2000) + '/x', 'http://files.example.com/a.mp4', 'ftp://x.com/a.mp4', 'file:///etc/passwd', 's3://bucket/a.mp4', 'data:video/mp4;base64,AAAA', 'javascript:alert(1)', 'ossx://bucket/a.mp4', 5, null]) assert.notEqual(S.checkClipLink(bad), '', String(bad));
+  assert.match(S.checkClipLink('oss://bucket'), /oss:\/\//);
+});
+test('oss:// is NOT accepted anywhere else: checkLink, the reference picture and the finished-clip link stay https only', () => {
+  assert.notEqual(S.checkLink(OSS), '');
+  const s = drafted(), pkg = buildJobPackage(s);
+  assert.throws(() => S.buildSendRequest({ shot: s, pkg, clipLink: LINK, refImageUrl: 'oss://bucket/look.png' }), /https/);
+  const t = S.applyPoll(S.createTask({ shotId: 's1', take: 1, taskId: 'task-12345678', now: 0 }), { state: 'done', videoUrl: OSS }, 1);
+  assert.equal(t.state, 'failed'); assert.equal(t.reason, 'no_link');
+});
+test('sendProblems and buildSendRequest accept an oss:// clip link and keep every other rule', () => {
+  const s = drafted();
+  assert.deepEqual(S.sendProblems({ shot: s, clip: CLIP, link: OSS }), []);
+  assert.match(S.sendProblems({ shot: s, clip: CLIP, link: OSS, used: 2 })[0], /Limit reached: 2 sends per session/);
+  assert.match(S.sendProblems({ shot: { ...s, status: 'approved' }, clip: CLIP, link: OSS }).join(' '), /Make a draft/);
+  assert.match(S.sendProblems({ shot: s, clip: CLIP, link: 's3://b/a.mp4' })[0], /https/);
+  const r = S.buildSendRequest({ shot: s, pkg: buildJobPackage(s), clipLink: ` ${OSS} ` });
+  assert.equal(r.videoUrl, OSS);
+});
+test('confirm text for oss:// says Alibaba temporary storage, 48 hours, your own key, and never "anyone with it"; https keeps its warning', () => {
+  const s = drafted(), r = S.buildSendRequest({ shot: s, pkg: buildJobPackage(s), clipLink: OSS });
+  const text = S.confirmSummary(r, 0).lines.join('\n');
+  assert.match(text, /Alibaba's temporary storage for 48 hours under your own Alibaba key/);
+  assert.ok(text.includes(OSS)); assert.ok(!/anyone with it/.test(text));
+  assert.match(text, /estimate, not measured/); assert.match(text, /send 1 of 2/);
+  assert.match(S.confirmSummary(req(), 0).lines.join('\n'), /anyone with it can see the clip/);
+});
