@@ -1,0 +1,68 @@
+// Sky: time of day and weather to light values. Pure functions, no DOM.
+// Axes: +x east, +y up, +z south (north is -z). All colours are [r,g,b] with each channel in 0..1.
+export const WEATHER = ['clear', 'overcast', 'rain', 'snow', 'fog'];
+export const MAX_SUN_ELEVATION_DEG = 70; // sun height at noon
+
+// Per weather, at full amount. fogDensity: exponential-fog density per metre (0.0005 clear .. 0.03 fog).
+// lightMultiplier: scales sun and ambient (1 clear .. 0.35 fog).
+// Order is monotonic: fogDensity rises and lightMultiplier falls along WEATHER.
+export const WEATHER_TABLE = {
+  clear: { fogDensity: 0.0005, lightMultiplier: 1.0 },
+  overcast: { fogDensity: 0.002, lightMultiplier: 0.7 },
+  rain: { fogDensity: 0.006, lightMultiplier: 0.5 },
+  snow: { fogDensity: 0.01, lightMultiplier: 0.45 },
+  fog: { fogDensity: 0.03, lightMultiplier: 0.35 },
+};
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
+const norm = (h) => ((h % 24) + 24) % 24; // any hour wraps into 0..24
+
+// hour 0..24 (wraps). Returns { direction: unit vector toward the sun, elevationDeg: -70..70, isDay }.
+// Sunrise 6h (east), noon 12h (highest, due south), sunset 18h (west), below the horizon otherwise.
+export function sunPosition(hour) {
+  if (!Number.isFinite(hour)) throw new Error('hour must be a number');
+  const a = ((norm(hour) - 6) / 12) * Math.PI;
+  const M = (MAX_SUN_ELEVATION_DEG * Math.PI) / 180;
+  const direction = [Math.cos(a), Math.sin(a) * Math.sin(M), Math.sin(a) * Math.cos(M)];
+  return { direction, elevationDeg: (Math.asin(direction[1]) * 180) / Math.PI, isDay: direction[1] > 0 };
+}
+
+const HORIZON = [1.0, 0.45, 0.2];
+const HIGH = [1.0, 0.97, 0.9];
+const AMB_NIGHT = [0.03, 0.04, 0.09];
+const AMB_TWILIGHT = [0.35, 0.3, 0.4];
+const AMB_DAY = [0.45, 0.55, 0.7];
+
+// Sun colour (warm near the horizon, white overhead), sun intensity 0..1 (0 when below horizon), ambient colour.
+export function sunLight(hour) {
+  const { direction, elevationDeg } = sunPosition(hour);
+  const up = clamp(direction[1], 0, 1);
+  const intensity = clamp(Math.sin((clamp(elevationDeg, 0, 90) * Math.PI) / 180) * 1.6, 0, 1);
+  const color = mix(HORIZON, HIGH, clamp(up * 3, 0, 1));
+  // ambient: night below -6 deg, twilight around the horizon, day above 25 deg
+  const ambient = elevationDeg <= 0
+    ? mix(AMB_NIGHT, AMB_TWILIGHT, clamp((elevationDeg + 12) / 12, 0, 1) ** 2)
+    : mix(AMB_TWILIGHT, AMB_DAY, clamp(elevationDeg / 25, 0, 1));
+  return { direction, elevationDeg, intensity, color, ambient };
+}
+
+// amount 0..1 blends from clear (0) to the full weather (1). Both outputs are monotonic in amount.
+export function weatherEffect(weather, amount = 1) {
+  if (!Object.hasOwn(WEATHER_TABLE, weather)) throw new Error(`unknown weather "${weather}"`);
+  const t = clamp(Number.isFinite(amount) ? amount : 1, 0, 1);
+  const w = WEATHER_TABLE[weather], c = WEATHER_TABLE.clear;
+  return { fogDensity: lerp(c.fogDensity, w.fogDensity, t), lightMultiplier: lerp(c.lightMultiplier, w.lightMultiplier, t) };
+}
+
+// Everything a renderer needs: sun and ambient already scaled by the weather's light multiplier.
+export function skyState(hour, weather = 'clear', amount = 1) {
+  const s = sunLight(hour), w = weatherEffect(weather, amount);
+  const scale = (c) => c.map((v) => v * w.lightMultiplier);
+  return {
+    direction: s.direction, elevationDeg: s.elevationDeg,
+    sunIntensity: s.intensity * w.lightMultiplier, sunColor: s.color,
+    ambient: scale(s.ambient), fogDensity: w.fogDensity, lightMultiplier: w.lightMultiplier,
+  };
+}

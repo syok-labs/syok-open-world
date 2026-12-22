@@ -24,6 +24,12 @@ One list, one status per item, with evidence. Status: done (proven), in progress
 | Trial 2: captured place stays recognisable after a video engine repaints a whitebox shot (one week, stop rule) | designed, not run | docs/trial-2.md: Wan 2.1 VACE default (LTX optional), 12 clips, edge/structure scores plus a blind by-eye table for Lau, numeric pass bar P1 to P6 fixed before any run, stop rules R1 to R6, US$5 hard ceiling (planned US$0 on Modal free credit). Nothing generated or paid. Open: the place, the whitebox, thresholds are proposals awaiting Lau's confirmation. |
 | Trademark search by a professional before the name is fixed | not started | owner's call |
 
+## Phase 1: Build from words
+
+| Item | Status | Evidence |
+|---|---|---|
+| Phase 1: terrain brushes and sky/weather (pure modules) | in progress | src/terrain.mjs, src/sky.mjs, ops terrain_create and terrain_brush; test/terrain.test.mjs, test/sky.test.mjs (PR pending). Not wired to any editor or renderer yet. |
+
 Phases 1 to 9 follow the masterplan; items are added here when their phase starts.
 
 ## Phase 1: Build from words
