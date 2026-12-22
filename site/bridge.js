@@ -72,6 +72,9 @@
   function isPersonalRoute(path) { return PERSONAL_ROUTE_PREFIXES.some(function (p) { return path === p || path.indexOf(p + "/") === 0 || path.indexOf(p + "?") === 0; }); }
 
   // ---- the account: /v1/me once, to learn the personal Worker's address and the plan --------------------------------
+  // The page's connect-src allows any workers.dev name (a person's own Worker lives on their own workers.dev name), so the bridge only ever
+  // sends the session to an address of exactly that shape: https, no port, no path, two labels in front of workers.dev. Anything else is ignored.
+  function safeWorkerUrl(v) { return typeof v === "string" && /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(v) ? v : null; }
   var personalWorkerUrl = null, ME = null, accountReady = false, accountWaiters = [];
   function setAccountReady(on) { accountReady = on; if (on) { var w = accountWaiters; accountWaiters = []; w.forEach(function (r) { r(); }); } }
   function untilAccountReady(ms) { ms = ms || 15000; return accountReady ? Promise.resolve() : new Promise(function (r) { accountWaiters.push(r); setTimeout(r, ms); }); }
@@ -94,7 +97,7 @@
       if (!getTokens().accessToken) { readyWasSignedOut = true; setAccountReady(true); return; }
       try {
         var me = await api("/v1/me?sid=" + encodeURIComponent(saSid()) + "&via=web");
-        ME = me; personalWorkerUrl = (me && me.personalWorkerUrl) || null;
+        ME = me; personalWorkerUrl = safeWorkerUrl(me && me.personalWorkerUrl);
       } catch (e) { /* offline or signed out meanwhile: the page still works without the account */ }
       setAccountReady(true);
     })();

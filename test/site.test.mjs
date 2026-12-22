@@ -240,6 +240,8 @@ test('the city data text carries no web address or script of its own and credits
 // ---- Phase 3: map loading (docs/phase3-map-loading.md, section c) ----
 const FORBIDDEN_API = /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/;
 const ROUTER = 'https://syok-ai-router.hosehmanagement.workers.dev';
+// a person's own Worker has an address of its own (<name>.<account>.workers.dev); the bridge only calls addresses of that shape (see safeWorkerUrl)
+const WORKERS = 'https://*.workers.dev';
 test('mapload.js is the only file that fetches map data, and it follows the fetch rules exactly', () => {
   for (const f of ours) {
     if (f === 'editor/mapload.js' || f === 'bridge.js' || f === 'editor/recorder.js') continue; // bridge.js calls the router; recorder.js has its own exact test
@@ -261,7 +263,7 @@ test('mapload.js is the only file that fetches map data, and it follows the fetc
   assert.match(t, /FETCH_TIMEOUT_MS/); assert.match(t, /MAX_IN_FLIGHT = 4;/);
   for (const s of [...t.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])) assert.ok(s.startsWith('./src/'), s);
 });
-test('the page carries a connect-src policy that names exactly the hosts of HOSTS, the router and itself', () => {
+test('the page carries a connect-src policy that names exactly the hosts of HOSTS, the router, workers.dev and itself', () => {
   const m = CSP_META.exec(read('index.html'));
   assert.ok(m, 'CSP meta tag present');
   const content = /content="([^"]*)"/.exec(m[0])[1];
@@ -269,7 +271,7 @@ test('the page carries a connect-src policy that names exactly the hosts of HOST
   assert.equal(directives.length, 1, 'only the connect-src directive');
   const [name, ...sources] = directives[0].split(/\s+/);
   assert.equal(name, 'connect-src');
-  assert.deepEqual([...sources].sort(), ["'self'", ROUTER, ...Object.values(HOSTS).map((h) => 'https://' + h)].sort());
+  assert.deepEqual([...sources].sort(), ["'self'", ROUTER, WORKERS, ...Object.values(HOSTS).map((h) => 'https://' + h)].sort());
   assert.ok(read('index.html').indexOf('Content-Security-Policy') < read('index.html').indexOf('<script'), 'policy comes before any script');
   assert.equal(new Set(sources).size, sources.length, 'no duplicate source');
   assert.ok(!Object.values(HOSTS).some((h) => /geonames/.test(h)), 'the city list is a site file, not a host');
@@ -328,4 +330,13 @@ test('Clip upload: the router path lives only in clipupload.mjs, the panel uses 
   assert.match(rec, /dispatchEvent\(new CustomEvent\('syok-clip-ready'/);
   assert.ok(!/bridge|\.api\(/i.test(rec), 'the recorder never talks to the router');
   assert.ok(!/localStorage|sessionStorage|indexedDB/.test(js.replace(/sessionStorage\.(get|set)Item\(USED_KEY/g, '')), 'the clip is never stored by the panel');
+});
+
+test('the bridge only sends the session to an address shaped like a person\'s own Worker, which the connect-src policy allows', () => {
+  const b = read('bridge.js');
+  assert.match(b, /function safeWorkerUrl\(v\)/);
+  assert.match(b, /personalWorkerUrl = safeWorkerUrl\(me && me\.personalWorkerUrl\)/);
+  const fn = new Function(b.match(/function safeWorkerUrl\(v\) \{[^\n]*\}/)[0] + '; return safeWorkerUrl;')();
+  for (const ok of ['https://syok-ai-router-personal-e89c5e54.syok-e94acbe4.workers.dev']) assert.equal(fn(ok), ok);
+  for (const bad of ['http://a.b.workers.dev', 'https://a.b.workers.dev/x', 'https://a.b.workers.dev:8443', 'https://evil.com', 'https://a.b.workers.dev.evil.com', 'https://workers.dev', 'https://a.workers.dev', 'https://a.b.c.workers.dev', 'https://A.b.workers.dev', 'https://a.b.workers.dev?x=1', null, undefined, 5, {}]) assert.equal(fn(bad), null, String(bad));
 });
