@@ -17,6 +17,7 @@ import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { createVoice } from './src/voice.mjs';
 import { createNlController } from './src/editor/ui-nl.mjs';
 import { localStorageAdapter, memoryAdapter } from './src/storage.mjs';
+import { mountSharePanel } from './share-panel.js';
 
 const $ = (id) => document.getElementById(id);
 const status = $('status');
@@ -190,3 +191,6 @@ if (!renderer) {
   (function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
 }
 say({ ok: true, message: 'Ready. Pick a template, click an object to move or delete it, then Save or Export GLB.' + storageNote });
+
+// Share and remix links: opens a world from the address fragment (#world=...) and makes links. Last, so every panel already listens for world changes.
+mountSharePanel({ app, say });
