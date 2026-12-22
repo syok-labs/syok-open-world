@@ -10,7 +10,7 @@ Method: every repo cloned into `/home/claude/w-compare/<owner>_<repo>` (Blockout
   - `brockhuman/director-stage`: **no LICENSE file**, no `license` field in package.json. I treat it as not reusable.
   - `yzsp-studio/director-stage`: MIT, but it only holds a SKILL.md and reference markdown, 8 files, no application code (checked with `ls -R`).
   - Not examined: `sunnygirl-0106/canvasflow-3d-director-stage`, `376313133-boop/directors-stage-ui`, `w242686499-lgtm/magic-director-stage` (no licence reported by GitHub search).
-- **Unresolved:** I could not tell which of these the masterplan meant. Please check the masterplan's link. The recommendation below does not depend on it.
+- **Resolved (22 Dec 2026, from the project record):** the masterplan's line "Open director-stage projects already exist" lists four repos: blockout, 3d-director-desk, `NTnewStudent/director-stage` and storyai-3d-director-desk. The one literally named director-stage is NTnewStudent's, which is the column used below. No link check is needed.
 - **CozyClay** (`NomaDamas/CozyClay`) is also a browser director stage. It is not one of the three requested, so it gets one row of context only (AGPL).
 
 ## Comparison table
