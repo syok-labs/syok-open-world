@@ -8,6 +8,7 @@ import { mountPanels } from './panels.js';
 import { mountAreaPanel } from './area-panel.js';
 import { mountGuide } from './guide.js';
 import { mountShootPanel } from './shoot-panel.js';
+import { mountFilmPanel } from './film-panel.js';
 import { isPanelItem } from './src/editor/shoot-panel.mjs';
 import { mountRecorder } from './recorder.js';
 import { createFaces } from './faces.js';
@@ -182,6 +183,7 @@ if (!renderer) {
   mountPanels({ app, scene, camera, controls, renderer, host, hemi, sun: dl, say });
   mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces });
   scene.userData.beforeRecord = () => (app.needsHeads() ? faces.ensure() : null); // heads must be real before frames are drawn
+  mountFilmPanel({ app, say });
   mountRecorder({ app, scene });
   const resize = () => { renderer.setSize(W(), H(), false); camera.aspect = W() / H(); camera.updateProjectionMatrix(); };
   window.addEventListener('resize', resize);
