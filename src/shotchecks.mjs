@@ -26,8 +26,13 @@ export const LIMITS = Object.freeze({
 //         pallet_rack, crate_stack, forklift, statue, and every furniture piece (bed, sofa, table, chair, desk, shelf, counter: all at least 0.74 m tall).
 //  passable (left out on purpose): gazebo, bus_stop and swing_set are open frames with a roof or crossbar that a camera can legitimately sit under or look through,
 //         exactly like bridge, arch and crane, so their box would block good shots.
-const EXTRA_SOLID = Object.freeze(['fountain', 'picnic_table', 'traffic_light', 'pallet_rack', 'crate_stack', 'forklift', 'statue']);
-export const PASSABLE_KINDS = Object.freeze(['gazebo', 'bus_stop', 'swing_set']);
+//  more hidden kinds (src/kinds.mjs MORE_KIND_NAMES):
+//  solid: stage (a raised deck 0.5 m or more with a back wall), speaker_stack (a closed box stack), food_stall (counter, back and side walls), shipping_pallet (a wrapped load at least 0.45 m tall) and
+//         market_table (a table top with a cloth front): compact closed shapes, a camera sitting inside one is a real mistake.
+//  passable (left out on purpose): truss, scaffolding, barrier_fence, tent_marquee and tram_stop are open frames, rails or roofed shelters a camera can legitimately sit under, between or look through,
+//         exactly like bridge, arch, gazebo and bus_stop, so their box would block good shots.
+const EXTRA_SOLID = Object.freeze(['fountain', 'picnic_table', 'traffic_light', 'pallet_rack', 'crate_stack', 'forklift', 'statue', 'stage', 'speaker_stack', 'food_stall', 'shipping_pallet', 'market_table']);
+export const PASSABLE_KINDS = Object.freeze(['gazebo', 'bus_stop', 'swing_set', 'truss', 'tent_marquee', 'barrier_fence', 'scaffolding', 'tram_stop']);
 export const SOLID_KINDS = Object.freeze(['tree', 'rock', 'car', 'boat', 'tent', 'container', 'wall', 'column', 'bush', 'bench', 'lamp_post', ...EXTRA_SOLID, ...FURNITURE_KINDS]);
 export const RULES = Object.freeze(['camera_inside_solid', 'path_through_geometry', 'subject_in_frame', 'shot_length', 'lens_range', 'cut_jump', 'camera_speed']);
 const STEP = 0.1, MAX_SAMPLES = 600;

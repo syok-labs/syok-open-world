@@ -7,9 +7,9 @@ import { TEMPLATE_NAMES } from '../src/templates.mjs';
 const fakeLocalStorage = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), _m: m }; };
 const mk = (t) => createEditorApp({ adapter: memoryAdapter(), template: t });
 
-test('template picker lists all fourteen templates with readable names', () => {
+test('template picker lists all eighteen templates with readable names', () => {
   const c = templateChoices();
-  assert.equal(c.length, 14);
+  assert.equal(c.length, 18);
   assert.deepEqual(c.map((x) => x.id), TEMPLATE_NAMES);
   assert.ok(c.every((x) => x.label && x.label !== x.id));
   assert.ok(TEMPLATE_NAMES.includes(DEFAULT_TEMPLATE));
