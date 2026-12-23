@@ -119,6 +119,8 @@ const steps = [
       [{ name: "scan.pdf", mimeType: "application/pdf", buffer: SCAN }, "2-9", /This PDF has 3 pages/],
     ];
     for (const [file, pages, re] of cases) {
+      // clear the old message first: the previous case left a refusal in the status line, and without this the wait below could match that stale text before the new press has changed it
+      await page.evaluate(() => { const s = document.getElementById("bible-status"); s.textContent = ""; s.removeAttribute("data-ok"); });
       await press(page, file, pages); await idle(page);
       await page.waitForFunction((src) => new RegExp(src).test(document.getElementById("bible-status").textContent), re.source, { timeout: 30000 }).catch(async () => { throw new Error(file.name + " (" + pages + ") -> status: " + (await text(page, "#bible-status"))); });
       assert.equal(await page.getAttribute("#bible-status", "data-ok"), "false", file.name + pages);
