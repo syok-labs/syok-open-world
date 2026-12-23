@@ -115,3 +115,17 @@ export function setShotCuesOps(world, shotId, cues) {
   if (items.length > MAX_CUES) return { ok: false, errors: [`A world has at most ${MAX_CUES} sound cues.`], warnings, ops: [] };
   return { ok: true, errors: [], warnings, ops: [{ op: 'set_sound', items }] };
 }
+
+// The cues of a world as the plain shape the edit files take (editexport.mjs opts.sound): per shot { camera, start, cues: [{ kind, text, start, end }] },
+// times local to the shot. A spoken line's end is start + the speech estimate (an estimate, not measured). Shots with no cues are left out.
+export function soundExportOf(world) {
+  const out = [];
+  for (const shot of shotsOf(world)) {
+    const names = new Map(persons(world).map((m) => [m.id, m.name || m.id]));
+    const cues = cuesInShot(world, shot).map((c) => c.type === 'dialogue'
+      ? { kind: 'spoken', text: `${names.get(c.cast) ?? c.cast}: ${c.text}`, start: c.t, end: r2(c.t + estimateSpeechSeconds(c.text)) }
+      : { kind: c.type, text: c.type === 'music' ? c.mood : c.what, start: c.start, end: c.end });
+    if (cues.length) out.push({ camera: shot.cameraId, start: shot.start, cues });
+  }
+  return out;
+}

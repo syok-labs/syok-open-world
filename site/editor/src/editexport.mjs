@@ -56,13 +56,53 @@ export function timecode(frame, fps) {
   return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}:${p(f)}`;
 }
 
+// ---------- sound cues as plain text (optional) ----------
+// opts.sound = [{ camera, start, cues: [{ kind: 'spoken'|'music'|'ambience', text, start, end }] }] where start/end are seconds LOCAL to the shot and
+// the entry's start is the shot's start in the clip (seconds). soundExportOf in soundshots.mjs builds it from a world. Nothing here makes any sound.
+// A cue goes to the kept cut of its camera that holds its time (else the next cut of that camera, else the last); a cue whose cut is not kept is left out.
+// With no cues the files are byte for byte what they were before cues existed.
+export const SOUND_KINDS = Object.freeze(['spoken', 'music', 'ambience']);
+const oneLine = (v) => String(v).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/ {2,}/g, ' ').trim();
+const r2 = (x) => Math.round(x * 100) / 100;
+function checkSound(sound) {
+  if (sound === undefined) return;
+  if (!Array.isArray(sound)) throw new Error('sound must be a list');
+  for (const e of sound) {
+    if (!e || typeof e.camera !== 'string' || !Number.isFinite(e.start) || !Array.isArray(e.cues)) throw new Error('each sound entry needs camera, start and cues');
+    for (const c of e.cues) if (!c || !SOUND_KINDS.includes(c.kind) || typeof c.text !== 'string' || !Number.isFinite(c.start) || !Number.isFinite(c.end)) throw new Error('each sound cue needs kind (spoken, music or ambience), text, start and end');
+  }
+}
+// Map from cut index to { spoken, music, ambience } (each a list of { text, start, end }); only cuts that are kept and have at least one cue are in it.
+function soundByCut(shoot, clips, sound) {
+  const out = new Map();
+  if (!Array.isArray(sound) || !sound.length) return out;
+  const keptCuts = new Set(clips.map((c) => c.cut));
+  for (const e of sound) {
+    const mine = shoot.cuts.map((c, i) => ({ c, i })).filter((x) => x.c.camera === e.camera);
+    if (!mine.length) continue;
+    for (const cue of e.cues) {
+      const t = e.start + cue.start, eps = 1e-6;
+      const hit = mine.find((x) => t >= x.c.start - eps && t < x.c.end - eps) || mine.find((x) => x.c.start >= t - eps) || mine[mine.length - 1];
+      if (!keptCuts.has(hit.i)) continue;
+      if (!out.has(hit.i)) out.set(hit.i, { spoken: [], music: [], ambience: [] });
+      out.get(hit.i)[cue.kind].push({ text: oneLine(cue.text), start: r2(cue.start), end: r2(cue.end) });
+    }
+  }
+  return out;
+}
+
 export function toEDL(shoot, opts = {}) {
   const clips = editClips(shoot, opts);
+  checkSound(opts.sound);
+  const snd = soundByCut(shoot, clips, opts.sound);
   const title = opts.title || 'Syok Open World cut', media = opts.media || 'Whitebox clip.mp4';
   const lines = [`TITLE: ${title}`, 'FCM: NON-DROP FRAME', ''];
   for (const c of clips) {
     const tc = [c.srcIn, c.srcOut, c.recIn, c.recOut].map((f) => timecode(f, shoot.fps)).join(' ');
-    lines.push(`${String(c.index).padStart(3, '0')}  AX       V     C        ${tc}`, `* FROM CLIP NAME: ${c.name}`, `* SOURCE FILE: ${media}`, `* CAMERA: ${c.camera}`, '');
+    lines.push(`${String(c.index).padStart(3, '0')}  AX       V     C        ${tc}`, `* FROM CLIP NAME: ${c.name}`, `* SOURCE FILE: ${media}`, `* CAMERA: ${c.camera}`);
+    const sc = snd.get(c.cut);
+    if (sc) for (const k of SOUND_KINDS) for (const q of sc[k]) lines.push(`* SOUND: ${k} ${q.start}-${q.end} s: ${q.text}`);
+    lines.push('');
   }
   return lines.join('\n');
 }
@@ -73,10 +113,12 @@ const tr = (start, dur, rate) => ({ OTIO_SCHEMA: 'TimeRange.1', duration: rt(dur
 // Returns the .otio document as a plain object; use toOTIOString for the file text.
 export function toOTIO(shoot, opts = {}) {
   const clips = editClips(shoot, opts);
+  checkSound(opts.sound);
+  const snd = soundByCut(shoot, clips, opts.sound);
   const title = opts.title || 'Syok Open World cut', media = opts.media || 'Whitebox clip.mp4';
   const r = shoot.fps;
   const children = clips.map((c) => ({
-    OTIO_SCHEMA: 'Clip.2', metadata: { syok: { camera: c.camera, cut: c.cut, record_start_frame: c.recIn } }, name: c.name,
+    OTIO_SCHEMA: 'Clip.2', metadata: { syok: { camera: c.camera, cut: c.cut, record_start_frame: c.recIn }, ...(snd.has(c.cut) ? { syok_sound: snd.get(c.cut) } : {}) }, name: c.name,
     source_range: tr(c.srcIn, c.frames, r), effects: [], markers: [], enabled: true, color: null,
     media_references: { DEFAULT_MEDIA: { OTIO_SCHEMA: 'ExternalReference.1', metadata: {}, name: media, available_range: tr(0, shoot.frames, r), available_image_bounds: null, target_url: media } },
     active_media_reference_key: 'DEFAULT_MEDIA'
@@ -95,6 +137,8 @@ export const toOTIOString = (shoot, opts) => JSON.stringify(toOTIO(shoot, opts),
 const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export function toFCPXML(shoot, opts = {}) {
   const clips = editClips(shoot, opts);
+  checkSound(opts.sound);
+  const snd = soundByCut(shoot, clips, opts.sound);
   const title = opts.title || 'Syok Open World cut', media = opts.media || 'Whitebox clip.mp4';
   const width = opts.width ?? 1920, height = opts.height ?? 1080;
   for (const [k, v] of [['width', width], ['height', height]]) if (!isInt(v) || v < 16 || v > 8192) throw new Error(`${k} must be a whole number 16..8192`);
@@ -108,7 +152,12 @@ export function toFCPXML(shoot, opts = {}) {
     '  <library>', `    <event name="${xml(title)}">`, `      <project name="${xml(title)}">`,
     `        <sequence format="r1" duration="${t(total)}" tcStart="${t(startFrame)}" tcFormat="NDF">`, '          <spine>'
   ];
-  for (const c of clips) L.push(`            <asset-clip ref="r2" name="${xml(c.name)}" offset="${t(c.recIn)}" start="${t(c.srcIn)}" duration="${t(c.frames)}" format="r1" tcFormat="NDF"/>`);
+  for (const c of clips) {
+    const head = `            <asset-clip ref="r2" name="${xml(c.name)}" offset="${t(c.recIn)}" start="${t(c.srcIn)}" duration="${t(c.frames)}" format="r1" tcFormat="NDF"`, sc = snd.get(c.cut);
+    if (!sc) { L.push(head + '/>'); continue; }
+    const notes = SOUND_KINDS.flatMap((k) => sc[k].map((q) => `SOUND ${k} ${q.start}-${q.end} s: ${q.text}`));
+    L.push(head + '>', `              <note>${xml(notes.join('\n'))}</note>`, '            </asset-clip>');
+  }
   L.push('          </spine>', '        </sequence>', '      </project>', '    </event>', '  </library>', '</fcpxml>', '');
   return L.join('\n');
 }
@@ -132,10 +181,10 @@ export function keptTakes(shoot, droppedCameras = []) {
   return shoot.cuts.map((c, i) => ({ cut: i, kept: !gone.has(c.camera) }));
 }
 export function keptCutCount(shoot, droppedCameras = []) { return keptTakes(shoot, droppedCameras).filter((t) => t.kept).length; }
-export function buildEditFile(shoot, formatId, { droppedCameras = [], title = 'Syok Open World cut' } = {}) {
+export function buildEditFile(shoot, formatId, { droppedCameras = [], title = 'Syok Open World cut', sound } = {}) {
   const f = EDIT_FORMATS.find((x) => x.id === formatId);
   if (!f) throw new Error('unknown edit format');
-  const opts = { takes: keptTakes(shoot, droppedCameras), title };
+  const opts = { takes: keptTakes(shoot, droppedCameras), title, ...(sound ? { sound } : {}) };
   const text = formatId === 'edl' ? toEDL(shoot, opts) : formatId === 'otio' ? toOTIOString(shoot, opts) : toFCPXML(shoot, opts);
   return { filename: editFileName(title, f.ext), mime: f.mime, text };
 }

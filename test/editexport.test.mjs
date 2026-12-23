@@ -159,3 +159,89 @@ test('download files: names are safe, dropped cameras are left out, each format 
   assert.throws(() => buildEditFile(shoot, 'edl', { droppedCameras: ['cam-wide', 'cam-mid', 'cam-close'] }), /nothing to export/);
   assert.throws(() => buildEditFile(shoot, 'mov'), /unknown/);
 });
+
+// ---------- sound cues in the edit files ----------
+// Shoot cuts: cam-wide 0..4 s, cam-mid 4..7 s, cam-close 7..10 s. Cue times are local to the shot (shot start + local = clip time).
+const SND = [
+  { camera: 'cam-wide', start: 0, cues: [{ kind: 'spoken', text: 'Ana: Hello & <welcome> "all"', start: 0.5, end: 2.1 }, { kind: 'music', text: 'calm', start: 0, end: 4 }] },
+  { camera: 'cam-close', start: 7, cues: [{ kind: 'ambience', text: 'rain\nand wind', start: 0, end: 3 }] }
+];
+test('sound cues: no cues (undefined, empty, or cues of an unknown camera) leave all three files byte-identical to before', () => {
+  for (const sound of [undefined, [], [{ camera: 'cam-none', start: 0, cues: [{ kind: 'music', text: 'calm', start: 0, end: 1 }] }], [{ camera: 'cam-wide', start: 0, cues: [] }]]) {
+    assert.equal(toEDL(shoot, { sound }), toEDL(shoot)); assert.equal(toOTIOString(shoot, { sound }), toOTIOString(shoot)); assert.equal(toFCPXML(shoot, { sound }), toFCPXML(shoot));
+  }
+  assert.ok(!/SOUND|syok_sound|<note>/.test(toEDL(shoot) + toOTIOString(shoot) + toFCPXML(shoot)));
+  // a cue on a dropped cut is left out too, so a file whose only cues are on dropped shots equals the plain file
+  const takes = [{ cut: 0, kept: false }];
+  const only = [SND[0]];
+  assert.equal(toEDL(shoot, { takes, sound: only }), toEDL(shoot, { takes }));
+  assert.equal(toOTIOString(shoot, { takes, sound: only }), toOTIOString(shoot, { takes }));
+  assert.equal(toFCPXML(shoot, { takes, sound: only }), toFCPXML(shoot, { takes }));
+});
+test('sound cues: EDL has * SOUND: comment lines directly under the matching event, other events untouched, still one line each', () => {
+  const edl = toEDL(shoot, { sound: SND }), plain = toEDL(shoot);
+  const L = edl.split('\n');
+  const i1 = L.findIndex((l) => l.startsWith('001  ')), i2 = L.findIndex((l) => l.startsWith('002  ')), i3 = L.findIndex((l) => l.startsWith('003  '));
+  assert.deepEqual(L.slice(i1 + 1, i2), ['* FROM CLIP NAME: cam-wide', '* SOURCE FILE: Whitebox clip.mp4', '* CAMERA: cam-wide', '* SOUND: spoken 0.5-2.1 s: Ana: Hello & <welcome> "all"', '* SOUND: music 0-4 s: calm', '']);
+  assert.deepEqual(L.slice(i2 + 1, i3), ['* FROM CLIP NAME: cam-mid', '* SOURCE FILE: Whitebox clip.mp4', '* CAMERA: cam-mid', '']);
+  assert.deepEqual(L.slice(i3 + 1, i3 + 5), ['* FROM CLIP NAME: cam-close', '* SOURCE FILE: Whitebox clip.mp4', '* CAMERA: cam-close', '* SOUND: ambience 0-3 s: rain and wind']);
+  assert.equal(L.filter((l) => l.startsWith('* SOUND:')).length, 3);
+  assert.equal(L.filter((l) => !l.startsWith('* SOUND:')).join('\n'), plain);
+  // the strict parser still reads every event and ignores nothing else
+  const stripped = L.filter((l) => !l.startsWith('* SOUND:')).join('\n');
+  assert.equal(parseEDL(stripped, 24).length, 3);
+});
+test('sound cues: OTIO clip gets metadata.syok_sound with spoken, music, ambience (text, start, end); valid JSON; other clips and keys unchanged', () => {
+  const d = JSON.parse(toOTIOString(shoot, { sound: SND })), plain = JSON.parse(toOTIOString(shoot));
+  const [a, b, c] = d.tracks.children[0].children;
+  assert.deepEqual(Object.keys(a.metadata).sort(), ['syok', 'syok_sound']);
+  assert.deepEqual(a.metadata.syok_sound, { spoken: [{ text: 'Ana: Hello & <welcome> "all"', start: 0.5, end: 2.1 }], music: [{ text: 'calm', start: 0, end: 4 }], ambience: [] });
+  assert.deepEqual(c.metadata.syok_sound, { spoken: [], music: [], ambience: [{ text: 'rain and wind', start: 0, end: 3 }] });
+  assert.deepEqual(Object.keys(b.metadata), ['syok']);
+  for (const [i, x] of [a, b, c].entries()) { const { syok_sound, ...m } = x.metadata; assert.deepEqual({ ...x, metadata: m }, plain.tracks.children[0].children[i]); }
+  assert.deepEqual({ ...d, tracks: { ...d.tracks, children: [] } }, { ...plain, tracks: { ...plain.tracks, children: [] } });
+  assert.doesNotThrow(() => validateOTIO({ ...d, tracks: { ...d.tracks, children: [{ ...d.tracks.children[0], children: d.tracks.children[0].children.map((x) => ({ ...x, metadata: { syok: x.metadata.syok } })) }] } }));
+});
+test('sound cues: FCPXML asset-clip holds a <note> with the cues, XML-escaped; python3 parses it and finds the notes on the right clips', () => {
+  const x = toFCPXML(shoot, { sound: SND });
+  assert.ok(x.includes('<note>SOUND spoken 0.5-2.1 s: Ana: Hello &amp; &lt;welcome&gt; &quot;all&quot;\nSOUND music 0-4 s: calm</note>'));
+  assert.ok(!x.includes('Hello & <welcome>'));
+  assert.equal([...x.matchAll(/<asset-clip /g)].length, 3); assert.equal([...x.matchAll(/<note>/g)].length, 2);
+  assert.equal(toFCPXML(shoot, { sound: SND }), x);
+  const script = `
+import sys, json, xml.dom.minidom as m
+d = m.parseString(sys.stdin.buffer.read())
+out = []
+for c in d.getElementsByTagName('asset-clip'):
+    n = c.getElementsByTagName('note')
+    out.append([c.getAttribute('name'), n[0].firstChild.data if n else None, n[0].parentNode is c if n else None])
+print(json.dumps(out))`;
+  const r = spawnSync('python3', ['-I', '-c', script], { input: x, encoding: 'utf8' });
+  if (!r.error) {
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), [['cam-wide', 'SOUND spoken 0.5-2.1 s: Ana: Hello & <welcome> "all"\nSOUND music 0-4 s: calm', true], ['cam-mid', null, null], ['cam-close', 'SOUND ambience 0-3 s: rain and wind', true]]);
+  }
+});
+test('sound cues: control characters are removed, a gap cue goes to the next cut of its camera, bad cue lists get plain errors', () => {
+  const evil = [{ camera: 'cam-mid', start: 4, cues: [{ kind: 'music', text: 'a\u0000b\u0007c]]>\r\n<x/>', start: 0, end: 1 }] }];
+  const x = toFCPXML(shoot, { sound: evil });
+  assert.ok(!/[\u0000-\u0008\u000b-\u001f]/.test(x));
+  assert.ok(x.includes('<note>SOUND music 0-1 s: a b c]]&gt; &lt;x/&gt;</note>'));
+  const py = spawnSync('python3', ['-I', '-c', 'import sys,xml.dom.minidom as m; m.parseString(sys.stdin.buffer.read())'], { input: x });
+  if (!py.error) assert.equal(py.status, 0, String(py.stderr));
+  assert.equal(toEDL(shoot, { sound: evil }).split('\n').filter((l) => l.startsWith('* SOUND:')).length, 1);
+  const gap = { ...shoot, cuts: [{ camera: 'cam-wide', start: 0, end: 2 }, { camera: 'cam-wide', start: 3, end: 4 }, { camera: 'cam-mid', start: 4, end: 7 }, { camera: 'cam-close', start: 7, end: 10 }] };
+  const g = JSON.parse(toOTIOString(gap, { sound: [{ camera: 'cam-wide', start: 0, cues: [{ kind: 'music', text: 'calm', start: 2.5, end: 3 }] }] })).tracks.children[0].children;
+  assert.deepEqual(g.map((c) => !!c.metadata.syok_sound), [false, true, false, false]);
+  assert.throws(() => toEDL(shoot, { sound: 'x' }), /sound must be a list/);
+  assert.throws(() => toOTIO(shoot, { sound: [{ camera: 'cam-wide' }] }), /camera, start and cues/);
+  assert.throws(() => toFCPXML(shoot, { sound: [{ camera: 'cam-wide', start: 0, cues: [{ kind: 'beep', text: 'x', start: 0, end: 1 }] }] }), /kind/);
+});
+test('sound cues: buildEditFile passes them to every format and equals the direct writers', async () => {
+  const { buildEditFile, keptTakes } = await import('../src/editexport.mjs');
+  const opts = { takes: keptTakes(shoot, []), title: 'Syok Open World cut', sound: SND };
+  assert.equal(buildEditFile(shoot, 'edl', { sound: SND }).text, toEDL(shoot, opts));
+  assert.equal(buildEditFile(shoot, 'otio', { sound: SND }).text, toOTIOString(shoot, opts));
+  assert.equal(buildEditFile(shoot, 'fcpxml', { sound: SND }).text, toFCPXML(shoot, opts));
+  for (const f of ['edl', 'otio', 'fcpxml']) assert.equal(buildEditFile(shoot, f, { sound: [] }).text, buildEditFile(shoot, f).text);
+});
