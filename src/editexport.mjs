@@ -88,3 +88,27 @@ export function toOTIO(shoot, opts = {}) {
   };
 }
 export const toOTIOString = (shoot, opts) => JSON.stringify(toOTIO(shoot, opts), null, 4) + '\n';
+
+// Final Cut Pro XML (FCPXML 1.10, also read by DaVinci Resolve and Premiere's importer): same cut list as the EDL and OTIO, as asset-clips on one spine.
+// Times are exact fractions "N/<fps>s". The sequence starts at 01:00:00:00 (tcStart), non-drop. The media link is the bare file name, so the editor asks you
+// to locate "Whitebox clip.mp4" on first open; no path or address is written. width/height default to 1920x1080 (set opts.width / opts.height to match the render).
+const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export function toFCPXML(shoot, opts = {}) {
+  const clips = editClips(shoot, opts);
+  const title = opts.title || 'Syok Open World cut', media = opts.media || 'Whitebox clip.mp4';
+  const width = opts.width ?? 1920, height = opts.height ?? 1080;
+  for (const [k, v] of [['width', width], ['height', height]]) if (!isInt(v) || v < 16 || v > 8192) throw new Error(`${k} must be a whole number 16..8192`);
+  const r = shoot.fps, t = (f) => `${f}/${r}s`, startFrame = START_HOURS * 3600 * r;
+  const total = clips[clips.length - 1].recOut - startFrame;
+  const L = [
+    '<?xml version="1.0" encoding="UTF-8"?>', '<!DOCTYPE fcpxml>', '<fcpxml version="1.10">', '  <resources>',
+    `    <format id="r1" frameDuration="${t(1)}" width="${width}" height="${height}"/>`,
+    `    <asset id="r2" name="${xml(media)}" start="0s" duration="${t(shoot.frames)}" hasVideo="1" format="r1">`,
+    `      <media-rep kind="original-media" src="${xml(encodeURIComponent(media))}"/>`, '    </asset>', '  </resources>',
+    '  <library>', `    <event name="${xml(title)}">`, `      <project name="${xml(title)}">`,
+    `        <sequence format="r1" duration="${t(total)}" tcStart="${t(startFrame)}" tcFormat="NDF">`, '          <spine>'
+  ];
+  for (const c of clips) L.push(`            <asset-clip ref="r2" name="${xml(c.name)}" offset="${t(c.recIn)}" start="${t(c.srcIn)}" duration="${t(c.frames)}" format="r1" tcFormat="NDF"/>`);
+  L.push('          </spine>', '        </sequence>', '      </project>', '    </event>', '  </library>', '</fcpxml>', '');
+  return L.join('\n');
+}

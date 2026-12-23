@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { threeCameraShoot, createShoot, createCamera } from '../src/shoot.mjs';
-import { editClips, timecode, toEDL, toOTIO, toOTIOString } from '../src/editexport.mjs';
+import { editClips, timecode, toEDL, toOTIO, toOTIOString, toFCPXML } from '../src/editexport.mjs';
 
 const shoot = threeCameraShoot();
 const TC = /^(\d\d):([0-5]\d):([0-5]\d):(\d\d)$/;
@@ -109,4 +109,29 @@ print(json.dumps(out))`;
   assert.equal(out.start, 86400);
   assert.deepEqual(out.clips, [['cam-wide', 0, 96, 0, 'Whitebox clip.mp4'], ['cam-mid', 96, 72, 96, 'Whitebox clip.mp4'], ['cam-close', 168, 72, 168, 'Whitebox clip.mp4']]);
   assert.equal(out.same, true, 'real library re-writes our file identically');
+});
+
+// FCPXML: strict line check (fixed layout) plus a real XML parse when python3 is available.
+const frac = (v, fps) => { const m = /^(\d+)\/(\d+)s$/.exec(v); assert.ok(m, 'bad time ' + v); assert.equal(+m[2], fps); return +m[1]; };
+test('FCPXML: exact structure, times equal the cuts, deterministic', () => {
+  const x = toFCPXML(shoot);
+  assert.equal(toFCPXML(shoot), x);
+  assert.match(x, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<!DOCTYPE fcpxml>\n<fcpxml version="1.10">\n/);
+  assert.ok(!/https?:|file:/.test(x), 'no address or path in the file');
+  const clips = [...x.matchAll(/<asset-clip ref="r2" name="([^"]*)" offset="(\S+)" start="(\S+)" duration="(\S+)" format="r1" tcFormat="NDF"\/>/g)];
+  assert.equal(clips.length, 3);
+  assert.deepEqual(clips.map((m) => [m[1], frac(m[2], 24), frac(m[3], 24), frac(m[4], 24)]), [['cam-wide', 86400, 0, 96], ['cam-mid', 86496, 96, 72], ['cam-close', 86568, 168, 72]]);
+  assert.match(x, /<sequence format="r1" duration="240\/24s" tcStart="86400\/24s" tcFormat="NDF">/);
+  assert.match(x, /<asset id="r2" name="Whitebox clip.mp4" start="0s" duration="240\/24s" hasVideo="1" format="r1">/);
+  const py = spawnSync('python3', ['-I', '-c', 'import sys,xml.dom.minidom as m; m.parseString(sys.stdin.buffer.read())'], { input: x });
+  if (!py.error) assert.equal(py.status, 0, String(py.stderr));
+});
+test('FCPXML: kept takes, names with special characters are escaped, 30 fps, bad size refused', () => {
+  const takes = [{ cut: 1, kept: false }, { cut: 2, name: 'Close "take" <3> & more' }];
+  const x = toFCPXML(shoot, { takes });
+  assert.ok(x.includes('name="Close &quot;take&quot; &lt;3&gt; &amp; more"'));
+  assert.equal([...x.matchAll(/<asset-clip /g)].length, 2);
+  assert.ok(toFCPXML(threeCameraShoot({ fps: 30 })).includes('frameDuration="1/30s"'));
+  assert.throws(() => toFCPXML(shoot, { width: 0 }), /width/);
+  assert.throws(() => toFCPXML(shoot, { takes: [{ cut: 0, kept: false }, { cut: 1, kept: false }, { cut: 2, kept: false }] }), /nothing to export/);
 });
