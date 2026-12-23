@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import * as C from '../src/clipcheck.mjs';
 import * as K from './helpers/clips.mjs';
 
@@ -126,5 +127,25 @@ test('real clips: a dark scene (mean about 10) with a lit thing and a night scen
     assert.equal(verdict(K.readClipFile(K.makeClip(dir, 'g', { src: 'color=c=0x080808', size: '320x180', seconds: 3 }))).severity, 'block');
     // heavier noise is NOT called black: at 320 by 180 and 960 by 544, noise 40 and 80 have a brightest 0.1% of 40 and 33 to 35 (docs/threshold-measurements.md, part D), a visible static picture
     for (const n of [20, 25]) assert.equal(verdict(mk('noise' + n, { vf: `noise=alls=${n}:allf=t` })).severity, 'block', `black with noise ${n}`);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// Measured, no method change (docs/threshold-measurements.md, "Frozen: how small or faint a mover can be before the check misses it"): these pin the known gap and the reason a finer grid was not adopted.
+test('real clips: a mover of 0.03% at +10 levels still reads frozen (known gap); 0.2% at +30 and 0.1% at +40 are caught; camera noise 5 on a held picture stays frozen and a 32 by 32 grid sees far more of that noise', real, () => {
+  const dir = K.tmpDir();
+  try {
+    const enc = (name, o) => K.readClipFile(K.encodeFrames(dir, name, { width: RW, height: RH, fps: FPS, count: FPS * 3, frame: synth(o) }));
+    const verdict = (c) => C.checkClip({ clip: c, expected: { seconds: Math.round(c.duration), aspect: RW / RH, expectAudio: false } }).find((r) => r.rule === 'clip_frozen');
+    assert.equal(verdict(enc('tiny', { area: 0.0003, contrast: 10 })).severity, 'block', 'known gap: too small and too faint to see');
+    assert.equal(verdict(enc('small', { area: 0.002, contrast: 30 })).ok, true);
+    assert.equal(verdict(enc('faint', { area: 0.001, contrast: 40 })).ok, true);
+    const raw = synth({})(0), file = dir + '/noise5.mp4';   // the held textured scene of the measurements, with ffmpeg temporal noise 5 (fixed seed), then H.264 at crf 23
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${RW}x${RH}`, '-r', String(FPS), '-i', '-', '-vf', 'noise=alls=5:allf=t:all_seed=7919', '-c:v', 'libx264', '-crf', '23', '-pix_fmt', 'yuv420p', '-an', file], { input: Buffer.concat(Array.from({ length: FPS * 3 }, () => raw)), maxBuffer: 1 << 30 });
+    assert.equal(r.status, 0, String(r.stderr));
+    const noisy = K.readClipFile(file);
+    assert.equal(verdict(noisy).severity, 'block', 'held picture with noise 5 is frozen');
+    const worst = (g) => Math.max(...noisy.frames.slice(1).map((f, i) => C.frameLocalDiff(noisy.frames[i], f, g)));
+    assert.ok(worst(8) <= C.FROZEN_LOCAL_DIFF, 'grid 8: ' + worst(8));
+    assert.ok(worst(32) > 1.5 * worst(8), `a finer grid sees much more of the same noise (measured 0.76 against 1.65): ${worst(8)} and ${worst(32)}`);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
