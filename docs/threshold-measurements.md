@@ -182,6 +182,50 @@ Not measured: clips from a real video model (none offline). A thing under about 
 Honest limits: (1) a black clip with a bright logo, timestamp or watermark over 0.1% or more of the picture is no longer called black, but it is still caught by the frozen rule when it does not move; (2) very heavy noise on black (a picture of static) now passes the black rule: it is a visible picture and is not frozen, so nothing blocks it; (3) the measures use the picture as drawn by the page at 160 px, and Chrome scales slightly differently from ffmpeg (see the cross-check at the top), so the 32 has less room to the 47 of the faintest lit thing than the tables suggest.
 Not measured: clips from a real video model.
 
+### Frozen: how small or faint a mover can be before the check misses it (measured, no code changed)
+
+Question: the known gap says a mover under about 0.1% of the picture, or fainter than about 20 levels, still reads frozen. Would a finer grid (or a smaller cell) close it without letting held, noisy or flickering clips read as moving? Every clip is a real H.264 file made with ffmpeg (480 by 272, 24 fps, 3 s, crf 23 unless stated), read the way `site/editor/clip-reader.js` reads it (8 frames drawn at 160 by 90). A mover is a square of the stated share of the picture, N levels brighter than a textured still scene, sliding sideways at 30 px/s (or 10 px/s, slow). A pair of sampled frames counts as moving when the mean change is over 0.5 or the largest block change is over the limit; a clip is "not frozen" when 4 or more of its 7 pairs move. Helper scripts were throwaway and are not committed.
+
+**What the current method (8 by 8 blocks, limit 1.5) catches** (pairs moving out of 7; "ok" means the clip passes as moving):
+
+| mover size | +10 levels | +20 | +30 | +40 | +80 |
+|---|---|---|---|---|---|
+| 0.03% (about 4 px at 160 by 90) | 0/7 | 0/7 | 0/7 | 0/7 | 5/7 ok |
+| 0.05% | 0/7 | 0/7 | 4/7 ok | 5/7 ok | 7/7 ok |
+| 0.1% | 0/7 | 4/7 ok | 6/7 ok | 7/7 ok | 7/7 ok |
+| 0.2% | 0/7 | 5/7 ok | 7/7 ok | 7/7 ok | 7/7 ok |
+| 0.5% | 2/7 | 7/7 ok | 7/7 ok | 7/7 ok | 7/7 ok |
+
+The mean change alone is 0.01 to 0.38 for all of these (under the 0.5 limit): only the block rule sees them. The slow mover (10 px/s, so the thing overlaps its own last position) is caught less: 0.1% needs +80, 0.2% needs +80 (+40 gives 1/7), 0.5% needs +80 (+40 gives 2/7). So the honest miss line is: a mover under about 0.1% of the picture, or one fainter than about +20 levels (about +30 to +40 when it is slow), still reads frozen.
+
+**The finer grids see much smaller movers, but they also see the noise.** The largest block change on held clips (nothing moving) that the mean alone calls frozen, worst of all pairs:
+
+| held clip | grid 8 | grid 16 | grid 32 | grid 64 |
+|---|---|---|---|---|
+| held frame (testsrc2 or textured), nothing moving | 0.00 | 0.00 | 0.00 | 0.00 |
+| ffmpeg temporal noise 5 on a textured still (mean change 0.18) | 0.76 | 0.97 | 1.65 | 2.75 |
+| noise 5 or 6 at crf 23, textured, dark, flat or bright scenes (worst per grid) | 0.94 | 1.32 | 2.17 | not measured |
+| noise 10 at crf 30 (mean change 0.04), worst of 4 scenes | 0.65 | 1.57 | 3.22 | not measured |
+
+Camera noise of 7 or more levels at crf 23 already reads "moving" on the mean alone (noise 7 has a mean change of 0.65 to 0.93, noise 10 has 1.9, noise 20 has 4.5, and noise 20 still has 2.0 to 2.7 at crf 30): this is an old gap, not made worse here, and it stays: a held clip with that much noise is not caught as frozen. Heavy compression flicker is the same: held clips at crf 40 with a keyframe every 2 frames have a mean change of 2.4, crf 51 every 3 frames has 6.0 (reads moving on the mean). Plain crf 35 and crf 45 on a held frame have 0.00.
+
+Over the 125 held clips the mean calls frozen, comparing candidates (a clip "loses Fix first" when one or more of its 7 pairs is over the limit, so it warns instead of blocks; it "slips through" when 4 or more pairs are over, so the check says not frozen):
+
+| method | clips that lose Fix first | clips that slip through |
+|---|---|---|
+| 8 by 8, limit 1.5 (kept) | 1 of 125 | 0 |
+| 16 by 16, limit 1.5 (same number, finer grid) | 12 of 125 | 0 (most pairs over in one clip: 3) |
+| 16 by 16, limit 2.0 | 4 of 125 | 0 |
+| 16 by 16, limit 2.5 | 2 of 125 | 0 |
+| 16 by 16, limit 3.0 | 1 of 125 | 0 |
+| 32 by 32, limit 3.0 | 11 of 125 | 0 |
+
+What a finer grid would catch (same scenes as the first table, pairs moving out of 7; fast mover unless noted): 16 by 16 at limit 3.0 catches 0.1% at +20 (the smallest pair change is 3.18) and 0.05% at +40 (4.15); 0.03% at +40 has a smallest pair change of 2.77, which is under 3.0 and was not counted. 16 by 16 at 2.5 also catches 0.05% at +30 and 0.5% at +10 (7/7), and the slow mover at 0.2% to 0.5% with +30. Nothing finer catches +10 on a mover under 0.1%: its largest block change is 0.14 to 1.62 at 16 by 16.
+
+**Decision: no code change.** A finer grid does catch a mover about two times fainter or smaller (0.1% at +20 instead of +40), but only with a higher limit, because the noise grows with finer cells: at limit 1.5 a 16 by 16 grid makes 12 of 125 held clips lose Fix first and a 32 by 32 grid reads the noise-5 clip as moving. The limit that keeps the held-clip result of the current method (16 by 16 at 3.0, 1 of 125 losing Fix first) gains one step in contrast and about two in area, on 125 clips with 1 to 2 events deciding it, from synthetic scenes only. That is not enough evidence to move the pinned limit (`FROZEN_LOCAL_DIFF` and `FROZEN_GRID` stay 1.5 and 8, and no limit was loosened), and a real video model's "frozen" clips (slow shimmer, lighting drift) were not available. If a real model clip shows a thing this small being missed, the measured candidate is 16 by 16 blocks at 3.0, and it must be re-checked against held clips with noise 5 to 10 at crf 23 to 35 first. Raise or lower nothing without those clips.
+
+Not measured: clips from a real video model, other frame sizes than the 160 px read size, other frame rates, a mover that changes brightness only (a fade) and one that leaves the picture between two sampled frames.
+
 ### Older Check shots: the body points (`src/shotcheck.mjs`)
 
 `src/shotcheck.mjs` (the older "Check shots": `subject_too_small` and `action_not_covered`) tested only the middle of the body (half its height), like `src/shotchecks.mjs` did before its fix. A close-up on the head (85 mm, 3.4 m away, aimed at 1.55 m) puts the middle (0.85 m) and the knees (0.43 m) below the picture, so a person walking across that shot read "no camera ever sees it". It now tests the same head, middle and knees (0.9, 0.5 and 0.25 of the height) as the new rules: `BODY_POINTS` is one exported list in `src/shotcheck.mjs`, imported by `src/shotchecks.mjs`, and `bodyInFrame` finds the first of them in frame.
