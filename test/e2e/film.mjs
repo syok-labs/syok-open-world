@@ -80,5 +80,47 @@ const steps = [
     assert.deepEqual(responses.filter((r) => !r.url.startsWith(url)).map((r) => r.url), []);
     assert.ok(responses.some((r) => r.url.endsWith("/editor/film-panel.js")) && responses.some((r) => r.url.endsWith("/editor/src/film.mjs")));
   } },
+  { name: "shot states survive a reload for the same world: approve, reload, press Starter shoot, the state is back (and no link or token is stored)", async run({ page, assert }) {
+    const KEY = "syok-open-world:film-shots";
+    await page.reload({ waitUntil: "load" });
+    await page.waitForSelector("#film-panel #film-list", { state: "attached" });
+    assert.equal(await page.getAttribute("#film-panel", "data-shots"), "0");
+    await page.click("#starter-shoot");
+    await page.waitForFunction(() => document.getElementById("film-panel").dataset.shots === "3");
+    assert.equal(await page.evaluate((k) => window.localStorage.getItem(k), KEY), null); // untouched shots store nothing
+    await page.fill("#film-prompt", "Kept note"); await page.dispatchEvent("#film-prompt", "change");
+    await page.click("#film-make-draft"); await page.click("#film-approve");
+    await page.locator("#film-list li:nth-child(2) button").click();
+    await page.click("#film-drop");
+    const stored = await page.evaluate((k) => window.localStorage.getItem(k), KEY);
+    assert.ok(stored && !/https?:|oss:|token|key|signature/i.test(stored.replace(/syok-open-world-film-shots/, "")), "stored text holds no link, key or token");
+    assert.deepEqual(Object.keys(JSON.parse(stored).shots[0]).sort(), ["cameraId", "engine", "prompt", "status", "takes"]);
+    await page.reload({ waitUntil: "load" });
+    await page.click("#starter-shoot");
+    await page.waitForFunction(() => document.getElementById("film-panel").dataset.shots === "3");
+    assert.match(await text(page, "#film-list li:nth-child(1) button"), /approved, 1 take/);
+    assert.match(await text(page, "#film-list li:nth-child(2) button"), /dropped/);
+    assert.match(await text(page, "#film-list li:nth-child(3) button"), /draft/);
+    assert.match(await text(page, "#film-status"), /Brought back 3 shot states saved on this device/);
+    await page.locator("#film-list li:nth-child(1) button").click();
+    assert.equal(await page.inputValue("#film-prompt"), "Kept note");
+  } },
+  { name: "a corrupt stored value is ignored (no error, all shots draft), and a different world clears it", async run({ page, assert }) {
+    const KEY = "syok-open-world:film-shots";
+    for (const bad of ["{not json", "[]", JSON.stringify({ format: "syok-open-world-film-shots", version: 1, world: "cam-wide|cam-over|cam-close", shots: [{ cameraId: "__proto__", status: "approved", engine: "x", prompt: 1, takes: -4 }] }), "x".repeat(500000)]) {
+      await page.evaluate(([k, v]) => window.localStorage.setItem(k, v), [KEY, bad]);
+      await page.reload({ waitUntil: "load" });
+      await page.click("#starter-shoot");
+      await page.waitForFunction(() => document.getElementById("film-panel").dataset.shots === "3");
+      for (const n of [1, 2, 3]) assert.match(await text(page, `#film-list li:nth-child(${n}) button`), /draft/);
+    }
+    await page.click("#film-make-draft"); await page.click("#film-approve");
+    assert.ok(await page.evaluate((k) => window.localStorage.getItem(k), KEY));
+    await page.click("#start-template"); // the world is replaced by a different one: the kept states are cleared
+    await page.waitForFunction((k) => window.localStorage.getItem(k) === null, KEY);
+  } },
+  { name: "zero outside requests across the reloads", async run({ assert, responses, url }) {
+    assert.deepEqual(responses.filter((r) => !r.url.startsWith(url)).map((r) => r.url), []);
+  } },
 ];
 await main(steps, { screenshot: "film.png" });
