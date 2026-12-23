@@ -8,6 +8,7 @@ import { sampleCamera } from './shoot.mjs';
 import { ENGINES, DEFAULT_ENGINE } from './film.mjs';
 import { buildingsOf, pointInBuilding, segmentCrossesWall, project, SUBJECT_HEIGHT } from './shotcheck.mjs';
 import { buildKind } from './kinds.mjs';
+import { FURNITURE_KINDS } from './interiors.mjs';
 import { buildCastPlan, poseAt } from './editor/shoot-panel.mjs';
 
 export const LIMITS = Object.freeze({
@@ -19,7 +20,14 @@ export const LIMITS = Object.freeze({
   minInFrameFraction: 0.5,    // the subject should be in frame for at least half the shot
 });
 // Compact solid kinds only. Kinds a camera can legitimately pass under or through (bridge, arch, crane, pier, door, stairs, roof) are left out on purpose, so a good shot is never blocked by their box.
-export const SOLID_KINDS = Object.freeze(['tree', 'rock', 'car', 'boat', 'tent', 'container', 'wall', 'column', 'bush', 'bench', 'lamp_post']);
+// Decided per kind for the hidden kinds (src/kinds.mjs EXTRA_KIND_NAMES) and the interior furniture (src/interiors.mjs FURNITURE_KINDS):
+//  solid: fountain (a basin and spout), picnic_table, traffic_light (thin, 0.4 m wide, but a pole is still solid and 6 m tall: a camera inside it is wrong),
+//         pallet_rack, crate_stack, forklift, statue, and every furniture piece (bed, sofa, table, chair, desk, shelf, counter: all at least 0.74 m tall).
+//  passable (left out on purpose): gazebo, bus_stop and swing_set are open frames with a roof or crossbar that a camera can legitimately sit under or look through,
+//         exactly like bridge, arch and crane, so their box would block good shots.
+const EXTRA_SOLID = Object.freeze(['fountain', 'picnic_table', 'traffic_light', 'pallet_rack', 'crate_stack', 'forklift', 'statue']);
+export const PASSABLE_KINDS = Object.freeze(['gazebo', 'bus_stop', 'swing_set']);
+export const SOLID_KINDS = Object.freeze(['tree', 'rock', 'car', 'boat', 'tent', 'container', 'wall', 'column', 'bush', 'bench', 'lamp_post', ...EXTRA_SOLID, ...FURNITURE_KINDS]);
 export const RULES = Object.freeze(['camera_inside_solid', 'path_through_geometry', 'subject_in_frame', 'shot_length', 'lens_range', 'cut_jump', 'camera_speed']);
 const STEP = 0.1, MAX_SAMPLES = 600;
 const r1 = (v) => Math.round(v * 10) / 10;

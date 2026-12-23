@@ -90,6 +90,17 @@ const steps = [
     assert.equal(await page.locator("#tour-start").isVisible(), false);
     assert.deepEqual(outside, []);
   } },
+  { name: "the top-bar Tutorial button is visible, opens the same tour, never opens it by itself, and focus returns to it", async run({ page, assert }) {
+    await page.evaluate(() => window.localStorage.clear()); await page.reload({ waitUntil: "load" }); await page.waitForSelector("html[data-tour-ready=true]");
+    assert.equal(await page.locator("header.top #top-tutorial").isVisible(), true);
+    assert.equal((await page.innerText("#top-tutorial")).trim(), "Tutorial");
+    assert.equal(await page.locator("#tour-box").isVisible(), false, "the tour does not open by itself");
+    await page.click("#top-tutorial"); await page.waitForSelector("#tour-box", { state: "visible" });
+    const b = await box(page); assert.equal(b.n, 1); assert.equal(b.step, "template");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#tour-box").isVisible(), false);
+    assert.equal(await focusId(page), "top-tutorial");
+  } },
 ];
 
 const r = await runPage(steps, { beforeGoto, screenshot: "tour.png" });

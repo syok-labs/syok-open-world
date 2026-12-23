@@ -21,8 +21,8 @@ const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;
 test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['agent-panel.js', 'area-panel.js', 'bible-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'edit-export.js', 'editor.js', 'faces.js', 'film-panel.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'mapload.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shoot-panel.js', 'sound-panel.js', 'src', 'tour.js', 'versions-panel.js']);
-  assert.deepEqual(vendorFiles, ['vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['agent-panel.js', 'area-panel.js', 'bible-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'docread.js', 'edit-export.js', 'editor.js', 'faces.js', 'film-panel.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'mapload.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shoot-panel.js', 'sound-panel.js', 'src', 'tour.js', 'versions-panel.js']);
+  assert.deepEqual(vendorFiles, ['vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mammoth/LICENSE', 'vendor/mammoth/mammoth.browser.min.js', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/pdfjs/LICENSE', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
   const router = 'https://syok-ai-router.hosehmanagement.workers.dev';
@@ -37,7 +37,7 @@ test('no external urls in any shipped file we wrote (strict); vendored files are
   assert.ok(read('index.html').includes('href="https://github.com/syok-labs/syok-open-world"'));
 });
 test('the editor code makes no network calls of its own', () => {
-  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/bible-panel.js' || x === 'editor/interiors-panel.js' || x === 'editor/clarify-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'editor/agent-panel.js' || x === 'editor/clip-reader.js' || x === 'editor/tour.js' || x === 'site.js')) {
+  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/bible-panel.js' || x === 'editor/interiors-panel.js' || x === 'editor/clarify-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'editor/agent-panel.js' || x === 'editor/clip-reader.js' || x === 'editor/docread.js' || x === 'editor/tour.js' || x === 'site.js')) {
     let text = read(f);
     // The recorder may load exactly one thing dynamically: the pinned, vendored Mediabunny file, by a constant path.
     if (f === 'editor/recorder.js') {
@@ -52,6 +52,14 @@ test('the editor code makes no network calls of its own', () => {
       assert.ok(text.includes("const GNM = '../vendor/gnm/gnm.mjs';") && text.includes('import(GNM)'));
       assert.ok(text.includes("new URL('../vendor/gnm/data/', import.meta.url)"));
       text = text.replace('import(GNM)', '');
+    }
+    // The document reader may load exactly two things dynamically, only when a PDF or .docx is attached: our own pinned pdf.js and mammoth files, by constant relative paths.
+    if (f === 'editor/docread.js') {
+      assert.equal(text.match(/import\s*\(/g).length, 2, 'docread.js: exactly two dynamic imports');
+      assert.ok(text.includes("const PDFJS = '../vendor/pdfjs/pdf.min.mjs';") && text.includes('await import(PDFJS)'));
+      assert.ok(text.includes("const PDFJS_WORKER = '../vendor/pdfjs/pdf.worker.min.mjs';") && text.includes('new URL(PDFJS_WORKER, import.meta.url)'));
+      assert.ok(text.includes("const MAMMOTH = '../vendor/mammoth/mammoth.browser.min.js';") && text.includes('await import(MAMMOTH)'));
+      text = text.replace('await import(PDFJS)', '').replace('await import(MAMMOTH)', '');
     }
     assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/.test(text), f);
   }
@@ -253,7 +261,9 @@ test('mapload.js is the only file that fetches map data, and it follows the fetc
     if (f === 'editor/mapload.js' || f === 'bridge.js' || f === 'editor/recorder.js') continue; // bridge.js calls the router; recorder.js has its own exact test
     // faces.js has one pinned same-origin dynamic import of the head model (checked by its own tests); it still may not use any network API
     const re = f === 'editor/faces.js' ? /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b/ : FORBIDDEN_API;
-    assert.ok(!re.test(read(f)), f + ' must not call the network');
+    // docread.js has exactly two pinned same-origin dynamic imports (pdf.js, mammoth; checked by 'the editor code makes no network calls of its own'); the rest of it is held to the full rule
+    const body = f === 'editor/docread.js' ? read(f).replace('await import(PDFJS)', '').replace('await import(MAMMOTH)', '') : read(f);
+    assert.ok(!re.test(body), f + ' must not call the network');
   }
   const t = read('editor/mapload.js');
   assert.equal((t.match(/\bfetch\s*\(/g) || []).length, 1, 'exactly one fetch call');
@@ -388,7 +398,7 @@ test('the Bible panel is wired in: mount point, editor.js mounts it, it imports 
   assert.match(read('index.html'), /id="bible-panel"/);
   assert.match(read('editor/editor.js'), /mountBiblePanel\(\{ app, say \}\)/);
   assert.match(js, /getElementById\('bible-panel'\)/);
-  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/bibleref.mjs', './src/bible.mjs']);
+  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/bibleref.mjs', './docread.js', './src/bible.mjs']);
   assert.ok(existsSync(new URL('editor/src/bible.mjs', dir)));
   assert.ok(!/three|fetch|XMLHttpRequest|WebSocket|sendBeacon|import\s*\(/.test(js.replace(/\/\/.*$/gm, '')), 'bible-panel.js: no three.js, no network');
 });
@@ -418,6 +428,35 @@ test('Bible reference files: the panel reads the chosen file in the page only (F
   assert.match(js, /from '\.\/src\/bibleref\.mjs'/);
   assert.match(js, /accept: REF_ACCEPT/);
   assert.ok(existsSync(new URL('editor/src/bibleref.mjs', dir)));
+});
+test('Bible PDF and Word files: pdf.js and mammoth are exact pinned vendored copies with their licence texts, loaded lazily by docread.js only, the panel never loads them at page start, and the policy needs no change', () => {
+  const { entries } = JSON.parse(readFileSync(new URL('policy/vendor.json', repo)));
+  const pdf = entries.filter((e) => e.component === 'pdfjs-dist'), mam = entries.filter((e) => e.component === 'mammoth');
+  assert.deepEqual(pdf.map((e) => e.path).sort(), ['site/vendor/pdfjs/LICENSE', 'site/vendor/pdfjs/pdf.min.mjs', 'site/vendor/pdfjs/pdf.worker.min.mjs']);
+  assert.deepEqual(mam.map((e) => e.path).sort(), ['site/vendor/mammoth/LICENSE', 'site/vendor/mammoth/mammoth.browser.min.js']);
+  for (const e of pdf) { assert.equal(e.version, '6.5.438'); assert.equal(e.licence, 'Apache-2.0'); }
+  for (const e of mam) { assert.equal(e.version, '1.13.1'); assert.equal(e.licence, 'BSD-2-Clause'); }
+  const sha = (f) => createHash('sha256').update(readFileSync(new URL('site/' + f, repo))).digest('hex');
+  assert.equal(sha('vendor/pdfjs/pdf.min.mjs'), '3a88402882cfa3e7e72c2c9b5149f52f0f88baf1c5b62aa11a41abdbc2072440');
+  assert.equal(sha('vendor/pdfjs/pdf.worker.min.mjs'), '1e64c8240e54735ec5913b37acd5134747799cb8c6bb3777c70adbc01232d2aa');
+  assert.equal(sha('vendor/mammoth/mammoth.browser.min.js'), '766d130ab1feed41391ca340ac880f04452688d435d696859b9e2f5c8bbbc10e');
+  assert.match(read('vendor/pdfjs/LICENSE'), /Apache License\s+Version 2\.0/);
+  assert.match(read('vendor/mammoth/LICENSE'), /Redistribution and use in source and binary forms/);
+  const notice = readFileSync(new URL('NOTICE', repo), 'utf8');
+  assert.match(notice, /pdfjs-dist 6\.5\.438/); assert.match(notice, /Mammoth 1\.13\.1/); assert.match(notice, /JSZip 3\.7\.1/);
+  const comps = JSON.parse(readFileSync(new URL('policy/components.json', repo))).components;
+  assert.ok(comps.some((c) => c.name === 'pdfjs-dist' && c.licence === 'Apache-2.0' && c.version === '6.5.438'));
+  assert.ok(comps.some((c) => c.name === 'mammoth' && c.licence === 'BSD-2-Clause' && c.version === '1.13.1'));
+  // lazy: nothing but docread.js names the libraries, and it only imports them inside functions
+  for (const f of ours.filter((x) => x.endsWith('.js') || x.endsWith('.html'))) if (f !== 'editor/docread.js') assert.ok(!/vendor\/(pdfjs|mammoth)/.test(read(f)), f + ': only docread.js names the document libraries');
+  const dr = read('editor/docread.js');
+  assert.ok(!/^\s*import\b[^(\n]*['"]\.\.\/vendor/m.test(dr), 'no static import of a vendored library');
+  assert.deepEqual([...dr.matchAll(/^import .* from\s+'([^']+)'/gm)].map((m) => m[1]), ['./src/bibleref.mjs']);
+  assert.ok(!/<script[^>]*(pdf|mammoth)/i.test(read('index.html')));
+});
+test('the Content-Security-Policy is unchanged by PDF and Word reading: pdf.js runs from a same-origin module worker, and no script-src, worker-src or default-src is added', () => {
+  const content = /content="([^"]*)"/.exec(CSP_META.exec(read('index.html'))[0])[1];
+  assert.ok(!/script-src|worker-src|default-src|child-src/.test(content));
 });
 test('Outside-agent control: part of Settings > Advanced, off by default, sees only the editor app (no bridge, no saved endpoints), replies only to the origin that asked', () => {
   const js = read('editor/agent-panel.js').replace(/\/\/.*$/gm, ''), ed = read('editor/editor.js');
@@ -472,4 +511,14 @@ test('the Interiors panel offers the four walls for the door and for the window,
   assert.match(js, /for \(const w of WALLS\) sel\.append/);
   assert.match(js, /openingsFor\(room, \{ doorWall: doorWall\.value, windowWall: windowWall\.value \}\)/);
   assert.ok(!/defaultOpenings/.test(js));
+
+
+test('later fixes: top-bar Tutorial button starts the guided tour (never by itself); Settings panel is mounted with and without WebGL', () => {
+  const h = read('index.html'), js = read('editor/tour.js'), ed = read('editor/editor.js');
+  assert.match(h, /<header class="top">[\s\S]*?<button id="top-tutorial" type="button"[^>]*>Tutorial<\/button>[\s\S]*?<\/header>/);
+  assert.match(js, /getElementById\('top-tutorial'\)[\s\S]*addEventListener\('click', open\)/);
+  assert.ok(!/\bopen\(\);?\s*$/m.test(js.replace(/\/\/.*$/gm, '')), 'the tour is never opened by a bare call');
+  assert.equal((ed.match(/mountSettingsPanel\(\{ say \}\)/g) ?? []).length, 2, 'once in the no-WebGL branch, once in the WebGL branch');
+  const noGl = ed.slice(ed.indexOf('if (!renderer) {'), ed.indexOf('} else {', ed.indexOf('if (!renderer) {')));
+  assert.match(noGl, /mountSettingsPanel\(\{ say \}\)/);
 });

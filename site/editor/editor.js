@@ -118,6 +118,7 @@ if (!renderer) {
   host.classList.add('nogl');
   for (const id of ['starter-shoot', 'record']) { $(id).disabled = true; $(id).title = 'Needs 3D drawing (WebGL), which is off here.'; }
   app.subscribe(refreshButtons); refreshButtons();
+  mountSettingsPanel({ say }); // DOM only: a saved connection-off switch must still be enforced when the 3D view cannot start
 } else {
   const W = () => host.clientWidth || 640, H = () => host.clientHeight || 400;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
