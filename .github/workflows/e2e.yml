@@ -133,6 +133,16 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node bible.mjs
+      - name: Run Check this clip e2e (clips made in the page and the real recorded clip, length, size, black and frozen frames, advice only, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node clipcheck.mjs
+      - name: Run Outside-agent control e2e (off by default, risk box, origin allow-list, page object and postMessage through the editor checks, null-origin frame ignored, off after reload, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node agent.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

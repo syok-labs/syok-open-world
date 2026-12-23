@@ -1,0 +1,165 @@
+// Automatic clip check (Phase 8): the checks run on a returned or imported video clip, against the shot it belongs to. Pure: no DOM, no network, no dependencies
+// beyond the existing clip guard and shot helpers. The browser (site/editor/film-panel.js) reads the clip with a hidden video element, copies a few small frames onto a
+// canvas and hands the numbers here; this file only judges numbers, so it is tested with synthetic frames.
+// Every rule returns { ok, rule, message, severity } in the same shape as ./shotchecks.mjs: severity 'block' (show "Fix first") or 'warn'. A passing rule still returns a short
+// message so the panel can show a tick. These results are ADVICE shown next to the shot: they never start, stop or unlock a send. The upload guard (checkStage in ./clipupload.mjs)
+// is untouched and is only ASKED here, so a file it would refuse is reported, never let through.
+// The numbers in LIMITS are STARTING VALUES from common practice, not measured on this project: tighten them, never loosen them to make a clip pass.
+import { checkStage } from './clipupload.mjs';
+import { shotsOf, cuesInShot } from './soundshots.mjs';
+
+export const LIMITS = Object.freeze({
+  lengthTolerance: 0.1,       // the clip may differ from the shot by this fraction of the shot length (video models round lengths) ...
+  lengthToleranceMin: 0.25,   // ... but never by less than this many seconds
+  lengthBlockFraction: 0.5,   // off by more than this fraction of the shot: 'block' instead of 'warn'
+  aspectTolerance: 0.02,      // relative difference between clip width/height and the camera's aspect
+  aspectBlockFraction: 0.15,
+  minWidth: 256, minHeight: 144,   // under this the picture is too small to judge or to use
+  blackLuma: 16,              // mean brightness (0 to 255) at or under this counts as a black frame
+  blackWarnFraction: 0.5,     // this share of the sampled frames black: warn
+  blackBlockFraction: 0.9,    // this share black: block
+  frozenDiff: 0.5,            // mean brightness change (0 to 255) between two sampled frames at or under this counts as "the same picture"
+  frozenWarnFraction: 0.5,    // this share of the neighbouring pairs the same: warn
+  frozenBlockFraction: 1,     // every pair the same: block
+});
+export const RULES = Object.freeze(['clip_file', 'clip_length', 'clip_size', 'clip_black', 'clip_frozen', 'clip_audio']);
+export const SAMPLES = 8, MAX_SAMPLES = 16, MAX_SIDE = 160;   // frames sampled per clip, and the longest side they are drawn at (small on purpose)
+const r1 = (v) => Math.round(v * 10) / 10;
+const res = (rule, ok, message, severity = 'warn') => ({ ok, rule, message, severity });
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+// Times (seconds) at which to take frames: the middle of n equal slices, so the first and last instants (often black fades) are not the only evidence.
+export function sampleTimes(duration, n = SAMPLES) {
+  if (!isNum(duration) || duration <= 0) return [];
+  const k = Math.min(MAX_SAMPLES, Math.max(1, Math.floor(n)));
+  return Array.from({ length: k }, (_, i) => Math.round(((i + 0.5) / k) * duration * 1000) / 1000);
+}
+// Size to draw a frame at: the clip's own shape, longest side MAX_SIDE.
+export function sampleSize(width, height) {
+  if (!isNum(width) || !isNum(height) || width <= 0 || height <= 0) return null;
+  const s = MAX_SIDE / Math.max(width, height);
+  return { width: Math.max(1, Math.round(width * s)), height: Math.max(1, Math.round(height * s)) };
+}
+
+// frame: { width, height, data } with data = RGBA bytes (what canvas getImageData gives). Mean brightness 0..255 (Rec. 709 weights), or null when the frame is unusable.
+export function lumaOf(frame) {
+  if (!frame || !frame.data || !isNum(frame.width) || !isNum(frame.height) || frame.data.length < frame.width * frame.height * 4 || frame.width * frame.height <= 0) return null;
+  const d = frame.data, n = frame.width * frame.height; let sum = 0;
+  for (let i = 0; i < n; i++) sum += 0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2];
+  return sum / n;
+}
+// Mean absolute brightness difference between two frames of the same size, 0..255, or null when they cannot be compared.
+export function frameDiff(a, b) {
+  if (!a || !b || a.width !== b.width || a.height !== b.height || !a.data || !b.data) return null;
+  const n = a.width * a.height; if (!(n > 0) || a.data.length < n * 4 || b.data.length < n * 4) return null;
+  let sum = 0;
+  for (let i = 0; i < n; i++) { const j = i * 4; sum += Math.abs((0.2126 * a.data[j] + 0.7152 * a.data[j + 1] + 0.0722 * a.data[j + 2]) - (0.2126 * b.data[j] + 0.7152 * b.data[j + 1] + 0.0722 * b.data[j + 2])); }
+  return sum / n;
+}
+
+// What the shot says the clip should be: { seconds, aspect, expectAudio }. seconds from the Film panel's shot, aspect from its camera,
+// expectAudio true when the Sound panel has at least one cue inside the shot. wholeShoot: true when the clip holds the whole shoot (what the recorder makes), so the length to
+// compare with is the shoot's duration, and sound is expected if any cue exists. Never throws; missing parts come back as null.
+export function expectedFromShot({ world, shot, wholeShoot = false } = {}) {
+  const cam = (world?.layers?.shoot?.items ?? []).find((i) => i && i.kind === 'camera' && i.id === shot?.cameraId) ?? null;
+  let expectAudio = false;
+  try {
+    const all = shotsOf(world);
+    expectAudio = wholeShoot ? all.some((s) => cuesInShot(world, s).length > 0) : (() => { const s = all.find((x) => x.cameraId === shot?.cameraId); return !!s && cuesInShot(world, s).length > 0; })();
+  } catch { expectAudio = false; }
+  const total = world?.layers?.shoot?.duration;
+  return { seconds: wholeShoot ? (isNum(total) ? total : null) : (isNum(shot?.seconds) ? shot.seconds : null), aspect: isNum(cam?.aspect) && cam.aspect > 0 ? cam.aspect : null, expectAudio };
+}
+
+// Does an MP4 hold a sound track? true / false, or null when the file cannot be read as MP4 (not MP4, or no movie box in the bytes given). Walks the boxes only; nothing is decoded.
+export function audioInMp4(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 16) return null;
+  const u32 = (o) => ((bytes[o] * 16777216) + (bytes[o + 1] << 16) + (bytes[o + 2] << 8) + bytes[o + 3]);
+  const tag = (o) => String.fromCharCode(bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]);
+  // Boxes between start and end: [type, payloadStart, boxEnd]. A bad size stops the walk.
+  const boxes = (start, end) => {
+    const out = []; let o = start;
+    while (o + 8 <= end && out.length < 4096) {
+      let size = u32(o), head = 8;
+      if (size === 1) { if (o + 16 > end) break; size = u32(o + 8) * 4294967296 + u32(o + 12); head = 16; }
+      else if (size === 0) size = end - o;
+      if (size < head || o + size > end) break;
+      out.push([tag(o + 4), o + head, o + size]); o += size;
+    }
+    return out;
+  };
+  const moov = boxes(0, bytes.length).find((b) => b[0] === 'moov');
+  if (!moov) return null;
+  let audio = false, tracks = 0;
+  for (const trak of boxes(moov[1], moov[2]).filter((b) => b[0] === 'trak')) {
+    const mdia = boxes(trak[1], trak[2]).find((b) => b[0] === 'mdia'); if (!mdia) continue;
+    const hdlr = boxes(mdia[1], mdia[2]).find((b) => b[0] === 'hdlr'); if (!hdlr || hdlr[2] - hdlr[1] < 12) continue;
+    tracks++; if (tag(hdlr[1] + 8) === 'soun') audio = true;
+  }
+  return tracks > 0 ? audio : null;
+}
+
+// clip: { type, bytes, head?, duration, width, height, hasAudio (true | false | null = could not tell), frames: [{ width, height, data }] }
+// expected: from expectedFromShot. Never throws: a clip that cannot be read comes back as one block that says so.
+export function checkClip({ clip, expected: want, limits = {} } = {}) {
+  const L = { ...LIMITS, ...limits }, expected = want && typeof want === 'object' ? want : {};
+  if (!clip || typeof clip !== 'object') return [res('clip_file', false, 'There is no clip to check yet. Record one, or choose a video file.', 'block')];
+  const out = [];
+  // the existing upload guard is asked, never replaced: a clip it refuses is reported (it is still refused at upload)
+  const guard = checkStage({ type: clip.type, bytes: clip.bytes, head: clip.head });
+  out.push(guard ? res('clip_file', false, `The upload guard would refuse this file: ${guard}`, 'warn') : res('clip_file', true, 'The file type and size are accepted by the upload guard.'));
+
+  // length
+  if (!isNum(clip.duration) || clip.duration <= 0) out.push(res('clip_length', false, 'The length of this clip could not be read, so it cannot be compared with the shot.', 'block'));
+  else if (!isNum(expected.seconds) || expected.seconds <= 0) out.push(res('clip_length', true, `The clip is ${r1(clip.duration)} s. The shot has no length to compare with.`));
+  else {
+    const diff = Math.abs(clip.duration - expected.seconds), tol = Math.max(L.lengthToleranceMin, expected.seconds * L.lengthTolerance);
+    if (diff <= tol + 1e-9) out.push(res('clip_length', true, `The clip is ${r1(clip.duration)} s and the shot is ${r1(expected.seconds)} s.`));
+    else out.push(res('clip_length', false, `The clip is ${r1(clip.duration)} s but the shot is ${r1(expected.seconds)} s (${clip.duration < expected.seconds ? 'too short' : 'too long'} by ${r1(diff)} s). Retake it or cut the shot to match.`, diff > expected.seconds * L.lengthBlockFraction ? 'block' : 'warn'));
+  }
+
+  // frame size and shape
+  if (!isNum(clip.width) || !isNum(clip.height) || clip.width <= 0 || clip.height <= 0) out.push(res('clip_size', false, 'The picture size of this clip could not be read.', 'block'));
+  else {
+    const a = clip.width / clip.height, size = `${Math.round(clip.width)} by ${Math.round(clip.height)}`;
+    const rel = isNum(expected.aspect) && expected.aspect > 0 ? Math.abs(a - expected.aspect) / expected.aspect : null;
+    if (rel !== null && rel > L.aspectTolerance) out.push(res('clip_size', false, `The picture is ${size} (shape ${r1(a * 100) / 100}) but the camera is set to shape ${r1(expected.aspect * 100) / 100}. The shot will be cropped or stretched. Retake it, or change the camera's aspect.`, rel > L.aspectBlockFraction ? 'block' : 'warn'));
+    else if (clip.width < L.minWidth || clip.height < L.minHeight) out.push(res('clip_size', false, `The picture is only ${size}. Under ${L.minWidth} by ${L.minHeight} is too small to use.`, 'warn'));
+    else out.push(res('clip_size', true, `The picture is ${size}${rel === null ? '' : ', the shape the camera asks for'}.`));
+  }
+
+  // picture content: black and frozen frames
+  const frames = Array.isArray(clip.frames) ? clip.frames : [];
+  const lumas = frames.map(lumaOf).filter((v) => v !== null);
+  if (lumas.length === 0) {
+    out.push(res('clip_black', false, 'No frames could be read from this clip, so black frames could not be checked.', 'warn'));
+    out.push(res('clip_frozen', false, 'No frames could be read from this clip, so frozen frames could not be checked.', 'warn'));
+  } else {
+    const black = lumas.filter((v) => v <= L.blackLuma).length, bf = black / lumas.length;
+    if (bf >= L.blackBlockFraction) out.push(res('clip_black', false, `${black} of ${lumas.length} sampled frames are black. The clip is empty or failed. Retake it.`, 'block'));
+    else if (bf >= L.blackWarnFraction) out.push(res('clip_black', false, `${black} of ${lumas.length} sampled frames are black. Most of the clip is dark: look at it before using it.`, 'warn'));
+    else out.push(res('clip_black', true, black ? `${black} of ${lumas.length} sampled frames are black, so most of the clip has a picture.` : `None of the ${lumas.length} sampled frames is black.`));
+    const diffs = []; for (let i = 0; i + 1 < frames.length; i++) { const d = frameDiff(frames[i], frames[i + 1]); if (d !== null) diffs.push(d); }
+    if (diffs.length === 0) out.push(res('clip_frozen', false, 'Too few comparable frames to tell whether the picture moves.', 'warn'));
+    else {
+      const same = diffs.filter((d) => d <= L.frozenDiff).length, sf = same / diffs.length;
+      if (sf >= L.frozenBlockFraction) out.push(res('clip_frozen', false, 'Every sampled frame is the same picture: the clip looks frozen. Retake it.', 'block'));
+      else if (sf >= L.frozenWarnFraction) out.push(res('clip_frozen', false, `${same} of ${diffs.length} neighbouring sampled frames are the same picture: part of the clip looks frozen.`, 'warn'));
+      else out.push(res('clip_frozen', true, 'The picture changes from frame to frame, so it is not frozen.'));
+    }
+  }
+
+  // sound
+  if (!expected.expectAudio) out.push(res('clip_audio', true, 'No sound cues are set for this shot, so no sound is expected.'));
+  else if (clip.hasAudio === true) out.push(res('clip_audio', true, 'The clip has a sound track, as the shot\'s sound cues expect.'));
+  else if (clip.hasAudio === false) out.push(res('clip_audio', false, 'The shot has sound cues but this clip has no sound track. Audio is missing.', 'warn'));
+  else out.push(res('clip_audio', false, 'The shot has sound cues, but this page could not tell whether the clip has a sound track. Play it to check.', 'warn'));
+  return out;
+}
+
+export const clipBlockers = (results) => results.filter((r) => !r.ok && r.severity === 'block');
+export function summariseClip(results) {
+  const b = clipBlockers(results).length, w = results.filter((r) => !r.ok && r.severity !== 'block').length;
+  if (!b && !w) return 'All clip checks passed.';
+  return `${b} problem${b === 1 ? '' : 's'} found in the clip, ${w} warning${w === 1 ? '' : 's'}.`;
+}

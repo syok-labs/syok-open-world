@@ -10,6 +10,8 @@
 import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, takeRows, setPick, KEEP_NAME, worldKey, serializeShots, applyKept, keptIsFor, ENGINES, ENGINE_IDS, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL } from './src/film.mjs';
 import { SEND_ENGINE, MAX_SENDS_PER_SESSION, POLL_MS, sendProblems, buildSendRequest, confirmSummary, createGate, createTask, applyPoll, applyPollError, cancelTask, isTerminal, addResult, resultKey, buildStartCall, buildPollCall, parseStart, parsePoll } from './src/filmsend.mjs';
 import { runShotChecks, blockers, summariseChecks } from './src/shotchecks.mjs';
+import { checkClip, expectedFromShot, summariseClip } from './src/clipcheck.mjs';
+import { readClip } from './clip-reader.js';
 import { checkStage, buildStageCall, parseStage, stageErrorMessage, safeName, DEFAULT_NAME } from './src/clipupload.mjs';
 
 const USED_KEY = 'syok_film_sends';   // how many sends this tab has made (a count only; no key, token or link is ever stored)
@@ -87,12 +89,41 @@ export function mountFilmPanel({ app, say }) {
     root.dataset.checksBlocked = String(blockers(checks).length);
   }
   overrideCheck.addEventListener('change', () => { overrideFor = overrideCheck.checked ? checksKey : ''; draw(); });
+  // "Check this clip": the automatic clip check (./src/clipcheck.mjs) on a returned or imported clip, against the selected shot. Advice only: it never starts, stops or unlocks a send, and the upload guard is untouched.
+  const clipNote = el('p', { id: 'film-clipcheck-summary', className: 'note', role: 'status' }); clipNote.setAttribute('aria-live', 'polite');
+  const clipList = el('ul', { id: 'film-clipcheck', className: 'shoot-list' }); clipList.setAttribute('aria-label', 'Check this clip');
+  const clipRecorded = btn('film-clipcheck-recorded', 'Check the recorded clip', { disabled: true });
+  const clipPick = el('input', { id: 'film-clipcheck-file', type: 'file', accept: 'video/mp4,video/webm,.mp4,.webm' }); clipPick.setAttribute('aria-label', 'Clip file to check (read on this device, not uploaded)');
+  const clipBox = el('div', { id: 'film-clipcheck-box' },
+    el('p', { className: 'note', textContent: 'Check this clip: pick a clip that came back from an engine (or the one you just recorded) and this page checks its length, picture size and shape, black or frozen frames and, when the shot has sound cues, whether it has a sound track. The file is read on this device only and is not uploaded. These results are advice: they do not change what you can send.' }),
+    el('div', { className: 'bar' }, clipRecorded, el('label', { textContent: 'Or choose a clip file ' }, clipPick)), clipNote, clipList);
+  const clipResults = new Map();   // shot id -> { name, results } (kept in this page only, never stored)
+  let clipBusy = false;
+  function drawClipChecks(s) {
+    const r = clipResults.get(s.id);
+    clipRecorded.disabled = clipBusy || !lastClip;
+    clipList.replaceChildren(...(r ? r.results : []).map((c) => { const li = el('li', { textContent: `${c.ok ? 'OK' : (c.severity === 'block' ? 'Fix first' : 'Warning')}: ${c.message}` }); li.dataset.rule = c.rule; li.dataset.ok = String(c.ok); li.dataset.severity = c.severity; return li; }));
+    clipNote.textContent = clipBusy ? 'Reading the clip on this device...' : (r ? `Check this clip (${r.name}): ${summariseClip(r.results)}` : `No clip checked for this shot yet.${lastClip ? ' Press "Check the recorded clip" or choose a file.' : ' Choose a clip file, or record one first.'}`);
+    root.dataset.clipChecked = r ? String(r.results.filter((c) => !c.ok).length) : '';
+  }
+  async function runClipCheck(blob, name, wholeShoot = false) {
+    const s = cur(); if (!s || clipBusy) return;
+    clipBusy = true; draw();
+    try {
+      const data = await readClip(blob);
+      clipResults.set(s.id, { name, results: checkClip({ clip: data, expected: expectedFromShot({ world: world(), shot: s, wholeShoot }) }) });
+      tell(true, `Checked "${name}" against ${wholeShoot ? 'the whole shoot (the recorder saves every shot in one clip)' : s.cameraName}.`);
+    } catch (e) { tell(false, `The clip could not be checked (${e.message}).`); }
+    finally { clipBusy = false; draw(); }
+  }
+  clipRecorded.addEventListener('click', () => { if (lastClip) runClipCheck(lastClip.blob, String(lastClip.name).slice(0, 60), true); });
+  clipPick.addEventListener('change', () => { const f = clipPick.files && clipPick.files[0]; if (f) runClipCheck(f, String(f.name).slice(0, 60)); clipPick.value = ''; });
   const takesList = el('ul', { id: 'film-takes', className: 'shoot-list' }); takesList.setAttribute('aria-label', 'Takes of this shot');
   const out = el('pre', { id: 'film-package', className: 'note', hidden: true, tabIndex: 0 });
   const detail = el('div', { id: 'film-detail' },
     el('div', { className: 'bar' }, el('label', { textContent: 'Engine ' }, engine), el('label', { textContent: 'Retakes you expect ' }, retakeCount)),
     el('label', { textContent: 'Prompt text ' }, prompt), estimate,
-    checksNote, checksList, overrideBox,
+    checksNote, checksList, overrideBox, clipBox,
     el('div', { className: 'bar' }, make, approve, retake, drop, send), missing, takesList, sendBox, out);
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Film: shots to finished video' }),
     el('p', { className: 'note', textContent: 'One shot per camera. Make draft only builds the package that would be sent. Sending is built for the Alibaba route only, needs your confirmation first, and is limited to 2 sends per session.' }),
@@ -132,6 +163,7 @@ export function mountFilmPanel({ app, say }) {
       estimate.dataset.label = e.label;
     } catch (err) { estimate.textContent = err.message; }
     drawChecks(s);
+    drawClipChecks(s);
     drawTakes(s);
     drawSend(s);
     out.hidden = !pkg || pkg.shotId !== s.id;

@@ -21,7 +21,7 @@ const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;
 test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['area-panel.js', 'bible-panel.js', 'cities-box.js', 'edit-export.js', 'editor.js', 'faces.js', 'film-panel.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'mapload.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shoot-panel.js', 'sound-panel.js', 'src', 'versions-panel.js']);
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['agent-panel.js', 'area-panel.js', 'bible-panel.js', 'cities-box.js', 'clip-reader.js', 'edit-export.js', 'editor.js', 'faces.js', 'film-panel.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'mapload.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shoot-panel.js', 'sound-panel.js', 'src', 'versions-panel.js']);
   assert.deepEqual(vendorFiles, ['vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
@@ -37,7 +37,7 @@ test('no external urls in any shipped file we wrote (strict); vendored files are
   assert.ok(read('index.html').includes('href="https://github.com/syok-labs/syok-open-world"'));
 });
 test('the editor code makes no network calls of its own', () => {
-  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/bible-panel.js' || x === 'editor/interiors-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'site.js')) {
+  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/bible-panel.js' || x === 'editor/interiors-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/agent-panel.js' || x === 'editor/clip-reader.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'site.js')) {
     let text = read(f);
     // The recorder may load exactly one thing dynamically: the pinned, vendored Mediabunny file, by a constant path.
     if (f === 'editor/recorder.js') {
@@ -127,7 +127,7 @@ test('browser code imports pure modules from site files only', () => {
   const src = read('editor/editor.js');
   const specs = [...src.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
   assert.ok(specs.length >= 3);
-  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s === './shoot-panel.js' || s === './film-panel.js' || s === './edit-export.js' || s === './sound-panel.js' || s === './bible-panel.js' || s === './interiors-panel.js' || s === './settings-panel.js' || s === './faces.js' || s === './area-panel.js' || s === './library-panel.js' || s === './versions-panel.js' || s === './share-panel.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
+  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s === './shoot-panel.js' || s === './film-panel.js' || s === './edit-export.js' || s === './sound-panel.js' || s === './bible-panel.js' || s === './interiors-panel.js' || s === './settings-panel.js' || s === './agent-panel.js' || s === './faces.js' || s === './area-panel.js' || s === './library-panel.js' || s === './versions-panel.js' || s === './share-panel.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
   for (const f of copies) for (const m of read(f).matchAll(/from\s+'(\.[^']+)'/g)) {
     const target = new URL(m[1], new URL(f, dir)).pathname;
     assert.ok(target.includes('/site/editor/src/') && existsSync(target), `${f} imports ${m[1]}`);
@@ -307,7 +307,7 @@ test('the Film panel is wired in: mount point, editor.js mounts it, it imports o
   assert.match(read('editor/editor.js'), /mountFilmPanel\(\{ app, say \}\)/);
   assert.match(js, /getElementById\('film-panel'\)/);
   const specs = [...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
-  assert.deepEqual(specs, ['./src/film.mjs', './src/filmsend.mjs', './src/shotchecks.mjs', './src/clipupload.mjs']);
+  assert.deepEqual(specs, ['./src/film.mjs', './src/filmsend.mjs', './src/shotchecks.mjs', './src/clipcheck.mjs', './clip-reader.js', './src/clipupload.mjs']);
   assert.ok(existsSync(new URL('editor/src/film.mjs', dir)));
   assert.match(js, /'film-send', 'Send to engine', \{ disabled: true \}/);
   assert.ok(existsSync(new URL('editor/src/filmsend.mjs', dir)) && existsSync(new URL('editor/src/filmsend-alibaba.mjs', dir)));
@@ -391,4 +391,36 @@ test('the Bible panel is wired in: mount point, editor.js mounts it, it imports 
   assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/bible.mjs']);
   assert.ok(existsSync(new URL('editor/src/bible.mjs', dir)));
   assert.ok(!/three|fetch|XMLHttpRequest|WebSocket|sendBeacon|import\s*\(/.test(js.replace(/\/\/.*$/gm, '')), 'bible-panel.js: no three.js, no network');
+});
+
+test('Outside-agent control: part of Settings > Advanced, off by default, sees only the editor app (no bridge, no saved endpoints), replies only to the origin that asked', () => {
+  const js = read('editor/agent-panel.js').replace(/\/\/.*$/gm, ''), ed = read('editor/editor.js');
+  assert.match(ed, /mountSettingsPanel\(\{ say \}\);\s*mountAgentPanel\(\{ app, say \}\);/, 'mounted right after the Advanced box exists');
+  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/agentapi.mjs']);
+  assert.ok(!/SyokOpenWorldBridge|\.apiRaw|\bapi\(\s*['"`]\/|advsettings|bridge|Authorization|Bearer|accessToken|cookie/i.test(js), 'no bridge, no sign-in, no saved endpoints');
+  assert.ok(!/sessionStorage|indexedDB/.test(js));
+  assert.deepEqual([...js.matchAll(/store\.(\w+)\(/g)].map((m) => m[1]).sort(), [], 'storage goes only through the pure module (the origin list)');
+  assert.equal((js.match(/Object\.defineProperty\(window, OBJECT_NAME/g) || []).length, 1, 'the page object is made in one place only');
+  assert.match(js, /const OBJECT_NAME = 'SyokOpenWorldAgent';/);
+  assert.match(js, /ev\.source\.postMessage\(r\.message, r\.origin\)/);
+  assert.equal((js.match(/postMessage\(/g) || []).length, 1, 'one postMessage call, aimed at the asking origin');
+  assert.ok(!/['"`]\*['"`]/.test(js) && !/['"`]\*['"`]/.test(read('editor/src/agentapi.mjs')), 'no wildcard target or origin');
+  assert.match(js, /let applied = \{ enabled: false, config: loadAgentConfig\(store\) \};/, 'the on switch is never read from storage');
+  assert.match(js, /textContent: 'Outside-agent control \(off\)'/);
+  assert.match(js, /id: 'agent-apply', type: 'button', textContent: 'Apply', disabled: true/);
+  assert.match(js, /AGENT_CONSENT_TEXT/);
+  assert.ok(!/window\.SyokOpenWorldAgent\s*=|SyokOpenWorldAgent'\]\s*=/.test(read('editor/editor.js') + read('site.js') + read('bridge.js')), 'nothing outside the panel makes the page object');
+  assert.ok(existsSync(new URL('docs/agent-api.md', repo)));
+});
+test('Clip check: the Film panel reads clips through clip-reader.js, shows advice only, and never touches the send gate or the upload guard', () => {
+  const fp = read('editor/film-panel.js'), cr = read('editor/clip-reader.js').replace(/\/\/.*$/gm, '');
+  assert.deepEqual([...cr.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/clipcheck.mjs']);
+  assert.ok(!/localStorage|sessionStorage|indexedDB|\.api\(|bridge/i.test(cr), 'the clip is read on this device and kept nowhere');
+  assert.equal((cr.match(/URL\.createObjectURL\(/g) || []).length, 1); assert.equal((cr.match(/URL\.revokeObjectURL\(/g) || []).length, 1);
+  const a = fp.indexOf('function drawClipChecks'), b = fp.indexOf("clipPick.addEventListener('change'");
+  assert.ok(a > 0 && b > a);
+  assert.ok(!/gate\.|checkBlocked|overrideCheck|unstage|staged|send\.disabled|buildSendRequest/.test(fp.slice(a, b)), 'the clip check does not touch the send gate');
+  assert.match(fp, /buildStageCall\(\{ blob: lastClip\.blob \}\)/, 'the upload still goes through the guarded builder');
+  assert.match(read('editor/src/clipcheck.mjs'), /import \{ checkStage \} from '\.\/clipupload\.mjs';/);
+  for (const id of ['film-clipcheck-recorded', 'film-clipcheck-file', 'film-clipcheck-summary', 'film-clipcheck']) assert.ok(fp.includes(`'${id}'`), id);
 });
