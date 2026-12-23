@@ -11,13 +11,25 @@ export const CONSENT_TEXT = 'I understand the risks and the credit and token use
 export const defaults = () => ({ connectionsOff: false, endpoints: [] });
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
-const privateLan = (h) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
+// Only a LITERAL IPv4 address in a private range counts as "your own network" (a name like 10.evil.com never does).
+const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+export const privateLan = (h) => {
+  const m = IPV4.exec(h); if (!m) return false;
+  const o = m.slice(1).map(Number); if (o.some((n, i) => n > 255 || String(n) !== m[i + 1])) return false;
+  return o[0] === 10 || (o[0] === 192 && o[1] === 168) || (o[0] === 172 && o[1] >= 16 && o[1] <= 31);
+};
+// Characters a name must never hold: control, bidi (U+202A-202E, U+2066-2069) and line/paragraph separators (U+2028, U+2029).
+const BAD_NAME = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\u2028\u2029]/;
+// Words that say what the OFF switch really does (checked against site/bridge.js: the page's own calls go through api and apiRaw; the bridge's
+// background sign-in renewal talks to the Syok router by itself and is not touched by this switch).
+export const OFF_NOTE = "the page's own calls to Syok are blocked, but the background sign-in renewal to the Syok router may still continue";
+export const UNREADABLE_MESSAGE = 'Saved settings could not be read; connection kept off until you apply new settings';
 
 // One endpoint -> { ok: true, value, warnings } or { ok: false, error } (plain words).
 export function checkEndpoint(e) {
   if (!e || typeof e !== 'object') return { ok: false, error: 'Each endpoint needs a name, a kind and an address.' };
   const name = typeof e.name === 'string' ? e.name.trim() : '';
-  if (!name || name.length > MAX_NAME || /[\u0000-\u001f]/.test(name)) return { ok: false, error: `The name must be 1 to ${MAX_NAME} characters on one line.` };
+  if (!name || name.length > MAX_NAME || BAD_NAME.test(name)) return { ok: false, error: `The name must be 1 to ${MAX_NAME} characters on one line.` };
   if (!Object.prototype.hasOwnProperty.call(KINDS, e.kind)) return { ok: false, error: `"${name}": choose a kind (${Object.values(KINDS).join(', ')}).` };
   const raw = typeof e.url === 'string' ? e.url.trim() : '';
   if (!raw || raw.length > MAX_URL) return { ok: false, error: `"${name}": the address must be 1 to ${MAX_URL} characters.` };
@@ -28,6 +40,9 @@ export function checkEndpoint(e) {
   if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return { ok: false, error: `"${name}": use https. Plain http is only allowed for this device or your own network.` };
   if (u.username || u.password) return { ok: false, error: `"${name}": the address must not contain a user name or password. Keys never go here.` };
   if (u.search || u.hash || /[?#]/.test(raw)) return { ok: false, error: `"${name}": the address must not have a ? or # part (secrets often hide there). Keys never go here.` };
+  if (/\\/.test(raw) || /%(3f|23|40|5c)/i.test(raw)) return { ok: false, error: `"${name}": the address must not contain a backslash or an encoded ? # @ (secrets often hide there). Keys never go here.` };
+  let decoded; try { decoded = decodeURIComponent(u.pathname); } catch { decoded = u.pathname; }
+  if (decoded.split('/').some((seg) => /^sk-/i.test(seg) || /(key|token)=/i.test(seg))) return { ok: false, error: `"${name}": the address path looks like it holds a key or token. Keys never go here.` };
   const warnings = [];
   if (local) warnings.push(`"${name}" points at this device or your own network, so only you can reach it.`);
   if (u.protocol === 'http:') warnings.push(`"${name}" uses plain http: nothing sent to it is encrypted.`);
@@ -61,7 +76,7 @@ export function applyConfig(raw, { acknowledged } = {}) {
 // Plain sentences for "what Apply will change" (shown next to the tick box).
 export function describeChanges(before, after) {
   const out = [];
-  if (before.connectionsOff !== after.connectionsOff) out.push(after.connectionsOff ? 'Turn OFF the connection to Syok (words, voice and film sending stop working until you turn it on again).' : 'Turn the connection to Syok back ON.');
+  if (before.connectionsOff !== after.connectionsOff) out.push(after.connectionsOff ? 'Turn OFF the connection to Syok (words, voice and film sending stop working until you turn it on again): ' + OFF_NOTE + '.' : 'Turn the connection to Syok back ON.');
   const b = new Map(before.endpoints.map((e) => [e.name.toLowerCase(), e])), a = new Map(after.endpoints.map((e) => [e.name.toLowerCase(), e]));
   for (const [k, e] of a) {
     if (!b.has(k)) out.push(`Add ${KINDS[e.kind]} "${e.name}" at ${e.url}.`);
@@ -73,6 +88,13 @@ export function describeChanges(before, after) {
 
 export function loadConfig(storage) {
   try { const t = storage.getItem(STORE_KEY); return t ? normaliseConfig(JSON.parse(t)).config : defaults(); } catch { return defaults(); }
+}
+// Like loadConfig, but a stored text that exists and cannot be read is reported and the connection is kept OFF (never silently back on).
+export function loadConfigState(storage) {
+  let t = null;
+  try { t = storage.getItem(STORE_KEY); } catch { return { config: defaults(), unreadable: false }; }
+  if (!t) return { config: defaults(), unreadable: false };
+  try { return { config: normaliseConfig(JSON.parse(t)).config, unreadable: false }; } catch { return { config: { connectionsOff: true, endpoints: [] }, unreadable: true }; }
 }
 export function saveConfig(storage, config) {
   const { config: c } = normaliseConfig(config);
