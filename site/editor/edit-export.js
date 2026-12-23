@@ -2,7 +2,7 @@
 // The files are built here from the shoot with ./src/editexport.mjs and handed to the browser through a Blob and a temporary link: nothing is sent anywhere.
 // A cut is kept unless its camera's shot was dropped in the Film panel above. The buttons stay off until at least one cut is kept.
 // Mounts into <div id="edit-export">.
-import { EDIT_FORMATS, buildEditFile, keptCutCount } from './src/editexport.mjs';
+import { EDIT_FORMATS, buildEditFile, keptCutCount, editMediaName } from './src/editexport.mjs';
 import { soundExportOf } from './src/soundshots.mjs';
 import { shootFromWorld } from './src/recorder-ui.mjs';
 
@@ -25,16 +25,19 @@ export function mountEditExport({ app, say }) {
     root.dataset.kept = String(c.kept);
     status.textContent = c.kept < 1 ? `Nothing to export yet. ${c.error || 'Every shot is dropped.'}` : `${c.kept} kept cut${c.kept === 1 ? '' : 's'} ready to download.`;
   }
+  const clipName = () => editMediaName(document.getElementById('film-panel')?.dataset.clipName || '');   // { media, problem }: '' media = unknown, the usual default name is used
   function save(id) {
     const c = current();
     if (c.kept < 1) { say({ ok: false, message: 'There are no kept cuts to export.' }); return draw(); }
+    const m = clipName();
+    if (m.problem) { say({ ok: false, message: m.problem }); status.textContent = m.problem; return; }
     try {
-      const f = buildEditFile(c.shoot, id, { droppedCameras: c.gone, sound: c.sound });
+      const f = buildEditFile(c.shoot, id, { droppedCameras: c.gone, sound: c.sound, ...(m.media ? { media: m.media } : {}) });
       const url = URL.createObjectURL(new Blob([f.text], { type: f.mime }));
       const a = Object.assign(document.createElement('a'), { href: url, download: f.filename });
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
-      say({ ok: true, message: `Saved ${f.filename} (${c.kept} kept cut${c.kept === 1 ? '' : 's'}). Nothing was sent anywhere.` });
+      say({ ok: true, message: `Saved ${f.filename} (${c.kept} kept cut${c.kept === 1 ? '' : 's'}${m.media ? `, linked to ${m.media}` : ''}). Nothing was sent anywhere.` });
     } catch (e) { say({ ok: false, message: e.message }); }
   }
   for (const [id, b] of buttons) b.addEventListener('click', () => save(id));
