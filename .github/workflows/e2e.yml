@@ -93,6 +93,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node library.mjs
+      - name: Run Versions and takes e2e (save a version, change the world, restore, reload; no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node versions.mjs
       - name: Run Check shots e2e (camera inside a building is flagged; software GL, no network)
         working-directory: test/e2e
         env:
