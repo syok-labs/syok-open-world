@@ -21,7 +21,7 @@ const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;
 test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['area-panel.js', 'bible-panel.js', 'cities-box.js', 'edit-export.js', 'editor.js', 'faces.js', 'film-panel.js', 'guide.js', 'library-panel.js', 'mapload.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shoot-panel.js', 'sound-panel.js', 'src', 'versions-panel.js']);
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['area-panel.js', 'bible-panel.js', 'cities-box.js', 'edit-export.js', 'editor.js', 'faces.js', 'film-panel.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'mapload.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shoot-panel.js', 'sound-panel.js', 'src', 'versions-panel.js']);
   assert.deepEqual(vendorFiles, ['vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
@@ -37,7 +37,7 @@ test('no external urls in any shipped file we wrote (strict); vendored files are
   assert.ok(read('index.html').includes('href="https://github.com/syok-labs/syok-open-world"'));
 });
 test('the editor code makes no network calls of its own', () => {
-  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/bible-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'site.js')) {
+  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/bible-panel.js' || x === 'editor/interiors-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'site.js')) {
     let text = read(f);
     // The recorder may load exactly one thing dynamically: the pinned, vendored Mediabunny file, by a constant path.
     if (f === 'editor/recorder.js') {
@@ -127,7 +127,7 @@ test('browser code imports pure modules from site files only', () => {
   const src = read('editor/editor.js');
   const specs = [...src.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
   assert.ok(specs.length >= 3);
-  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s === './shoot-panel.js' || s === './film-panel.js' || s === './edit-export.js' || s === './sound-panel.js' || s === './bible-panel.js' || s === './settings-panel.js' || s === './faces.js' || s === './area-panel.js' || s === './library-panel.js' || s === './versions-panel.js' || s === './share-panel.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
+  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s === './shoot-panel.js' || s === './film-panel.js' || s === './edit-export.js' || s === './sound-panel.js' || s === './bible-panel.js' || s === './interiors-panel.js' || s === './settings-panel.js' || s === './faces.js' || s === './area-panel.js' || s === './library-panel.js' || s === './versions-panel.js' || s === './share-panel.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
   for (const f of copies) for (const m of read(f).matchAll(/from\s+'(\.[^']+)'/g)) {
     const target = new URL(m[1], new URL(f, dir)).pathname;
     assert.ok(target.includes('/site/editor/src/') && existsSync(target), `${f} imports ${m[1]}`);
@@ -372,6 +372,16 @@ test('the Sound panel is wired in: mount point, editor.js mounts it, it imports 
   assert.ok(!/three|fetch|XMLHttpRequest|WebSocket|sendBeacon|import\s*\(/.test(js.replace(/\/\/.*$/gm, '')), 'sound-panel.js: no three.js, no network');
   assert.match(js, /not wired/);
   assert.ok(!/\/v1\//.test(js) && !/new Audio|AudioContext|speechSynthesis|\.play\(/.test(js), 'the panel must not play or make sound');
+});
+
+test('interiors-panel.js: mounted from editor.js, one pure import, no three.js, no network', () => {
+  const js = read('editor/interiors-panel.js');
+  assert.match(read('index.html'), /id="interiors-panel"/);
+  assert.match(read('editor/editor.js'), /mountInteriorsPanel\(\{ app, say \}\)/);
+  assert.match(js, /getElementById\('interiors-panel'\)/);
+  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/interiors.mjs']);
+  assert.ok(existsSync(new URL('editor/src/interiors.mjs', dir)));
+  assert.ok(!/three|fetch|XMLHttpRequest|WebSocket|sendBeacon|import\s*\(/.test(js.replace(/\/\/.*$/gm, '')), 'interiors-panel.js: no three.js, no network');
 });
 test('the Bible panel is wired in: mount point, editor.js mounts it, it imports only its site copy, no network', () => {
   const js = read('editor/bible-panel.js');

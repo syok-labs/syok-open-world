@@ -1,7 +1,7 @@
 // Operation schema: words become a list of operations; each one is checked
 // before it touches a world. Unknown or malformed operations are refused.
 import { LAYERS, LABELS, validateWorld } from './world.mjs';
-import { KINDS, ALIASES, clampParams } from './kinds.mjs';
+import { KINDS, kindDef, clampParams } from './kinds.mjs';
 import { WEATHER } from './sky.mjs';
 import { makeCastMember } from './cast.mjs';
 import { FACE_DEFAULTS, FACE_FIELDS, makeFace, validateFace } from './face.mjs';
@@ -11,6 +11,7 @@ import { validateSoundItem, MAX_CUES } from './soundplan.mjs';
 import { checkBible, normalizeBible } from './bible.mjs';
 import { checkExtrusion, checkRibbon, EXTRUSION_KIND, RIBBON_KIND } from './mapitems.mjs';
 import { CREDIT_SOURCES, checkCreditCovers } from './mapplan.mjs';
+import { checkRoom, roomItems, PREFIX_RE } from './interiors.mjs';
 import { validateMaterial, MATERIAL_LAYERS, MATERIAL_NAMES } from './materials.mjs';
 
 // Each check returns true (ok), false (generic "bad fields") or a string (specific reason, fed back to the model).
@@ -18,7 +19,7 @@ import { validateMaterial, MATERIAL_LAYERS, MATERIAL_NAMES } from './materials.m
 // into it; a name that is not a parameter of the kind, or a value that is not a finite number, is REFUSED.
 // rotationY is degrees about the vertical axis; any finite number is accepted and wrapped into [0, 360).
 // set_sky: hour is clamped to 0..24, amount to 0..1, weather must be one of WEATHER.
-const kindOf = (k) => KINDS[ALIASES[k] ?? k];
+const kindOf = kindDef;
 export function checkParams(kind, params) {
   const k = kindOf(kind);
   if (!k) return `unknown kind "${kind}"`;
@@ -67,6 +68,12 @@ const checkSetSound = (o) => {
   }
   return unknownMsg(o, ['items']) || true;
 };
+// furnish_room (src/interiors.mjs): INTERNAL like set_sound, so the words feature never offers it (it is not in OP_NAMES; the Interiors panel applies it).
+// { op, prefix, origin:[x,y,z], room:{width,depth,height,style,doors,windows} }: adds walls, doors, windows and furniture to the build layer as items of existing kinds, ids prefix-1, prefix-2 ... One op = one Undo step.
+const checkFurnishRoom = (o) => unknownMsg(o, ['prefix', 'origin', 'room'])
+  || (typeof o.prefix === 'string' && PREFIX_RE.test(o.prefix) ? null : 'prefix must be lowercase letters, digits and dashes (start with a letter)')
+  || (o.origin === undefined || (Array.isArray(o.origin) && o.origin.length === 3 && o.origin.every(Number.isFinite)) ? null : 'origin must be [x,y,z] numbers')
+  || checkRoom(o.room) || true;
 // set_material (materials.mjs) is INTERNAL too (not in OP_NAMES, so the words feature and its prompt are unchanged; the object panel applies it).
 // { op, layer: ground|build, id, material: preset name | null (null removes it) }. One op = one Undo step.
 const checkSetMaterial = (o) => {
@@ -78,7 +85,7 @@ const checkSetMaterial = (o) => {
 };
 // set_bible (bible.mjs): INTERNAL like set_sound. Replaces the whole Bible (characters, locations, style) of the world file; one op = one Undo step.
 const checkSetBible = (o) => unknownMsg(o, ['bible']) || checkBible(o.bible) || true;
-const INTERNAL_OPS = { load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_bible: checkSetBible };
+const INTERNAL_OPS = { load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_bible: checkSetBible, furnish_room: checkFurnishRoom };
 // Cast and shoot operations (cast.mjs, shoot.mjs). Fields are whitelisted; values are validated by those modules when applied.
 const CAST_FIELDS = ['kind', 'label', 'position', 'heading', 'scale', 'name', 'count'];
 const CAMERA_FIELDS = ['name', 'focalLength', 'sensorWidth', 'aspect', 'aperture', 'near', 'far', 'interpolation'];
@@ -260,6 +267,14 @@ export function applyOperations(world, ops, opts = {}) {
       const ev = w.layers.events, keep = ev.items.filter((x) => !(typeof x.kind === 'string' && x.kind.startsWith('sound_')));
       for (const it of o.items) if (keep.some((x) => x.id === it.id)) throw new Error(`operation ${i}: id "${it.id}" exists`);
       ev.items = [...keep, ...o.items.map((it) => ({ ...it, label: 'hand_made', position: [0, 0, 0] }))];
+      continue;
+    }
+    if (o.op === 'furnish_room') {
+      const items = w.layers.build.items, { items: made } = roomItems(o.room, o.prefix, o.origin ?? [0, 0, 0]);
+      for (const m of made) {
+        if (items.some((x) => x.id === m.id)) throw new Error(`operation ${i}: id "${m.id}" exists`);
+        const { role, ...item } = m; items.push(item);
+      }
       continue;
     }
     if (o.op === 'set_cut_list') {
