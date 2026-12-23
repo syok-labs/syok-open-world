@@ -17,6 +17,11 @@ export const MAX_DOC_PAGES = 300;           // a PDF with more pages is refused
 export const MAX_DOCX_UNZIPPED = 100000000; // a .docx whose parts add up to more than this once unzipped is refused (zip bomb guard)
 export const MAX_DOCX_PART = 30000000;      // ... or whose main document part alone is bigger than this
 export const MAX_DOCX_ENTRIES = 5000;
+export const MAX_OCR_PAGES = 20;            // OCR (text recognition) reads at most this many PDF pages in one go
+export const MAX_OCR_BYTES = 10000000;      // ... from a file of at most this size (a PDF, or a PNG, JPEG or WebP picture)
+export const MAX_OCR_PIXELS = 50000000;     // a picture with more pixels than this (width x height, read from its header) is refused before it is decoded
+export const OCR_TIMEOUT_MS = 120000;       // one OCR action is stopped after this long
+export const OCR_ACCEPT = '.pdf,image/png,image/jpeg,image/webp';
 export const REF_ACCEPT = '.txt,.md,.markdown,.fountain,.text,.pdf,.docx,image/png,image/jpeg,image/gif,image/webp';
 
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -139,7 +144,7 @@ export function acceptExtracted(input) {
     if (typeof input.text !== 'string') return { ok: false, message: `Could not read the text of ${name}.` };
     if (input.text.length > MAX_REF_TEXT_BYTES * 4) return tooBig;
     const text = cleanText(input.text);
-    if (!text) return { ok: false, message: input.format === 'pdf' ? `${name} has no selectable text (a scanned PDF is a picture of text, and reading pictures of text is not supported).` : `${name} has no readable text.` };
+    if (!text) return { ok: false, message: input.format === 'pdf' ? `${name} has no selectable text (a scanned PDF is a picture of text: use "Read text from picture (OCR)" to read it).` : `${name} has no readable text.` };
     if (text.length > MAX_REF_TEXT_BYTES) return tooBig;
     return { ok: true, ref: { name, kind: 'text', text } };
   } catch { return { ok: false, message: 'Could not read that file.' }; }
@@ -237,4 +242,130 @@ export function addReference(list, read, claimId) {
   const next = normalizeReferences([...have, read.ref], claimId);
   if (next.length !== have.length + 1) return { ok: false, references: have, message: 'That file could not be added.' };
   return { ok: true, references: next, message: `Attached ${read.ref.name}. Not saved yet.` };
+}
+
+// ---- OCR (reading text from a scanned PDF or a picture) ----
+// The recogniser itself (site/editor/ocr.js, built on the vendored tesseract.js) lives in the page; this part is pure: it checks what goes in and what comes back,
+// and the result is an ordinary text reference with exactly the caps and checks of every other text reference (same cleaning, 100 KB, refused and never cut).
+
+// Width and height in pixels from the header of a PNG, JPEG or WebP, or null when they cannot be read. Reads only the header: nothing is decoded.
+export function imageSize(input) {
+  const b = toBytes(input);
+  if (!(b instanceof Uint8Array)) return null;
+  try {
+    const kind = sniffImage(b);
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    let w = 0, h = 0;
+    if (kind === 'image/png') {
+      if (b.length < 24 || dv.getUint32(8) !== 13 || dv.getUint32(12) !== 0x49484452) return null;   // the first chunk must be IHDR
+      w = dv.getUint32(16); h = dv.getUint32(20);
+    } else if (kind === 'image/jpeg') {
+      let p = 2;
+      while (p + 9 < b.length) {
+        if (b[p] !== 0xff) { p++; continue; }
+        const m = b[p + 1];
+        if (m === 0xff) { p++; continue; }
+        if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { p += 2; continue; }
+        const len = dv.getUint16(p + 2);
+        if (len < 2) return null;
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) { h = dv.getUint16(p + 5); w = dv.getUint16(p + 7); break; }
+        p += 2 + len;
+      }
+    } else if (kind === 'image/webp') {
+      const tag = String.fromCharCode(b[12], b[13], b[14], b[15]);
+      if (tag === 'VP8X' && b.length >= 30) { w = 1 + (b[24] | (b[25] << 8) | (b[26] << 16)); h = 1 + (b[27] | (b[28] << 8) | (b[29] << 16)); }
+      else if (tag === 'VP8L' && b.length >= 25 && b[20] === 0x2f) { const v = dv.getUint32(21, true); w = 1 + (v & 0x3fff); h = 1 + ((v >>> 14) & 0x3fff); }
+      else if (tag === 'VP8 ' && b.length >= 30 && b[23] === 0x9d && b[24] === 0x01 && b[25] === 0x2a) { w = dv.getUint16(26, true) & 0x3fff; h = dv.getUint16(28, true) & 0x3fff; }
+    }
+    return w > 0 && h > 0 ? { width: w, height: h } : null;
+  } catch { return null; }
+}
+
+// 'pdf' or 'image' when the first bytes say so (a PDF named .pdf, or a real PNG, JPEG or WebP; GIF is not read by OCR), otherwise ''.
+export function ocrKind(input) {
+  const bytes = toBytes(input?.bytes);
+  if (!(bytes instanceof Uint8Array)) return '';
+  if (documentKind({ name: input?.name, bytes }) === 'pdf') return 'pdf';
+  const m = sniffImage(bytes);
+  return m === 'image/png' || m === 'image/jpeg' || m === 'image/webp' ? 'image' : '';
+}
+
+// Page range for a PDF, typed by the person: '' (every page), '3' or '2-5'. numPages (optional) is the real page count of the PDF.
+// Returns { ok: true, from, to, count } (to is null for '' while numPages is unknown) or { ok: false, message }. At most MAX_OCR_PAGES pages.
+export function parsePageRange(text, numPages) {
+  const t = typeof text === 'string' ? text.trim() : '';
+  const known = Number.isInteger(numPages) && numPages >= 1;
+  let from = 1, to = known ? numPages : null;
+  if (t) {
+    const m = /^(\d{1,5})(?:\s*-\s*(\d{1,5}))?$/.exec(t);
+    if (!m) return { ok: false, message: 'Type the pages as a number or a range, for example 3 or 2-5.' };
+    from = Number(m[1]); to = m[2] === undefined ? from : Number(m[2]);
+    if (from < 1 || to < from) return { ok: false, message: 'The page range must start at 1 or higher and not end before it starts.' };
+  }
+  if (known && (from > numPages || to > numPages)) return { ok: false, message: `This PDF has ${numPages} page${numPages === 1 ? '' : 's'}.` };
+  if (to !== null && to - from + 1 > MAX_OCR_PAGES) return { ok: false, message: `Text recognition reads at most ${MAX_OCR_PAGES} pages at a time. Type a range of ${MAX_OCR_PAGES} pages or fewer, for example 1-${MAX_OCR_PAGES}.` };
+  if (to === null) return { ok: true, from, to, count: null };
+  return { ok: true, from, to, count: to - from + 1 };
+}
+
+const OCR_FAILURES = Object.freeze({
+  timeout: () => `Reading the text took longer than ${OCR_TIMEOUT_MS / 1000} seconds, so it was stopped. Try fewer pages or a smaller picture.`,
+  password: (n) => `${n} is password-protected. Remove the password first.`,
+  too_many_pages: () => `Text recognition reads at most ${MAX_OCR_PAGES} pages at a time. Type a range of ${MAX_OCR_PAGES} pages or fewer, for example 1-${MAX_OCR_PAGES}.`,
+  image_too_big: (n) => `${n} has too many pixels to read (over ${MAX_OCR_PIXELS / 1000000} million). Shrink it first.`,
+  engine: () => 'The text recognition engine could not start in this browser.',
+});
+
+// Checks what the recogniser handed back and turns it into an ordinary text reference: { ok: true, ref: { name, kind: 'text', text } } or { ok: false, message }.
+// input: { name, kind: 'pdf' | 'image', text, from?, to?, overLimit? }. The text is cleaned exactly like a text file and held to the same cap: refused when longer, never cut. Never throws.
+export function acceptOcr(input) {
+  try {
+    const base = cleanName(input?.name) || 'reference';
+    const pdf = input?.kind === 'pdf';
+    if (!pdf && input?.kind !== 'image') return { ok: false, message: `${base}: unknown file type.` };
+    const okPage = (n) => Number.isInteger(n) && n >= 1 && n <= 99999;
+    const ranged = pdf && okPage(input.from) && okPage(input.to) && input.to >= input.from && input.to - input.from + 1 <= MAX_OCR_PAGES;
+    if (pdf && (input.from !== undefined || input.to !== undefined) && !ranged) return { ok: false, message: `${base}: the recogniser returned a bad page range.` };
+    const suffix = ranged ? (input.from === input.to ? ` (OCR p${input.from})` : ` (OCR p${input.from}-${input.to})`) : ' (OCR)';
+    const name = cleanName(input.name, Math.max(1, MAX_REF_NAME - suffix.length)) + suffix;
+    const tooBig = { ok: false, message: `${name} has too much text: a reference can hold at most ${MAX_REF_TEXT_BYTES} characters of text. Read fewer pages.` };
+    if (input.overLimit === true) return tooBig;
+    if (typeof input.text !== 'string') return { ok: false, message: `Could not read any text from ${base}.` };
+    if (input.text.length > MAX_REF_TEXT_BYTES * 4) return tooBig;
+    const text = cleanText(input.text);
+    if (!text) return { ok: false, message: `No text could be read from ${base}. The picture may be too small, too blurry or not in English.` };
+    if (text.length > MAX_REF_TEXT_BYTES) return tooBig;
+    return { ok: true, ref: { name, kind: 'text', text } };
+  } catch { return { ok: false, message: 'Could not read that file.' }; }
+}
+
+// Reads text from a scanned PDF or a PNG, JPEG or WebP picture the person chose. input: { name, type, bytes, pages (the typed page range, PDF only) }.
+// recognize(kind, bytes, { range }) is given by the page (the vendored tesseract.js) and resolves { text, from?, to?, overLimit? }; it may reject with an Error whose .code is
+// 'timeout', 'password', 'range' (its message says why), 'too_many_pages', 'image_too_big', 'engine' or anything else (said as "could not be read"). Never throws.
+export async function readOcrReference(input, recognize) {
+  try {
+    const name = cleanName(input?.name) || 'reference';
+    const bytes = toBytes(input?.bytes);
+    if (!(bytes instanceof Uint8Array)) return { ok: false, message: 'Could not read that file.' };
+    if (bytes.length === 0) return { ok: false, message: `${name} is empty.` };
+    const kind = ocrKind({ name: input.name, bytes });
+    if (!kind) return { ok: false, message: `${name}: text recognition reads a scanned PDF or a PNG, JPEG or WebP picture.` };
+    if (bytes.length > MAX_OCR_BYTES) return { ok: false, message: `${name} is too big: a file for text recognition can be at most ${Math.round(MAX_OCR_BYTES / 1000000)} MB.` };
+    let range = null;
+    if (kind === 'pdf') { range = parsePageRange(input.pages); if (!range.ok) return { ok: false, message: range.message }; }
+    else {
+      const size = imageSize(bytes);
+      if (!size) return { ok: false, message: `${name} is not a readable picture.` };
+      if (size.width * size.height > MAX_OCR_PIXELS) return { ok: false, message: OCR_FAILURES.image_too_big(name) };
+    }
+    if (typeof recognize !== 'function') return { ok: false, message: 'Could not read that file.' };
+    let out;
+    try { out = await recognize(kind, bytes, { range: range ? { from: range.from, to: range.to } : null }); } catch (e) {
+      const code = e && typeof e === 'object' ? e.code : '';
+      if (code === 'range' && typeof e.message === 'string' && e.message.length < 200) return { ok: false, message: e.message };   // the page range does not fit the real PDF: the message comes from parsePageRange
+      const f = OCR_FAILURES[code];
+      return { ok: false, message: f ? f(name) : `Could not read the text of ${name}.` };
+    }
+    return acceptOcr({ name: input.name, kind, text: out?.text, from: out?.from, to: out?.to, overLimit: out?.overLimit });
+  } catch { return { ok: false, message: 'Could not read that file.' }; }
 }
