@@ -48,8 +48,8 @@ test('params clamp to documented ranges; unknown kind throws', () => {
   assert.throws(() => buildKind('nonexistent'));
   assert.ok(buildKind('building').length > 0);
 });
-test('exactly 14 templates, each validates, round-trips, has unique ids and only known kinds', () => {
-  assert.equal(TEMPLATE_NAMES.length, 14);
+test('exactly 18 templates, each validates, round-trips, has unique ids and only known kinds', () => {
+  assert.equal(TEMPLATE_NAMES.length, 18);
   for (const n of TEMPLATE_NAMES) {
     const w = buildTemplate(n);
     assert.deepEqual(validateWorld(w), []);

@@ -165,7 +165,7 @@ test('page text is honest: no build-from-words claim, no old Phase 1 note, no di
   assert.ok(!/Describe a place/i.test(h));
   assert.match(h, /needs a signed-in Syok account/);
   assert.ok(!/not available yet/.test(h));
-  assert.match(h, /fourteen templates/);
+  assert.match(h, /eighteen templates/);
 });
 test('dark default and light toggle', () => {
   const h = read('index.html');

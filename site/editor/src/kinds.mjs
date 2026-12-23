@@ -202,6 +202,53 @@ def('swing_set', 'Swing set: frame, top bar and two swings.', [P('width', 1.5, 3
     return parts; }, true);
 export const EXTRA_KIND_NAMES = Object.freeze(['fountain', 'gazebo', 'picnic_table', 'bus_stop', 'traffic_light', 'pallet_rack', 'crate_stack', 'forklift', 'statue', 'swing_set']);
 
+// Ten more hidden kinds for film sets, game levels, planners and event simulation (src/templates.mjs: concert_stage, outdoor_market, construction_site, festival_grounds).
+// Same rules as above: hidden, so the words prompt is unchanged. Every part is above the ground and inside BOUND at any clamped params. Solid or passable is decided in src/shotchecks.mjs.
+def('stage', 'Concert stage: raised deck, tall back wall, front steps and two speaker boxes.', [P('width', 4, 12, 40), P('depth', 3, 8, 20), P('height', 0.5, 1.2, 3)],
+  (p) => [box(p.width, p.height, p.depth, 0, 0, 0, C.dark), box(p.width, 3.5, 0.2, 0, p.height, -p.depth / 2 + 0.1, C.dark),
+    box(0.8, 1.6, 0.8, -p.width / 2 + 0.6, p.height, p.depth / 2 - 0.8, C.metal), box(0.8, 1.6, 0.8, p.width / 2 - 0.6, p.height, p.depth / 2 - 0.8, C.metal),
+    box(Math.min(2, p.width / 2), p.height / 2, 0.6, 0, 0, p.depth / 2 + 0.3, C.stone)], true);
+def('truss', 'Lighting truss: open box frame with four rails and uprights.', [P('length', 2, 8, 40), P('height', 1, 4, 12)],
+  (p) => { const n = Math.max(1, Math.round(p.length / 2)); const parts = [];
+    for (const sz of [-1, 1]) { parts.push(box(p.length, 0.06, 0.06, 0, 0.03, sz * 0.15, C.metal), box(p.length, 0.06, 0.06, 0, p.height - 0.09, sz * 0.15, C.metal));
+      for (let i = 0; i <= n; i++) parts.push(box(0.05, p.height, 0.05, -p.length / 2 + (i * p.length) / n, 0, sz * 0.15, C.metal)); }
+    return parts; }, true);
+def('speaker_stack', 'Speaker stack: subwoofer, mid box and top box.', [P('width', 0.6, 1, 2), P('height', 1, 2.2, 4)],
+  (p) => { const d = p.width * 0.8; return [box(p.width, p.height * 0.45, d, 0, 0, 0, C.dark), box(p.width * 0.9, p.height * 0.3, d * 0.9, 0, p.height * 0.45, 0, C.dark), box(p.width * 0.8, p.height * 0.25, d * 0.8, 0, p.height * 0.75, 0, C.metal)]; }, true);
+def('tent_marquee', 'Open marquee: four poles, side beams and a wide pyramid roof, open on all sides.', [P('width', 3, 6, 20), P('depth', 3, 6, 20), P('height', 2.2, 3, 5)],
+  (p) => { const parts = [cone(Math.hypot(p.width, p.depth), 1.5, 0, p.height, 0, C.white), box(p.width, 0.1, 0.1, 0, p.height - 0.1, p.depth / 2 - 0.05, C.metal), box(p.width, 0.1, 0.1, 0, p.height - 0.1, -p.depth / 2 + 0.05, C.metal)];
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(cyl(0.12, p.height, sx * (p.width / 2 - 0.1), 0, sz * (p.depth / 2 - 0.1), C.metal));
+    return parts; }, true);
+def('barrier_fence', 'Crowd barrier: two rails on uprights with feet, open between the rails.', [P('length', 1, 2.5, 12), P('height', 0.8, 1.1, 1.5)],
+  (p) => { const n = Math.max(2, Math.ceil(p.length / 1.25) + 1); const parts = [box(p.length, 0.05, 0.05, 0, p.height - 0.05, 0, C.metal), box(p.length, 0.05, 0.05, 0, p.height * 0.5, 0, C.metal)];
+    for (let i = 0; i < n; i++) { const x = -p.length / 2 + 0.025 + (i * (p.length - 0.05)) / (n - 1); parts.push(box(0.05, p.height, 0.05, x, 0, 0, C.metal), box(0.05, 0.05, 0.5, x, 0, 0, C.metal)); }
+    return parts; }, true);
+def('food_stall', 'Food stall: counter at the front (+z), back and side walls, red roof and goods on the counter.', [P('width', 1.5, 3, 6), P('depth', 1.2, 2, 4), P('height', 2, 2.4, 3.2)],
+  (p) => [box(p.width, 0.9, 0.7, 0, 0, p.depth / 2 - 0.35, C.wood), box(p.width, p.height, 0.1, 0, 0, -p.depth / 2 + 0.05, C.white),
+    box(0.1, p.height, p.depth, -p.width / 2 + 0.05, 0, 0, C.white), box(0.1, p.height, p.depth, p.width / 2 - 0.05, 0, 0, C.white),
+    box(p.width + 0.4, 0.1, p.depth + 0.6, 0, p.height, 0.2, C.red), box(p.width * 0.5, 0.3, 0.4, 0, 0.9, p.depth / 2 - 0.35, C.yellow)], true);
+def('scaffolding', 'Scaffolding: open frame of uprights, side ledgers and boarded decks every two metres.', [P('width', 2, 4, 20), P('height', 2, 6, 20), P('depth', 1, 1.5, 3)],
+  (p) => { const n = Math.max(1, Math.round(p.width / 2)), lv = Math.max(1, Math.floor(p.height / 2)); const parts = [];
+    for (let i = 0; i <= n; i++) for (const sz of [-1, 1]) parts.push(box(0.1, p.height, 0.1, -p.width / 2 + (i * p.width) / n, 0, sz * (p.depth / 2 - 0.05), C.metal));
+    for (let k = 0; k < lv; k++) { const y = ((k + 1) * p.height) / lv - 0.1;
+      parts.push(box(p.width, 0.1, p.depth, 0, y, 0, C.wood), box(p.width, 0.06, 0.06, 0, y - 0.9, p.depth / 2 - 0.05, C.metal), box(p.width, 0.06, 0.06, 0, y - 0.9, -p.depth / 2 + 0.05, C.metal)); }
+    return parts; }, true);
+def('shipping_pallet', 'Shipping pallet with runners, a deck and a wrapped load.', [P('width', 0.8, 1.2, 2), P('loadHeight', 0.3, 1, 2.5)],
+  (p) => { const d = p.width * 0.83; const parts = [box(p.width, 0.04, d, 0, 0.11, 0, C.wood), box(p.width * 0.95, p.loadHeight, d * 0.95, 0, 0.15, 0, C.sand)];
+    for (const z of [-d / 2 + 0.05, 0, d / 2 - 0.05]) parts.push(box(p.width, 0.1, 0.1, 0, 0, z, C.wood));
+    return parts; }, true);
+def('market_table', 'Market table with a cloth front, four legs and two piles of goods.', [P('width', 1, 2, 4), P('depth', 0.6, 1, 1.6), P('height', 0.7, 0.9, 1.1)],
+  (p) => { const parts = [box(p.width, 0.05, p.depth, 0, p.height - 0.05, 0, C.wood), box(p.width + 0.04, 0.3, 0.03, 0, p.height - 0.35, p.depth / 2 + 0.02, C.white),
+    box(p.width * 0.3, 0.15, p.depth * 0.5, -p.width * 0.25, p.height, 0, C.red), box(p.width * 0.25, 0.2, p.depth * 0.5, p.width * 0.2, p.height, 0, C.leaf)];
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(box(0.05, p.height - 0.05, 0.05, sx * (p.width / 2 - 0.05), 0, sz * (p.depth / 2 - 0.05), C.dark));
+    return parts; }, true);
+def('tram_stop', 'Tram stop: low platform, glass back, roof on two posts, bench, kerb stripe and a stop sign.', [P('length', 3, 6, 12), P('height', 2.4, 2.8, 3.5)],
+  (p) => [box(p.length, 0.3, 2.4, 0, 0, 0, C.stone), box(p.length, p.height * 0.7, 0.05, 0, 0.3, -0.7, C.glass), box(p.length + 0.2, 0.1, 1.6, 0, 0.3 + p.height, 0, C.metal),
+    box(0.1, p.height, 0.1, -p.length / 2 + 0.05, 0.3, 0.6, C.metal), box(0.1, p.height, 0.1, p.length / 2 - 0.05, 0.3, 0.6, C.metal),
+    box(p.length * 0.4, 0.08, 0.4, 0, 0.75, -0.45, C.wood), box(p.length, 0.02, 0.2, 0, 0.3, 1.1, C.yellow),
+    cyl(0.08, p.height + 0.2, p.length / 2 + 0.4, 0.3, 0.5, C.dark), box(0.5, 0.5, 0.05, p.length / 2 + 0.4, p.height + 0.2, 0.5, C.blue)], true);
+export const MORE_KIND_NAMES = Object.freeze(['stage', 'truss', 'speaker_stack', 'tent_marquee', 'barrier_fence', 'food_stall', 'scaffolding', 'shipping_pallet', 'market_table', 'tram_stop']);
+
 export const KIND_NAMES = Object.keys(KINDS);
 // Names already used elsewhere in the repo that are not parametric kinds themselves.
 export const ALIASES = { building: 'house' };

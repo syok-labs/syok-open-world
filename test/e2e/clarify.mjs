@@ -57,10 +57,10 @@ const steps = [
     assert.equal(await page.locator("#nl-clarify").isHidden(), true);
     assert.match(await lastRequest(page), /Request: add a lighthouse on the left$/);
   } },
-  { name: "the four new templates are in the picker and each starts and draws shapes", async run({ page, assert }) {
+  { name: "the eight new templates are in the picker and each starts and draws shapes", async run({ page, assert }) {
     await page.waitForFunction(() => /^Done:/.test(document.getElementById("nl-status").textContent));
-    assert.equal(await page.locator("#template option").count(), 14);
-    for (const id of ["street_scene", "village_square", "warehouse_yard", "city_park"]) {
+    assert.equal(await page.locator("#template option").count(), 18);
+    for (const id of ["street_scene", "village_square", "warehouse_yard", "city_park", "concert_stage", "outdoor_market", "construction_site", "festival_grounds"]) {
       await page.selectOption("#template", id); await page.click("#start-template");
       assert.match(await page.locator("#status").innerText(), /Started from/);
       assert.ok(await shapes(page) > 60, `${id}: ${await shapes(page)} shapes`);
