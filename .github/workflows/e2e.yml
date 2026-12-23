@@ -148,6 +148,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node bible-ref.mjs
+      - name: Run Bible PDF and Word e2e (small generated PDF and docx, text read in the page, libraries loaded only on use, refusals, one undo step, reload, zero outside requests)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node bible-docs.mjs
       - name: Run Check this clip e2e (clips made in the page and the real recorded clip, length, size, black and frozen frames, advice only, zero outside requests; software GL)
         working-directory: test/e2e
         env:
