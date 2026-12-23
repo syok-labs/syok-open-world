@@ -6,7 +6,8 @@
 // is untouched and is only ASKED here, so a file it would refuse is reported, never let through.
 // The numbers in LIMITS are STARTING VALUES from common practice: tighten them, never loosen them to make a clip pass. They were measured against real H.264 clips made with ffmpeg
 // (docs/threshold-measurements.md, pinned by test/threshold-measurements.test.mjs): none was changed. No clip made by a real video model was available, so the black and frozen limits
-// are still unproven on that kind of footage; the document lists the cases to look at first.
+// are still unproven on that kind of footage; the document lists the cases to look at first. The two false alarms it found (a still scene with a small moving thing read frozen; a dark scene with a lit thing read black)
+// were fixed by the METHOD, not by a number: the frozen rule also looks at the largest change in any one block and the black rule also looks at the brightest 0.1% of the picture.
 import { checkStage } from './clipupload.mjs';
 import { shotsOf, cuesInShot } from './soundshots.mjs';
 
