@@ -340,8 +340,9 @@ export function acceptOcr(input) {
 }
 
 // Reads text from a scanned PDF or a PNG, JPEG or WebP picture the person chose. input: { name, type, bytes, pages (the typed page range, PDF only) }.
-// recognize(kind, bytes, { range }) is given by the page (the vendored tesseract.js) and resolves { text, from?, to?, overLimit? }; it may reject with an Error whose .code is
+// recognize(kind, bytes, { range, lang }) is given by the page (the vendored tesseract.js) and resolves { text, from?, to?, overLimit? }; it may reject with an Error whose .code is
 // 'timeout', 'password', 'range' (its message says why), 'too_many_pages', 'image_too_big', 'engine' or anything else (said as "could not be read"). Never throws.
+export const OCR_LANGS = Object.freeze(['eng', 'chi_sim']);   // English (default) and Simplified Chinese; anything else is refused
 export async function readOcrReference(input, recognize) {
   try {
     const name = cleanName(input?.name) || 'reference';
@@ -351,6 +352,8 @@ export async function readOcrReference(input, recognize) {
     const kind = ocrKind({ name: input.name, bytes });
     if (!kind) return { ok: false, message: `${name}: text recognition reads a scanned PDF or a PNG, JPEG or WebP picture.` };
     if (bytes.length > MAX_OCR_BYTES) return { ok: false, message: `${name} is too big: a file for text recognition can be at most ${Math.round(MAX_OCR_BYTES / 1000000)} MB.` };
+    const lang = input?.lang === undefined || input.lang === '' ? 'eng' : input.lang;
+    if (!OCR_LANGS.includes(lang)) return { ok: false, message: 'Choose English or Simplified Chinese for text recognition.' };
     let range = null;
     if (kind === 'pdf') { range = parsePageRange(input.pages); if (!range.ok) return { ok: false, message: range.message }; }
     else {
@@ -360,7 +363,7 @@ export async function readOcrReference(input, recognize) {
     }
     if (typeof recognize !== 'function') return { ok: false, message: 'Could not read that file.' };
     let out;
-    try { out = await recognize(kind, bytes, { range: range ? { from: range.from, to: range.to } : null }); } catch (e) {
+    try { out = await recognize(kind, bytes, { range: range ? { from: range.from, to: range.to } : null, lang }); } catch (e) {
       const code = e && typeof e === 'object' ? e.code : '';
       if (code === 'range' && typeof e.message === 'string' && e.message.length < 200) return { ok: false, message: e.message };   // the page range does not fit the real PDF: the message comes from parsePageRange
       const f = OCR_FAILURES[code];

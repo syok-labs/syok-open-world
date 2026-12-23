@@ -168,6 +168,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node bible-ocr.mjs
+      - name: Run Bible OCR Simplified Chinese e2e (Chinese file fetched only when picked, Chinese and mixed text read with accuracy floors, English regression, zero outside requests)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node bible-ocr-chinese.mjs
       - name: Run Check this clip e2e (clips made in the page and the real recorded clip, length, size, black and frozen frames, advice only, zero outside requests; software GL)
         working-directory: test/e2e
         env:

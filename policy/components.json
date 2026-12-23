@@ -10,6 +10,7 @@
     {"name": "google-gnm", "kind": "model", "licence": "Apache-2.0", "version": "4.0", "note": "GNM Head by Google LLC: JavaScript port and converted weights in site/vendor/gnm (policy/vendor.json), credit in NOTICE"},
     { "name": "tesseract.js", "kind": "library", "licence": "Apache-2.0", "version": "7.0.0", "note": "OCR engine API and worker, vendored unchanged in site/vendor/tesseract (policy/vendor.json); loaded only when the person presses Read text from picture (OCR) in the Bible panel" },
     { "name": "tesseract.js-core", "kind": "library", "licence": "Apache-2.0", "version": "7.0.0", "note": "Tesseract compiled to WebAssembly (SIMD, LSTM only), vendored unchanged in site/vendor/tesseract; contains Leptonica and image libraries, see NOTICE" },
-    { "name": "tessdata-fast-eng", "kind": "model", "licence": "Apache-2.0", "version": "4.0.0-fast@87416418", "note": "official Tesseract fast English language model (4.1 MB), vendored unchanged in site/vendor/tesseract" }
+    { "name": "tessdata-fast-eng", "kind": "model", "licence": "Apache-2.0", "version": "4.0.0-fast@87416418", "note": "official Tesseract fast English language model (4.1 MB), vendored unchanged in site/vendor/tesseract" },
+    { "name": "tessdata-fast-chi-sim", "kind": "model", "licence": "Apache-2.0", "version": "4.0.0-fast@87416418", "note": "official Tesseract fast Simplified Chinese language model (2.5 MB), vendored unchanged in site/vendor/tesseract; fetched only when the person picks Simplified Chinese in the Bible OCR panel" }
   ]
 }

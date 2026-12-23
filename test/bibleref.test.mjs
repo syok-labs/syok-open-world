@@ -328,7 +328,14 @@ test('the page range is passed to the recogniser for a PDF (null for a picture)'
   const seen = [];
   const ocr = async (kind, bytes, opts) => { seen.push([kind, opts]); return { text: 'x', from: 1, to: 1 }; };
   await readOcrReference({ name: 'a.pdf', bytes: SCAN_PDF, pages: '2-4' }, ocr); await readOcrReference({ name: 'a.pdf', bytes: SCAN_PDF }, ocr); await readOcrReference({ name: 'a.png', bytes: pngOf(5, 5), pages: '9' }, ocr);
-  assert.deepEqual(seen, [['pdf', { range: { from: 2, to: 4 } }], ['pdf', { range: { from: 1, to: null } }], ['image', { range: null }]]);
+  assert.deepEqual(seen, [['pdf', { range: { from: 2, to: 4 }, lang: 'eng' }], ['pdf', { range: { from: 1, to: null }, lang: 'eng' }], ['image', { range: null, lang: 'eng' }]]);
+});
+test('the OCR language: English by default, Simplified Chinese when asked, anything else refused before the recogniser runs', async () => {
+  const seen = []; const ocr = async (kind, bytes, opts) => { seen.push(opts.lang); return { text: 'x', from: 1, to: 1 }; };
+  await readOcrReference({ name: 'a.png', bytes: pngOf(5, 5), lang: 'chi_sim' }, ocr); await readOcrReference({ name: 'a.png', bytes: pngOf(5, 5), lang: '' }, ocr); await readOcrReference({ name: 'a.png', bytes: pngOf(5, 5), lang: 'eng' }, ocr);
+  assert.deepEqual(seen, ['chi_sim', 'eng', 'eng']);
+  for (const bad of ['fra', '../x', 'eng+chi_sim', 'chi_sim+eng', 5, null, {}]) { const r = await readOcrReference({ name: 'a.png', bytes: pngOf(5, 5), lang: bad }, ocr); assert.equal(r.ok, false, String(bad)); assert.match(r.message, /English or Simplified Chinese/); }
+  assert.equal(seen.length, 3, 'the recogniser never ran for a refused language');
 });
 test('recogniser failures are said in plain words, with no internal text: timeout (120 s), password, range, too many pages, a huge picture, engine start, anything else', async () => {
   const fail = async (e, re) => { const r = await readOcrReference({ name: 'a.pdf', bytes: SCAN_PDF }, async () => { throw e; }); assert.equal(r.ok, false); assert.match(r.message, re); assert.ok(!/at .*\.(m?js)|Error:|undefined/.test(r.message), r.message); };
