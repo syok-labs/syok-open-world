@@ -11,6 +11,7 @@ import { mountGuide } from './guide.js';
 import { mountShootPanel } from './shoot-panel.js';
 import { mountFilmPanel } from './film-panel.js';
 import { mountSoundPanel } from './sound-panel.js';
+import { mountEditExport } from './edit-export.js';
 import { mountSettingsPanel } from './settings-panel.js';
 import { isPanelItem } from './src/editor/shoot-panel.mjs';
 import { mountRecorder } from './recorder.js';
@@ -198,6 +199,7 @@ if (!renderer) {
   scene.userData.beforeRecord = () => (app.needsHeads() ? faces.ensure() : null); // heads must be real before frames are drawn
   mountFilmPanel({ app, say });
   mountSoundPanel({ app, say });
+  mountEditExport({ app, say });
   mountSettingsPanel({ say });
   mountRecorder({ app, scene });
   const resize = () => { renderer.setSize(W(), H(), false); camera.aspect = W() / H(); camera.updateProjectionMatrix(); };

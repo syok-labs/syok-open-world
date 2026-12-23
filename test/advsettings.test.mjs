@@ -51,3 +51,41 @@ test('save and load round trip; broken or hostile stored text falls back to the 
   assert.equal(saveConfig({ getItem() {}, setItem() { throw new Error('blocked'); } }, defaults()), false);
   assert.throws(() => saveConfig(s, { connectionsOff: false, endpoints: [ep({ url: 'https://u:p@x.example.com' })] }));
 });
+
+import { loadConfigState, UNREADABLE_MESSAGE, OFF_NOTE, privateLan } from '../src/advsettings.mjs';
+
+test('own network means a literal private IPv4 address, never a host NAME that starts like one', () => {
+  for (const url of ['http://10.evil.com', 'http://192.168.evil.com', 'http://172.16.evil.com', 'http://10.0.0.1.evil.com', 'http://10.evil.com:8080/x']) assert.equal(checkEndpoint(ep({ url })).ok, false, url);
+  for (const h of ['10.evil.com', '192.168.evil.com', '172.20.x.com', '11.0.0.1', '172.15.0.1', '172.32.0.1', '192.169.0.1', '1.2.3', '']) assert.equal(privateLan(h), false, h);
+  for (const h of ['10.0.0.1', '10.255.255.255', '192.168.0.1', '172.16.0.1', '172.31.255.255']) assert.equal(privateLan(h), true, h);
+  assert.equal(checkEndpoint(ep({ url: 'http://[::1]:8080' })).ok, true);
+  assert.equal(checkEndpoint(ep({ url: 'https://10.evil.com' })).ok, true);   // https to a name is fine, it is just not "own network"
+  assert.equal(checkEndpoint(ep({ url: 'https://10.evil.com' })).warnings.length, 0);
+});
+test('paths with encoded ? # @ or a backslash are refused', () => {
+  for (const url of ['https://x.example.com/a%3Fkey', 'https://x.example.com/a%3fb', 'https://x.example.com/a%23b', 'https://x.example.com/a%40b', 'https://x.example.com/a%5Cb', 'https://x.example.com/a%5cb', 'https://x.example.com\\evil', 'https://x.example.com/a\\b']) assert.equal(checkEndpoint(ep({ url })).ok, false, url);
+});
+test('names with control, bidi or line/paragraph separator characters are refused', () => {
+  for (const c of ['\u0007', '\u007f', '\u0085', '\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2066', '\u2067', '\u2068', '\u2069', '\u2028', '\u2029']) assert.equal(checkEndpoint(ep({ name: 'My' + c + 'Modal' })).ok, false, JSON.stringify(c));
+  assert.equal(checkEndpoint(ep({ name: 'Mon GPU 1' })).ok, true);
+});
+test('paths that look like secrets are refused (sk- segments, key= or token=)', () => {
+  for (const url of ['https://x.example.com/sk-abc123', 'https://x.example.com/v1/SK-abc', 'https://x.example.com/a/key=abc', 'https://x.example.com/token=abc', 'https://x.example.com/a/api_key=1', 'https://x.example.com/a%2Fb/token%3Dabc']) assert.equal(checkEndpoint(ep({ url })).ok, false, url);
+  for (const url of ['https://x.example.com/v1', 'https://x.example.com/ask-me', 'https://x.example.com/monkey']) assert.equal(checkEndpoint(ep({ url })).ok, true, url);
+});
+test('a stored text that cannot be read keeps the connection OFF and says why; absent or good text is unchanged', () => {
+  const s = memory();
+  assert.deepEqual(loadConfigState(s), { config: defaults(), unreadable: false });
+  s.m.set(STORE_KEY, '{not json');
+  const r = loadConfigState(s); assert.equal(r.unreadable, true); assert.deepEqual(r.config, { connectionsOff: true, endpoints: [] });
+  s.m.set(STORE_KEY, JSON.stringify({ connectionsOff: false, endpoints: [ep({ url: 'https://x.example.com/?key=1' })] }));
+  assert.equal(loadConfigState(s).config.connectionsOff, true);
+  s.m.set(STORE_KEY, JSON.stringify({ connectionsOff: 'no' })); assert.equal(loadConfigState(s).unreadable, true);
+  saveConfig(s, { connectionsOff: false, endpoints: [ep()] }); assert.deepEqual(loadConfigState(s), { config: { connectionsOff: false, endpoints: [ep()] }, unreadable: false });
+  assert.deepEqual(loadConfigState({ getItem() { throw new Error('blocked'); } }), { config: defaults(), unreadable: false });
+  assert.equal(UNREADABLE_MESSAGE, 'Saved settings could not be read; connection kept off until you apply new settings');
+});
+test('the OFF wording says the page\'s own calls stop while background renewal to the router may continue', () => {
+  assert.match(OFF_NOTE, /own calls/); assert.match(OFF_NOTE, /background/); assert.match(OFF_NOTE, /may still continue/);
+  assert.ok(describeChanges({ connectionsOff: false, endpoints: [] }, { connectionsOff: true, endpoints: [] })[0].includes(OFF_NOTE));
+});

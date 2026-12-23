@@ -98,6 +98,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node level.mjs
+      - name: Run Edit export e2e (EDL, OTIO and Final Cut XML downloads, dropped shot left out, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node editexport.mjs
       - name: Run Settings > Advanced e2e (risk box gate, connection switch, endpoint checks, no secret stored, no network)
         working-directory: test/e2e
         env:
