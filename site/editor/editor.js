@@ -16,6 +16,7 @@ import { mountInteriorsPanel } from './interiors-panel.js';
 import { mountBiblePanel } from './bible-panel.js';
 import { mountEditExport } from './edit-export.js';
 import { mountSettingsPanel } from './settings-panel.js';
+import { mountAgentPanel } from './agent-panel.js';
 import { isPanelItem } from './src/editor/shoot-panel.mjs';
 import { mountRecorder } from './recorder.js';
 import { createFaces } from './faces.js';
@@ -209,6 +210,7 @@ if (!renderer) {
   mountBiblePanel({ app, say });
   mountEditExport({ app, say });
   mountSettingsPanel({ say });
+  mountAgentPanel({ app, say });
   mountRecorder({ app, scene });
   const resize = () => { renderer.setSize(W(), H(), false); camera.aspect = W() / H(); camera.updateProjectionMatrix(); };
   window.addEventListener('resize', resize);
