@@ -30,6 +30,7 @@ export const PASSABLE_KINDS = Object.freeze(['gazebo', 'bus_stop', 'swing_set'])
 export const SOLID_KINDS = Object.freeze(['tree', 'rock', 'car', 'boat', 'tent', 'container', 'wall', 'column', 'bush', 'bench', 'lamp_post', ...EXTRA_SOLID, ...FURNITURE_KINDS]);
 export const RULES = Object.freeze(['camera_inside_solid', 'path_through_geometry', 'subject_in_frame', 'shot_length', 'lens_range', 'cut_jump', 'camera_speed']);
 const STEP = 0.1, MAX_SAMPLES = 600;
+const BODY_POINTS = [0.9, 0.5, 0.25];   // fractions of a subject's height tested for being in frame
 const r1 = (v) => Math.round(v * 10) / 10;
 const res = (rule, ok, message, severity = 'warn') => ({ ok, rule, message, severity });
 
@@ -100,7 +101,9 @@ export function runShotChecks({ world, shot, engine, limits = {}, maxClipSeconds
     for (const m of plan) {
       const h = (SUBJECT_HEIGHT[m.kind] ?? 1.7) * (m.scale ?? 1);
       let n = 0;
-      for (const s of S) { const p = poseAt(m, s.t).position, pr = project(s, [p[0], p[1] + h / 2, p[2]]); if (pr && Math.abs(pr.x) <= 1 && Math.abs(pr.y) <= 1) n++; }
+      // MEASURED (docs/threshold-measurements.md): testing only the middle of the body called the starter shoot's own close-up (85 mm at 3.4 m, aimed at the head) "nobody in frame" and blocked it,
+      // on every template. A subject is in frame when its head, middle or knees (0.9, 0.5 and 0.25 of its height) is.
+      for (const s of S) { const p = poseAt(m, s.t).position; if (BODY_POINTS.some((f) => { const pr = project(s, [p[0], p[1] + h * f, p[2]]); return pr && Math.abs(pr.x) <= 1 && Math.abs(pr.y) <= 1; })) n++; }
       const frac = n / S.length;
       if (!best || frac > best.frac) best = { frac, m };
     }
