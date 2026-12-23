@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { castList, cameraList, previewDuration, addCastOps, removeCastOps, buildCastPlan, poseAt, routeOf, addWaypointOps, removeLastWaypointOps, clearRouteOps, setSpeedOps, DEFAULT_SPEED, MAX_CROWD, MAX_SPEED, MAX_POINTS, addCameraOps, removeCameraOps, keyframeOps, cameraViews, cutRows, cutOps } from './src/editor/shoot-panel.mjs';
 
 import { checkShots, summarise } from './src/shotcheck.mjs';
+import { animatePose, poseAngles, phaseOf } from './src/animate.mjs';
 import { addFacePersonOps, BODY_HEIGHT, BODY_WIDTH, BODY_COLOUR, NECK_Y, HEAD_CENTRE, DEFAULT_SKIN } from './src/face.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -68,6 +69,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   scene.add(castGroup, helperGroup);
   const capsule = new THREE.CapsuleGeometry(RADIUS, HEIGHT - 2 * RADIUS, 4, 10).translate(0, HEIGHT / 2, 0);
   const nose = new THREE.ConeGeometry(0.09, 0.3, 8).rotateX(Math.PI / 2).translate(0, HEIGHT * 0.7, RADIUS + 0.12);
+  const legGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.75, 8).translate(0, -0.375, 0), armGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.55, 8).translate(0, -0.275, 0);
   const boxGeo = new THREE.BoxGeometry(1, 1, 1), wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.25, 14).rotateZ(Math.PI / 2);
   const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 });
   const disposables = [];
@@ -119,30 +121,41 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     objs = new Map();
     for (const e of plan) {
       const sel = selected?.type === 'cast' && selected.id === e.id;
-      let object;
+      let object, rig = null;
       if (e.kind === 'vehicle') { object = vehicle(VEHICLE, sel); object.scale.setScalar(e.scale); }
       else if (e.kind === 'person' && e.face && faces) { object = facePerson(e, sel); object.scale.setScalar(e.scale); }
       else if (e.kind === 'person') {
-        object = new THREE.Group(); const m = own(mat(sel ? SELECTED : PERSON));
-        object.add(new THREE.Mesh(capsule, m), new THREE.Mesh(nose, own(mat(0xffffff)))); object.scale.setScalar(e.scale);
+        object = new THREE.Group(); const m = own(mat(sel ? SELECTED : PERSON)), limb = own(mat(sel ? SELECTED : 0x0097a7));
+        const body = new THREE.Group(); body.add(new THREE.Mesh(capsule, m), new THREE.Mesh(nose, own(mat(0xffffff))));
+        const pivot = (geo, x, y) => { const g = new THREE.Group(); g.position.set(x, y, 0); g.add(new THREE.Mesh(geo, limb)); return g; };
+        rig = { body, legL: pivot(legGeo, -0.12, 0.8), legR: pivot(legGeo, 0.12, 0.8), armL: pivot(armGeo, -(RADIUS + 0.07), 1.4), armR: pivot(armGeo, RADIUS + 0.07, 1.4) };
+        object.add(body, rig.legL, rig.legR, rig.armL, rig.armR); object.scale.setScalar(e.scale);
       } else {
         object = new THREE.InstancedMesh(capsule, own(mat(sel ? SELECTED : CROWD)), e.people.length);
         object.frustumCulled = false; // instances move; the bounding sphere is not kept up to date
       }
       object.userData.castId = e.id;
-      castGroup.add(object); objs.set(e.id, { entry: e, object });
+      castGroup.add(object); objs.set(e.id, { entry: e, object, rig });
     }
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3();
   function placeCast(time) {
-    for (const { entry: e, object } of objs.values()) {
+    let posed = false;
+    for (const { entry: e, object, rig } of objs.values()) {
       const p = poseAt(e, time);
       if (e.kind === 'crowd') {
+        const lead = animatePose(e, time); // procedural walk or idle (src/animate.mjs): same time, same pose, also while recording
         e.people.forEach((c, i) => {
-          q.setFromAxisAngle(up, c.heading * deg); pos.set(p.position[0] + c.dx, p.position[1], p.position[2] + c.dz); sc.setScalar(e.scale);
+          const bob = poseAngles({ moving: lead.moving, speed: e.route?.speed, t: time, phase: phaseOf(`${e.id}:${i}`) }).bob;
+          q.setFromAxisAngle(up, c.heading * deg); pos.set(p.position[0] + c.dx, p.position[1] + bob * e.scale, p.position[2] + c.dz); sc.setScalar(e.scale);
           object.setMatrixAt(i, m4.compose(pos, q, sc));
         });
         object.instanceMatrix.needsUpdate = true;
+      } else if (e.kind === 'person') {
+        const a = animatePose(e, time); // procedural walk or idle (src/animate.mjs); a plain person also swings legs and arms
+        object.rotation.order = 'YXZ'; object.position.set(p.position[0], p.position[1] + a.bob * e.scale, p.position[2]); object.rotation.set(a.lean, p.heading * deg, a.sway);
+        if (!posed) { posed = true; root.dataset.pose = JSON.stringify({ id: e.id, t: time, ...a }); } // first person only: lets a test read the pose
+        if (rig) { rig.legL.rotation.x = -a.legL; rig.legR.rotation.x = -a.legR; rig.armL.rotation.x = -a.armL; rig.armR.rotation.x = -a.armR; }
       } else { object.position.set(...p.position); object.rotation.set(0, p.heading * deg, 0); }
     }
   }

@@ -17,7 +17,11 @@ const ball = (dia, x, y, z, c) => part('sphere', [dia, dia, dia], [x, y + dia / 
 const plane = (w, d, x, y, z, c) => part('plane', [w, 0, d], [x, y, z], c);
 
 export const KINDS = {};
-function def(name, description, params, build) { KINDS[name] = { name, description, params, build }; }
+// Furniture kinds (src/interiors.mjs) live in HIDDEN_KINDS: they work everywhere a kind works (add_item, scene, GLB) through kindDef(), but are NOT in KINDS,
+// so the words prompt (at its size cap, and tested to list every entry of KINDS) is unchanged.
+export const HIDDEN_KINDS = {};
+export const kindDef = (name) => KINDS[ALIASES[name] ?? name] ?? HIDDEN_KINDS[name];
+function def(name, description, params, build, hidden = false) { (hidden ? HIDDEN_KINDS : KINDS)[name] = { name, description, params, build }; }
 
 def('house', 'Small house with pitched roof, door and two windows.', [P('width', 3, 8, 30), P('depth', 3, 6, 30), P('height', 2, 3, 12), P('roofHeight', 0.5, 2, 8)],
   (p) => [box(p.width, p.height, p.depth, 0, 0, 0, C.wall),
@@ -130,12 +134,35 @@ def('flag', 'Flag on a pole.', [P('poleHeight', 2, 6, 25), P('flagWidth', 0.5, 1
 def('bush', 'Low round bush.', [P('radius', 0.3, 0.8, 4)],
   (p) => [ball(p.radius * 2, 0, 0, 0, C.leaf)]);
 
+// Furniture for src/interiors.mjs. Hidden kinds: valid everywhere (add_item, templates, GLB) but NOT listed in the words prompt (it is at its size cap).
+// Local axes: the back is at -z, the front at +z; the footprint is exactly the x and z extent of the parts (test/interiors.test.mjs checks that).
+def('bed', 'Bed with headboard at the back (-z).', [P('width', 0.9, 1.6, 2), P('length', 1.8, 2, 2.2), P('height', 0.4, 0.5, 0.7)],
+  (p) => [box(p.width, p.height, p.length, 0, 0, 0, C.wood), box(p.width - 0.1, 0.18, p.length - 0.3, 0, p.height, 0.1, C.white), box(p.width, p.height + 0.5, 0.1, 0, 0, -p.length / 2 + 0.05, C.wood)], true);
+def('sofa', 'Sofa with back at the rear (-z) and two arms.', [P('width', 1.2, 2, 3.2), P('depth', 0.7, 0.9, 1.2), P('height', 0.7, 0.85, 1)],
+  (p) => [box(p.width, 0.4, p.depth, 0, 0, 0, C.blue), box(p.width, p.height - 0.4, 0.2, 0, 0.4, -p.depth / 2 + 0.1, C.blue),
+    box(0.2, 0.25, p.depth - 0.2, -p.width / 2 + 0.1, 0.4, 0.1, C.dark), box(0.2, 0.25, p.depth - 0.2, p.width / 2 - 0.1, 0.4, 0.1, C.dark)], true);
+def('table', 'Table with four legs (use a low height for a coffee table).', [P('width', 0.6, 1.2, 3), P('depth', 0.5, 0.8, 2), P('height', 0.4, 0.75, 1)],
+  (p) => { const parts = [box(p.width, 0.06, p.depth, 0, p.height - 0.06, 0, C.wood)];
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(box(0.06, p.height - 0.06, 0.06, sx * (p.width / 2 - 0.05), 0, sz * (p.depth / 2 - 0.05), C.dark));
+    return parts; }, true);
+def('chair', 'Chair, seat square, back at the rear (-z).', [P('size', 0.35, 0.5, 0.7), P('height', 0.8, 0.9, 1.2)],
+  (p) => [box(p.size, 0.06, p.size, 0, 0.42, 0, C.wood), box(p.size, p.height - 0.48, 0.05, 0, 0.48, -p.size / 2 + 0.025, C.wood),
+    box(0.05, 0.42, 0.05, -p.size / 2 + 0.025, 0, p.size / 2 - 0.025, C.dark), box(0.05, 0.42, 0.05, p.size / 2 - 0.025, 0, p.size / 2 - 0.025, C.dark),
+    box(0.05, 0.42, 0.05, -p.size / 2 + 0.025, 0, -p.size / 2 + 0.025, C.dark), box(0.05, 0.42, 0.05, p.size / 2 - 0.025, 0, -p.size / 2 + 0.025, C.dark)], true);
+def('desk', 'Desk with a drawer block on the right.', [P('width', 0.9, 1.4, 2.2), P('depth', 0.5, 0.7, 1), P('height', 0.7, 0.74, 0.8)],
+  (p) => [box(p.width, 0.05, p.depth, 0, p.height - 0.05, 0, C.wood), box(0.4, p.height - 0.05, p.depth - 0.05, p.width / 2 - 0.2, 0, 0, C.wood),
+    box(0.05, p.height - 0.05, p.depth - 0.05, -p.width / 2 + 0.025, 0, 0, C.dark)], true);
+def('shelf', 'Bookshelf or cupboard, front at +z.', [P('width', 0.5, 1, 2), P('depth', 0.25, 0.35, 0.6), P('height', 0.8, 1.8, 2.4)],
+  (p) => [box(p.width, p.height, p.depth, 0, 0, 0, C.wood), box(p.width - 0.1, 0.03, 0.02, 0, p.height * 0.33, p.depth / 2 - 0.01, C.dark), box(p.width - 0.1, 0.03, 0.02, 0, p.height * 0.66, p.depth / 2 - 0.01, C.dark)], true);
+def('counter', 'Kitchen counter run with a worktop.', [P('length', 0.8, 2.4, 4), P('depth', 0.5, 0.6, 0.8), P('height', 0.8, 0.9, 1)],
+  (p) => [box(p.length, p.height - 0.04, p.depth, 0, 0, 0, C.white), box(p.length, 0.04, p.depth, 0, p.height - 0.04, 0, C.dark)], true);
+
 export const KIND_NAMES = Object.keys(KINDS);
 // Names already used elsewhere in the repo that are not parametric kinds themselves.
 export const ALIASES = { building: 'house' };
 
 export function clampParams(kind, params = {}) {
-  const k = KINDS[ALIASES[kind] ?? kind];
+  const k = kindDef(kind);
   if (!k) throw new Error(`unknown kind "${kind}"`);
   const out = {};
   for (const s of k.params) {
@@ -147,7 +174,7 @@ export function clampParams(kind, params = {}) {
 }
 
 export function buildKind(kind, params = {}) {
-  const k = KINDS[ALIASES[kind] ?? kind];
+  const k = kindDef(kind);
   if (!k) throw new Error(`unknown kind "${kind}"`);
   return k.build(clampParams(kind, params));
 }
