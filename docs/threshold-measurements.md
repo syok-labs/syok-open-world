@@ -6,7 +6,7 @@ pinned by `test/threshold-measurements.test.mjs`.
 
 ## What was run
 
-- **Shots.** All 14 templates in `src/templates.mjs`, each with one person standing on the free ground spot nearest the origin (the app's own `addCastOps`; walkers use `addWaypointOps` and `setSpeedOps`).
+- **Shots.** All 18 templates in `src/templates.mjs`, each with one person standing on the free ground spot nearest the origin (the app's own `addCastOps`; walkers use `addWaypointOps` and `setSpeedOps`).
   Cameras are made with the same operations as the Shoot panel (`add_camera` with keyframes, `ease` or `linear`) and with the Starter 3-camera shoot (`starterShootOps`). Sensible shots: static medium and wide,
   close-ups on the chest and on the face (85 mm), dolly in, 90 degree orbit, crane up, zoom, a camera that follows a walker, a runner, a bike and a car, and a still camera that watches them pass. Bad shots: aimed
   away from everybody, 0.5 s long, 14 mm, 200 mm, a 30 m/s fly-past, cuts 45 to 180 degrees apart. The geometry rules (camera inside a solid, path through a wall) have no number to measure and are not in the tables
@@ -32,8 +32,8 @@ pinned by `test/threshold-measurements.test.mjs`.
 ### The one change: how a subject is found in frame (`src/shotchecks.mjs`)
 
 Measured false alarm, **block** level: the check tested only the middle of the body (half its height). The Starter 3-camera shoot's own close-up camera (`cam-close`, 85 mm, 3.4 m away, aimed at the head)
-is only 0.8 m tall in frame, so the middle of the body is below the picture: **14 of 14 templates** said "Nobody is ever in frame in this shot" and blocked the starter's own shot. A close-up on a face does the
-same (14 of 14). After the change a subject counts as in frame when its head, middle or knees (0.9, 0.5, 0.25 of its height) is in frame: 0 of 14 fire, the bad shot "aimed away" still blocks (0% in frame, 14 of 14),
+is only 0.8 m tall in frame, so the middle of the body is below the picture: **18 of 18 templates** said "Nobody is ever in frame in this shot" and blocked the starter's own shot. A close-up on a face does the
+same (18 of 18). After the change a subject counts as in frame when its head, middle or knees (0.9, 0.5, 0.25 of its height) is in frame: 0 of 18 fire, the bad shot "aimed away" still blocks (0% in frame, 18 of 18),
 and every other row of the table is unchanged. The 50% number itself did not move. `test/threshold-measurements.test.mjs` fails on the old code (tests 2, 3 and 9) and passes on the new.
 
 ## Measured values against the limits
@@ -43,7 +43,7 @@ The tables are at the end of this page, under "Raw output": the first block is t
 
 ## Clip limits: reading the table
 
-- **Normal moving clips** change by 3 to 11 between frames and are 74 to 128 bright: far from both limits (0.5 and 16).
+- **Normal moving clips** change by 3.9 to 12.3 between frames and are 126 to 143 bright: far from both limits (0.5 and 16).
 - **A held frame** decodes to a change of exactly 0.00; **black** decodes to 0 to 6.6 (Chrome: 8.0). Both are far inside their limits, so the real failures a video model most often produces are caught with a wide margin.
 - **A silent audio track is not caught.** `clip_audio` only asks whether a sound track exists (`audioInMp4`); a clip with a silent AAC track reads `hasAudio: true` and passes. That is a miss, but it is not a number: finding
   silence needs the sound decoded, which is a new feature, not a limit. Left on the later list.
@@ -71,11 +71,11 @@ No clip made by a real video model was available offline, and the rule is to cha
 - `src/shotcheck.mjs` (the older "Check shots") samples the middle of the body too; it did not flag the starter's close-up in the one check made (0 results), so it was left alone.
 ## Raw output of `node scripts/measure-thresholds.mjs`
 
-## A. Shot checks: numbers measured on 14 templates x each shot
+## A. Shot checks: numbers measured on 18 templates x each shot
 
 Limits now: speed > 15 m/s, lens 15..90 deg across, shot >= 1 s, subject in frame >= 50%, cut flip >= 120 deg within 10 m
 
-| shot | kind | camera m/s | lens deg across | subject in frame % | numeric rules that fired (of 14 templates) |
+| shot | kind | camera m/s | lens deg across | subject in frame % | numeric rules that fired (of 18 templates) |
 |---|---|---|---|---|---|
 | static_medium | sensible | 0.0 | 54.4 to 54.4 | 100 | none |
 | static_wide | sensible | 0.0 | 73.7 to 73.7 | 100 | none |
@@ -91,22 +91,22 @@ Limits now: speed > 15 m/s, lens 15..90 deg across, shot >= 1 s, subject in fram
 | run_static_4 | sensible | 0.0 | 54.4 to 54.4 | 82 | none |
 | bike_track_8 | sensible | 8.0 | 54.4 to 54.4 | 100 | none |
 | car_track_14 (50 km/h) | sensible | 14.0 | 54.4 to 54.4 | 100 | none |
-| car_track_22 (80 km/h) | sensible | 22.0 | 54.4 to 54.4 | 100 | camera_speed(warn) x14 |
+| car_track_22 (80 km/h) | sensible | 22.0 | 54.4 to 54.4 | 100 | camera_speed(warn) x18 |
 | car_pass_static_14 | sensible | 0.0 | 54.4 to 54.4 | 87 | none |
 | ease_dolly_40m_4s | sensible | 15.0 | 54.4 to 54.4 | 100 | none |
-| aimed_away | bad | 0.0 | 54.4 to 54.4 | - | subject_in_frame(block) x14 |
-| shot_0.5s | bad | 0.0 | 54.4 to 54.4 | 100 | shot_length(warn) x14 |
-| lens_14mm | bad | 0.0 | 104.3 to 104.3 | 100 | lens_range(warn) x14 |
-| lens_200mm | bad | 0.0 | 10.3 to 10.3 | 100 | lens_range(warn) x14 |
-| fly_past_30ms | bad | 30.0 | 54.4 to 54.4 | 100 | camera_speed(warn) x14 |
+| aimed_away | bad | 0.0 | 54.4 to 54.4 | - | subject_in_frame(block) x18 |
+| shot_0.5s | bad | 0.0 | 54.4 to 54.4 | 100 | shot_length(warn) x18 |
+| lens_14mm | bad | 0.0 | 104.3 to 104.3 | 100 | lens_range(warn) x18 |
+| lens_200mm | bad | 0.0 | 10.3 to 10.3 | 100 | lens_range(warn) x18 |
+| fly_past_30ms | bad | 30.0 | 54.4 to 54.4 | 100 | camera_speed(warn) x18 |
 
-Starter 3-camera shoot (src/recorder-ui.mjs), person at the origin, numeric rules per camera across 14 templates:
+Starter 3-camera shoot (src/recorder-ui.mjs), person at the origin, numeric rules per camera across 18 templates:
 
 | camera | templates | numeric rules fired |
 |---|---|---|
-| cam-wide | 14 | none |
-| cam-mid | 14 | none |
-| cam-close | 14 | none |
+| cam-wide | 18 | none |
+| cam-mid | 18 | none |
+| cam-close | 18 | none |
 
 Cut flip: two cameras 8 m from the same person, second one moved round by this many degrees:
 
@@ -127,7 +127,7 @@ Limits now: black luma <= 16 (warn at 50% of frames, block at 90%), same picture
 | clip | seconds | audio track | mean brightness (limit black <= 16) | change between frames min / mean / max (limit same <= 0.5) | rules failed (length compared with its own length) |
 |---|---|---|---|---|---|
 | moving (testsrc2) | 4.00 | true | 126.2..128.1 | 3.87 / 4.64 / 6.36 | none |
-| moving, gentle (gradients) | 4.00 | true | 109.3..119.5 | 4.95 / 8.15 / 10.57 | none |
+| moving, slow zoom (mandelbrot) | 4.00 | true | 133.7..142.6 | 7.69 / 9.80 / 12.28 | none |
 | almost black (colour 8,8,8) | 4.00 | true | 6.6..6.6 | 0.00 / 0.00 / 0.00 | black:block frozen:block |
 | black (colour 0,0,0) | 4.00 | true | 0.0..0.0 | 0.00 / 0.00 / 0.00 | black:block frozen:block |
 | frozen (one frame held) | 4.00 | true | 128.1..128.1 | 0.00 / 0.00 / 0.00 | frozen:block |

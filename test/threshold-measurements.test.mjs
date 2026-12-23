@@ -19,8 +19,8 @@ test('the limits are exactly the ones that were measured and kept (change one on
 });
 
 // ---------- A. shots ----------
-test('the starter 3-camera shoot fires no numeric rule on any of the 14 templates; its close-up is not called "nobody in frame" (measured false alarm, fixed)', () => {
-  assert.equal(H.TEMPLATE_NAMES.length, 14);
+test('the starter 3-camera shoot fires no numeric rule on any template; its close-up is not called "nobody in frame" (measured false alarm, fixed)', () => {
+  assert.ok(H.TEMPLATE_NAMES.length >= 18);
   for (const t of H.TEMPLATE_NAMES) for (const s of H.starter(t).shots) assert.deepEqual(firedNumeric(s.results), [], `${t} ${s.cam}`);
 });
 test('sensible shots (static, close-ups, dolly, orbit, crane, zoom, walking, running, bike, car at 50 km/h) fire no numeric rule on any template; only a car followed at 80 km/h warns on speed', () => {

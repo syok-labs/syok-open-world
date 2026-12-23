@@ -11,7 +11,7 @@ const range = (a, d = 2) => (a.length ? (Math.min(...a) === Math.max(...a) ? Mat
 const table = (head, rows) => { console.log('| ' + head.join(' | ') + ' |'); console.log('|' + head.map(() => '---').join('|') + '|'); for (const r of rows) console.log('| ' + r.join(' | ') + ' |'); console.log(); };
 
 // ---------- A. shots ----------
-console.log('## A. Shot checks: numbers measured on 14 templates x each shot\n');
+console.log('## A. Shot checks: numbers measured on 18 templates x each shot\n');
 console.log(`Limits now: speed > ${SL.maxCameraSpeed} m/s, lens ${SL.minHfov}..${SL.maxHfov} deg across, shot >= ${SL.minShotSeconds} s, subject in frame >= ${SL.minInFrameFraction * 100}%, cut flip >= ${SL.flipDegrees} deg within ${SL.samePlaceMetres} m\n`);
 const rows = [];
 const run = (name, kind, build) => {
@@ -40,9 +40,9 @@ bad('shot_0.5s', (q) => { const [x, z] = q.at; H.add(q.s, 'c', [H.kf(0, [x, 1.6,
 bad('lens_14mm', (q) => { const [x, z] = q.at; H.add(q.s, 'c', [H.kf(0, [x, 1.6, z + 8], [x, 1.2, z], 14), H.kf(4, [x, 1.6, z + 8], [x, 1.2, z], 14)]); return { cam: 'c', seconds: 4 }; });
 bad('lens_200mm', (q) => { const [x, z] = q.at; H.add(q.s, 'c', [H.kf(0, [x, 1.6, z + 30], [x, 1.2, z], 200), H.kf(4, [x, 1.6, z + 30], [x, 1.2, z], 200)]); return { cam: 'c', seconds: 4 }; });
 bad('fly_past_30ms', (q) => { const [x, z] = q.at; H.add(q.s, 'c', [H.kf(0, [x - 60, 6, z + 10], [x, 1.2, z]), H.kf(4, [x + 60, 6, z + 10], [x, 1.2, z])]); return { cam: 'c', seconds: 4 }; });
-table(['shot', 'kind', 'camera m/s', 'lens deg across', 'subject in frame %', 'numeric rules that fired (of 14 templates)'], rows);
+table(['shot', 'kind', 'camera m/s', 'lens deg across', 'subject in frame %', 'numeric rules that fired (of 18 templates)'], rows);
 
-console.log('Starter 3-camera shoot (src/recorder-ui.mjs), person at the origin, numeric rules per camera across 14 templates:\n');
+console.log('Starter 3-camera shoot (src/recorder-ui.mjs), person at the origin, numeric rules per camera across 18 templates:\n');
 const st = {}; for (const t of H.TEMPLATE_NAMES) for (const s of H.starter(t).shots) { const k = s.cam; st[k] ??= { n: 0, fired: {} }; st[k].n++; for (const x of s.results) if (!x.ok && NUM.includes(x.rule)) st[k].fired[x.rule] = (st[k].fired[x.rule] ?? 0) + 1; }
 table(['camera', 'templates', 'numeric rules fired'], Object.entries(st).map(([k, v]) => [k, v.n, Object.entries(v.fired).map(([a, b]) => `${a} x${b}`).join(', ') || 'none']));
 
@@ -69,7 +69,7 @@ const synth = (o) => (i) => { const b = Buffer.alloc(W * Hh * 3), t = i / FPS, d
   return b; };
 const spec = [
   ['moving (testsrc2)', () => K.makeClip(dir, 'a', { src: 'testsrc2', audio: 'tone' })],
-  ['moving, gentle (gradients)', () => K.makeClip(dir, 'b', { src: 'gradients=speed=0.02', audio: 'tone' })],
+  ['moving, slow zoom (mandelbrot)', () => K.makeClip(dir, 'b', { src: 'mandelbrot', audio: 'tone' })],
   ['almost black (colour 8,8,8)', () => K.makeClip(dir, 'c', { src: 'color=c=0x080808', audio: 'tone' })],
   ['black (colour 0,0,0)', () => K.makeClip(dir, 'd', { src: 'color=c=black', audio: 'tone' })],
   ['frozen (one frame held)', () => K.makeClip(dir, 'e', { src: 'testsrc2', vf: 'trim=end_frame=1,loop=loop=-1:size=1,setpts=N/24/TB', audio: 'tone' })],
