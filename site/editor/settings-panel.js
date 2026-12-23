@@ -1,0 +1,93 @@
+// Settings > Advanced panel (browser layer, DOM only). Logic and checks are in ./src/advsettings.mjs.
+// Today ONE thing changes what this page does: "Turn off the connection to Syok" replaces the page bridge's api and apiRaw with functions that refuse
+// (so words, voice, clip upload and film sending stop). The owner's endpoints (AI provider, cloud GPU such as Modal / RunPod / Beam, API, MCP) are
+// saved on this device only and are NOT called by the page yet; the panel says so. No key, token or password is asked for, held or sent here.
+// Nothing changes until Apply, and Apply stays disabled until the risk box is ticked. Mounts into <div id="settings-panel">.
+import { KINDS, GPU_PRESETS, CONSENT_TEXT, MAX_ENDPOINTS, loadConfig, saveConfig, normaliseConfig, applyConfig, describeChanges, checkEndpoint } from './src/advsettings.mjs';
+
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const copy = (c) => ({ connectionsOff: c.connectionsOff, endpoints: c.endpoints.map((e) => ({ ...e })) });
+const OFF_MESSAGE = 'The connection to Syok is turned off in Settings > Advanced. Turn it back on there to use this.';
+
+// Replace (or restore) the bridge's two network functions. The originals are kept on the bridge object so turning it back on restores exactly them.
+export function enforceConnections(bridge, off) {
+  if (!bridge || typeof bridge !== 'object') return false;
+  for (const name of ['api', 'apiRaw']) {
+    if (typeof bridge[name] !== 'function' && typeof bridge['__orig_' + name] !== 'function') continue;
+    if (typeof bridge['__orig_' + name] !== 'function') bridge['__orig_' + name] = bridge[name];
+    bridge[name] = off ? async () => { throw Object.assign(new Error(OFF_MESSAGE), { code: 'connections_off' }); } : bridge['__orig_' + name];
+  }
+  return true;
+}
+
+export function mountSettingsPanel({ say } = {}) {
+  const root = document.getElementById('settings-panel');
+  if (!root) return;
+  const store = (() => { try { return window.localStorage; } catch { return { getItem() { return null; }, setItem() { throw new Error('blocked'); } }; } })();
+  let applied = loadConfig(store), draft = copy(applied);
+  const bridge = () => window.SyokOpenWorldBridge;
+
+  const state = el('p', { id: 'adv-state', className: 'note', role: 'status' }); state.setAttribute('aria-live', 'polite');
+  const off = el('input', { id: 'adv-connections-off', type: 'checkbox' });
+  const list = el('ul', { id: 'adv-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Your endpoints');
+  const name = el('input', { id: 'adv-name', type: 'text', maxLength: 40, size: 16, autocomplete: 'off', placeholder: 'Name' }); name.setAttribute('aria-label', 'Endpoint name');
+  const kind = el('select', { id: 'adv-kind' }, ...Object.entries(KINDS).map(([v, t]) => el('option', { value: v, textContent: t })));
+  kind.setAttribute('aria-label', 'Kind');
+  const url = el('input', { id: 'adv-url', type: 'text', maxLength: 200, size: 36, autocomplete: 'off', spellcheck: false, placeholder: 'Address, starting with https; add :port if needed' }); url.setAttribute('aria-label', 'Endpoint address');
+  const add = el('button', { id: 'adv-add', type: 'button', textContent: 'Add endpoint' });
+  const presets = GPU_PRESETS.map((g) => el('button', { id: `adv-preset-${g.toLowerCase()}`, type: 'button', textContent: `Add ${g}`, onclick: () => { name.value = g; kind.value = 'gpu'; url.focus(); msg(`Fill in your own ${g} address, then press Add endpoint. Keys are not entered here.`); } }));
+  const changes = el('ul', { id: 'adv-changes' }); changes.setAttribute('aria-label', 'What Apply will change');
+  const consent = el('input', { id: 'adv-consent', type: 'checkbox' });
+  const apply = el('button', { id: 'adv-apply', type: 'button', textContent: 'Apply', disabled: true });
+  const discard = el('button', { id: 'adv-discard', type: 'button', textContent: 'Discard changes' });
+  const status = el('p', { id: 'adv-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
+  const msg = (t, ok = true) => { status.textContent = t; status.dataset.ok = String(ok); if (say) say({ ok, message: t }); };
+
+  const box = el('details', { id: 'adv-box', className: 'panel' }, el('summary', { textContent: 'Advanced' }),
+    el('p', { className: 'note', textContent: 'For technical users. These choices can cost credits or tokens, break things, or send your work somewhere you did not mean. Nothing changes until you tick the box and press Apply. Keys are never typed here: keep them in your own Syok account.' }),
+    el('div', { className: 'bar' }, el('label', {}, off, ' Turn off the connection to Syok (words, voice, upload and film sending stop)')), state,
+    el('p', { className: 'note', textContent: 'Your own endpoints: AI provider, cloud GPU, API or MCP server. They are saved on this device only. This page does not call them yet; today only the switch above changes what the page does.' }),
+    list,
+    el('div', { className: 'bar' }, name, kind, url, add),
+    el('div', { className: 'bar', role: 'group', 'aria-label': 'Cloud GPU shortcuts' }, ...presets),
+    el('p', { className: 'note', textContent: 'What Apply will change:' }), changes,
+    el('div', { className: 'bar' }, el('label', {}, consent, ' ' + CONSENT_TEXT)),
+    el('div', { className: 'bar' }, apply, discard), status);
+  root.append(box);
+
+  const sameAs = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function draw() {
+    off.checked = draft.connectionsOff;
+    list.replaceChildren(...draft.endpoints.map((e, i) => el('li', {}, `${e.name} (${KINDS[e.kind]}): ${e.url} `, el('button', { type: 'button', textContent: 'Remove', onclick: () => { draft.endpoints.splice(i, 1); draw(); } }))));
+    let plain = [];
+    try { plain = describeChanges(applied, normaliseConfig(draft).config); } catch (e) { plain = [String(e.message)]; }
+    changes.replaceChildren(...(plain.length ? plain : ['Nothing yet.']).map((t) => el('li', { textContent: t })));
+    apply.disabled = !consent.checked || sameAs(applied, draft);
+    apply.setAttribute('aria-disabled', String(apply.disabled));
+    state.textContent = `Connection to Syok: ${applied.connectionsOff ? 'OFF' : 'on'}. Saved endpoints: ${applied.endpoints.length}.`;
+    root.dataset.connectionsOff = String(applied.connectionsOff);
+  }
+  off.addEventListener('change', () => { draft.connectionsOff = off.checked; consent.checked = false; draw(); });
+  consent.addEventListener('change', draw);
+  add.addEventListener('click', () => {
+    if (draft.endpoints.length >= MAX_ENDPOINTS) return msg(`At most ${MAX_ENDPOINTS} endpoints.`, false);
+    const r = checkEndpoint({ name: name.value, kind: kind.value, url: url.value });
+    if (!r.ok) return msg(r.error, false);
+    if (draft.endpoints.some((e) => e.name.toLowerCase() === r.value.name.toLowerCase())) return msg(`An endpoint called "${r.value.name}" is already in the list.`, false);
+    draft.endpoints.push(r.value); name.value = ''; url.value = ''; consent.checked = false; msg(['Added to the draft. It is not saved until you tick the box and press Apply.', ...r.warnings].join(' ')); draw();
+  });
+  discard.addEventListener('click', () => { draft = copy(applied); consent.checked = false; msg('Changes discarded.'); draw(); });
+  apply.addEventListener('click', () => {
+    try {
+      const { config, warnings } = applyConfig(draft, { acknowledged: consent.checked });
+      if (!saveConfig(store, config)) { msg('This browser blocked saving. The change is applied for this visit only.', false); }
+      applied = config; draft = copy(config); consent.checked = false;
+      enforceConnections(bridge(), applied.connectionsOff);
+      if (store && store.getItem) { /* saved above when allowed */ }
+      msg(['Applied.', applied.connectionsOff ? 'The connection to Syok is OFF.' : '', ...warnings].filter(Boolean).join(' '));
+    } catch (e) { msg(String(e.message), false); }
+    draw();
+  });
+  enforceConnections(bridge(), applied.connectionsOff);   // a saved "off" holds after a reload
+  draw();
+}

@@ -1,0 +1,80 @@
+// Advanced settings (pure logic, no DOM, no network): the owner's own technical choices for this page.
+// What it holds: (1) a switch that turns off the page's connection to Syok (router and the owner's Worker), (2) a list of the owner's own endpoints
+// (AI provider, cloud GPU such as Modal, RunPod or Beam, API, MCP server) as a name, a kind and an address. NO KEY, TOKEN OR PASSWORD is ever held here:
+// addresses with a login, a query part or a fragment are refused, and keys belong in the owner's own Syok Worker.
+// Nothing changes until Apply, and Apply refuses unless the owner has ticked the risk box (applyConfig). Stored on this device only.
+export const STORE_KEY = 'syok_open_world_advanced';
+export const KINDS = Object.freeze({ ai: 'AI provider', gpu: 'Cloud GPU', api: 'API', mcp: 'MCP server' });
+export const GPU_PRESETS = Object.freeze(['Modal', 'RunPod', 'Beam']);   // names only, listed in this order (Modal first)
+export const MAX_ENDPOINTS = 12, MAX_NAME = 40, MAX_URL = 200;
+export const CONSENT_TEXT = 'I understand the risks and the credit and token use, and I am willing to bear the consequences of these changes.';
+export const defaults = () => ({ connectionsOff: false, endpoints: [] });
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+const privateLan = (h) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
+
+// One endpoint -> { ok: true, value, warnings } or { ok: false, error } (plain words).
+export function checkEndpoint(e) {
+  if (!e || typeof e !== 'object') return { ok: false, error: 'Each endpoint needs a name, a kind and an address.' };
+  const name = typeof e.name === 'string' ? e.name.trim() : '';
+  if (!name || name.length > MAX_NAME || /[\u0000-\u001f]/.test(name)) return { ok: false, error: `The name must be 1 to ${MAX_NAME} characters on one line.` };
+  if (!Object.prototype.hasOwnProperty.call(KINDS, e.kind)) return { ok: false, error: `"${name}": choose a kind (${Object.values(KINDS).join(', ')}).` };
+  const raw = typeof e.url === 'string' ? e.url.trim() : '';
+  if (!raw || raw.length > MAX_URL) return { ok: false, error: `"${name}": the address must be 1 to ${MAX_URL} characters.` };
+  let u;
+  try { u = new URL(raw); } catch { return { ok: false, error: `"${name}": that is not a web address. Start it with https and add the port after a colon if you need one (for example :8080).` }; }
+  const host = u.hostname.startsWith('[') ? u.hostname : u.hostname.toLowerCase();
+  const local = LOOPBACK.has(host) || privateLan(host);
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return { ok: false, error: `"${name}": use https. Plain http is only allowed for this device or your own network.` };
+  if (u.username || u.password) return { ok: false, error: `"${name}": the address must not contain a user name or password. Keys never go here.` };
+  if (u.search || u.hash || /[?#]/.test(raw)) return { ok: false, error: `"${name}": the address must not have a ? or # part (secrets often hide there). Keys never go here.` };
+  const warnings = [];
+  if (local) warnings.push(`"${name}" points at this device or your own network, so only you can reach it.`);
+  if (u.protocol === 'http:') warnings.push(`"${name}" uses plain http: nothing sent to it is encrypted.`);
+  const path = u.pathname.replace(/\/+$/, '');
+  return { ok: true, value: { name, kind: e.kind, url: u.origin + path }, warnings };
+}
+
+// Whole config -> { config, warnings }. Throws a plain error on the first problem.
+export function normaliseConfig(raw) {
+  if (!raw || typeof raw !== 'object') throw new Error('The settings are missing.');
+  if (typeof raw.connectionsOff !== 'boolean') throw new Error('"Turn off connections" must be on or off.');
+  if (!Array.isArray(raw.endpoints)) throw new Error('The endpoint list is missing.');
+  if (raw.endpoints.length > MAX_ENDPOINTS) throw new Error(`At most ${MAX_ENDPOINTS} endpoints.`);
+  const seen = new Set(), endpoints = [], warnings = [];
+  for (const e of raw.endpoints) {
+    const r = checkEndpoint(e);
+    if (!r.ok) throw new Error(r.error);
+    const k = r.value.name.toLowerCase();
+    if (seen.has(k)) throw new Error(`Two endpoints are called "${r.value.name}". Names must differ.`);
+    seen.add(k); endpoints.push(r.value); warnings.push(...r.warnings);
+  }
+  return { config: { connectionsOff: raw.connectionsOff, endpoints }, warnings };
+}
+
+// The gate: Apply works only when acknowledged is exactly true. Returns the cleaned config to save.
+export function applyConfig(raw, { acknowledged } = {}) {
+  if (acknowledged !== true) throw new Error('Tick the box to confirm you understand the risks and will bear the consequences before pressing Apply.');
+  return normaliseConfig(raw);
+}
+
+// Plain sentences for "what Apply will change" (shown next to the tick box).
+export function describeChanges(before, after) {
+  const out = [];
+  if (before.connectionsOff !== after.connectionsOff) out.push(after.connectionsOff ? 'Turn OFF the connection to Syok (words, voice and film sending stop working until you turn it on again).' : 'Turn the connection to Syok back ON.');
+  const b = new Map(before.endpoints.map((e) => [e.name.toLowerCase(), e])), a = new Map(after.endpoints.map((e) => [e.name.toLowerCase(), e]));
+  for (const [k, e] of a) {
+    if (!b.has(k)) out.push(`Add ${KINDS[e.kind]} "${e.name}" at ${e.url}.`);
+    else if (b.get(k).url !== e.url || b.get(k).kind !== e.kind) out.push(`Change "${e.name}" to ${KINDS[e.kind]} at ${e.url}.`);
+  }
+  for (const [k, e] of b) if (!a.has(k)) out.push(`Remove "${e.name}".`);
+  return out;
+}
+
+export function loadConfig(storage) {
+  try { const t = storage.getItem(STORE_KEY); return t ? normaliseConfig(JSON.parse(t)).config : defaults(); } catch { return defaults(); }
+}
+export function saveConfig(storage, config) {
+  const { config: c } = normaliseConfig(config);
+  try { storage.setItem(STORE_KEY, JSON.stringify(c)); return true; } catch { return false; }
+}
