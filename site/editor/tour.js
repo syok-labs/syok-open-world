@@ -70,6 +70,8 @@ export async function mountTour({ adapter, say }) {
   back.addEventListener('click', () => go(prevRun(run)));
   skip.addEventListener('click', () => close('skip'));
   help.addEventListener('click', open);
+  const topTutorial = document.getElementById('top-tutorial');   // the top-bar Tutorial entry: the same tour as Help, never opened by itself
+  if (topTutorial) topTutorial.addEventListener('click', open);
   if (start) start.addEventListener('click', open);
 
   document.addEventListener('keydown', (e) => {

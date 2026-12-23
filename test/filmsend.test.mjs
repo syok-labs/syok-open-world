@@ -177,3 +177,11 @@ test('confirm text for oss:// says Alibaba temporary storage, 48 hours, your own
   assert.match(text, /estimate, not measured/); assert.match(text, /send 1 of 2/);
   assert.match(S.confirmSummary(req(), 0).lines.join('\n'), /anyone with it can see the clip/);
 });
+
+test('later fixes: the limit message does not claim a reload resets the count (the count is kept for the tab session, so a reload keeps it)', () => {
+  const s = drafted();
+  const m = S.sendProblems({ shot: s, clip: CLIP, link: LINK, used: 2 })[0];
+  assert.ok(!/Reload the page to start/.test(m), m);
+  assert.match(m, /Reloading does not reset it/);
+  assert.match(m, /new tab/);
+});

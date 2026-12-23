@@ -55,3 +55,4 @@ select{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--li
 .tour-box p{margin:0 0 6px}
 .tour-box[hidden],.tour-spot[hidden]{display:none}
 @media (prefers-reduced-motion:no-preference){.tour-spot{transition:top .15s,left .15s,width .15s,height .15s}}
+#top-tutorial{margin-left:auto}
