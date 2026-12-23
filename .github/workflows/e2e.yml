@@ -143,6 +143,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node agent.mjs
+      - name: Run Clarify and templates e2e (one short question with tap choices before sending, Skip, four new templates; fake bridge, software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node clarify.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -24,6 +24,7 @@ import { createNl } from './src/nl.mjs';
 import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { createVoice } from './src/voice.mjs';
 import { createNlController } from './src/editor/ui-nl.mjs';
+import { mountClarify } from './clarify-panel.js';
 import { localStorageAdapter, memoryAdapter } from './src/storage.mjs';
 import { mountSharePanel } from './share-panel.js';
 
@@ -98,10 +99,11 @@ nlCtl.subscribe((st) => {
   const busy = st.phase === 'working'; nlBuild.disabled = busy; nlMic.disabled = busy; nlInput.disabled = busy;
   if (st.phase === 'done') nlInput.value = '';
 });
-$('nl-form').addEventListener('submit', (e) => { e.preventDefault(); nlCtl.submit(nlInput.value); });
+const clarifier = mountClarify({ root: $('nl-clarify'), nlCtl, input: nlInput }); // one short question when the words are too vague; Skip sends them as typed
+$('nl-form').addEventListener('submit', (e) => { e.preventDefault(); clarifier.go(nlInput.value); });
 nlMic.addEventListener('click', async () => {
   const r = await nlCtl.listen();
-  if (r.ok) { nlInput.value = r.text; nlCtl.submit(r.text); }
+  if (r.ok) { nlInput.value = r.text; clarifier.go(r.text); }
 });
 
 // ---- viewport ----
