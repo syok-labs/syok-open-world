@@ -16,7 +16,7 @@ const steps = [
   { name: "the Reference files input is on the page and accepts only the listed types", async run({ page, assert }) {
     await page.waitForSelector("#bible-ref-file", { state: "attached" });
     const accept = await page.getAttribute("#bible-ref-file", "accept");
-    assert.match(accept, /\.fountain/); assert.match(accept, /image\/png/); assert.ok(!/svg|pdf|docx/.test(accept), accept);
+    assert.match(accept, /\.fountain/); assert.match(accept, /image\/png/); assert.ok(!/svg/.test(accept), accept);   // PDF and Word are attached through test/e2e/bible-docs.mjs
     assert.equal(await ds(page, "references"), "0");
   } },
   { name: "attach a Markdown file and a PNG: both listed, text is previewable, the image has a thumbnail with alt text, nothing saved yet", async run({ page, assert }) {
@@ -33,7 +33,7 @@ const steps = [
   } },
   { name: "refused with a plain message and nothing added: PDF, SVG, a text file renamed .png, a binary .txt, an image over the size cap", async run({ page, assert }) {
     const cases = [
-      [{ name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 hello") }, /PDF and Word/],
+      [{ name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 hello") }, /could not be read as a PDF/],
       [{ name: "a.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg onload='alert(1)'></svg>") }, /only plain text/],
       [{ name: "fake.png", mimeType: "image/png", buffer: Buffer.from("not really an image at all") }, /only plain text|UTF-8|binary|text/],
       [{ name: "bin.txt", mimeType: "text/plain", buffer: Buffer.from([104, 0, 105, 0]) }, /binary/],

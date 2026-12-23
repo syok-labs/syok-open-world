@@ -1,7 +1,8 @@
 // Bible panel (browser layer): the project Bible kept in the world file: characters (name, short description, look note), locations (name, note, optional link to an
 // object or camera) and style notes. Paste screenplay text and press Read screenplay to add the names it finds. Save writes ONE set_bible operation (one Undo step).
 // DOM only: no three.js and no network call of its own; the pasted text never leaves the page. All logic is in ./src/bible.mjs. Mounts into <div id="bible-panel">.
-import { readReference, addReference, REF_ACCEPT, MAX_REFERENCES, MAX_REF_FILE } from './src/bibleref.mjs';
+import { readReference, readDocumentReference, documentKind, addReference, refFileLimit, REF_ACCEPT, MAX_REFERENCES } from './src/bibleref.mjs';
+import { extractDocument } from './docread.js';
 import { parseScreenplay, mergeImport, normalizeBible, checkBible, MAX_CHARACTERS, MAX_LOCATIONS, MAX_NAME, MAX_TEXT, MAX_STYLE, MAX_INPUT } from './src/bible.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -27,7 +28,7 @@ export function mountBiblePanel({ app, say }) {
     el('h3', { textContent: 'Characters' }), chars, addChar, el('h3', { textContent: 'Locations' }), locs, addLoc,
     el('h3', { textContent: 'Style notes' }), style,
     el('h3', { textContent: 'Reference files' }),
-    el('p', { className: 'note', textContent: `Attach plain text, Markdown or Fountain notes, or a small image (PNG, JPEG, GIF or WebP), as reference notes. At most ${MAX_REFERENCES} files. They are read in this page only, kept in the world file when you press Save Bible, and never sent anywhere. PDF and Word files are not supported yet.` }),
+    el('p', { className: 'note', textContent: `Attach plain text, Markdown or Fountain notes, a PDF or Word (.docx) file, or a small image (PNG, JPEG, GIF or WebP), as reference notes. From a PDF or Word file only the text is kept (no pictures, no layout; a scanned PDF has no text to read). At most ${MAX_REFERENCES} files. They are read in this page only, kept in the world file when you press Save Bible, and never sent anywhere.` }),
     refs, el('div', { className: 'bar' }, refFile),
     el('h3', { textContent: 'Import from a screenplay' }), paste, el('div', { className: 'bar' }, read), scenes,
     el('div', { className: 'bar' }, save, revert), status));
@@ -47,9 +48,16 @@ export function mountBiblePanel({ app, say }) {
   refFile.addEventListener('change', async () => {
     const f = refFile.files && refFile.files[0]; refFile.value = '';
     if (!f) return;
-    if (f.size > MAX_REF_FILE) return tell(false, `${f.name} is too big to attach (over ${Math.round(MAX_REF_FILE / 1000)} KB).`);
+    const limit = refFileLimit(f.name);
+    if (f.size > limit) return tell(false, `${f.name} is too big to attach (over ${Math.round(limit / 1000)} KB).`);
     let bytes; try { bytes = new Uint8Array(await f.arrayBuffer()); } catch { return tell(false, `Could not read ${f.name}.`); }
-    const r = addReference(refList(), readReference({ name: f.name, type: f.type, bytes }));
+    const input = { name: f.name, type: f.type, bytes };
+    let read;
+    if (documentKind(input)) {
+      refFile.disabled = true; tell(true, `Reading the text of ${f.name} in this page...`);
+      try { read = await readDocumentReference(input, extractDocument); } finally { refFile.disabled = false; }
+    } else read = readReference(input);
+    const r = addReference(refList(), read);
     if (!r.ok) return tell(false, r.message);
     draft.references = r.references; dirty = true; drawRefs(); drawState(); tell(true, r.message);
   });
