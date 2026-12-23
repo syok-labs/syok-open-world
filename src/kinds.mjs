@@ -157,6 +157,51 @@ def('shelf', 'Bookshelf or cupboard, front at +z.', [P('width', 0.5, 1, 2), P('d
 def('counter', 'Kitchen counter run with a worktop.', [P('length', 0.8, 2.4, 4), P('depth', 0.5, 0.6, 0.8), P('height', 0.8, 0.9, 1)],
   (p) => [box(p.length, p.height - 0.04, p.depth, 0, 0, 0, C.white), box(p.length, 0.04, p.depth, 0, p.height - 0.04, 0, C.dark)], true);
 
+// Scene kinds for the street, square, warehouse and park templates (src/templates.mjs). Hidden like the furniture: valid in add_item, templates, the scene and the GLB,
+// but NOT in KINDS, so the words prompt stays under its size cap. Every part stays above the ground and inside BOUND at any clamped params.
+def('fountain', 'Fountain: round basin, water, centre pillar and top jet.', [P('radius', 1, 2.5, 6), P('height', 1, 2.5, 5)],
+  (p) => [cyl(p.radius * 2, 0.5, 0, 0, 0, C.stone), cyl(p.radius * 2 - 0.4, 0.1, 0, 0.45, 0, C.water), cyl(0.5, p.height, 0, 0.5, 0, C.stone), ball(0.8, 0, p.height + 0.5, 0, C.water)], true);
+def('gazebo', 'Gazebo: wooden floor, six columns and a conical roof.', [P('radius', 1.5, 3, 6), P('height', 2.5, 3.2, 5)],
+  (p) => { const parts = [cyl(p.radius * 2, 0.2, 0, 0, 0, C.wood)];
+    for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; parts.push(cyl(0.2, p.height, Math.cos(a) * (p.radius - 0.3), 0.2, Math.sin(a) * (p.radius - 0.3), C.white)); }
+    parts.push(cone(p.radius * 2.4, 1.5, 0, 0.2 + p.height, 0, C.roof));
+    return parts; }, true);
+def('picnic_table', 'Picnic table with two benches.', [P('length', 1.2, 1.8, 3)],
+  (p) => { const parts = [box(p.length, 0.06, 0.8, 0, 0.72, 0, C.wood), box(p.length, 0.06, 0.3, 0, 0.42, 0.65, C.wood), box(p.length, 0.06, 0.3, 0, 0.42, -0.65, C.wood)];
+    for (const sx of [-1, 1]) parts.push(box(0.08, 0.72, 1.5, sx * (p.length / 2 - 0.2), 0, 0, C.dark));
+    return parts; }, true);
+def('bus_stop', 'Bus shelter: glass back, roof, two posts, bench and a stop sign.', [P('length', 2, 3.5, 6), P('height', 2.2, 2.5, 3.2)],
+  (p) => [box(p.length, p.height, 0.06, 0, 0, -0.7, C.glass), box(p.length + 0.2, 0.1, 1.6, 0, p.height, 0, C.metal),
+    box(0.1, p.height, 0.1, -p.length / 2 + 0.05, 0, 0.6, C.metal), box(0.1, p.height, 0.1, p.length / 2 - 0.05, 0, 0.6, C.metal),
+    box(p.length * 0.6, 0.08, 0.4, 0, 0.45, -0.4, C.wood), cyl(0.08, p.height + 0.6, p.length / 2 + 0.4, 0, 0.2, C.dark), box(0.5, 0.5, 0.05, p.length / 2 + 0.4, p.height + 0.1, 0.2, C.blue)], true);
+def('traffic_light', 'Traffic light: pole with a three-lamp head.', [P('height', 3, 5, 7)],
+  (p) => [cyl(0.15, p.height, 0, 0, 0, C.dark), box(0.4, 1.1, 0.3, 0, p.height, 0, C.dark),
+    ball(0.25, 0, p.height + 0.78, 0.16, C.red), ball(0.25, 0, p.height + 0.42, 0.16, C.yellow), ball(0.25, 0, p.height + 0.06, 0.16, C.leaf)], true);
+def('pallet_rack', 'Warehouse rack: four uprights, beams and loaded pallets on each level.', [P('width', 1.5, 3, 6), P('depth', 0.8, 1.1, 1.5), P('height', 2, 4, 8), P('levels', 1, 3, 5)],
+  (p) => { const n = Math.round(p.levels); const parts = [];
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(box(0.1, p.height, 0.1, sx * (p.width / 2 - 0.05), 0, sz * (p.depth / 2 - 0.05), C.blue));
+    for (let i = 0; i < n; i++) { const y = (i * (p.height - 0.2)) / n + 0.1;
+      parts.push(box(p.width, 0.12, 0.08, 0, y, p.depth / 2 - 0.04, C.red), box(p.width, 0.12, 0.08, 0, y, -p.depth / 2 + 0.04, C.red),
+        box(p.width * 0.9, 0.15, p.depth * 0.9, 0, y + 0.12, 0, C.wood), box(p.width * 0.7, Math.max(0.1, Math.min(0.6, p.height / n - 0.5)), p.depth * 0.7, 0, y + 0.27, 0, C.sand)); }
+    return parts; }, true);
+def('crate_stack', 'Stack of three wooden crates.', [P('size', 0.5, 0.9, 1.5)],
+  (p) => [box(p.size, p.size, p.size, -p.size * 0.55, 0, 0, C.wood), box(p.size, p.size, p.size, p.size * 0.55, 0, 0, C.wood), box(p.size, p.size, p.size, 0, p.size, 0, C.sand),
+    box(p.size * 2.2, 0.05, p.size * 1.02, 0, p.size * 0.5, 0, C.dark)], true);
+def('forklift', 'Forklift: yellow body, cab roof, mast, two forks and four wheels.', [P('length', 2.5, 2.8, 4)],
+  (p) => { const parts = [box(p.length * 0.7, 0.8, 1.1, -p.length * 0.15, 0.2, 0, C.yellow), box(p.length * 0.35, 0.08, 1.0, -p.length * 0.25, 1.9, 0, C.dark),
+    box(0.06, 0.9, 0.06, -p.length * 0.4, 1.0, 0.45, C.dark), box(0.06, 0.9, 0.06, -p.length * 0.4, 1.0, -0.45, C.dark), box(0.06, 0.9, 0.06, -p.length * 0.1, 1.0, 0.45, C.dark), box(0.06, 0.9, 0.06, -p.length * 0.1, 1.0, -0.45, C.dark),
+    box(0.1, 2.2, 0.8, p.length * 0.28, 0, 0, C.metal), box(0.9, 0.05, 0.12, p.length * 0.28 + 0.5, 0.1, 0.3, C.metal), box(0.9, 0.05, 0.12, p.length * 0.28 + 0.5, 0.1, -0.3, C.metal)];
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(part('cylinder', [0.5, 0.2, 0.5], [sx * p.length * 0.25 - p.length * 0.05, 0.25, sz * 0.55], C.dark));
+    return parts; }, true);
+def('statue', 'Statue on a stone plinth.', [P('height', 2, 4, 8)],
+  (p) => { const w = p.height * 0.25; return [box(w, p.height * 0.3, w, 0, 0, 0, C.stone), cyl(w * 0.8, p.height * 0.45, 0, p.height * 0.3, 0, C.white), ball(w * 0.7, 0, p.height * 0.75, 0, C.white)]; }, true);
+def('swing_set', 'Swing set: frame, top bar and two swings.', [P('width', 1.5, 3, 5), P('height', 1.8, 2.4, 3.5)],
+  (p) => { const parts = [box(p.width + 0.4, 0.1, 0.1, 0, p.height, 0, C.metal)];
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(box(0.1, p.height, 0.1, sx * (p.width / 2 + 0.15), 0, sz * 0.5, C.metal));
+    for (const sx of [-1, 1]) parts.push(box(0.03, p.height - 0.5, 0.03, sx * p.width / 4, 0.5, 0, C.dark), box(0.4, 0.05, 0.18, sx * p.width / 4, 0.45, 0, C.wood));
+    return parts; }, true);
+export const EXTRA_KIND_NAMES = Object.freeze(['fountain', 'gazebo', 'picnic_table', 'bus_stop', 'traffic_light', 'pallet_rack', 'crate_stack', 'forklift', 'statue', 'swing_set']);
+
 export const KIND_NAMES = Object.keys(KINDS);
 // Names already used elsewhere in the repo that are not parametric kinds themselves.
 export const ALIASES = { building: 'house' };

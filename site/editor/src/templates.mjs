@@ -1,6 +1,6 @@
-// Ten starting templates, each a valid world file (see world.mjs). Items use kinds from kinds.mjs.
+// Fourteen starting templates, each a valid world file (see world.mjs). Items use kinds from kinds.mjs.
 import { createWorld, validateWorld, saveWorld } from './world.mjs';
-import { KINDS } from './kinds.mjs';
+import { kindDef } from './kinds.mjs';
 
 function make(name, ground, build, cast = []) {
   const w = createWorld(name);
@@ -40,6 +40,18 @@ export const TEMPLATES = {
   castle_ground: () => make('Castle ground', [['hill_marker', 0, 0, { radius: 30, height: 8 }], ['road', 0, 35, { length: 40, width: 5 }]],
     [['tower', -15, -15, { height: 24 }], ['tower', 15, -15, { height: 24 }], ['tower', -15, 15, { height: 24 }], ['tower', 15, 15, { height: 24 }],
      ['wall', 0, -15, { length: 30, height: 8 }], ['wall', 0, 15, { length: 30, height: 8 }], ['arch', 0, 16, { width: 6, height: 8 }], ['house', 0, 0, { width: 12, depth: 10, height: 8, roofHeight: 4 }], ['flag', 0, 0, { poleHeight: 18 }], ['stairs', 0, 22]]),
+  street_scene: () => make('Street scene', [['road', 0, 0, { length: 90, width: 8 }], ['road', 32, 0, { length: 50, width: 6 }, 90]],
+    [...row('shop', 3, -30, -12, 20, 0, { height: 7 }), ...row('house', 3, -30, 13, 20, 0), ['bus_stop', -14, -6.3], ['traffic_light', 27, 5], ['traffic_light', 37, -5],
+     ...row('lamp_post', 5, -36, 5.5, 18, 0), ['car', -20, 2], ['car', 12, -2, { bodyColour: 1 }], ['bench', 4, -6], ['sign', 20, -6.5], ['tree', -40, 8], ['tree', 44, -10], ['bush', -4, 7.5]]),
+  village_square: () => make('Village square', [['road', 0, 30, { length: 70, width: 6 }]],
+    [['fountain', 0, 0, { radius: 4 }], ['statue', 0, -12], ...row('house', 4, -24, -26, 16, 0), ['shop', -28, 0, null, 90], ['shop', 28, 0, null, 270], ['shop', -28, 14, null, 90], ['shop', 28, 14, null, 270],
+     ['bench', -8, 0, null, 90], ['bench', 8, 0, null, 270], ['bench', 0, 8], ...row('lamp_post', 4, -18, 18, 12, 0), ['tree', -20, -12], ['tree', 20, -12], ['flag', 0, -20], ['arch', 0, 23, { width: 8, height: 6 }]]),
+  warehouse_yard: () => make('Warehouse yard', [['road', 0, 32, { length: 90, width: 10 }]],
+    [['warehouse', 0, -14, { width: 44, depth: 24, height: 9 }], ...row('pallet_rack', 4, -12, 8, 8, 0), ['forklift', -16, 18], ['forklift', 14, 22, null, 90],
+     ...row('crate_stack', 3, 20, 4, 5, 0), ...row('container', 3, -30, 12, 0, 6), ['car', 30, 28], ['sign', 0, 2.5], ...row('lamp_post', 4, -30, 26, 20, 0), ['fence', -30, 40, { length: 30 }], ['flag', 32, -4]]),
+  city_park: () => make('City park', [['pond', -16, 10, { radius: 8 }], ['hill_marker', 28, -22, { radius: 14, height: 4 }], ['road', 0, 34, { length: 70, width: 5 }]],
+    [['fountain', 6, -6], ['gazebo', 20, 8], ['statue', 6, -16], ['bridge', -16, 10, { length: 20, width: 3 }], ...row('picnic_table', 3, 12, 20, 6, 0), ['swing_set', -26, -10], ['swing_set', -26, -20, { width: 4 }],
+     ...row('bench', 4, -2, 1, 5, 0), ...row('tree', 6, -34, -30, 12, 0), ...row('tree', 4, -30, 24, 14, 0), ['bush', 0, -12], ['bush', 12, -14], ['lamp_post', 0, 8], ['lamp_post', 16, 8], ['fence', -10, 30, { length: 24 }]]),
   empty_field: () => make('Empty field', [['hill_marker', 40, 40, { radius: 15 }]], [['rock', -6, 4], ['tree', 8, -5], ['bush', 3, 6]]),
 };
 
@@ -49,7 +61,7 @@ export function buildTemplate(name) {
   const w = TEMPLATES[name]();
   const errors = validateWorld(w);
   if (errors.length) throw new Error(`template "${name}" invalid: ${errors.join('; ')}`);
-  for (const l of ['ground', 'build', 'cast']) for (const it of w.layers[l].items) if (!KINDS[it.kind]) throw new Error(`template "${name}" uses unknown kind "${it.kind}"`);
+  for (const l of ['ground', 'build', 'cast']) for (const it of w.layers[l].items) if (!kindDef(it.kind)) throw new Error(`template "${name}" uses unknown kind "${it.kind}"`);
   return w;
 }
 export const templateText = (name) => saveWorld(buildTemplate(name));
