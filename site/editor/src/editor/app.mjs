@@ -71,7 +71,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     selectedItem() {
       const s = selection.get(); if (!s) return null;
       const it = store.getWorld().layers[s.layer].items.find((i) => i.id === s.id);
-      return it ? { layer: s.layer, id: s.id, kind: it.kind, position: [...(it.position ?? [0, 0, 0])] } : null;
+      return it ? { layer: s.layer, id: s.id, kind: it.kind, position: [...(it.position ?? [0, 0, 0])], material: it.material ?? null } : null;
     },
     // Moves the selected item by (dx, dz) metres on the ground plane. One call is one undo step.
     nudgeSelected(dx, dz) {
@@ -82,6 +82,13 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       if (p.some((v) => Math.abs(v) > NUDGE_LIMIT)) return { ok: false, message: 'That is outside the world.' };
       try { store.apply([{ op: 'move_item', layer: it.layer, id: it.id, position: p }]); } catch (e) { return fail(e); }
       return { ok: true, message: `Moved ${it.id}.` };
+    },
+    // Sets (or with null removes) the material preset of the selected ground or build object. One undo step.
+    setMaterialSelected(name) {
+      const it = this.selectedItem();
+      if (!it) return { ok: false, message: 'Click an object first.' };
+      try { store.apply([{ op: 'set_material', layer: it.layer, id: it.id, material: name }], { internal: true }); } catch (e) { return fail(e); }
+      return { ok: true, message: name === null ? `Removed the material of ${it.id}.` : `${it.id} is now ${name}. Undo takes it back.` };
     },
     removeSelected() {
       const it = this.selectedItem();
@@ -134,6 +141,14 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       try { store.apply([op], { internal: true }); } catch (e) { return fail(e); }
       emit(true);
       return { ok: true, message: `Added a ${op.room.style} room: ${store.getWorld().layers.build.items.length - before} items. Undo takes it back.` };
+    },
+    // ---- project Bible (src/bible.mjs; site/editor/bible-panel.js edits). ONE undo step. ----
+    bible: () => store.getWorld().bible ?? { characters: [], locations: [], style: '' },
+    setBible(op) {
+      if (!op || op.op !== 'set_bible') return { ok: false, message: 'Could not do that: this is not a Bible change.' };
+      try { store.apply([op], { internal: true }); } catch (e) { return fail(e); }
+      emit(true);
+      return { ok: true, message: `Saved the Bible: ${op.bible.characters.length} character${op.bible.characters.length === 1 ? '' : 's'}, ${op.bible.locations.length} location${op.bible.locations.length === 1 ? '' : 's'}. Undo takes it back.` };
     },
     // The credit lines saved in the world (map data licences), for the status line.
     credits: () => collectCredits(store.getWorld()),

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { TOOLS, MATERIALS, WEATHER, TERRAIN_SIZES, TERRAIN_CELL, RADIUS_RANGE, STRENGTH_RANGE, createStroke, hourLabel, terrainSummary } from './src/editor/panels.mjs';
 import { terrainMesh, MATERIAL_COLOURS } from './src/terrain.mjs';
+import { MATERIAL_NAMES, MATERIAL_LAYERS } from './src/materials.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
@@ -32,7 +33,18 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
   const sInfo = el('p', { id: 'sky-info', className: 'note' });
   const skyBox = el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Sky' }),
     el('div', { className: 'bar' }, field('Hour', hour), hourText, field('Weather', weather)), sInfo);
-  root.append(terrainBox, skyBox);
+  // ---- Material picker for the selected object (src/materials.mjs: colour + roughness + metalness presets, saved in the world, written to the GLB) ----
+  const mat = el('select', { id: 'object-material', disabled: true, title: 'Click an object first' }, option('', 'Own colours'), ...MATERIAL_NAMES.map((n) => option(n)));
+  const matBox = el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Material of the selected object' }), el('div', { className: 'bar' }, field('Material', mat)));
+  root.append(terrainBox, skyBox, matBox);
+  mat.addEventListener('change', () => say(app.setMaterialSelected(mat.value === '' ? null : mat.value)));
+  function refreshMaterial() {
+    const sel = app.selectedItem();
+    const ok = !!sel && MATERIAL_LAYERS.includes(sel.layer);
+    mat.disabled = !ok; mat.title = ok ? '' : 'Click a ground or build object first';
+    mat.value = ok && sel.material ? sel.material : '';
+  }
+  app.subscribe(refreshMaterial);
 
   // ---- drawing the terrain ----
   let terrainObj = null;

@@ -13,6 +13,7 @@ import { mountShootPanel } from './shoot-panel.js';
 import { mountFilmPanel } from './film-panel.js';
 import { mountSoundPanel } from './sound-panel.js';
 import { mountInteriorsPanel } from './interiors-panel.js';
+import { mountBiblePanel } from './bible-panel.js';
 import { mountEditExport } from './edit-export.js';
 import { mountSettingsPanel } from './settings-panel.js';
 import { isPanelItem } from './src/editor/shoot-panel.mjs';
@@ -171,7 +172,7 @@ if (!renderer) {
         group.add(tm);
         continue;
       }
-      const mat = new THREE.MeshStandardMaterial({ color: m.colour, side: m.type === 'plane' ? THREE.DoubleSide : THREE.FrontSide });
+      const mat = new THREE.MeshStandardMaterial({ color: m.colour, side: m.type === 'plane' ? THREE.DoubleSide : THREE.FrontSide, ...(m.material ? { roughness: m.material.roughness, metalness: m.material.metalness } : {}) });
       const mesh = new THREE.Mesh(GEO[m.type] ?? GEO.box, mat);
       mesh.position.set(...m.position);
       mesh.rotation.set(m.rotation[0] * deg, m.rotation[1] * deg, m.rotation[2] * deg);
@@ -203,6 +204,7 @@ if (!renderer) {
   scene.userData.beforeRecord = () => (app.needsHeads() ? faces.ensure() : null); // heads must be real before frames are drawn
   mountFilmPanel({ app, say });
   mountSoundPanel({ app, say });
+  mountBiblePanel({ app, say });
   mountEditExport({ app, say });
   mountSettingsPanel({ say });
   mountRecorder({ app, scene });

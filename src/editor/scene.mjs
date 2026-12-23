@@ -13,6 +13,7 @@ import { validateTerrain, terrainMesh, MATERIAL_COLOURS, MATERIALS, TERRAIN_KIND
 import { skyView } from '../sky.mjs';
 import { ROUTE_POINT, ROUTE_SPEED } from './shoot-panel.mjs';
 import { validateFace, makeFace, headPlacement, BODY_HEIGHT, BODY_WIDTH, BODY_COLOUR, DEFAULT_SKIN, headBoxCentre, headGlbParts } from '../face.mjs';
+import { materialFor } from '../materials.mjs';
 import { isMapItem, checkMapItem, mapItemMesh, DEFAULT_COLOURS } from '../mapitems.mjs';
 
 // Used only for items whose kind is not a parametric kind (for example the terrain grid or an unknown name).
@@ -89,6 +90,7 @@ export function buildScene(world, selected = null) {
         const f = fallbackShape(item);
         parts = [{ shape: f.type, size: f.size, offset: [0, f.type === 'plane' ? 0 : f.size[1] / 2, 0], colour: LABEL_COLOURS[label] }];
       }
+      const mat = materialFor(item.material); // a preset replaces the colour of every part and adds roughness and metalness
       parts.forEach((p, n) => {
         const [ox, oy, oz] = p.offset;
         meshes.push({
@@ -102,9 +104,10 @@ export function buildScene(world, selected = null) {
           position: [r6(base[0] + ox * c + oz * s), r6(base[1] + oy), r6(base[2] - ox * s + oz * c)],
           rotation: [0, r6(rotY), 0],
           scale: [1, 1, 1],
-          colour: isSel ? SELECTED_COLOUR : p.colour,
+          colour: isSel ? SELECTED_COLOUR : (mat ? mat.colour : p.colour),
           label,
           selected: isSel,
+          ...(mat ? { material: { name: mat.name, roughness: mat.roughness, metalness: mat.metalness } } : {}),
         });
       });
     }
@@ -129,6 +132,7 @@ export function sceneToGlbParts(scene, headPieces = null) {
     }
     if (m.type === 'trimesh') return [{ id: m.key, kind: 'trimesh', position: [...m.position], positions: m.trimesh.positions, normals: m.trimesh.normals, indices: m.trimesh.indices, color: m.colour, roughness: 0.9 }];
     const part = { id: m.key, kind: m.type, position: [...m.position], rotation: [...m.rotation], color: m.colour };
+    if (m.material) { part.roughness = m.material.roughness; part.metallic = m.material.metalness; }
     if (m.type === 'box' || m.type === 'plane') part.size = [...m.size];
     else { part.radius = 0.5; part.height = 1; part.scale = [...m.size]; }
     return [part];
