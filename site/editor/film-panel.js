@@ -63,6 +63,8 @@ export function mountFilmPanel({ app, say }) {
   const resolutionPick = el('select', { id: 'film-resolution' }); resolutionPick.setAttribute('aria-label', 'Resolution');
   for (const r of VIDEOEDIT.resolutions) resolutionPick.append(el('option', { value: r, textContent: r }));
   const resolutionLabel = el('label', { textContent: 'Resolution ' }, resolutionPick);
+  const refImage = el('input', { id: 'film-ref-image', type: 'text', size: 50, autocomplete: 'off', spellcheck: false, placeholder: 'Optional: public https link to a .png, .jpg or .webp reference picture' }); refImage.setAttribute('aria-label', 'Reference picture link (optional)');
+  const refLabel = el('label', { textContent: 'Reference picture (optional) ' }, refImage);
   const clipFile = el('input', { id: 'film-clip-file', type: 'file', accept: 'video/mp4,.mp4,video/quicktime,.mov' }); clipFile.setAttribute('aria-label', 'Clip file (checked here, not uploaded)');
   const clipLink = el('input', { id: 'film-clip-link', type: 'text', size: 50, autocomplete: 'off', spellcheck: false, placeholder: 'Press Upload clip, or paste a public link to the .mp4 clip' }); clipLink.setAttribute('aria-label', 'Public link to the clip');
   const upload = btn('film-upload', 'Upload clip', { disabled: true }); upload.setAttribute('aria-describedby', 'film-upload-note');
@@ -79,7 +81,7 @@ export function mountFilmPanel({ app, say }) {
   const lengthNote = el('p', { id: 'film-length-note', className: 'note' });
   const sendBox = el('div', { id: 'film-send-box', hidden: true },
     el('p', { className: 'note', textContent: 'Alibaba downloads the clip itself, so it needs a link it can reach. Press Upload clip to save the clip you just recorded in Alibaba\'s temporary storage (kept for 48 hours, under your own Alibaba key) and fill in the link below. No job is started until you review and confirm. You can also save a clip yourself and paste a public https link here (anyone with such a link can see the clip). The file chosen below is only checked for its name and size; it is not read or sent. The clip must hold only this shot (this page cannot read its real length); the length limit is shown under Send route.' }),
-    el('div', { className: 'bar' }, el('label', { textContent: 'Send route ' }, sendEngine), el('label', { textContent: 'Control ' }, controlPick), controlWhy, resolutionLabel), lengthNote,
+    el('div', { className: 'bar' }, el('label', { textContent: 'Send route ' }, sendEngine), el('label', { textContent: 'Control ' }, controlPick), controlWhy, resolutionLabel), el('div', { className: 'bar' }, refLabel), lengthNote,
     el('div', { className: 'bar' }, el('label', { textContent: 'Clip file ' }, clipFile)),
     el('div', { className: 'bar' }, upload), uploadNote,
     el('div', { className: 'bar' }, el('label', { textContent: 'Public link to the clip ' }, clipLink), review),
@@ -162,6 +164,7 @@ export function mountFilmPanel({ app, say }) {
     }));
     persist();
     root.dataset.shots = String(shots.length);
+    root.dataset.clipName = clip && typeof clip.name === 'string' && clip.name ? clip.name : (lastClip && typeof lastClip.name === 'string' ? lastClip.name : '');   // the clip file the owner chose, else the one the recorder just made: the Edit export names it in the files
     root.dataset.dropped = JSON.stringify(shots.filter((x) => x.status === 'dropped').map((x) => x.cameraId));
     document.dispatchEvent(new CustomEvent('syok-film-changed'));
     const s = cur();
@@ -207,7 +210,7 @@ export function mountFilmPanel({ app, say }) {
     const alibaba = s.engine === SEND_ENGINE;
     sendBox.hidden = !alibaba;
     const ve = route() === SEND_ENGINE_VIDEOEDIT, why = controlDisabledReason(route());
-    controlPick.disabled = ve; controlWhy.textContent = why; resolutionLabel.hidden = !ve; resolutionLabel.style.display = ve ? '' : 'none';   // the page's label rule would otherwise beat the hidden attribute
+    controlPick.disabled = ve; controlWhy.textContent = why; resolutionLabel.hidden = !ve; resolutionLabel.style.display = ve ? '' : 'none'; refLabel.hidden = !ve; refLabel.style.display = ve ? '' : 'none';   // the page's label rule would otherwise beat the hidden attribute
     lengthNote.textContent = `Longest shot for this route: ${maxSecondsFor(route())} s${ve ? ` (shortest ${VIDEOEDIT.minSeconds} s)` : ''}.${ve ? ` ${RATE_NOTE}` : ''}`;
     root.dataset.sendEngine = route();
     root.dataset.sends = String(gate.state().used);
@@ -297,13 +300,14 @@ export function mountFilmPanel({ app, say }) {
       poll(task);
     } catch (e) { tell(false, `${e.message || 'The send failed.'} This still counts as one of your ${MAX_SENDS_PER_SESSION} sends.`); draw(); }
   }
+  refImage.addEventListener('input', () => { unstage(); draw(); });
   for (const c of [sendEngine, controlPick, resolutionPick]) c.addEventListener('change', () => { unstage(); draw(); });   // any change to what would be sent takes the confirmation back
   clipFile.addEventListener('change', () => { const f = clipFile.files && clipFile.files[0]; clip = f ? { name: f.name, type: f.type, bytes: f.size } : null; unstage(); draw(); });
   clipLink.addEventListener('input', () => { unstage(); draw(); });
   review.addEventListener('click', () => {
     const s = cur(); if (!s) return;
     try {
-      const request = buildSendRequest({ shot: s, pkg: buildJobPackage(s), clipLink: clipLink.value, sendEngine: route(), control: controlPick.value, resolution: resolutionPick.value });
+      const request = buildSendRequest({ shot: s, pkg: buildJobPackage(s), clipLink: clipLink.value, sendEngine: route(), control: controlPick.value, resolution: resolutionPick.value, ...(route() === SEND_ENGINE_VIDEOEDIT ? { videoeditRef: refImage.value } : {}) });
       staged = request; gate.stage(request); confirmCheck.checked = false;
       confirmText.textContent = confirmSummary(request, gate.state().used).lines.join(' ');
       confirmBox.hidden = false; tell(true, 'Read the estimate, then tick the box to confirm. Nothing has been sent.');

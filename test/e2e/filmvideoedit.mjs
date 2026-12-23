@@ -8,6 +8,7 @@ import { runPage } from "./page.mjs";
 const ROUTER = "https://syok-ai-router.hosehmanagement.workers.dev";   // the host the page's policy already allows (bridge.js calls it)
 const TOKEN = "FAKE-TOKEN-ZZZ-0000";                                    // exists only inside the fake bridge's header; it must never reach a URL or storage
 const LINK = "https://files.example.com/m/clip1.mp4";
+const REFPIC = "https://files.example.com/p/look.png";
 const RESULT = "https://result-fixture.aliyuncs.com/out/fake-result.mp4";   // text only: nothing ever requests it
 
 const log = [];                  // every request the mock router received
@@ -113,6 +114,31 @@ const steps = [
     assert.ok(!start.body.includes("control") && !start.body.includes("strength"));
     assert.equal(start.auth, "Bearer " + TOKEN);
     assert.ok((await text(page, "#film-result")).includes(RESULT));
+  } },
+  { name: "optional reference picture on videoedit: hidden for vace, blank sends today's exact body, a bad link is refused with nothing sent, a good one is added as refImageUrl only", async run({ page, assert }) {
+    assert.equal(await page.isHidden("#film-ref-image"), false);                                    // videoedit is the chosen route here
+    await page.click("#film-retake"); await page.click("#film-make-draft");                          // the first take already has its result: a second take sends once more
+    await page.fill("#film-clip-link", LINK);
+    await page.fill("#film-ref-image", "https://files.example.com/look.gif");
+    const before = sends().length;
+    await page.click("#film-review");
+    assert.match(await text(page, "#film-status"), /\.png, \.jpg or \.webp/); assert.equal(await page.isHidden("#film-confirm"), true);
+    await page.fill("#film-ref-image", "");
+    await page.fill("#film-ref-image", REFPIC);
+    await page.click("#film-review");
+    assert.match(await text(page, "#film-confirm-text"), new RegExp("Reference picture Alibaba will download: " + REFPIC.replace(/\./g, "\\.")));
+    await page.fill("#film-ref-image", REFPIC + "x");                                               // any edit drops the confirmation
+    assert.equal(await page.isDisabled("#film-send"), true);
+    await page.fill("#film-ref-image", REFPIC);
+    await page.click("#film-review"); await page.check("#film-confirm-check");
+    assert.equal(sends().length, before);                                                          // still nothing sent before Send to engine
+    await page.click("#film-send");
+    await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "done");
+    const body = JSON.parse(sends().filter((l) => l.url === "/v1/qwen/repaint").pop().body);
+    assert.deepEqual(Object.keys(body).sort(), ["engine", "prompt", "refImageUrl", "resolution", "seconds", "videoUrl"]);
+    assert.equal(body.refImageUrl, REFPIC); assert.ok(!/negative|seed|control|strength/i.test(JSON.stringify(body)));
+    await page.selectOption("#film-send-engine", "vace");
+    assert.equal(await page.isHidden("#film-ref-image"), true);
   } },
   { name: "switching back to vace restores the control picker; no key in any request; no real host called", async run({ page, assert }) {
     await page.selectOption("#film-send-engine", "vace");

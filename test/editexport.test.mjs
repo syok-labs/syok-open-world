@@ -264,3 +264,24 @@ test('buildEditFile uses the real clip file name when given and the usual name o
   assert.match(buildEditFile(shoot, 'edl').text, /\* SOURCE FILE: Whitebox clip\.mp4/);
   assert.throws(() => buildEditFile(shoot, 'edl', { media: 'a\nb.mp4' }), /one line/);
 });
+
+// ---- edit export names the real clip file (editMediaName + buildEditFile media) ----
+import { editMediaName, DEFAULT_EDIT_MEDIA, MAX_EDIT_NAME } from '../src/editexport.mjs';
+test('editMediaName: unknown stays unknown, a good name is trimmed, a bad one is refused with a plain sentence', () => {
+  assert.equal(DEFAULT_EDIT_MEDIA, 'Whitebox clip.mp4');
+  for (const v of [undefined, null, '', '   ']) assert.deepEqual(editMediaName(v), { media: '', problem: '' });
+  assert.deepEqual(editMediaName('  My take 1.mp4 '), { media: 'My take 1.mp4', problem: '' });
+  assert.deepEqual(editMediaName('x'.repeat(MAX_EDIT_NAME)), { media: 'x'.repeat(MAX_EDIT_NAME), problem: '' });
+  const long = editMediaName('x'.repeat(MAX_EDIT_NAME + 1)); assert.equal(long.media, ''); assert.match(long.problem, /81 characters; the edit file takes up to 80/);
+  for (const bad of ['a\nb.mp4', 'a\rb.mp4', 'a\u0000b.mp4', 'a\u2028b.mp4']) { const r = editMediaName(bad); assert.equal(r.media, ''); assert.match(r.problem, /line break or hidden character/); }
+  assert.match(editMediaName(42).problem, /must be text/);
+});
+test('the real clip name reaches the EDL, OTIO and Final Cut XML; unknown keeps the usual name; an accepted name never trips the lib check', () => {
+  const name = 'Harbour take 2 & more.mp4', { media } = editMediaName(` ${name} `);
+  const edl = buildEditFile(shoot, 'edl', { media }).text, otio = JSON.parse(buildEditFile(shoot, 'otio', { media }).text), fcp = buildEditFile(shoot, 'fcpxml', { media }).text;
+  assert.match(edl, /\* SOURCE FILE: Harbour take 2 & more\.mp4\n/);
+  assert.equal(otio.tracks.children[0].children[0].media_references.DEFAULT_MEDIA.target_url, name);
+  assert.match(fcp, /<asset id="r2" name="Harbour take 2 &amp; more\.mp4"/); assert.match(fcp, /src="Harbour%20take%202%20%26%20more\.mp4"/);
+  for (const f of ['edl', 'otio', 'fcpxml']) assert.equal(buildEditFile(shoot, f, editMediaName('').media ? { media: 'x' } : {}).text, buildEditFile(shoot, f).text);
+  assert.match(buildEditFile(shoot, 'edl').text, /\* SOURCE FILE: Whitebox clip\.mp4\n/);
+});

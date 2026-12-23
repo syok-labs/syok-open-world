@@ -56,3 +56,20 @@ export function videoeditEstimate({ seconds, resolution = VIDEOEDIT.defaultResol
   const usd = Math.round(billedSeconds * perSecond * 10000) / 10000;
   return { label: 'estimate, not measured', engine: SEND_ENGINE_VIDEOEDIT, resolution, perSecond, seconds, retakes, billedSeconds, lowUsd: usd, highUsd: usd, note: RATE_NOTE };
 }
+
+// Optional reference picture for videoedit (the router adds it as a reference_image; negative prompt and seed are NOT accepted by the repaint route).
+// '' when blank or fine, else one plain sentence. Same rule as the vace reference link: public https, no sign-in part, .png .jpg .jpeg or .webp.
+export const REF_IMAGE_EXTENSIONS = /\.(png|jpe?g|webp)$/i;
+export function videoeditRefProblem(link) {
+  if (link === undefined || link === null || link === '') return '';
+  if (typeof link !== 'string') return 'The reference picture link must be text.';
+  if (!link.trim()) return '';
+  const s = link.trim();
+  if (s.length > 2000 || !/^https:\/\/[\x21-\x7e]+$/.test(s)) return 'The reference picture link must be a public https link with no spaces.';
+  let u; try { u = new URL(s); } catch { return 'The reference picture link is not a valid link.'; }
+  if (u.username || u.password) return 'The reference picture link must not contain a name or password.';
+  const h = u.hostname.toLowerCase();
+  if (h === 'localhost' || !h.includes('.') || h.endsWith('.local') || h.endsWith('.internal') || /^[\d.]+$/.test(h) || h.includes(':') || h.startsWith('[')) return 'The reference picture link must use a public host name (not localhost or an IP address).';
+  if (!REF_IMAGE_EXTENSIONS.test(u.pathname)) return 'The reference picture link must point straight at a .png, .jpg or .webp picture.';
+  return '';
+}

@@ -32,6 +32,19 @@ function check(shoot, takes, media, title) {
   for (const [k, v] of [['media', media], ['title', title]]) if (typeof v !== 'string' || !v.trim() || v.length > MAX_EDIT_NAME || /[\r\n]/.test(v)) throw new Error(`${k} must be one line of 1..${MAX_EDIT_NAME} characters`);
 }
 
+// The clip file name a page passes as `media`. '' / undefined / null = unknown (the default name is used). Returns { media, problem }: problem is '' or one plain sentence,
+// media is the trimmed name to pass on ('' when unknown or refused). Same rules as check() above, plus no control characters.
+export const DEFAULT_EDIT_MEDIA = 'Whitebox clip.mp4';
+export function editMediaName(name) {
+  if (name === undefined || name === null || name === '') return { media: '', problem: '' };
+  if (typeof name !== 'string') return { media: '', problem: 'The clip file name must be text.' };
+  const t = name.trim();
+  if (!t) return { media: '', problem: '' };
+  if (t.length > MAX_EDIT_NAME) return { media: '', problem: `The clip file name is ${t.length} characters; the edit file takes up to ${MAX_EDIT_NAME}. Rename the clip and choose it again.` };
+  if (/[\u0000-\u001f\u007f\u2028\u2029]/.test(t)) return { media: '', problem: 'The clip file name has a line break or hidden character. Rename the clip and choose it again.' };
+  return { media: t, problem: '' };
+}
+
 // The kept clips with source and record ranges in frames. Throws when nothing is kept.
 export function editClips(shoot, { takes = [], media = 'Whitebox clip.mp4', title = 'Syok Open World cut' } = {}) {
   check(shoot, takes, media, title);

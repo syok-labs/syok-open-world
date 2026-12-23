@@ -7,7 +7,7 @@
 // The page checks the chosen file's size and name locally (that file is never read or sent) and the link's shape.
 import { ENGINES, estimateCost, ESTIMATE_LABEL } from './film.mjs';
 import { buildStartCall, buildPollCall, parseStart, parsePoll } from './filmsend-alibaba.mjs';
-import { SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, DEFAULT_SEND_ENGINE, VIDEOEDIT, checkSendEngine, checkResolution, controlDisabledReason, videoeditSecondsProblem, videoeditClipProblem, videoeditEstimate, RATE_NOTE } from './videoedit.mjs';
+import { SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, DEFAULT_SEND_ENGINE, VIDEOEDIT, checkSendEngine, checkResolution, controlDisabledReason, videoeditSecondsProblem, videoeditClipProblem, videoeditRefProblem, videoeditEstimate, RATE_NOTE } from './videoedit.mjs';
 
 export { buildStartCall, buildPollCall, parseStart, parsePoll };
 export { SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, DEFAULT_SEND_ENGINE, VIDEOEDIT, controlDisabledReason, videoeditEstimate, RATE_NOTE };
@@ -77,8 +77,8 @@ export function sendProblems({ shot, clip, link, used = 0, sendEngine = DEFAULT_
 
 // ---------- the request (what is sent, built from the draft package) ----------
 // pkg = buildJobPackage(shot). Returns a plain object; nothing in it is a key or a token.
-// sendEngine 'videoedit': the request has sendEngine + resolution and NO control or strength (and no reference picture); 'vace' (default) is exactly as before.
-export function buildSendRequest({ shot, pkg, clipLink, strength = DEFAULT_STRENGTH, refImageUrl, control = CONTROL, sendEngine = DEFAULT_SEND_ENGINE, resolution = VIDEOEDIT.defaultResolution } = {}) {
+// sendEngine 'videoedit': the request has sendEngine + resolution and NO control or strength; an optional videoeditRef (the plain refImageUrl argument is still ignored here; https .png/.jpg/.webp, the router's reference_image) is added only when given; 'vace' (default) is exactly as before.
+export function buildSendRequest({ shot, pkg, clipLink, strength = DEFAULT_STRENGTH, refImageUrl, control = CONTROL, sendEngine = DEFAULT_SEND_ENGINE, resolution = VIDEOEDIT.defaultResolution, videoeditRef } = {}) {
   checkSendEngine(sendEngine);
   const bad = sendProblems({ shot, clip: { name: 'x.mp4', type: 'video/mp4', bytes: 1 }, link: clipLink, sendEngine });
   if (bad.length) throw new Error(bad[0]);
@@ -90,7 +90,12 @@ export function buildSendRequest({ shot, pkg, clipLink, strength = DEFAULT_STREN
   const prompt = String(pkg.prompt ?? '').trim();
   if (!prompt) throw new Error('The prompt is empty.');
   if (prompt.length > MAX_PROMPT) throw new Error(`The prompt is ${prompt.length} characters; the limit for sending is ${MAX_PROMPT}.`);
-  if (sendEngine === SEND_ENGINE_VIDEOEDIT) return { engine: SEND_ENGINE, sendEngine, shotId: shot.id, take: shot.takes.length, videoUrl: clipLink.trim(), prompt, seconds: shot.seconds, resolution };
+  if (sendEngine === SEND_ENGINE_VIDEOEDIT) {
+    const out = { engine: SEND_ENGINE, sendEngine, shotId: shot.id, take: shot.takes.length, videoUrl: clipLink.trim(), prompt, seconds: shot.seconds, resolution };
+    const bad = videoeditRefProblem(videoeditRef); if (bad) throw new Error(bad);
+    if (typeof videoeditRef === 'string' && videoeditRef.trim()) out.refImageUrl = videoeditRef.trim();   // optional; blank leaves the body exactly as before
+    return out;
+  }
   const req = { engine: SEND_ENGINE, shotId: shot.id, take: shot.takes.length, videoUrl: clipLink.trim(), prompt, control, strength, seconds: shot.seconds };
   if (refImageUrl) { const e = checkLink(refImageUrl, 'The reference picture link', /\.(png|jpe?g|webp)$/i, 'a .png, .jpg or .webp picture'); if (e) throw new Error(e); req.refImageUrl = refImageUrl.trim(); }
   return req;
@@ -116,6 +121,7 @@ export function confirmSummary(request, used = 0) {
       isOssLink(request.videoUrl)
         ? `The clip is saved in Alibaba's temporary storage for 48 hours under your own Alibaba key, and Alibaba reads it from there: ${request.videoUrl}`
         : `Alibaba will download this link, so anyone with it can see the clip: ${request.videoUrl}`,
+      ...(request.refImageUrl ? [`Reference picture Alibaba will download: ${request.refImageUrl}`] : []),
       `Cost: ${e.text}`,
       `This is send ${used + 1} of ${MAX_SENDS_PER_SESSION} allowed in this session.`,
     ],
