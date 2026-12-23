@@ -8,10 +8,10 @@ export const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { s
 export const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'syok-clips-'));
 const ffmpeg = (args, input) => { const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { input, maxBuffer: 1 << 30 }); if (r.status) throw new Error(r.stderr.toString()); return r; };
 
-// spec: { src: an ffmpeg lavfi source, vf?, seconds?, fps?, audio?: 'silent' | 'tone', size? }  -> path of an H.264 MP4 (with AAC when audio is set)
+// spec: { src: an ffmpeg lavfi source, vf?, seconds?, fps?, audio?: 'silent' | 'tone' | any other ffmpeg lavfi audio source (e.g. an aevalsrc expression), size? }  -> path of an H.264 MP4 (with AAC when audio is set)
 export function makeClip(dir, name, { src, vf, seconds = 4, fps = 24, audio = null, size = '960x544', crf = 23 }) {
   const out = path.join(dir, name + '.mp4');
-  const a = audio === 'silent' ? ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo'] : audio === 'tone' ? ['-f', 'lavfi', '-i', 'sine=f=440:r=44100'] : [];
+  const a = audio === 'silent' ? ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo'] : audio === 'tone' ? ['-f', 'lavfi', '-i', 'sine=f=440:r=44100'] : audio ? ['-f', 'lavfi', '-i', audio] : [];
   const input = `${src}${src.includes('=') ? ':' : '='}s=${size}:r=${fps}`;
   ffmpeg(['-f', 'lavfi', '-i', input, ...a, '-t', String(seconds), ...(vf ? ['-vf', vf] : []), '-c:v', 'libx264', '-crf', String(crf), '-pix_fmt', 'yuv420p', ...(audio ? ['-c:a', 'aac', '-shortest'] : ['-an']), out]);
   return out;
@@ -32,6 +32,18 @@ export function readClipFile(file) {
   const at = (i) => ({ width: size.width, height: size.height, data: new Uint8ClampedArray(raw.subarray(i * sz, (i + 1) * sz)) });
   const bytes = fs.readFileSync(file);
   return { type: 'video/mp4', bytes: bytes.length, duration, width: v.width, height: v.height, fps, hasAudio: C.audioInMp4(new Uint8Array(bytes)), frames: C.sampleTimes(duration).map((t) => at(Math.min(count - 1, Math.floor(t * fps + 1e-9)))) };
+}
+// Speech-like sound for the silent-track measurements: 220 Hz and 440 Hz with a 3.5 Hz "syllable" swell, loudest point = peakDb dBFS (before the AAC encoder).
+export const speechLike = (peakDb) => `aevalsrc=${(10 ** (peakDb / 20)).toFixed(6)}*(0.7*sin(2*PI*220*t)+0.3*sin(2*PI*440*t))*(0.55+0.45*sin(2*PI*3.5*t)):s=44100:c=stereo`;
+// Steady room tone: white noise at amplitude 10^(db/20).
+export const roomTone = (db) => `anoisesrc=c=white:r=44100:a=${(10 ** (db / 20)).toFixed(6)}`;
+// The decoded sound of a clip file, the way the browser's decoder gives it: one Float32Array per channel, with the channel count the file has (ffmpeg decodes it to 32-bit float; no up or down mix,
+// which would change the level: a mono file spread over two channels reads 3 dB quieter).
+export function readAudioFile(file) {
+  const ch = Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'csv=p=0', file]).toString().trim()) || 1;
+  const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vn', '-ac', String(ch), '-ar', '44100', '-f', 'f32le', '-'], { maxBuffer: 1 << 30 });
+  const all = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length - (raw.length % 4))), n = Math.floor(all.length / ch);
+  return Array.from({ length: ch }, (_, c) => { const x = new Float32Array(n); for (let i = 0; i < n; i++) x[i] = all[i * ch + c]; return x; });
 }
 export const stats = (clip) => {
   const lumas = clip.frames.map(C.lumaOf), diffs = clip.frames.slice(1).map((f, i) => C.frameDiff(clip.frames[i], f));

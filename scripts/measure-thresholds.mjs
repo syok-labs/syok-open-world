@@ -1,10 +1,11 @@
 // Measures the starting limits in src/shotchecks.mjs and src/clipcheck.mjs against shoots built from the app's own templates and against real clips made with ffmpeg.
 // Prints the tables in docs/threshold-measurements.md. No network, nothing paid. Run: node scripts/measure-thresholds.mjs   (CHROME_PATH=/usr/bin/google-chrome adds a real-browser column)
+import fs from 'node:fs';
 import * as H from '../test/helpers/shoots.mjs';
 import * as K from '../test/helpers/clips.mjs';
 import * as C from '../src/clipcheck.mjs';
 import * as P from '../src/editor/shoot-panel.mjs';
-import { LIMITS as SL } from '../src/shotchecks.mjs';
+import { LIMITS as SL, TOP_DOWN_DEGREES as TD } from '../src/shotchecks.mjs';
 
 const NUM = ['subject_in_frame', 'shot_length', 'lens_range', 'cut_jump', 'camera_speed'];
 const range = (a, d = 2) => (a.length ? (Math.min(...a) === Math.max(...a) ? Math.min(...a).toFixed(d) : `${Math.min(...a).toFixed(d)}..${Math.max(...a).toFixed(d)}`) : '-');
@@ -56,6 +57,19 @@ for (const deg of [45, 90, 110, 119, 121, 150, 180]) {
 }
 table(['degrees', 'cut_jump'], flips);
 
+// top-down cut: a ground camera 8 m away on each side of the person, then a camera looking down at them
+console.log('Cut with a camera that looks (almost) straight down: ground camera 8 m from the person on the side shown, then the top camera 8 m above them; first column is how far the top camera sits sideways from straight above:\n');
+const topRows = [], ground8 = (a) => [Math.sin((a * Math.PI) / 180) * 8, 1.6, Math.cos((a * Math.PI) / 180) * 8];
+const cutWarns = (posA, posB) => { const q = H.standing('empty_field'), [x, z] = q.at, P = (o) => [x + o[0], o[1], z + o[2]];
+  q.s.apply([{ op: 'add_camera', id: 'a', name: 'a', keyframes: [H.kf(0, P(posA), [x, 1.2, z]), H.kf(2, P(posA), [x, 1.2, z])] }, { op: 'add_camera', id: 'b', name: 'b', keyframes: [H.kf(2, P(posB), [x, 1.2, z]), H.kf(4, P(posB), [x, 1.2, z])] }, { op: 'set_cut_list', cuts: [{ camera: 'a', start: 0, end: 2 }, { camera: 'b', start: 2, end: 4 }], duration: 4, fps: 24 }]);
+  return !H.check(q.s, 'b', 4, { keepCuts: true }).find((r) => r.rule === 'cut_jump').ok; };
+for (const [label, off] of [['exactly above', [0, 0]], ['0.5 m east', [0.5, 0]], ['0.5 m north', [0, 0.5]], ['0.5 m west', [-0.5, 0]], ['0.5 m south', [0, -0.5]]]) topRows.push([label, ...[0, 90, 180, 270].map((side) => (cutWarns(ground8(side), [off[0], 9.2, off[1]]) ? 'warns' : 'passes'))]);
+table(['top camera', 'ground camera south', 'east', 'north', 'west'], topRows);
+console.log(`Steepness (TOP_DOWN_DEGREES = ${TD} deg): top camera 8 m above the target, ground camera 8 m south, top camera on the opposite (north) side so a real flip would be 180 deg; the last column is how far the heading turns when that camera moves 0.5 m sideways:\n`);
+const pitchRows = [];
+for (const p of [30, 45, 60, 70, 74, 76, 80, 85, 89]) { const d = 8 / Math.tan((p * Math.PI) / 180); pitchRows.push([p, d.toFixed(2), cutWarns(ground8(0), [0, 9.2, -d]) ? 'warns' : 'passes (heading not compared)', `${((Math.atan(0.5 / d) * 180) / Math.PI).toFixed(0)}`]); }
+table(['looks down at (deg)', 'sideways from above (m)', 'cut to it from the ground camera on the opposite side', 'heading turn for a 0.5 m shift (deg)'], pitchRows);
+
 // ---------- B. clips ----------
 if (!K.hasFfmpeg) { console.log('ffmpeg not found: part B skipped'); process.exit(0); }
 console.log('## B. Clip checks: real H.264 clips made with ffmpeg, read like site/editor/clip-reader.js\n');
@@ -86,3 +100,18 @@ spec.push(['night: 30 bright lights on a very dark picture, a lit thing (2%) mov
 const exp = { seconds: 4, aspect: W / Hh, expectAudio: true };
 const out = spec.map(([name, make]) => { const clip = K.readClipFile(make()), s = K.stats(clip), r = C.checkClip({ clip, expected: { ...exp, seconds: Math.round(clip.duration) || 1 } }); return [name, clip.duration.toFixed(2), clip.hasAudio, `${s.lumaMin.toFixed(1)}..${s.lumaMax.toFixed(1)}`, `${s.diffMin.toFixed(2)} / ${s.diffMean.toFixed(2)} / ${s.diffMax.toFixed(2)}`, r.filter((x) => !x.ok && x.rule !== 'clip_length').map((x) => `${x.rule.slice(5)}:${x.severity}`).join(' ') || 'none']; });
 table(['clip', 'seconds', 'audio track', 'mean brightness (limit black <= 16)', 'change between frames min / mean / max (limit same <= 0.5)', 'rules failed (length compared with its own length)'], out);
+
+// ---------- C. silent sound tracks (the clip_silent advice) ----------
+console.log('## C. Sound level of the sound track: AAC clips made with ffmpeg, decoded to 32-bit float, judged by checkClip (advice clip_silent)\n');
+console.log(`Limits now: the loudest point (peak) at or under ${C.SILENT_PEAK_DB} dBFS, or the average level (rms) at or under ${C.SILENT_RMS_DB} dBFS, counts as silent. To read the same files with the real site/editor/clip-reader.js in Chrome: node scripts/measure-chrome-audio.mjs <the audio-list.json written to the temp folder ${dir.replace(/[^/]*$/, '...')}>\n`);
+const speech = (db) => [`speech-like sound, loudest point ${db} dB before encoding`, K.speechLike(db)];
+const sounds = [speech(-6), speech(-20), speech(-35), speech(-45), speech(-50), speech(-55), speech(-60), speech(-65), speech(-70), speech(-80), speech(-90), ['room tone only, white noise at -50 dB', K.roomTone(-50)], ['room tone only, white noise at -65 dB', K.roomTone(-65)], ['room tone only, white noise at -80 dB', K.roomTone(-80)], ['silent AAC track (anullsrc)', 'silent']];
+const listFile = [];
+const rowsC = sounds.map(([name, a], i) => {
+  const f = K.makeClip(dir, 'snd' + i, { src: 'testsrc2', audio: a, seconds: 4, size: '320x180' }), lv = C.levelOfSamples(K.readAudioFile(f)), clip = { ...K.readClipFile(f), audioLevel: lv };
+  const r = C.checkClip({ clip, expected: { seconds: Math.round(clip.duration), aspect: 320 / 180, expectAudio: true } }).find((x) => x.rule === 'clip_silent');
+  listFile.push({ n: name.slice(0, 21), f, peak: lv.peakDb.toFixed(1), rms: lv.rmsDb.toFixed(1) });
+  return [name, lv.peakDb.toFixed(1), lv.rmsDb.toFixed(1), r.ok ? 'passes' : 'warns: silent'];
+});
+fs.writeFileSync(dir + '/audio-list.json', JSON.stringify(listFile));
+table(['sound track', 'peak dBFS (ffmpeg decode)', 'rms dBFS', 'clip_silent'], rowsC);

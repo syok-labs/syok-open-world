@@ -28,6 +28,8 @@ pinned by `test/threshold-measurements.test.mjs`.
 | `flipDegrees` 120 / `samePlaceMetres` 10 | kept | 45, 90, 110, 119 degrees pass; 121, 150, 180 warn. |
 | `minInFrameFraction` 0.5 | **number kept, rule fixed** | See below. A runner passing a still camera is in frame 82% of the time and a car passing 87%, so 50% was not too strict for any sensible shot measured. |
 | every `clip` limit (`blackLuma` 16, `frozenDiff` 0.5, the fractions, `lengthTolerance`, sizes) | kept | See "Clip limits" below. No clear false alarm or miss on the clips that were available. |
+| `SILENT_PEAK_DB` -60 / `SILENT_RMS_DB` -70 (new, advice `clip_silent`) | **added** | Measured on 15 real AAC sound tracks, in ffmpeg and in Chrome with the same result: a silent track is -120, very quiet speech-like sound (-51 peak) passes, -61 peak and a -71 average hiss warn. See "Silent sound tracks". |
+| `TOP_DOWN_DEGREES` 75 (new, `cut_jump`) | **added** | A camera that looks more than 75 degrees up or down has no heading to compare; 20 top-down cases that warned 5 times by accident now never warn; real 121 to 180 degree flips still warn. See "Top-down cuts". |
 
 ### The one change: how a subject is found in frame (`src/shotchecks.mjs`)
 
@@ -38,15 +40,15 @@ and every other row of the table is unchanged. The 50% number itself did not mov
 
 ## Measured values against the limits
 
-The tables are at the end of this page, under "Raw output": the first block is the shots, the second the clips. The notes on the clip table come first.
+The tables are at the end of this page, under "Raw output": the first block is the shots, the second the clips, the third the sound tracks. The notes on the clip table come first.
 
 
 ## Clip limits: reading the table
 
 - **Normal moving clips** change by 3.9 to 12.3 between frames and are 126 to 143 bright: far from both limits (0.5 and 16).
 - **A held frame** decodes to a change of exactly 0.00; **black** decodes to 0 to 6.6 (Chrome: 8.0). Both are far inside their limits, so the real failures a video model most often produces are caught with a wide margin.
-- **A silent audio track is not caught.** `clip_audio` only asks whether a sound track exists (`audioInMp4`); a clip with a silent AAC track reads `hasAudio: true` and passes. That is a miss, but it is not a number: finding
-  silence needs the sound decoded, which is a new feature, not a limit. Left on the later list.
+- **A silent audio track.** `clip_audio` only asks whether a sound track exists (`audioInMp4`), so a clip with a silent AAC track still reads `hasAudio: true` and passes that row (table B: "silent audio track", `none`).
+  That row is unchanged. The miss is now covered by a separate advice row, `clip_silent`, see "Silent sound tracks" below.
 - **Very short clips** are not called frozen until the 8 sample times fall on the same decoded frame: 0.3 s passes, 0.21 s (3 of 7 pairs the same) passes, 0.17 s warns, 0.1 s warns, one frame blocks. Clips that short are
   also under the 1 s shot minimum and blocked or warned by `clip_length`, so nothing needs to change.
 - **Quantised fractions.** There are 8 samples and 7 pairs, so "black: 90% blocks" means all 8 frames (7 of 8 is 0.875 and only warns) and "frozen: block at 1" means all 7 pairs.
@@ -65,10 +67,85 @@ No clip made by a real video model was available offline, and the rule is to cha
 
 ## Other findings, not thresholds (later list)
 
-- `cut_jump` takes the heading of a camera from its position and target on the ground. A camera straight above its target has no heading (it is read as 0 degrees), so a top-down shot cut next to a ground camera can warn
-  "turns the view around" when nothing turned (measured: a camera exactly above the person, then a ground camera on the first side: warns, on the other three sides passes; 0.5 m off centre it warns for the ground camera on the fourth side instead: the answer depends on where the camera happens to sit). Fix: skip the
-  heading when the camera looks more than about 75 degrees down.
+- `cut_jump` and a camera that looks straight down: **fixed**, see "Top-down cuts" below.
+- A silent sound track: **done**, see "Silent sound tracks" below.
+- `videoeditSecondsProblem` and fractional lengths: **fixed**, see "Whole seconds for wan2.7-videoedit" below.
 - `src/shotcheck.mjs` (the older "Check shots") samples the middle of the body too; it did not flag the starter's close-up in the one check made (0 results), so it was left alone.
+## Later fixes (this page's earlier later-list)
+
+### Whole seconds for wan2.7-videoedit (`src/videoedit.mjs`)
+
+The router needs a whole number of seconds for `wan2.7-videoedit`, but the page only checked the range 2 to 10. A shot of 4.5 s went to the "Send" step and was refused there, after the owner had read the checks.
+`videoeditSecondsProblem` now also refuses a fractional length, in plain words that say how to fix it: "This shot is 4.5 s; wan2.7-videoedit only takes a whole number of seconds. Change the shot length to a whole number of seconds (for example 5 s) by moving its start or end time."
+No tolerance is used: shot lengths are rounded to 3 decimals in `src/film.mjs`, so float noise (3.9999999999999996) cannot reach the rule, and 4.0001 is refused like 4.5. Whole numbers, and the request body for them, are exactly as before (pinned in `test/videoedit.test.mjs`);
+the default `vace` route (which takes fractional lengths up to 5 s) is untouched. This is a rule, not a measured limit.
+
+### Silent sound tracks (`clip_silent`, advice only)
+
+**Can the page measure it safely? Yes, for small MP4 files.** `site/editor/clip-reader.js` already reads the whole file (up to 40 MB) to look for a sound track in the MP4 boxes. For an MP4 that has one and is 16 MB or smaller it now also decodes the sound with the
+browser's own decoder, `new OfflineAudioContext(1, 1, 44100).decodeAudioData(...)`, and computes the loudest point (peak) and the average (rms) in dBFS with `levelOfSamples` (`src/clipcheck.mjs`). An OfflineAudioContext plays nothing, opens no sound device and needs no click, no new permission and
+no change to the page's content rule (`connect-src` only); nothing is fetched and nothing leaves the page. A bigger file, a browser that cannot decode it, or a decode that takes over 8 s gives no level, and then no `clip_silent` row is shown (the page does not guess). The
+Mediabunny parts were not needed. Real Chrome cost: about 0.6 to 0.9 s per 4 s clip including the frame reads (the whole `readClip`).
+
+**The rule.** `clip_silent` is added to the results only when all of these hold: the shot has sound cues, the MP4 has a sound track, and a level was measured. It is `warn` only (never `block`), it is not in `RULES` (so a clip that was not measured shows exactly the rows it showed before)
+and the send gate, the upload guard and every existing row are untouched. A track counts as silent when its loudest point (peak) is at or under `SILENT_PEAK_DB = -60` dBFS **or** its average level (rms) is at or under `SILENT_RMS_DB = -70` dBFS. Both are separate constants on purpose (`LIMITS` is pinned by a test).
+
+**Measurements** (`node scripts/measure-thresholds.mjs`, part C; real AAC clips made with ffmpeg 6.1, 4 s, sound decoded to float with the file's own channel count; "speech-like" = 220 and 440 Hz with a 3.5 Hz syllable swell, stereo, "room tone" = steady white noise, mono). The same files were read by the real
+`clip-reader.js` in headless Google Chrome (`node scripts/measure-chrome-audio.mjs <list file>`): Chrome and ffmpeg gave the same peak and rms to 0.1 dB for every clip. (An earlier version of the test helper mixed mono files up to stereo, which reads 3 dB quiet; that was a fault in the helper, found by this comparison, and is fixed.)
+
+| sound track | peak dBFS | rms dBFS | clip_silent |
+|---|---|---|---|
+| speech-like, loudest point -6 dB before encoding | -7.2 | -15.3 | passes |
+| speech-like, -20 | -21.2 | -29.3 | passes |
+| speech-like, -35 | -36.2 | -44.3 | passes |
+| speech-like, -45 | -46.2 | -54.3 | passes |
+| speech-like, -50 (very quiet) | -51.2 | -59.3 | passes |
+| speech-like, -55 | -56.1 | -64.3 | passes |
+| speech-like, -60 | -61.2 | -69.3 | **warns** (peak) |
+| speech-like, -65 | -66.1 | -74.4 | warns |
+| speech-like, -70 | -71.2 | -79.3 | warns |
+| speech-like, -80 | -81.2 | -89.3 | warns |
+| speech-like, -90 | -91.1 | -99.2 | warns |
+| room tone only, white noise at -50 | -43.5 | -55.9 | passes |
+| room tone only, white noise at -65 | -58.7 | -70.9 | **warns** (average only) |
+| room tone only, white noise at -80 | -73.9 | -85.3 | warns |
+| silent AAC track (anullsrc) | -120.0 | -120.0 | **warns** |
+| normal tone (ffmpeg sine, 440 Hz) | about -19 | about -22 | passes |
+
+(Noise peaks move by a few tenths of a dB from run to run; the speech-like and silent rows are repeatable.)
+
+**Why these two numbers.** The real failure, a track of digital zeros (what a model that returns a silent AAC track gives), decodes to exactly -120. Speech-like sound that is very quiet but still there (-50 before encoding: -51 peak, -59 average) passes with 9 dB to spare on the peak, and anything
+whose loudest point is under -60 dBFS cannot be heard at a normal playback level, so it is the same as silence for a shot that asked for sound. The limit sits between two measured rows (-56 passes, -61 warns, 5 dB apart), not on a guess. The peak alone had one hole: steady hiss has a peak about 12 dB over its average, so
+a faint room tone at -65 (average -70.9, which nobody can hear) had a peak of -58.7 and passed. The second limit, an average at or under -70, closes it, and cannot hurt speech: the speech-like clip with a peak of -56 has an average of -64, and a short word in a quiet clip raises the average less than it raises the peak, so for
+the average to be -70 the clip would have to be silent apart from a click.
+Not measured: clips from a real video model (none was available offline), music, and 5.1 or very long tracks. A decode of the sound costs about 0.6 to 0.9 s in Chrome for a 4 s clip, including the frame reads.
+
+### Top-down cuts (`cut_jump` in `src/shotchecks.mjs`)
+
+**Before** (measured on `empty_field`, ground camera 8 m from the person, then a camera 9.2 m up looking at them; 4 sides of ground camera x 5 positions of the top camera): a camera exactly above its target warned "turns the view around by about 180 degrees" next to the ground camera on 1 side of 4 and passed on the other 3;
+0.5 m off centre it warned on exactly 1 side of 4 each time, and the side depended on which way it was off (20 cases: 5 warned, 15 passed, none of the 5 a real flip).
+
+**Rule now.** When either camera of a cut looks more than `TOP_DOWN_DEGREES = 75` degrees up or down, its heading is not compared (the pair is skipped, like a pair at different places). It is a separate exported constant, not a `LIMITS` entry, because `LIMITS` is pinned by a test. After the change none of the 20 cases warns, from either camera's shot.
+
+**Why 75.** Table (cut from a ground camera on the opposite side, so a real flip would be 180 degrees; top camera 8 m above the target; last column = how much the top camera's heading turns when it moves 0.5 m sideways):
+
+| camera looks down at (deg) | sideways from straight above (m) | cut warns? | heading turn for a 0.5 m shift (deg) |
+|---|---|---|---|
+| 30 | 13.86 | warns | 2 |
+| 45 | 8.00 | warns | 4 |
+| 60 | 4.62 | warns | 6 |
+| 70 | 2.91 | warns | 10 |
+| 74 | 2.29 | warns | 12 |
+| 76 | 1.99 | passes (heading not compared) | 14 |
+| 80 | 1.41 | passes | 20 |
+| 85 | 0.70 | passes | 36 |
+| 89 | 0.14 | passes | 74 |
+| exactly above | 0 | passes | 180 (the heading is the arbitrary 0) |
+
+Up to 74 degrees a camera that moves half a metre turns its heading by 12 degrees or less, a tenth of the 120 degree rule, so its heading is a real direction; above 75 it grows quickly and the direction is mostly an accident of where the camera happens to sit.
+The angle itself is exactly 75 only in theory (floating point puts a camera at "75 degrees" on either side), so the tests use 74 and 76. Real flips still warn: two ground cameras 121, 150 and 180 degrees apart warn, 45, 90 and 119 do not (unchanged); the 150 degree message still says "about 150 degrees". Steeply UP counts the same as steeply down.
+This only skips the cut rule; a camera that looks down is still checked for everything else (subject in frame, lens, speed). If real top-down cuts still warn, lower the number; never raise it to hide a warning.
+
 ## Raw output of `node scripts/measure-thresholds.mjs`
 
 ## A. Shot checks: numbers measured on 18 templates x each shot
@@ -120,6 +197,30 @@ Cut flip: two cameras 8 m from the same person, second one moved round by this m
 | 150 | warns |
 | 180 | warns |
 
+Cut with a camera that looks (almost) straight down: ground camera 8 m from the person on the side shown, then the top camera 8 m above them; first column is how far the top camera sits sideways from straight above:
+
+| top camera | ground camera south | east | north | west |
+|---|---|---|---|---|
+| exactly above | passes | passes | passes | passes |
+| 0.5 m east | passes | passes | passes | passes |
+| 0.5 m north | passes | passes | passes | passes |
+| 0.5 m west | passes | passes | passes | passes |
+| 0.5 m south | passes | passes | passes | passes |
+
+Steepness (TOP_DOWN_DEGREES = 75 deg): top camera 8 m above the target, ground camera 8 m south, top camera on the opposite (north) side so a real flip would be 180 deg; the last column is how far the heading turns when that camera moves 0.5 m sideways:
+
+| looks down at (deg) | sideways from above (m) | cut to it from the ground camera on the opposite side | heading turn for a 0.5 m shift (deg) |
+|---|---|---|---|
+| 30 | 13.86 | warns | 2 |
+| 45 | 8.00 | warns | 4 |
+| 60 | 4.62 | warns | 6 |
+| 70 | 2.91 | warns | 10 |
+| 74 | 2.29 | warns | 12 |
+| 76 | 1.99 | passes (heading not compared) | 14 |
+| 80 | 1.41 | passes (heading not compared) | 20 |
+| 85 | 0.70 | passes (heading not compared) | 36 |
+| 89 | 0.14 | passes (heading not compared) | 74 |
+
 ## B. Clip checks: real H.264 clips made with ffmpeg, read like site/editor/clip-reader.js
 
 Limits now: black luma <= 16 (warn at 50% of frames, block at 90%), same picture when mean change <= 0.5 (warn at 50% of pairs, block at all), length tolerance 10% or 0.25 s
@@ -149,3 +250,24 @@ Limits now: black luma <= 16 (warn at 50% of frames, block at 90%), same picture
 | dark scene, texture at 30% brightness, a lit thing (5% of the picture) moving | 4.00 | false | 32.7..32.7 | 0.75 / 0.75 / 0.76 | audio:warn |
 | night: 30 bright lights on a very dark picture, a lit thing (2%) moving | 4.00 | false | 6.3..6.3 | 1.19 / 1.19 / 1.19 | black:block audio:warn |
 
+## C. Sound level of the sound track: AAC clips made with ffmpeg, decoded to 32-bit float, judged by checkClip (advice clip_silent)
+
+Limits now: the loudest point (peak) at or under -60 dBFS, or the average level (rms) at or under -70 dBFS, counts as silent. To read the same files with the real site/editor/clip-reader.js in Chrome: node scripts/measure-chrome-audio.mjs <the audio-list.json written to the temp folder /tmp/...>
+
+| sound track | peak dBFS (ffmpeg decode) | rms dBFS | clip_silent |
+|---|---|---|---|
+| speech-like sound, loudest point -6 dB before encoding | -7.2 | -15.3 | passes |
+| speech-like sound, loudest point -20 dB before encoding | -21.2 | -29.3 | passes |
+| speech-like sound, loudest point -35 dB before encoding | -36.2 | -44.3 | passes |
+| speech-like sound, loudest point -45 dB before encoding | -46.2 | -54.3 | passes |
+| speech-like sound, loudest point -50 dB before encoding | -51.2 | -59.3 | passes |
+| speech-like sound, loudest point -55 dB before encoding | -56.1 | -64.3 | passes |
+| speech-like sound, loudest point -60 dB before encoding | -61.2 | -69.3 | warns: silent |
+| speech-like sound, loudest point -65 dB before encoding | -66.1 | -74.4 | warns: silent |
+| speech-like sound, loudest point -70 dB before encoding | -71.2 | -79.3 | warns: silent |
+| speech-like sound, loudest point -80 dB before encoding | -81.2 | -89.3 | warns: silent |
+| speech-like sound, loudest point -90 dB before encoding | -91.1 | -99.2 | warns: silent |
+| room tone only, white noise at -50 dB | -43.8 | -55.8 | passes |
+| room tone only, white noise at -65 dB | -58.9 | -70.9 | warns: silent |
+| room tone only, white noise at -80 dB | -74.3 | -85.3 | warns: silent |
+| silent AAC track (anullsrc) | -120.0 | -120.0 | warns: silent |

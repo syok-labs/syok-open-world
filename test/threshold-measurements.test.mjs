@@ -149,3 +149,56 @@ test('real clips: moving passes; black and almost black block; a held frame bloc
     assert.equal(by(wrong, 'clip_length').severity, 'block');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ---------- later fixes: silent sound track (clip_silent) and top-down cuts (cut_jump) ----------
+// Part C of the measurements: AAC clips made with ffmpeg, the sound decoded to float, judged by checkClip with the measured level.
+test('real sound tracks: a silent AAC track is -120 dB and warns; speech-like sound at -55 and louder passes, -60 and quieter warns; steady room tone at -50 passes and at -65 and -80 warns (by the average limit: its loudest point is about -59); a normal tone passes (measured: AAC adds about 1.2 dB to the peak)', real, () => {
+  const dir = K.tmpDir();
+  try {
+    const level = (name, audio) => { const f = K.makeClip(dir, name, { src: 'testsrc2', size: '320x180', seconds: 3, audio }); return { ...K.readClipFile(f), audioLevel: C.levelOfSamples(K.readAudioFile(f)) }; };
+    const verdict = (c) => by(C.checkClip({ clip: c, expected: { seconds: Math.round(c.duration), aspect: 320 / 180, expectAudio: true } }), 'clip_silent');
+    const silent = level('silent', 'silent'); assert.deepEqual(silent.audioLevel, { peakDb: -120, rmsDb: -120 });
+    assert.equal(verdict(silent).ok, false); assert.equal(verdict(silent).severity, 'warn');
+    const tone = level('tone', 'tone'); assert.ok(tone.audioLevel.peakDb > -25 && tone.audioLevel.peakDb < -15, String(tone.audioLevel.peakDb)); assert.equal(verdict(tone).ok, true);
+    const cases = [[-6, true], [-20, true], [-35, true], [-50, true], [-55, true], [-60, false], [-70, false], [-90, false]];
+    for (const [db, ok] of cases) { const c = level('s' + -db, K.speechLike(db)); assert.ok(Math.abs(c.audioLevel.peakDb - (db - 1.2)) < 0.5, `${db}: ${c.audioLevel.peakDb}`); assert.equal(verdict(c).ok, ok, `speech-like ${db} dB measured ${c.audioLevel.peakDb}`); }
+    const r50 = level('r50', K.roomTone(-50)), r65 = level('r65', K.roomTone(-65)), r80 = level('r80', K.roomTone(-80));
+    assert.ok(r65.audioLevel.rmsDb <= -70 && r65.audioLevel.rmsDb > -75, JSON.stringify(r65.audioLevel));   // measured peak -59 and average -70.9: the peak alone would pass it, the average limit catches a faint steady hiss
+    assert.equal(verdict(r50).ok, true); assert.equal(verdict(r65).ok, false); assert.equal(verdict(r80).ok, false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+test('the limits record is unchanged: the silent limit is its own constant, not a new LIMITS entry', () => {
+  assert.equal(Object.keys(C.LIMITS).length, 13); assert.ok(!('silentPeakDb' in C.LIMITS));
+  assert.equal(C.SILENT_PEAK_DB, -60); assert.equal(C.SILENT_RMS_DB, -70);
+});
+
+// Top-down cuts. Measured before the fix: a camera exactly above the person (heading read as 0) cut next to a ground camera warned "turns the view around" on 1 of 4 sides;
+// 0.5 m off centre it warned on 1 of 4 sides too, but a different side each time. After: none of those 20 cases warns.
+const cutBetween = (posA, posB, { aim = [0, 1.2, 0] } = {}) => {
+  const q = H.standing('empty_field'), [x, z] = q.at, P = (o) => [x + o[0], o[1], z + o[2]], T = [x + aim[0], aim[1], z + aim[2]];
+  q.s.apply([{ op: 'add_camera', id: 'a', name: 'a', keyframes: [H.kf(0, P(posA), T), H.kf(2, P(posA), T)] }, { op: 'add_camera', id: 'b', name: 'b', keyframes: [H.kf(2, P(posB), T), H.kf(4, P(posB), T)] }, { op: 'set_cut_list', cuts: [{ camera: 'a', start: 0, end: 2 }, { camera: 'b', start: 2, end: 4 }], duration: 4, fps: 24 }]);
+  return { b: H.check(q.s, 'b', 4, { keepCuts: true }).find((r) => r.rule === 'cut_jump'), a: H.check(q.s, 'a', 2, { keepCuts: true }).find((r) => r.rule === 'cut_jump') };
+};
+const ground = (deg, r = 8) => [Math.sin((deg * Math.PI) / 180) * r, 1.6, Math.cos((deg * Math.PI) / 180) * r];
+test('a camera looking straight down does not turn the view around: exactly above, and 0.5 m off centre in every direction, next to a ground camera on any of 4 sides', async () => {
+  const { TOP_DOWN_DEGREES } = await import('../src/shotchecks.mjs');
+  assert.equal(TOP_DOWN_DEGREES, 75);
+  for (const side of [0, 90, 180, 270]) for (const off of [[0, 0], [0.5, 0], [0, 0.5], [-0.5, 0], [0, -0.5]]) {
+    const r = cutBetween(ground(side), [off[0], 9.2, off[1]]);
+    assert.equal(r.b.ok, true, `top camera ${off} after ground ${side}: ${r.b.message}`);
+    assert.equal(r.a.ok, true, `ground ${side} before top camera ${off}: ${r.a.message}`);   // seen from the ground camera's own shot too
+    const back = cutBetween([off[0], 9.2, off[1]], ground(side)); assert.equal(back.b.ok, true, `ground ${side} after top camera ${off}`);
+  }
+});
+test('real flips are still found: two ground cameras 150 degrees apart warn, 119 does not; a camera that looks down at 60 or 74 degrees still counts, 76 degrees does not', async () => {
+  for (const deg of [121, 150, 180]) assert.equal(cutBetween(ground(0), ground(deg)).b.ok, false, `${deg} degrees`);
+  for (const deg of [45, 90, 119]) assert.equal(cutBetween(ground(0), ground(deg)).b.ok, true, `${deg} degrees`);
+  assert.match(cutBetween(ground(0), ground(150)).b.message, /about 150 degrees/);
+  // a high camera on the opposite side: 8 m above the target (9.2 m up), sideways distance = 8 / tan(pitch)
+  const high = (pitch) => [0, 9.2, -8 / Math.tan((pitch * Math.PI) / 180)];
+  for (const [pitch, warns] of [[30, true], [60, true], [70, true], [74, true], [76, false], [80, false], [85, false], [89, false]]) assert.equal(!cutBetween(ground(0), high(pitch)).b.ok, warns, `looking down at ${pitch} degrees`);
+  // the same high camera on the SAME side as the ground camera never warned and still does not
+  assert.equal(cutBetween(ground(0), [0, 9.2, 8 / Math.tan((60 * Math.PI) / 180)]).b.ok, true);
+  // looking steeply UP counts the same as steeply down: a camera on the floor directly under a target 9 m up (its heading reads 0, the ground camera's is 180: this warned before the fix)
+  assert.equal(cutBetween(ground(0), [0, 0.3, 0], { aim: [0, 9, 0] }).b.ok, true);
+});

@@ -113,3 +113,48 @@ test('expectedFromShot: seconds from the shot, aspect from its camera, sound exp
   assert.deepEqual(C.expectedFromShot({ world: w, shot, wholeShoot: true }), { seconds: 4, aspect: 2, expectAudio: true });
   assert.deepEqual(C.expectedFromShot({}), { seconds: null, aspect: null, expectAudio: false });
 });
+
+// ---------- clip_silent: advice about a sound track that exists but is silent ----------
+const want = { seconds: 5, aspect: 960 / 544, expectAudio: true };
+const lv = (peakDb, rmsDb = peakDb - 8) => ({ peakDb, rmsDb });
+test('levelOfSamples: peak and rms in dBFS over all channels; silence is -120; nothing to measure is null', () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} vs ${b}`);
+  const half = C.levelOfSamples([new Float32Array([0.5, -0.5, 0.5, -0.5])]);
+  near(half.peakDb, -6.0206); near(half.rmsDb, -6.0206);
+  const two = C.levelOfSamples([new Float32Array([1, 0, 0, 0]), new Float32Array([0, 0, 0, 0])]);   // one full-scale sample in 8: rms is 1 / sqrt(8)
+  near(two.peakDb, 0); near(two.rmsDb, -9.0309);
+  assert.deepEqual(C.levelOfSamples([new Float32Array(100)]), { peakDb: C.DB_FLOOR, rmsDb: C.DB_FLOOR });
+  assert.equal(C.DB_FLOOR, -120);
+  assert.equal(C.levelOfSamples([]), null); assert.equal(C.levelOfSamples([new Float32Array(0)]), null); assert.equal(C.levelOfSamples('x'), null);
+  assert.equal(C.levelOfSamples([new Float32Array([NaN, 1])]), null);
+  assert.equal(C.levelOfSamples([null]), null);
+});
+test('clip_silent: a measured silent track warns (never blocks); a measured audible one passes; the limits are -60 dBFS at the loudest point or -70 dBFS on average', () => {
+  assert.equal(C.SILENT_PEAK_DB, -60); assert.equal(C.SILENT_RMS_DB, -70); assert.deepEqual([...C.ADVICE_RULES], ['clip_silent']);
+  const run = (peakDb) => by(C.checkClip({ clip: good({ hasAudio: true, audioLevel: lv(peakDb) }), expected: want }), 'clip_silent');
+  const s = run(-120); assert.equal(s.ok, false); assert.equal(s.severity, 'warn'); assert.match(s.message, /sound track but it is silent/); assert.match(s.message, /-120 dB/); assert.match(s.message, /retake it or add the sound yourself/);
+  assert.equal(run(-60).ok, false);        // at the limit counts as silent
+  assert.equal(run(-59.9).ok, true);
+  assert.equal(run(-56).ok, true); assert.equal(run(-61).ok, false);
+  const both = (peakDb, rmsDb) => by(C.checkClip({ clip: good({ hasAudio: true, audioLevel: lv(peakDb, rmsDb) }), expected: want }), 'clip_silent');
+  assert.equal(both(-59, -70).ok, false);   // a faint steady hiss: the peak is over -60 but the average is at the average limit
+  assert.equal(both(-59, -69.9).ok, true); assert.equal(both(-30, -64).ok, true);
+  assert.equal(both(-61, -50).ok, false);   // (cannot happen in real sound, the average is never over the peak, but each limit stands on its own)
+  assert.match(both(-120, -120).message, /loudest point is -120 dB and its average is -120 dB/);
+  const ok = run(-12); assert.equal(ok.ok, true); assert.match(ok.message, /not silent/); assert.match(ok.message, /-12 dB/);
+  assert.ok(C.clipBlockers(C.checkClip({ clip: good({ hasAudio: true, audioLevel: lv(-120) }), expected: want })).length === 0, 'advice only: a silent track never blocks');
+});
+test('clip_silent only appears when the page measured the sound, a sound track exists and the shot expects sound; every other result is exactly as before', () => {
+  const rules = (c, e = want) => C.checkClip({ clip: c, expected: e }).map((r) => r.rule);
+  assert.deepEqual(rules(good({ hasAudio: true })), [...C.RULES]);                                   // not measured: no row
+  assert.deepEqual(rules(good({ hasAudio: true, audioLevel: null })), [...C.RULES]);
+  assert.deepEqual(rules(good({ hasAudio: true, audioLevel: lv(-120) })), [...C.RULES, 'clip_silent']);
+  assert.deepEqual(rules(good({ hasAudio: false, audioLevel: lv(-120) })), [...C.RULES]);            // no track: the old "no sound track" warning is the answer
+  assert.deepEqual(rules(good({ hasAudio: null, audioLevel: lv(-120) })), [...C.RULES]);
+  assert.deepEqual(rules(good({ hasAudio: true, audioLevel: lv(-120) }), { ...want, expectAudio: false }), [...C.RULES]);   // no sound cues: silence is fine
+  assert.deepEqual(rules(good({ hasAudio: true, audioLevel: { peakDb: 'x', rmsDb: 1 } })), [...C.RULES]);
+  // the existing rows do not change when a level is added
+  const before = C.checkClip({ clip: good({ hasAudio: true }), expected: want }), after = C.checkClip({ clip: good({ hasAudio: true, audioLevel: lv(-12) }), expected: want }).slice(0, C.RULES.length);
+  assert.deepEqual(after, before);
+  assert.ok(Object.isFrozen(C.ADVICE_RULES));
+});

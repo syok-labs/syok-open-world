@@ -25,6 +25,11 @@ export const LIMITS = Object.freeze({
   frozenBlockFraction: 1,     // every pair the same: block
 });
 export const RULES = Object.freeze(['clip_file', 'clip_length', 'clip_size', 'clip_black', 'clip_frozen', 'clip_audio']);
+// 'clip_silent' is ADVICE that appears only when the page could measure the sound (clip.audioLevel), so it is not in RULES: a clip that was not measured shows the same rows as before.
+// It only ever warns and never blocks. SILENT_PEAK_DB is not in LIMITS because LIMITS is pinned by a test; it was chosen by measuring real clips (docs/threshold-measurements.md).
+export const ADVICE_RULES = Object.freeze(['clip_silent']);
+export const SILENT_PEAK_DB = -60;   // loudest point of the sound, in dB below the loudest possible (dBFS); at or under this the sound track counts as silent
+export const DB_FLOOR = -120;        // what digital silence (all zeros) is reported as, so the number can be shown and compared
 export const SAMPLES = 8, MAX_SAMPLES = 16, MAX_SIDE = 160;   // frames sampled per clip, and the longest side they are drawn at (small on purpose)
 const r1 = (v) => Math.round(v * 10) / 10;
 const res = (rule, ok, message, severity = 'warn') => ({ ok, rule, message, severity });
@@ -41,6 +46,21 @@ export function sampleSize(width, height) {
   if (!isNum(width) || !isNum(height) || width <= 0 || height <= 0) return null;
   const s = MAX_SIDE / Math.max(width, height);
   return { width: Math.max(1, Math.round(width * s)), height: Math.max(1, Math.round(height * s)) };
+}
+
+// Loudness of decoded sound: channels = [Float32Array ...] with samples from -1 to 1 (what an AudioBuffer's getChannelData gives). Returns { peakDb, rmsDb } in dBFS
+// (0 = the loudest possible, -120 = nothing at all) over all channels together, or null when there is no sound to measure.
+export function levelOfSamples(channels) {
+  if (!Array.isArray(channels) || channels.length === 0) return null;
+  let peak = 0, sum = 0, n = 0;
+  for (const ch of channels) {
+    if (!ch || typeof ch.length !== 'number') return null;
+    for (let i = 0; i < ch.length; i++) { const v = ch[i], a = v < 0 ? -v : v; if (a > peak) peak = a; sum += v * v; }
+    n += ch.length;
+  }
+  if (n === 0 || !Number.isFinite(sum) || !Number.isFinite(peak)) return null;
+  const db = (x) => (x > 0 ? Math.max(DB_FLOOR, 20 * Math.log10(x)) : DB_FLOOR);
+  return { peakDb: db(peak), rmsDb: db(Math.sqrt(sum / n)) };
 }
 
 // frame: { width, height, data } with data = RGBA bytes (what canvas getImageData gives). Mean brightness 0..255 (Rec. 709 weights), or null when the frame is unusable.
@@ -156,6 +176,13 @@ export function checkClip({ clip, expected: want, limits = {} } = {}) {
   else if (clip.hasAudio === true) out.push(res('clip_audio', true, 'The clip has a sound track, as the shot\'s sound cues expect.'));
   else if (clip.hasAudio === false) out.push(res('clip_audio', false, 'The shot has sound cues but this clip has no sound track. Audio is missing.', 'warn'));
   else out.push(res('clip_audio', false, 'The shot has sound cues, but this page could not tell whether the clip has a sound track. Play it to check.', 'warn'));
+
+  // a sound track that exists but is silent (advice only, and only when the page measured the sound)
+  const lv = clip.audioLevel;
+  if (expected.expectAudio && clip.hasAudio === true && lv && isNum(lv.peakDb) && isNum(lv.rmsDb)) {
+    if (lv.peakDb <= SILENT_PEAK_DB) out.push(res('clip_silent', false, `The clip has a sound track but it is silent (its loudest point is ${Math.round(lv.peakDb)} dB, and under ${SILENT_PEAK_DB} dB nothing can be heard). The shot has sound cues, so retake it or add the sound yourself.`, 'warn'));
+    else out.push(res('clip_silent', true, `The sound track is not silent (its loudest point is ${Math.round(lv.peakDb)} dB).`));
+  }
   return out;
 }
 

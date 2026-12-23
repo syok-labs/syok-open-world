@@ -32,9 +32,13 @@ export function checkResolution(r) {
   if (!VIDEOEDIT.resolutions.includes(r)) throw new Error(`resolution must be one of ${VIDEOEDIT.resolutions.join(' or ')}`);
   return r;
 }
-// Length rule for videoedit: 2 to 10 s. '' when fine, else one plain sentence.
+// Length rule for videoedit: a WHOLE number of seconds, 2 to 10. '' when fine, else one plain sentence.
+// DECISION: the router refuses a fractional length for wan2.7-videoedit, so the page refuses it first (before any paid call) and says how to fix it. Shot lengths
+// are already rounded to 3 decimals (src/film.mjs), so float noise such as 3.9999999999999996 cannot reach this rule and no tolerance is used: 4.5 is refused, 4 and 4.0 pass.
+// The request body is not touched: a whole number is sent exactly as before.
 export function videoeditSecondsProblem(seconds) {
   if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < VIDEOEDIT.minSeconds || seconds > VIDEOEDIT.maxSeconds) return `This shot is ${seconds} s; wan2.7-videoedit takes ${VIDEOEDIT.minSeconds} to ${VIDEOEDIT.maxSeconds} s. Cut it shorter or make it longer.`;
+  if (!Number.isInteger(seconds)) return `This shot is ${seconds} s; wan2.7-videoedit only takes a whole number of seconds. Change the shot length to a whole number of seconds (for example ${Math.round(seconds)} s) by moving its start or end time.`;
   return '';
 }
 // Clip name / type for videoedit (mp4 or mov). Same shape as filmsend.checkClip's input.
