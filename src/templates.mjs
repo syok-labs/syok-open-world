@@ -1,4 +1,4 @@
-// Fourteen starting templates, each a valid world file (see world.mjs). Items use kinds from kinds.mjs.
+// Eighteen starting templates, each a valid world file (see world.mjs). Items use kinds from kinds.mjs.
 import { createWorld, validateWorld, saveWorld } from './world.mjs';
 import { kindDef } from './kinds.mjs';
 
@@ -52,6 +52,24 @@ export const TEMPLATES = {
   city_park: () => make('City park', [['pond', -16, 10, { radius: 8 }], ['hill_marker', 28, -22, { radius: 14, height: 4 }], ['road', 0, 34, { length: 70, width: 5 }]],
     [['fountain', 6, -6], ['gazebo', 20, 8], ['statue', 6, -16], ['bridge', -16, 10, { length: 20, width: 3 }], ...row('picnic_table', 3, 12, 20, 6, 0), ['swing_set', -26, -10], ['swing_set', -26, -20, { width: 4 }],
      ...row('bench', 4, -2, 1, 5, 0), ...row('tree', 6, -34, -30, 12, 0), ...row('tree', 4, -30, 24, 14, 0), ['bush', 0, -12], ['bush', 12, -14], ['lamp_post', 0, 8], ['lamp_post', 16, 8], ['fence', -10, 30, { length: 24 }]]),
+  concert_stage: () => make('Concert stage', [['road', 0, 44, { length: 90, width: 8 }]],
+    [['stage', 0, -24, { width: 30, depth: 12, height: 1.6 }], ['truss', -16, -16, { length: 10, height: 7 }], ['truss', 16, -16, { length: 10, height: 7 }], ['truss', 0, -16, { length: 24, height: 8 }],
+     ...row('speaker_stack', 2, -19, -12, 38, 0, { height: 3 }), ...row('barrier_fence', 8, -14, -10, 4, 0, { length: 3.8 }),
+     ['tent_marquee', -34, 6, { width: 8, depth: 8 }], ['tent_marquee', 34, 6, { width: 8, depth: 8 }], ['food_stall', -34, 18], ['food_stall', 34, 18], ['food_stall', 26, 28, null, 270],
+     ['forklift', -30, -24], ...row('crate_stack', 2, -34, -30, 6, 0), ...row('lamp_post', 4, -30, 38, 20, 0), ...row('flag', 3, -20, -40, 20, 0), ...row('tree', 5, -40, -42, 20, 0)]),
+  outdoor_market: () => make('Outdoor market', [['road', 0, 30, { length: 80, width: 8 }]],
+    [...row('market_table', 5, -16, -8, 8, 0), ...row('market_table', 5, -16, 4, 8, 0), ...row('tent_marquee', 3, -20, -20, 20, 0, { width: 8, depth: 6 }), ...row('food_stall', 3, -20, 16, 20, 0),
+     ['fountain', 0, 14, { radius: 2 }], ['tram_stop', 30, 22, { length: 8 }], ['bench', -30, 8], ['bench', 30, -6], ...row('lamp_post', 4, -30, 22, 20, 0), ['sign', 0, 22], ['flag', -34, -24],
+     ['tree', -36, 0], ['tree', 36, 2], ['bush', -34, 14], ['bush', 34, 12], ['car', 10, 30], ['crate_stack', 24, -14], ['shipping_pallet', 28, -12], ['shipping_pallet', 30, -10, { loadHeight: 1.6 }]]),
+  construction_site: () => make('Construction site', [['road', 0, 36, { length: 90, width: 10 }], ['hill_marker', -40, -30, { radius: 12, height: 3 }]],
+    [['scaffolding', -14, -14, { width: 12, height: 10 }], ['scaffolding', 6, -14, { width: 8, height: 6 }], ['scaffolding', 20, -14, { width: 8, height: 14, depth: 2 }],
+     ['crane', -28, -20, { height: 30, jibLength: 24 }], ...row('container', 3, -30, 8, 0, 6), ...row('shipping_pallet', 4, 0, 6, 3, 0), ...row('shipping_pallet', 3, 0, 10, 3, 0, { loadHeight: 1.8 }),
+     ['crate_stack', 14, 8], ['crate_stack', 18, 10], ['forklift', 8, 18], ['forklift', 22, 18, null, 90], ['warehouse', 30, 2, { width: 14, depth: 10 }], ['truss', -4, 20, { length: 12, height: 3 }],
+     ...row('barrier_fence', 10, -32, 28, 4.4, 0, { length: 4.2 }), ['sign', -34, 24], ['sign', 36, 24], ...row('lamp_post', 3, -20, 30, 20, 0), ['rock', -22, -2], ['rock', 34, -20], ['car', 16, 38]]),
+  festival_grounds: () => make('Festival grounds', [['pond', 34, 20, { radius: 9 }], ['road', 0, 46, { length: 90, width: 8 }]],
+    [['stage', 0, -28, { width: 24, depth: 10, height: 1.4 }], ['truss', 0, -20, { length: 20, height: 7 }], ...row('speaker_stack', 2, -15, -20, 30, 0, { height: 3 }), ...row('barrier_fence', 6, -12, -14, 4.2, 0, { length: 4 }),
+     ...row('tent_marquee', 4, -30, 0, 20, 0, { width: 7, depth: 7 }), ...row('food_stall', 4, -30, 14, 20, 0), ...row('picnic_table', 4, -18, 26, 12, 0), ['gazebo', 20, 20], ['fountain', 0, 10, { radius: 3 }],
+     ['tram_stop', -30, 40, { length: 8 }], ['bus_stop', 30, 40], ...row('flag', 4, -36, -10, 24, 0), ...row('lamp_post', 4, -30, 36, 20, 0), ...row('tree', 5, -40, -40, 20, 0), ['bush', -10, 20], ['bush', 12, 24], ['bench', 8, 10], ['bench', -8, 10]]),
   empty_field: () => make('Empty field', [['hill_marker', 40, 40, { radius: 15 }]], [['rock', -6, 4], ['tree', 8, -5], ['bush', 3, 6]]),
 };
 
