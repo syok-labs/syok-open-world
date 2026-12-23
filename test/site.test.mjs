@@ -21,7 +21,7 @@ const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;
 test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['area-panel.js', 'bible-panel.js', 'cities-box.js', 'edit-export.js', 'editor.js', 'faces.js', 'film-panel.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'mapload.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shoot-panel.js', 'sound-panel.js', 'src', 'versions-panel.js']);
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['area-panel.js', 'bible-panel.js', 'cities-box.js', 'edit-export.js', 'editor.js', 'faces.js', 'film-panel.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'mapload.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shoot-panel.js', 'sound-panel.js', 'src', 'tour.js', 'versions-panel.js']);
   assert.deepEqual(vendorFiles, ['vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
@@ -37,7 +37,7 @@ test('no external urls in any shipped file we wrote (strict); vendored files are
   assert.ok(read('index.html').includes('href="https://github.com/syok-labs/syok-open-world"'));
 });
 test('the editor code makes no network calls of its own', () => {
-  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/bible-panel.js' || x === 'editor/interiors-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'site.js')) {
+  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/bible-panel.js' || x === 'editor/interiors-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x === 'editor/tour.js' || x.startsWith('editor/src/') || x === 'site.js')) {
     let text = read(f);
     // The recorder may load exactly one thing dynamically: the pinned, vendored Mediabunny file, by a constant path.
     if (f === 'editor/recorder.js') {
@@ -127,7 +127,7 @@ test('browser code imports pure modules from site files only', () => {
   const src = read('editor/editor.js');
   const specs = [...src.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
   assert.ok(specs.length >= 3);
-  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s === './shoot-panel.js' || s === './film-panel.js' || s === './edit-export.js' || s === './sound-panel.js' || s === './bible-panel.js' || s === './interiors-panel.js' || s === './settings-panel.js' || s === './faces.js' || s === './area-panel.js' || s === './library-panel.js' || s === './versions-panel.js' || s === './share-panel.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
+  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './tour.js' || s === './recorder.js' || s === './shoot-panel.js' || s === './film-panel.js' || s === './edit-export.js' || s === './sound-panel.js' || s === './bible-panel.js' || s === './interiors-panel.js' || s === './settings-panel.js' || s === './faces.js' || s === './area-panel.js' || s === './library-panel.js' || s === './versions-panel.js' || s === './share-panel.js' || s.startsWith('three/addons/') || s.startsWith('./src/'), s);
   for (const f of copies) for (const m of read(f).matchAll(/from\s+'(\.[^']+)'/g)) {
     const target = new URL(m[1], new URL(f, dir)).pathname;
     assert.ok(target.includes('/site/editor/src/') && existsSync(target), `${f} imports ${m[1]}`);
@@ -388,7 +388,34 @@ test('the Bible panel is wired in: mount point, editor.js mounts it, it imports 
   assert.match(read('index.html'), /id="bible-panel"/);
   assert.match(read('editor/editor.js'), /mountBiblePanel\(\{ app, say \}\)/);
   assert.match(js, /getElementById\('bible-panel'\)/);
-  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/bible.mjs']);
+  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/bibleref.mjs', './src/bible.mjs']);
   assert.ok(existsSync(new URL('editor/src/bible.mjs', dir)));
   assert.ok(!/three|fetch|XMLHttpRequest|WebSocket|sendBeacon|import\s*\(/.test(js.replace(/\/\/.*$/gm, '')), 'bible-panel.js: no three.js, no network');
+});
+
+test('the guided tour is wired in: Help button and start button in the page, editor.js mounts it, it imports only site copies, no network, every target exists, no AGPL tour library', () => {
+  const h = read('index.html'), js = read('editor/tour.js'), steps = read('editor/src/tour.mjs');
+  for (const id of ['tour-help', 'tour-start']) assert.ok(new RegExp(`id="${id}"`).test(h), id);
+  assert.match(h, />Help: guided tour<\/button>/);
+  assert.match(h, /id="tour-start" type="button" hidden>/, 'the first-run offer starts hidden until the script decides');
+  assert.match(read('editor/editor.js'), /mountTour\(\{ adapter, say \}\)/);
+  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/editor/app.mjs', './src/tour.mjs']);
+  assert.ok(!FORBIDDEN_API.test(js) && !FORBIDDEN_API.test(steps), 'no network call');
+  assert.ok(!/localStorage|sessionStorage|document\.cookie/.test(js), 'storage only through the adapter');
+  assert.ok(!/\bAI\b/.test(js) && !/\bAI\b/.test(steps));
+  assert.ok(!/shepherd|intro\.js|driver\.js/i.test(js + steps.replace(/^\/\/.*$/gm, '')), 'no third-party tour code');
+  // every step points at an element that is in the page markup or mounted into it by an editor file
+  const mounted = new Set([...h.matchAll(/id="([\w-]+)"/g)].map((m) => m[1]));
+  for (const m of steps.matchAll(/target: '([\w-]+)'/g)) assert.ok(mounted.has(m[1]), 'tour target missing from the page: #' + m[1]);
+  for (const id of new Set([...js.matchAll(/getElementById\('([\w-]+)'\)/g)].map((m) => m[1]))) assert.ok(new RegExp(`id="${id}"`).test(h), 'missing #' + id);
+  assert.match(js, /e\.key === 'Tab'/); assert.match(js, /role|setAttribute\('role', 'dialog'\)/);
+  assert.match(read('site.css'), /\.tour-spot\{[^}]*pointer-events:none/, 'the spotlight never blocks clicks');
+});
+test('Bible reference files: the panel reads the chosen file in the page only (File API, no network), imports the site copy, and the file input accepts only the listed types', () => {
+  const js = read('editor/bible-panel.js');
+  assert.ok(!FORBIDDEN_API.test(js) && !FORBIDDEN_API.test(read('editor/src/bibleref.mjs')));
+  assert.ok(!/FileReader|URL\.createObjectURL/.test(js), 'bytes come from file.arrayBuffer() only');
+  assert.match(js, /from '\.\/src\/bibleref\.mjs'/);
+  assert.match(js, /accept: REF_ACCEPT/);
+  assert.ok(existsSync(new URL('editor/src/bibleref.mjs', dir)));
 });

@@ -25,10 +25,12 @@
       <ol id="guide-steps"></ol>
       <p id="guide-summary" class="note"></p>
       <p class="note">Keys: Ctrl+Z or Cmd+Z undo, Ctrl+Shift+Z or Ctrl+Y redo, Delete removes the selected object, arrow keys move it (hold Shift for bigger steps).</p>
+      <button id="tour-start" type="button" hidden>Take the guided tour</button>
       <button id="guide-skip" type="button">Skip tour</button>
     </section>
     <button id="guide-again" class="linklike" type="button" hidden>Show tour again</button>
     <p id="guide-live" class="sr-only" role="status" aria-live="polite"></p>
+    <div class="bar"><button id="tour-help" type="button" aria-haspopup="dialog">Help: guided tour</button></div>
     <div class="bar">
       <label for="template">Template</label>
       <select id="template"></select>

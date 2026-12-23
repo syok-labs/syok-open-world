@@ -1,6 +1,7 @@
 // Bible panel (browser layer): the project Bible kept in the world file: characters (name, short description, look note), locations (name, note, optional link to an
 // object or camera) and style notes. Paste screenplay text and press Read screenplay to add the names it finds. Save writes ONE set_bible operation (one Undo step).
 // DOM only: no three.js and no network call of its own; the pasted text never leaves the page. All logic is in ./src/bible.mjs. Mounts into <div id="bible-panel">.
+import { readReference, addReference, REF_ACCEPT, MAX_REFERENCES, MAX_REF_FILE } from './src/bibleref.mjs';
 import { parseScreenplay, mergeImport, normalizeBible, checkBible, MAX_CHARACTERS, MAX_LOCATIONS, MAX_NAME, MAX_TEXT, MAX_STYLE, MAX_INPUT } from './src/bible.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -19,13 +20,39 @@ export function mountBiblePanel({ app, say }) {
   const addChar = btn('bible-add-character', 'Add character'), addLoc = btn('bible-add-location', 'Add location');
   const read = btn('bible-read', 'Read screenplay'), save = btn('bible-save', 'Save Bible'), revert = btn('bible-revert', 'Discard changes');
   const scenes = el('ul', { id: 'bible-scenes', className: 'note' });
+  const refs = el('div', { id: 'bible-references' });
+  const refFile = el('input', { id: 'bible-ref-file', type: 'file', accept: REF_ACCEPT }); refFile.setAttribute('aria-label', 'Attach a reference file');
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Bible: characters, locations, style' }),
     el('p', { className: 'note', textContent: 'Notes for the whole project, saved in the world file with Save Bible (one Undo step). Pasted text is read in this page only and is not sent anywhere.' }),
     el('h3', { textContent: 'Characters' }), chars, addChar, el('h3', { textContent: 'Locations' }), locs, addLoc,
     el('h3', { textContent: 'Style notes' }), style,
+    el('h3', { textContent: 'Reference files' }),
+    el('p', { className: 'note', textContent: `Attach plain text, Markdown or Fountain notes, or a small image (PNG, JPEG, GIF or WebP), as reference notes. At most ${MAX_REFERENCES} files. They are read in this page only, kept in the world file when you press Save Bible, and never sent anywhere. PDF and Word files are not supported yet.` }),
+    refs, el('div', { className: 'bar' }, refFile),
     el('h3', { textContent: 'Import from a screenplay' }), paste, el('div', { className: 'bar' }, read), scenes,
     el('div', { className: 'bar' }, save, revert), status));
 
+  const refList = () => draft.references ?? [];
+  function drawRefs() {
+    refs.replaceChildren(...refList().map((r) => {
+      const size = r.kind === 'text' ? `${r.text.length} characters` : `${Math.round(r.data.length * 3 / 4 / 1000)} KB ${r.mime.replace('image/', '').toUpperCase()}`;
+      const del = btn(`bible-${r.id}-remove`, 'Remove'); del.setAttribute('aria-label', `Remove reference ${r.name}`);
+      del.addEventListener('click', () => { draft.references = refList().filter((x) => x !== r); if (!draft.references.length) delete draft.references; dirty = true; drawRefs(); drawState(); tell(true, `Removed ${r.name}. Not saved yet.`); });
+      const body = r.kind === 'text'
+        ? el('details', {}, el('summary', { textContent: 'Show text' }), el('pre', { className: 'note', textContent: r.text.slice(0, 2000) + (r.text.length > 2000 ? '\n(first 2000 characters shown)' : '') }))
+        : el('img', { src: `data:${r.mime};base64,${r.data}`, alt: r.name, className: 'refthumb' });
+      return el('div', { id: `bible-ref-${r.id}`, className: 'bar' }, el('strong', { textContent: r.name }), el('span', { className: 'note', textContent: `${r.kind}, ${size}` }), body, del);
+    }));
+  }
+  refFile.addEventListener('change', async () => {
+    const f = refFile.files && refFile.files[0]; refFile.value = '';
+    if (!f) return;
+    if (f.size > MAX_REF_FILE) return tell(false, `${f.name} is too big to attach (over ${Math.round(MAX_REF_FILE / 1000)} KB).`);
+    let bytes; try { bytes = new Uint8Array(await f.arrayBuffer()); } catch { return tell(false, `Could not read ${f.name}.`); }
+    const r = addReference(refList(), readReference({ name: f.name, type: f.type, bytes }));
+    if (!r.ok) return tell(false, r.message);
+    draft.references = r.references; dirty = true; drawRefs(); drawState(); tell(true, r.message);
+  });
   const touched = () => { dirty = true; drawState(); };
   const field = (id, label, value, max, set, size = 24) => {
     const i = el('input', { id, type: 'text', size, maxLength: max, value: value ?? '' }); i.setAttribute('aria-label', label);
@@ -59,12 +86,12 @@ export function mountBiblePanel({ app, say }) {
   }
   function drawState() {
     const n = normalizeBible(draft), dropped = draft.characters.length + draft.locations.length - n.characters.length - n.locations.length;
-    root.dataset.characters = String(draft.characters.length); root.dataset.locations = String(draft.locations.length); root.dataset.dirty = String(dirty);
+    root.dataset.characters = String(draft.characters.length); root.dataset.locations = String(draft.locations.length); root.dataset.references = String(refList().length); root.dataset.dirty = String(dirty);
     addChar.disabled = draft.characters.length >= MAX_CHARACTERS; addLoc.disabled = draft.locations.length >= MAX_LOCATIONS;
     save.disabled = !dirty || !!checkBible(n); revert.disabled = !dirty;
     if (dropped > 0 && dirty) status.textContent = `${dropped} row${dropped === 1 ? '' : 's'} with an empty or repeated name will be left out when you save.`;
   }
-  const load = () => { draft = structuredClone(app.bible()); dirty = false; style.value = draft.style; drawRows(); drawState(); };
+  const load = () => { draft = structuredClone(app.bible()); dirty = false; style.value = draft.style; drawRows(); drawRefs(); drawState(); };
   const fresh = (prefix) => { let id; do { id = `${prefix}${++counter}`; } while ([...draft.characters, ...draft.locations].some((x) => x.id === id)); return id; };
   addChar.addEventListener('click', () => { draft.characters.push({ id: fresh('c'), name: '' }); dirty = true; drawRows(); drawState(); });
   addLoc.addEventListener('click', () => { draft.locations.push({ id: fresh('l'), name: '' }); dirty = true; drawRows(); drawState(); });

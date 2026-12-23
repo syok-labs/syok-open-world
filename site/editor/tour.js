@@ -1,0 +1,92 @@
+// Guided tour overlay (browser layer): a spotlight on one part of the page at a time, with a short explanation, Back, Next and Skip tour.
+// DOM only. The step list and rules are in ./src/tour.mjs. No network, no third-party code; whether the tour was skipped or finished is remembered
+// through the same storage adapter as the first-run checklist (key "tour"). Keyboard: Tab cycles inside the box, Left and Right arrows move, Escape skips.
+import { SAVE_NAME } from './src/editor/app.mjs';
+import { TOUR_KEY, TOUR_STEPS, parseTour, serializeTour, shouldOfferTour, dismissTour, finishTour, startRun, nextRun, prevRun, runView, tourKey, placeBox } from './src/tour.mjs';
+
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+
+export async function mountTour({ adapter, say }) {
+  const help = document.getElementById('tour-help'), start = document.getElementById('tour-start'), live = document.getElementById('guide-live');
+  if (!help) return;
+  let state;
+  try { state = parseTour(await adapter.get(TOUR_KEY)); } catch { state = parseTour(null); }
+  let hasSave = false;
+  try { hasSave = !!(await adapter.get(SAVE_NAME)); } catch { hasSave = false; }
+  const persist = () => { try { adapter.put(TOUR_KEY, serializeTour(state)); } catch { /* storage blocked: the tour just will not be remembered */ } };
+  const offer = () => { if (start) start.hidden = !shouldOfferTour(state, hasSave); };
+
+  // The overlay is built once and kept hidden until the tour opens.
+  const spot = el('div', { id: 'tour-spot', className: 'tour-spot', hidden: true });
+  const title = el('h2', { id: 'tour-title' }), text = el('p', { id: 'tour-text' }), count = el('p', { id: 'tour-count', className: 'note' });
+  const body = el('div', { id: 'tour-body' }, title, text, count); body.setAttribute('aria-live', 'polite');
+  const back = el('button', { id: 'tour-back', type: 'button', textContent: 'Back' }), next = el('button', { id: 'tour-next', type: 'button' }), skip = el('button', { id: 'tour-skip', type: 'button', textContent: 'Skip tour' });
+  const box = el('div', { id: 'tour-box', className: 'tour-box', hidden: true, tabIndex: -1 }, body, el('div', { className: 'bar' }, back, next, skip));
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Guided tour'); box.setAttribute('aria-describedby', 'tour-text');
+  document.body.append(spot, box);
+
+  let run = null, opener = null;
+  const targetOf = (step) => { const n = step && document.getElementById(step.target); if (!n || n.hidden) return null; const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? n : null; };
+  const available = () => TOUR_STEPS.filter((s) => targetOf(s)).map((s) => s.id);
+
+  function place() {
+    if (!run) return;
+    const v = runView(run), n = targetOf(v.step);
+    if (!n) return;
+    const view = { width: document.documentElement.clientWidth, height: window.innerHeight };
+    const r = n.getBoundingClientRect();
+    const top = Math.max(0, r.top - 4), bottom = Math.min(view.height, r.bottom + 4), left = Math.max(0, r.left - 4), right = Math.min(view.width, r.right + 4);
+    Object.assign(spot.style, { top: `${top}px`, left: `${left}px`, width: `${Math.max(0, right - left)}px`, height: `${Math.max(0, bottom - top)}px` });
+    const p = placeBox({ top, left, width: right - left, height: bottom - top }, { width: box.offsetWidth, height: box.offsetHeight }, view);
+    Object.assign(box.style, { top: `${p.top}px`, left: `${p.left}px` });
+    box.dataset.placement = p.placement;
+  }
+  function show() {
+    const v = runView(run);
+    const n = targetOf(v.step);
+    if (n) n.scrollIntoView({ block: 'center', inline: 'nearest' });
+    title.textContent = v.step.title; text.textContent = v.step.text; count.textContent = v.label;
+    back.disabled = v.isFirst; next.textContent = v.nextLabel;
+    if (!box.contains(document.activeElement) || document.activeElement.disabled) next.focus();   // a disabled Back must not drop the keyboard out of the box
+    box.dataset.step = v.step.id; box.dataset.number = String(v.number); box.dataset.total = String(v.total);
+    place();
+  }
+  function close(how) {
+    if (!run) return;
+    run = null; spot.hidden = true; box.hidden = true; delete document.documentElement.dataset.tourOpen;
+    state = how === 'finish' ? finishTour(state) : dismissTour(state); persist(); offer();
+    live.textContent = how === 'finish' ? 'Tour finished. Press Help to see it again.' : 'Tour closed. Press Help to see it again.';
+    const back2 = opener && document.contains(opener) && !opener.hidden ? opener : help; opener = null; back2.focus();   // the first-run button hides itself once the tour is skipped, so Help gets the focus then
+  }
+  function open(e) {
+    if (run) return;
+    const r = startRun(available());
+    if (!r.ids.length) { say({ ok: false, message: 'The tour has nothing to point at yet.' }); return; }
+    run = r; opener = e && e.currentTarget instanceof HTMLElement ? e.currentTarget : help;; spot.hidden = false; box.hidden = false; document.documentElement.dataset.tourOpen = 'true';
+    show(); next.focus();   // opener is the button that was pressed, not whatever happened to have focus
+  }
+  const go = (r) => { if (r.done) close('finish'); else { run = r; show(); } };
+  next.addEventListener('click', () => go(nextRun(run)));
+  back.addEventListener('click', () => go(prevRun(run)));
+  skip.addEventListener('click', () => close('skip'));
+  help.addEventListener('click', open);
+  if (start) start.addEventListener('click', open);
+
+  document.addEventListener('keydown', (e) => {
+    if (!run || e.defaultPrevented) return;
+    const act = tourKey(e.key);
+    if (act === 'skip') { e.preventDefault(); close('skip'); return; }
+    if (!box.contains(e.target)) return;   // arrow keys belong to the editor (they move the selected object) unless focus is in the tour box
+    if (act === 'next') { e.preventDefault(); go(nextRun(run)); }
+    else if (act === 'back') { e.preventDefault(); go(prevRun(run)); }
+    else if (e.key === 'Tab') {
+      const items = [back, next, skip].filter((b) => !b.disabled), first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && (e.target === first || e.target === box)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && e.target === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+  window.addEventListener('resize', place);
+  window.addEventListener('scroll', place, true);
+  offer();
+  document.documentElement.dataset.tourReady = 'true';
+}
