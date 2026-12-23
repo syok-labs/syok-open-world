@@ -28,7 +28,8 @@ export const RULES = Object.freeze(['clip_file', 'clip_length', 'clip_size', 'cl
 // 'clip_silent' is ADVICE that appears only when the page could measure the sound (clip.audioLevel), so it is not in RULES: a clip that was not measured shows the same rows as before.
 // It only ever warns and never blocks. SILENT_PEAK_DB is not in LIMITS because LIMITS is pinned by a test; it was chosen by measuring real clips (docs/threshold-measurements.md).
 export const ADVICE_RULES = Object.freeze(['clip_silent']);
-export const SILENT_PEAK_DB = -60;   // loudest point of the sound, in dB below the loudest possible (dBFS); at or under this the sound track counts as silent
+export const SILENT_PEAK_DB = -60;   // loudest point of the sound, in dB below the loudest possible (dBFS); at or under this the sound track counts as silent ...
+export const SILENT_RMS_DB = -70;    // ... and so does one whose average level is at or under this (a steady faint hiss has a peak about 12 dB over its average and would slip past the peak alone)
 export const DB_FLOOR = -120;        // what digital silence (all zeros) is reported as, so the number can be shown and compared
 export const SAMPLES = 8, MAX_SAMPLES = 16, MAX_SIDE = 160;   // frames sampled per clip, and the longest side they are drawn at (small on purpose)
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -180,7 +181,7 @@ export function checkClip({ clip, expected: want, limits = {} } = {}) {
   // a sound track that exists but is silent (advice only, and only when the page measured the sound)
   const lv = clip.audioLevel;
   if (expected.expectAudio && clip.hasAudio === true && lv && isNum(lv.peakDb) && isNum(lv.rmsDb)) {
-    if (lv.peakDb <= SILENT_PEAK_DB) out.push(res('clip_silent', false, `The clip has a sound track but it is silent (its loudest point is ${Math.round(lv.peakDb)} dB, and under ${SILENT_PEAK_DB} dB nothing can be heard). The shot has sound cues, so retake it or add the sound yourself.`, 'warn'));
+    if (lv.peakDb <= SILENT_PEAK_DB || lv.rmsDb <= SILENT_RMS_DB) out.push(res('clip_silent', false, `The clip has a sound track but it is silent (its loudest point is ${Math.round(lv.peakDb)} dB and its average is ${Math.round(lv.rmsDb)} dB; sound that quiet cannot be heard). The shot has sound cues, so retake it or add the sound yourself.`, 'warn'));
     else out.push(res('clip_silent', true, `The sound track is not silent (its loudest point is ${Math.round(lv.peakDb)} dB).`));
   }
   return out;
