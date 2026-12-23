@@ -170,7 +170,7 @@ if (!renderer) {
         group.add(tm);
         continue;
       }
-      const mat = new THREE.MeshStandardMaterial({ color: m.colour, side: m.type === 'plane' ? THREE.DoubleSide : THREE.FrontSide });
+      const mat = new THREE.MeshStandardMaterial({ color: m.colour, side: m.type === 'plane' ? THREE.DoubleSide : THREE.FrontSide, ...(m.material ? { roughness: m.material.roughness, metalness: m.material.metalness } : {}) });
       const mesh = new THREE.Mesh(GEO[m.type] ?? GEO.box, mat);
       mesh.position.set(...m.position);
       mesh.rotation.set(m.rotation[0] * deg, m.rotation[1] * deg, m.rotation[2] * deg);
