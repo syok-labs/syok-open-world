@@ -180,6 +180,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node clipsilent.mjs
+      - name: Run frozen and black method e2e (real MP4 files from ffmpeg read by the page, a still scene with a small moving thing is not frozen, a held scene is, a dark scene with a lit thing is not black, black is, advice only, zero outside requests; skipped with a note when ffmpeg is missing; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node clipmethods.mjs
       - name: Run Outside-agent control e2e (off by default, risk box, origin allow-list, page object and postMessage through the editor checks, null-origin frame ignored, off after reload, zero outside requests; software GL)
         working-directory: test/e2e
         env:
