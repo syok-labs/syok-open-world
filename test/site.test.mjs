@@ -328,6 +328,8 @@ test('the Film panel is wired in: mount point, editor.js mounts it, it imports o
   assert.deepEqual(specs, ['./src/film.mjs', './src/filmsend.mjs', './src/shotchecks.mjs', './src/clipcheck.mjs', './clip-reader.js', './src/clipupload.mjs']);
   assert.ok(existsSync(new URL('editor/src/film.mjs', dir)));
   assert.match(js, /'film-send', 'Send to engine', \{ disabled: true \}/);
+  assert.match(js, /btn\('film-stop', 'Stop waiting', \{ hidden: true \}\)/);
+  assert.match(js, /\$\{ESTIMATE_EXPLAIN\}/); assert.match(js, /taskLine\(t\)/);
   assert.ok(existsSync(new URL('editor/src/filmsend.mjs', dir)) && existsSync(new URL('editor/src/filmsend-alibaba.mjs', dir)) && existsSync(new URL('editor/src/videoedit.mjs', dir)));
   assert.ok(!/three|fetch|XMLHttpRequest|WebSocket|import\s*\(/.test(js.replace(/\/\/.*$/gm, '')), 'film-panel.js: no three.js, no network');
   assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|importScripts|sendBeacon)\b|import\s*\(/.test(read('editor/src/film.mjs')));

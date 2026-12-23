@@ -185,3 +185,31 @@ test('later fixes: the limit message does not claim a reload resets the count (t
   assert.match(m, /Reloading does not reset it/);
   assert.match(m, /new tab/);
 });
+
+test('estimate wording: plain sentences for a beginner are pinned, and no number or rule moved', () => {
+  assert.equal(S.ESTIMATE_EXPLAIN, 'This is an estimate, not a price. The provider measures the real usage and charges for that. Nothing is spent until you press Send to engine and confirm.');
+  assert.equal(S.ESTIMATE_EXPLAIN_CONFIRM, 'This is an estimate, not a price. Alibaba measures the real usage and charges your own Alibaba account for that. Nothing is spent until you tick the box and press Send to engine.');
+  const r = req(), e = S.sendEstimate(r);
+  assert.equal(e.lowUsd, 0); assert.equal(e.highUsd, 0); assert.equal(S.sendEstimate({ ...r, seconds: 5 }, 0).lowUsd, 0.5);   // numbers as before
+  assert.ok(S.confirmSummary(r, 0).lines.includes(S.ESTIMATE_EXPLAIN_CONFIRM));
+  assert.ok(S.confirmSummary(r, 0).lines.some((l) => l.startsWith('Cost: ') && l.includes('estimate, not measured')));
+  const ve = S.confirmSummary({ ...req({ sendEngine: S.SEND_ENGINE_VIDEOEDIT }) }, 0).lines;
+  assert.ok(ve.includes(S.ESTIMATE_EXPLAIN_CONFIRM));
+});
+test('stop waiting wording: the job id is shown, and the page never claims the job was cancelled', () => {
+  assert.equal(S.STOP_WARNING, 'Stop waiting only stops this page from asking. It does not cancel the job: the provider may still finish the clip and charge for it.');
+  assert.equal(S.STOPPED_NOTE, 'This page stopped asking. The job was NOT cancelled: the provider may still finish the clip and charge for it.');
+  const t0 = S.createTask({ shotId: 's1', take: 1, taskId: 'task-abc12345', now: 0 });
+  const run = S.taskLine({ ...t0, state: 'running' });
+  assert.equal(run, `Take 1: running. ${S.STOP_WARNING} Job id: task-abc12345. ${S.JOB_ID_NOTE}`);
+  const stopped = S.taskLine(S.cancelTask(t0));
+  assert.equal(stopped, `Take 1: cancelled. ${S.STOPPED_NOTE} Job id: task-abc12345. ${S.JOB_ID_NOTE}`);
+  assert.ok(!/cancelled the job|job was cancelled|job is cancelled/i.test(stopped));
+  const failed = S.taskLine({ ...t0, state: 'failed', error: 'Free quota used up.' });
+  assert.match(failed, /^Take 1: failed\. Free quota used up\. Job id: task-abc12345\./); assert.ok(!failed.includes('Stop waiting'));
+  assert.ok(!S.taskLine({ ...t0, state: 'done' }).includes('Stop waiting'));
+  assert.equal(S.taskLine(null), '');
+  assert.ok(!/\.\./.test(run + stopped + failed), 'no doubled full stops');
+  // Stopping builds no call: the adapter has no cancel route at all, so the page cannot cancel at the provider.
+  assert.deepEqual(Object.keys(A).filter((k) => /cancel|stop|delete/i.test(k)), []);
+});

@@ -78,6 +78,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node filmsend.mjs
+      - name: Run Film stop waiting and estimate wording e2e (job id and warning shown, Stop waiting stops polling and sends no new request, fake bridge and local router, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node filmstop.mjs
       - name: Run Film videoedit route e2e (second Alibaba route, control picker greyed out, 10 s cap, per-second price note, body without control or strength, stage with engine videoedit, fake bridge and local router, zero outside requests; software GL)
         working-directory: test/e2e
         env:
