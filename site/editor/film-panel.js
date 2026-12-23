@@ -9,6 +9,7 @@
 // Mounts into <div id="film-panel">.
 import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, takeRows, setPick, KEEP_NAME, worldKey, serializeShots, applyKept, keptIsFor, ENGINES, ENGINE_IDS, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL } from './src/film.mjs';
 import { SEND_ENGINE, MAX_SENDS_PER_SESSION, POLL_MS, sendProblems, buildSendRequest, confirmSummary, createGate, createTask, applyPoll, applyPollError, cancelTask, isTerminal, addResult, resultKey, buildStartCall, buildPollCall, parseStart, parsePoll } from './src/filmsend.mjs';
+import { runShotChecks, blockers, summariseChecks } from './src/shotchecks.mjs';
 import { checkStage, buildStageCall, parseStage, stageErrorMessage, safeName, DEFAULT_NAME } from './src/clipupload.mjs';
 
 const USED_KEY = 'syok_film_sends';   // how many sends this tab has made (a count only; no key, token or link is ever stored)
@@ -69,11 +70,29 @@ export function mountFilmPanel({ app, say }) {
     el('div', { className: 'bar' }, upload), uploadNote,
     el('div', { className: 'bar' }, el('label', { textContent: 'Public link to the clip ' }, clipLink), review),
     confirmBox, el('div', { className: 'bar' }, stopBtn), taskNote, resultNote, el('div', { className: 'bar' }, playBtn), resultVideo);
+  // "Check this shot": hand-written rules (./src/shotchecks.mjs) run on the selected shot. A failed 'block' result keeps Send to engine off until it is fixed or the owner ticks "send anyway".
+  const checksNote = el('p', { id: 'film-checks-summary', className: 'note', role: 'status' }); checksNote.setAttribute('aria-live', 'polite');
+  const checksList = el('ul', { id: 'film-checks', className: 'shoot-list' }); checksList.setAttribute('aria-label', 'Check this shot');
+  const overrideCheck = el('input', { id: 'film-checks-override', type: 'checkbox' });
+  const overrideBox = el('div', { id: 'film-checks-override-box', hidden: true }, el('label', {}, overrideCheck, ' Send anyway: I have read the problems above and want to send this shot as it is.'));
+  let checks = [], checksKey = '', overrideFor = '';
+  const checkBlocked = () => blockers(checks).length > 0 && !(overrideCheck.checked && overrideFor === checksKey);
+  function drawChecks(s) {
+    try { checks = runShotChecks({ world: world(), shot: s, engine: s.engine }); } catch (e) { checks = [{ ok: false, rule: 'checker', severity: 'block', message: `The checker could not run (${e.message}).` }]; }
+    const key = `${s.id}|${s.engine}|${blockers(checks).map((c) => `${c.rule}:${c.message}`).join('|')}`;
+    if (key !== checksKey) { checksKey = key; overrideCheck.checked = false; overrideFor = ''; }   // any change to the problems takes the override back
+    checksList.replaceChildren(...checks.map((c) => { const li = el('li', { textContent: `${c.ok ? 'OK' : (c.severity === 'block' ? 'Fix first' : 'Warning')}: ${c.message}` }); li.dataset.rule = c.rule; li.dataset.ok = String(c.ok); li.dataset.severity = c.severity; return li; }));
+    checksNote.textContent = `Check this shot: ${summariseChecks(checks)}`;
+    overrideBox.hidden = blockers(checks).length === 0;
+    root.dataset.checksBlocked = String(blockers(checks).length);
+  }
+  overrideCheck.addEventListener('change', () => { overrideFor = overrideCheck.checked ? checksKey : ''; draw(); });
   const takesList = el('ul', { id: 'film-takes', className: 'shoot-list' }); takesList.setAttribute('aria-label', 'Takes of this shot');
   const out = el('pre', { id: 'film-package', className: 'note', hidden: true, tabIndex: 0 });
   const detail = el('div', { id: 'film-detail' },
     el('div', { className: 'bar' }, el('label', { textContent: 'Engine ' }, engine), el('label', { textContent: 'Retakes you expect ' }, retakeCount)),
     el('label', { textContent: 'Prompt text ' }, prompt), estimate,
+    checksNote, checksList, overrideBox,
     el('div', { className: 'bar' }, make, approve, retake, drop, send), missing, takesList, sendBox, out);
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Film: shots to finished video' }),
     el('p', { className: 'note', textContent: 'One shot per camera. Make draft only builds the package that would be sent. Sending is built for the Alibaba route only, needs your confirmation first, and is limited to 2 sends per session.' }),
@@ -112,6 +131,7 @@ export function mountFilmPanel({ app, say }) {
       estimate.textContent = `${e.allowed ? `${usd(e.lowUsd)} to ${usd(e.highUsd)}` : 'Not possible with this engine'} for ${e.billedSeconds} s of drafts (${ESTIMATE_LABEL}). ${e.notes.slice(1).join(' ')}`;
       estimate.dataset.label = e.label;
     } catch (err) { estimate.textContent = err.message; }
+    drawChecks(s);
     drawTakes(s);
     drawSend(s);
     out.hidden = !pkg || pkg.shotId !== s.id;
@@ -147,6 +167,7 @@ export function mountFilmPanel({ app, say }) {
       if (problems.length) { off = `Missing: ${problems.join(' ')}`; unstage(); }
       else if (active()) off = 'A send is running. Wait for it to finish or stop checking.';
       else if (!gate.state().confirmed) off = 'Missing: press "Review before sending", read the estimate and tick the confirm box.';
+      else if (checkBlocked()) off = 'Check this shot found a problem to fix first (see the list above), or tick "Send anyway".';
     }
     drawUpload();
     send.disabled = off !== '';
@@ -210,6 +231,7 @@ export function mountFilmPanel({ app, say }) {
     const b = bridge();
     if (!b || typeof b.api !== 'function') { tell(false, 'The Syok connection is not available on this page.'); return draw(); }
     if (typeof b.signedIn === 'function' && !b.signedIn()) { tell(false, 'Please sign in to Syok AI to send a shot.'); return draw(); }
+    if (checkBlocked()) { tell(false, 'Check this shot found a problem to fix first, or tick "Send anyway".'); return draw(); }
     const request = staged;
     try { gate.beginSend(request); } catch (e) { tell(false, e.message); return draw(); }
     writeUsed(gate.state().used); staged = null; confirmCheck.checked = false; confirmBox.hidden = true;
