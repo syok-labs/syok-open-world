@@ -110,3 +110,28 @@ test('blockers and summary count only the failed results by severity; bad input 
   assert.equal(bad.length, 1); assert.equal(bad[0].ok, false); assert.equal(bad[0].severity, 'block');
   assert.equal(runShotChecks({})[0].severity, 'block');
 });
+
+// ---- later fixes 1: hidden kinds and furniture ----
+import { SOLID_KINDS, PASSABLE_KINDS } from '../src/shotchecks.mjs';
+import { EXTRA_KIND_NAMES } from '../src/kinds.mjs';
+import { FURNITURE_KINDS } from '../src/interiors.mjs';
+test('every hidden kind and furniture kind is decided: solid or passable, never both, never neither', () => {
+  for (const k of [...EXTRA_KIND_NAMES, ...FURNITURE_KINDS]) assert.ok(SOLID_KINDS.includes(k) !== PASSABLE_KINDS.includes(k), k);
+  assert.deepEqual([...PASSABLE_KINDS].sort(), ['bus_stop', 'gazebo', 'swing_set']);
+  assert.ok(SOLID_KINDS.includes('traffic_light') && SOLID_KINDS.includes('bed'));
+});
+test('(a) a camera inside a hidden kind or a piece of furniture is blocked; passable kinds are not solids', () => {
+  for (const kind of SOLID_KINDS.filter((k) => EXTRA_KIND_NAMES.includes(k) || FURNITURE_KINDS.includes(k))) {
+    const item = { id: `${kind}-1`, kind, label: 'hand_made', position: [0, 0, 0], params: {} };
+    const sol = solidsOf(world({ keyframes: [kf(0, [0, 1, 5], [0, 1, 0])], build: [item] }).getWorld()).find((b) => b.id === item.id);
+    assert.ok(sol, `${kind} is a solid`);
+    const [xs, zs] = [sol.ring.map((p) => p[0]), sol.ring.map((p) => p[1])];
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2, cy = (sol.y0 + sol.y1) / 2;
+    const r = run(world({ keyframes: [kf(0, [cx, cy, cz], [0, 1, 40]), kf(4, [cx, cy, cz], [0, 1, 40])], build: [item] }));
+    assert.equal(by(r, 'camera_inside_solid').ok, false, kind);
+  }
+  for (const kind of PASSABLE_KINDS) {
+    const item = { id: `${kind}-1`, kind, label: 'hand_made', position: [0, 0, 0], params: {} };
+    assert.ok(!solidsOf(world({ keyframes: [kf(0, [0, 1, 5], [0, 1, 0])], build: [item] }).getWorld()).some((b) => b.id === item.id), kind);
+  }
+});

@@ -43,7 +43,8 @@ export function editClips(shoot, { takes = [], media = 'Whitebox clip.mp4', titl
     const t = by.get(i);
     if (t && t.kept === false) return;
     const srcIn = frameOf(shoot, c.start), srcOut = frameOf(shoot, c.end), dur = srcOut - srcIn;
-    out.push({ index: out.length + 1, cut: i, camera: c.camera, name: (t && t.name) || c.camera, srcIn, srcOut, recIn: rec, recOut: rec + dur, frames: dur });
+    const cam = shoot.cameras.find((x) => x.id === c.camera);   // the clip is called by its take name, else the shot's own camera name ("Camera A"), else the camera id
+    out.push({ index: out.length + 1, cut: i, camera: c.camera, name: (t && t.name) || (cam && typeof cam.name === 'string' && cam.name.trim() ? cam.name.trim().slice(0, MAX_EDIT_NAME) : '') || c.camera, srcIn, srcOut, recIn: rec, recOut: rec + dur, frames: dur });
     rec += dur;
   });
   if (!out.length) throw new Error('every take is marked not kept: nothing to export');
@@ -181,10 +182,11 @@ export function keptTakes(shoot, droppedCameras = []) {
   return shoot.cuts.map((c, i) => ({ cut: i, kept: !gone.has(c.camera) }));
 }
 export function keptCutCount(shoot, droppedCameras = []) { return keptTakes(shoot, droppedCameras).filter((t) => t.kept).length; }
-export function buildEditFile(shoot, formatId, { droppedCameras = [], title = 'Syok Open World cut', sound } = {}) {
+// media: the real clip file name when the caller knows it; left out, the usual "Whitebox clip.mp4" is used.
+export function buildEditFile(shoot, formatId, { droppedCameras = [], title = 'Syok Open World cut', sound, media } = {}) {
   const f = EDIT_FORMATS.find((x) => x.id === formatId);
   if (!f) throw new Error('unknown edit format');
-  const opts = { takes: keptTakes(shoot, droppedCameras), title, ...(sound ? { sound } : {}) };
+  const opts = { takes: keptTakes(shoot, droppedCameras), title, ...(sound ? { sound } : {}), ...(media ? { media } : {}) };
   const text = formatId === 'edl' ? toEDL(shoot, opts) : formatId === 'otio' ? toOTIOString(shoot, opts) : toFCPXML(shoot, opts);
   return { filename: editFileName(title, f.ext), mime: f.mime, text };
 }

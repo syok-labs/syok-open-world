@@ -59,3 +59,30 @@ Phases 1 to 9 follow the masterplan; items are added here when their phase start
 | Item | Status | Evidence |
 |---|---|---|
 | Furnish a rectangular room by fixed rules (walls with door gaps, door, window, furniture; no AI, no network) | built on branch interiors, not merged | src/interiors.mjs, internal `furnish_room` op in src/ops.mjs (one undo step; not in OP_NAMES so words never offer it), 7 hidden furniture kinds (bed, sofa, table, chair, desk, shelf, counter; plain boxes) in src/kinds.mjs, Interiors panel site/editor/interiors-panel.js. Tests: test/interiors.test.mjs (84 layout cases: inside walls, no overlap with 0.04 m gap, door keep-out clear, tall pieces not in front of windows, determinism, bad input), test/e2e/interiors.mjs (headless Chrome, software GL). NOT verified: by-eye look of a furnished room (screenshot taken after reload, room off-frame), real browsers other than headless Chrome, touch. Layout is simple rules: styles living, bedroom, kitchen, office; a piece that does not fit is skipped and named in the status; only axis-aligned rooms, one door/window placement in the panel (door south, window north). |
+
+## Phase 5 summary: what shipped
+
+Status words below mean "merged to main" (public PR numbers), taken from the git log. "Live" evidence for each item sits in the item's own PR and in the private mirror; this section does not repeat it. The Phase 5 Interiors row above was written before its merge: the branch is now merged (#76).
+
+| Area | What shipped | Where |
+|---|---|---|
+| Versions | Up to 20 named snapshots of the world, a diff between two, and Restore as one undo step; a per-camera takes list with a pick | src/versions.mjs, site/editor/versions-panel.js (#73) |
+| Project Bible | Characters, locations and style held in the world file; a screenplay-text reader; a panel; reference files (text, Markdown, Fountain, image) read with caps and checked on load | src/bible.mjs, src/bibleref.mjs, site/editor/bible-panel.js (#74, #81) |
+| Materials and animated cast | Material presets (`set_material`, a picker, PBR values in the GLB); a walk or idle pose worked out from time and route by a pure function | src/animate.mjs, src/ops.mjs (#75) |
+| Interiors | Furnish a rectangular room by fixed rules (walls with door gaps, door, window, furniture; no AI, no network); one undo step; furniture kinds are hidden from words | src/interiors.mjs, site/editor/interiors-panel.js (#76) |
+| Shot checks | Seven rules run on one shot before it goes to a paid engine: camera inside a solid, path through geometry, subject in frame, shot length, lens range, cut jump, camera speed. A blocked shot cannot be sent until fixed or "Send anyway" | src/shotchecks.mjs, Film panel (#77) |
+| Clarify | One short question with tap choices before words are sent, with Skip | src/clarify.mjs, site/editor/clarify-panel.js (#78) |
+| Kinds and templates | Ten more object kinds (fountain, gazebo, picnic_table, bus_stop, traffic_light, pallet_rack, crate_stack, forklift, statue, swing_set), hidden from the kind list and reached through `kindDef`; four new starter templates | src/kinds.mjs (EXTRA_KIND_NAMES), src/templates.mjs (#78) |
+| Film send, second route | wan2.7-videoedit beside VACE: an engine choice, no control, a 10 s cap, a per-second price note | src/videoedit.mjs, src/filmsend.mjs (#79) |
+| Clip check and agent control | An automatic clip check; opt-in control by an outside agent, allow-listed and off after a reload | src/clipcheck.mjs, src/agentapi.mjs (#80) |
+| Guided tour | A spotlight tour of the page: Back, Next, Skip, keyboard controls; offered in the first-run box, never opens by itself; remembered once skipped or finished | src/tour.mjs, site/editor/tour.js (#81) |
+
+Later fixes (branch later-fixes-1):
+
+- The shot check treats the hidden kinds and the interior furniture as solid, except gazebo, bus_stop and swing_set, which a camera may legitimately sit under or look through (the same reason bridge and arch are left out). `PASSABLE_KINDS` names them.
+- A top-bar Tutorial button starts the same guided tour as Help. The tour still does not open by itself.
+- The "send limit reached" hint no longer says a reload starts a new session (the count is kept for the tab session, so a reload keeps it); it now says to open the page in a new tab.
+- A saved "connection off" switch is enforced when WebGL is missing too (the Settings panel is mounted in that case as well).
+- Edit export names a clip by its camera's own name when it has one, and accepts the real clip file name for the media link.
+
+Known and not done: the Film panel does not yet hand its chosen clip file name to Edit export (the recorder's own file name is still used by default); and no phase beyond 5 has live evidence in this section.

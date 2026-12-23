@@ -71,7 +71,7 @@ export function sendProblems({ shot, clip, link, used = 0, sendEngine = DEFAULT_
   else if (!(shot.seconds > 0) || shot.seconds > MAX_CLIP_SECONDS) p.push(`This shot is ${shot.seconds} s; the engine takes ${MAX_CLIP_SECONDS} s or less. Cut it shorter.`);
   const c = checkClip(clip, sendEngine); if (c) p.push(c);
   const l = checkClipLink(link); if (l) p.push(l);
-  if (used >= MAX_SENDS_PER_SESSION) p.push(`Limit reached: ${MAX_SENDS_PER_SESSION} sends per session, to keep cost small. Reload the page to start a new session.`);
+  if (used >= MAX_SENDS_PER_SESSION) p.push(`Limit reached: ${MAX_SENDS_PER_SESSION} sends per session, to keep cost small. Reloading does not reset it: close this tab and open the page again in a new tab to start a new session.`);
   return p;
 }
 
