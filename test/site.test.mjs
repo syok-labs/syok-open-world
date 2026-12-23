@@ -511,8 +511,7 @@ test('the Interiors panel offers the four walls for the door and for the window,
   assert.match(js, /for \(const w of WALLS\) sel\.append/);
   assert.match(js, /openingsFor\(room, \{ doorWall: doorWall\.value, windowWall: windowWall\.value \}\)/);
   assert.ok(!/defaultOpenings/.test(js));
-
-
+});
 test('later fixes: top-bar Tutorial button starts the guided tour (never by itself); Settings panel is mounted with and without WebGL', () => {
   const h = read('index.html'), js = read('editor/tour.js'), ed = read('editor/editor.js');
   assert.match(h, /<header class="top">[\s\S]*?<button id="top-tutorial" type="button"[^>]*>Tutorial<\/button>[\s\S]*?<\/header>/);
