@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KINDS, KIND_NAMES, BOUND, SHAPES, buildKind, clampParams, ALIASES } from '../src/kinds.mjs';
+import { KINDS, KIND_NAMES, BOUND, SHAPES, buildKind, clampParams, ALIASES, kindDef } from '../src/kinds.mjs';
 import { TEMPLATE_NAMES, buildTemplate, templateText } from '../src/templates.mjs';
 import { loadWorld, validateWorld } from '../src/world.mjs';
 
@@ -48,8 +48,8 @@ test('params clamp to documented ranges; unknown kind throws', () => {
   assert.throws(() => buildKind('nonexistent'));
   assert.ok(buildKind('building').length > 0);
 });
-test('exactly 10 templates, each validates, round-trips, has unique ids and only known kinds', () => {
-  assert.equal(TEMPLATE_NAMES.length, 10);
+test('exactly 14 templates, each validates, round-trips, has unique ids and only known kinds', () => {
+  assert.equal(TEMPLATE_NAMES.length, 14);
   for (const n of TEMPLATE_NAMES) {
     const w = buildTemplate(n);
     assert.deepEqual(validateWorld(w), []);
@@ -58,7 +58,7 @@ test('exactly 10 templates, each validates, round-trips, has unique ids and only
     assert.equal(new Set(ids).size, ids.length, `${n}: ids not unique across layers`);
     assert.ok(ids.length >= 3, `${n}: too few items`);
     for (const l of Object.values(w.layers)) for (const it of l.items) {
-      assert.ok(KINDS[it.kind], `${n}: unknown kind ${it.kind}`);
+      assert.ok(kindDef(it.kind), `${n}: unknown kind ${it.kind}`);
       assert.ok(finite(it.position));
       checkParts(`${n}/${it.id}`, buildKind(it.kind, it.params), 'template item');
     }

@@ -78,6 +78,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node filmsend.mjs
+      - name: Run Film videoedit route e2e (second Alibaba route, control picker greyed out, 10 s cap, per-second price note, body without control or strength, stage with engine videoedit, fake bridge and local router, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node filmvideoedit.mjs
       - name: Run Check this shot e2e (Film panel - a blocked shot cannot be sent until fixed or Send anyway, fake bridge and local router, zero outside requests; software GL)
         working-directory: test/e2e
         env:
@@ -143,6 +148,21 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node bible-ref.mjs
+      - name: Run Check this clip e2e (clips made in the page and the real recorded clip, length, size, black and frozen frames, advice only, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node clipcheck.mjs
+      - name: Run Outside-agent control e2e (off by default, risk box, origin allow-list, page object and postMessage through the editor checks, null-origin frame ignored, off after reload, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node agent.mjs
+      - name: Run Clarify and templates e2e (one short question with tap choices before sending, Skip, four new templates; fake bridge, software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node clarify.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
