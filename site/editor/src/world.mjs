@@ -4,6 +4,7 @@ import { validateCamera, createShoot, MAX_DURATION, MAX_FPS } from './shoot.mjs'
 import { checkMapCredits } from './geo.mjs';
 import { validateSoundItem } from './soundplan.mjs';
 import { checkMapItem } from './mapitems.mjs';
+import { validateMaterial, MATERIAL_LAYERS } from './materials.mjs';
 // cast.mjs, shoot.mjs and geo.mjs import from this file too; they only use LAYERS/LABELS inside functions, so the cycle is safe.
 // World file format: one open JSON file, five layers, every layer labelled.
 export const LAYERS = ['ground', 'build', 'cast', 'shoot', 'events'];
@@ -35,6 +36,7 @@ export function validateWorld(w) {
       if (seen.has(it.id)) errors.push(`layer "${l}" has duplicate id "${it.id}"`);
       seen.add(it.id);
       if (!LABELS.includes(it.label ?? layer.label)) errors.push(`item "${it.id}" has an unknown label`);
+      if (it.material !== undefined) { const me = MATERIAL_LAYERS.includes(l) ? validateMaterial(it.material) : `materials are only for the ${MATERIAL_LAYERS.join(' and ')} layers`; if (me) errors.push(`item "${it.id}": ${me}`); }
     }
   }
   errors.push(...checkCastLayer(w.layers.cast), ...checkShootLayer(w.layers.shoot), ...checkMapLayers(w.layers), ...checkSoundItems(w.layers.events));

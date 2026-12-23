@@ -10,6 +10,7 @@ import { createTerrain, applyBrush, checkBrush, validateTerrain, TERRAIN_ID, TER
 import { validateSoundItem, MAX_CUES } from './soundplan.mjs';
 import { checkExtrusion, checkRibbon, EXTRUSION_KIND, RIBBON_KIND } from './mapitems.mjs';
 import { CREDIT_SOURCES, checkCreditCovers } from './mapplan.mjs';
+import { validateMaterial, MATERIAL_LAYERS, MATERIAL_NAMES } from './materials.mjs';
 
 // Each check returns true (ok), false (generic "bad fields") or a string (specific reason, fed back to the model).
 // Parameter policy (same style as clampParams / terrain amplitude): a number outside a documented range is CLAMPED
@@ -65,7 +66,16 @@ const checkSetSound = (o) => {
   }
   return unknownMsg(o, ['items']) || true;
 };
-const INTERNAL_OPS = { load_map: checkLoadMap, set_sound: checkSetSound };
+// set_material (materials.mjs) is INTERNAL too (not in OP_NAMES, so the words feature and its prompt are unchanged; the object panel applies it).
+// { op, layer: ground|build, id, material: preset name | null (null removes it) }. One op = one Undo step.
+const checkSetMaterial = (o) => {
+  const u = unknownMsg(o, ['layer', 'material']); if (u) return u;
+  if (!MATERIAL_LAYERS.includes(o.layer) || !isStr(o.id)) return `set_material needs layer (${MATERIAL_LAYERS.join(' or ')}) and id`;
+  if (o.material === null) return null;
+  if (typeof o.material !== 'string' || validateMaterial(o.material)) return `material must be one of ${MATERIAL_NAMES.join(', ')} (or null to remove it)`;
+  return null;
+};
+const INTERNAL_OPS = { load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial };
 // Cast and shoot operations (cast.mjs, shoot.mjs). Fields are whitelisted; values are validated by those modules when applied.
 const CAST_FIELDS = ['kind', 'label', 'position', 'heading', 'scale', 'name', 'count'];
 const CAMERA_FIELDS = ['name', 'focalLength', 'sensorWidth', 'aspect', 'aperture', 'near', 'far', 'interpolation'];
@@ -233,6 +243,13 @@ export function applyOperations(world, ops, opts = {}) {
         const { kind, label, position, ...cam } = items[at];
         items[at] = cameraItem(tryMake(i, () => addKeyframe(cam, key)), label);
       }
+      continue;
+    }
+    if (o.op === 'set_material') {
+      const it = w.layers[o.layer].items.find((x) => x.id === o.id);
+      if (!it) throw new Error(`operation ${i}: no item "${o.id}"`);
+      if (!kindOf(it.kind)) throw new Error(`operation ${i}: "${o.id}" (kind "${it.kind}") cannot take a material; only objects made from the object kinds can`);
+      if (o.material === null) delete it.material; else it.material = o.material;
       continue;
     }
     if (o.op === 'set_sound') {
