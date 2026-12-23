@@ -1,0 +1,58 @@
+// The second Alibaba send route: wan2.7-videoedit (router: ?engine=videoedit on the stage call, engine 'videoedit' in the repaint body).
+// Pure: no DOM, no network, no keys. The default route stays 'vace' (wan2.1-vace-plus) and nothing about it changes; this file only holds what is
+// different when the owner picks videoedit: clip length 2 to 10 s, mp4 or mov, a resolution (720P or 1080P) that sets the price per second,
+// and NO depth/pose/strength control (so the page must not send one and shows the control picker greyed out).
+// Prices are the figures the router/PLAN documents for wan2.7-videoedit; they are an estimate and not measured against a real charge.
+export const SEND_ENGINE_VACE = 'vace';
+export const SEND_ENGINE_VIDEOEDIT = 'videoedit';
+export const SEND_ENGINES = Object.freeze([SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT]);
+export const DEFAULT_SEND_ENGINE = SEND_ENGINE_VACE;
+export const SEND_ENGINE_NAMES = Object.freeze({ vace: 'wan2.1-vace-plus (depth control, up to 5 s)', videoedit: 'wan2.7-videoedit (no control picker, 2 to 10 s)' });
+
+export const VIDEOEDIT = Object.freeze({
+  model: 'wan2.7-videoedit',
+  minSeconds: 2,
+  maxSeconds: 10,
+  resolutions: Object.freeze(['720P', '1080P']),
+  defaultResolution: '720P',
+  usdPerSecond: Object.freeze({ '720P': 0.10, '1080P': 0.15 }),
+  clipTypes: Object.freeze(['video/mp4', 'video/quicktime']),
+  clipExtensions: /\.(mp4|mov)$/i,
+});
+export const VACE_MAX_SECONDS = 5;
+
+export const isSendEngine = (e) => SEND_ENGINES.includes(e);
+export const checkSendEngine = (e) => { if (!isSendEngine(e)) throw new Error(`unknown send engine "${e}" (allowed: ${SEND_ENGINES.join(', ')})`); return e; };
+export const maxSecondsFor = (e) => (checkSendEngine(e) === SEND_ENGINE_VIDEOEDIT ? VIDEOEDIT.maxSeconds : VACE_MAX_SECONDS);
+
+// The control picker (depth, pose ...) belongs to vace only. '' = the picker is usable, else the one-line reason it is greyed out.
+export const controlDisabledReason = (e) => (checkSendEngine(e) === SEND_ENGINE_VIDEOEDIT ? 'wan2.7-videoedit has no depth, pose or strength control, so nothing is sent for them.' : '');
+
+export function checkResolution(r) {
+  if (!VIDEOEDIT.resolutions.includes(r)) throw new Error(`resolution must be one of ${VIDEOEDIT.resolutions.join(' or ')}`);
+  return r;
+}
+// Length rule for videoedit: 2 to 10 s. '' when fine, else one plain sentence.
+export function videoeditSecondsProblem(seconds) {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < VIDEOEDIT.minSeconds || seconds > VIDEOEDIT.maxSeconds) return `This shot is ${seconds} s; wan2.7-videoedit takes ${VIDEOEDIT.minSeconds} to ${VIDEOEDIT.maxSeconds} s. Cut it shorter or make it longer.`;
+  return '';
+}
+// Clip name / type for videoedit (mp4 or mov). Same shape as filmsend.checkClip's input.
+export function videoeditClipProblem(clip, maxBytes) {
+  if (!clip || typeof clip.name !== 'string') return 'Choose the clip file so its name and size can be checked (it is not uploaded).';
+  if (!VIDEOEDIT.clipExtensions.test(clip.name) || (clip.type && !VIDEOEDIT.clipTypes.includes(clip.type))) return 'The clip must be an MP4 or MOV file.';
+  if (!Number.isFinite(clip.bytes) || clip.bytes <= 0) return 'The clip file looks empty.';
+  if (clip.bytes > maxBytes) return `The clip is ${(clip.bytes / 1048576).toFixed(1)} MB; the limit is ${maxBytes / 1048576} MB.`;
+  return '';
+}
+
+// The $ per second note, always with both prices, so the estimate line says what drives the number.
+export const RATE_NOTE = 'wan2.7-videoedit costs about US$0.10 per second at 720P and US$0.15 per second at 1080P, with no free part counted here.';
+export function videoeditEstimate({ seconds, resolution = VIDEOEDIT.defaultResolution, retakes = 0 } = {}) {
+  checkResolution(resolution);
+  const bad = videoeditSecondsProblem(seconds); if (bad) throw new Error(bad);
+  if (!Number.isInteger(retakes) || retakes < 0 || retakes > 20) throw new Error('retakes must be a whole number from 0 to 20');
+  const perSecond = VIDEOEDIT.usdPerSecond[resolution], billedSeconds = seconds * (1 + retakes);
+  const usd = Math.round(billedSeconds * perSecond * 10000) / 10000;
+  return { label: 'estimate, not measured', engine: SEND_ENGINE_VIDEOEDIT, resolution, perSecond, seconds, retakes, billedSeconds, lowUsd: usd, highUsd: usd, note: RATE_NOTE };
+}

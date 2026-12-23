@@ -7,14 +7,18 @@
 // The page checks the chosen file's size and name locally (that file is never read or sent) and the link's shape.
 import { ENGINES, estimateCost, ESTIMATE_LABEL } from './film.mjs';
 import { buildStartCall, buildPollCall, parseStart, parsePoll } from './filmsend-alibaba.mjs';
+import { SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, DEFAULT_SEND_ENGINE, VIDEOEDIT, checkSendEngine, checkResolution, controlDisabledReason, videoeditSecondsProblem, videoeditClipProblem, videoeditEstimate, RATE_NOTE } from './videoedit.mjs';
 
 export { buildStartCall, buildPollCall, parseStart, parsePoll };
+export { SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, DEFAULT_SEND_ENGINE, VIDEOEDIT, controlDisabledReason, videoeditEstimate, RATE_NOTE };
+export { SEND_ENGINES, SEND_ENGINE_NAMES, maxSecondsFor } from './videoedit.mjs';
 export const SEND_ENGINE = 'alibaba-wan21-vace-plus';
 export const MAX_CLIP_SECONDS = 5;
 export const MAX_CLIP_BYTES = 50 * 1024 * 1024;
 export const MAX_SENDS_PER_SESSION = 2;            // the plan's cost guard
 export const DEFAULT_STRENGTH = 1;                 // Alibaba rejected 0.9 live (context_scale must be a whole number); docs list default 1.0
 export const CONTROL = 'depth';
+export const CONTROLS = Object.freeze(['depth', 'posebodyface', 'posebody', 'scribble']);   // the control_condition values Alibaba documents for wan2.1-vace-plus (docs/phase4-engines.md); vace only
 export const MAX_PROMPT = 800;
 export const POLL_MS = 5000;
 export const POLL_TIMEOUT_MS = 10 * 60 * 1000;
@@ -48,7 +52,8 @@ export function checkClipLink(link, what = 'The clip link') {
 }
 
 // ---------- the clip (name, type and size only: the page never reads or sends the file) ----------
-export function checkClip(clip) {
+export function checkClip(clip, sendEngine = DEFAULT_SEND_ENGINE) {
+  if (sendEngine === SEND_ENGINE_VIDEOEDIT) return videoeditClipProblem(clip, MAX_CLIP_BYTES);
   if (!clip || typeof clip.name !== 'string') return 'Choose the clip file so its name and size can be checked (it is not uploaded).';
   if (!/\.mp4$/i.test(clip.name) || (clip.type && clip.type !== 'video/mp4')) return 'The clip must be an MP4 file.';
   if (!Number.isFinite(clip.bytes) || clip.bytes <= 0) return 'The clip file looks empty.';
@@ -57,13 +62,14 @@ export function checkClip(clip) {
 }
 
 // Everything that stops a send, in plain words. Empty list = a send may be confirmed. `used` = sends already made this session.
-export function sendProblems({ shot, clip, link, used = 0 } = {}) {
+export function sendProblems({ shot, clip, link, used = 0, sendEngine = DEFAULT_SEND_ENGINE } = {}) {
   const p = [];
   if (!shot) return ['There is no shot selected.'];
   if (shot.engine !== SEND_ENGINE) p.push(`Sending is built for one engine only: ${ENGINES[SEND_ENGINE].name}. Pick it under Engine.`);
   if (shot.status !== 'draft' || shot.takes.length === 0) p.push('Make a draft first: the package is what gets sent.');
-  if (!(shot.seconds > 0) || shot.seconds > MAX_CLIP_SECONDS) p.push(`This shot is ${shot.seconds} s; the engine takes ${MAX_CLIP_SECONDS} s or less. Cut it shorter.`);
-  const c = checkClip(clip); if (c) p.push(c);
+  if (sendEngine === SEND_ENGINE_VIDEOEDIT) { const t = videoeditSecondsProblem(shot.seconds); if (t) p.push(t); }
+  else if (!(shot.seconds > 0) || shot.seconds > MAX_CLIP_SECONDS) p.push(`This shot is ${shot.seconds} s; the engine takes ${MAX_CLIP_SECONDS} s or less. Cut it shorter.`);
+  const c = checkClip(clip, sendEngine); if (c) p.push(c);
   const l = checkClipLink(link); if (l) p.push(l);
   if (used >= MAX_SENDS_PER_SESSION) p.push(`Limit reached: ${MAX_SENDS_PER_SESSION} sends per session, to keep cost small. Reload the page to start a new session.`);
   return p;
@@ -71,15 +77,21 @@ export function sendProblems({ shot, clip, link, used = 0 } = {}) {
 
 // ---------- the request (what is sent, built from the draft package) ----------
 // pkg = buildJobPackage(shot). Returns a plain object; nothing in it is a key or a token.
-export function buildSendRequest({ shot, pkg, clipLink, strength = DEFAULT_STRENGTH, refImageUrl } = {}) {
-  const bad = sendProblems({ shot, clip: { name: 'x.mp4', type: 'video/mp4', bytes: 1 }, link: clipLink });
+// sendEngine 'videoedit': the request has sendEngine + resolution and NO control or strength (and no reference picture); 'vace' (default) is exactly as before.
+export function buildSendRequest({ shot, pkg, clipLink, strength = DEFAULT_STRENGTH, refImageUrl, control = CONTROL, sendEngine = DEFAULT_SEND_ENGINE, resolution = VIDEOEDIT.defaultResolution } = {}) {
+  checkSendEngine(sendEngine);
+  const bad = sendProblems({ shot, clip: { name: 'x.mp4', type: 'video/mp4', bytes: 1 }, link: clipLink, sendEngine });
   if (bad.length) throw new Error(bad[0]);
   if (!pkg || pkg.shotId !== shot.id || pkg.engine !== SEND_ENGINE) throw new Error('The draft package does not match this shot.');
-  if (typeof strength !== 'number' || !(strength >= 0 && strength <= 1)) throw new Error('strength must be a number from 0 to 1');
+  if (sendEngine === SEND_ENGINE_VACE) {
+    if (typeof strength !== 'number' || !(strength >= 0 && strength <= 1)) throw new Error('strength must be a number from 0 to 1');
+    if (!CONTROLS.includes(control)) throw new Error(`control must be one of ${CONTROLS.join(', ')}`);
+  } else checkResolution(resolution);
   const prompt = String(pkg.prompt ?? '').trim();
   if (!prompt) throw new Error('The prompt is empty.');
   if (prompt.length > MAX_PROMPT) throw new Error(`The prompt is ${prompt.length} characters; the limit for sending is ${MAX_PROMPT}.`);
-  const req = { engine: SEND_ENGINE, shotId: shot.id, take: shot.takes.length, videoUrl: clipLink.trim(), prompt, control: CONTROL, strength, seconds: shot.seconds };
+  if (sendEngine === SEND_ENGINE_VIDEOEDIT) return { engine: SEND_ENGINE, sendEngine, shotId: shot.id, take: shot.takes.length, videoUrl: clipLink.trim(), prompt, seconds: shot.seconds, resolution };
+  const req = { engine: SEND_ENGINE, shotId: shot.id, take: shot.takes.length, videoUrl: clipLink.trim(), prompt, control, strength, seconds: shot.seconds };
   if (refImageUrl) { const e = checkLink(refImageUrl, 'The reference picture link', /\.(png|jpe?g|webp)$/i, 'a .png, .jpg or .webp picture'); if (e) throw new Error(e); req.refImageUrl = refImageUrl.trim(); }
   return req;
 }
@@ -87,6 +99,10 @@ export function buildSendRequest({ shot, pkg, clipLink, strength = DEFAULT_STREN
 // ---------- the estimate shown before sending ----------
 const usd = (v) => `US$${v.toFixed(2)}`;
 export function sendEstimate(request, freeSecondsLeft) {
+  if (request.sendEngine === SEND_ENGINE_VIDEOEDIT) {
+    const v = videoeditEstimate({ seconds: request.seconds, resolution: request.resolution });
+    return { ...v, text: `${usd(v.lowUsd)} for ${v.billedSeconds} s at ${v.resolution}. ${RATE_NOTE} (${ESTIMATE_LABEL}).` };
+  }
   const e = estimateCost({ seconds: request.seconds, engine: SEND_ENGINE, retakes: 0, ...(freeSecondsLeft === undefined ? {} : { freeSecondsLeft }) });
   return { ...e, text: `${usd(e.lowUsd)} to ${usd(e.highUsd)} for ${e.billedSeconds} s (${ESTIMATE_LABEL}). The first ${Math.min(50, e.billedSeconds)} s may be free, once, if your Alibaba account is still inside its free part (not checked).` };
 }
@@ -96,7 +112,7 @@ export function confirmSummary(request, used = 0) {
   return {
     estimate: e,
     lines: [
-      `Send one ${request.seconds} s shot to Alibaba (wan2.1-vace-plus) through your own Syok router and your own Alibaba key.`,
+      `Send one ${request.seconds} s shot to Alibaba (${request.sendEngine === SEND_ENGINE_VIDEOEDIT ? `${VIDEOEDIT.model}, ${request.resolution}, no depth or pose control` : 'wan2.1-vace-plus'}) through your own Syok router and your own Alibaba key.`,
       isOssLink(request.videoUrl)
         ? `The clip is saved in Alibaba's temporary storage for 48 hours under your own Alibaba key, and Alibaba reads it from there: ${request.videoUrl}`
         : `Alibaba will download this link, so anyone with it can see the clip: ${request.videoUrl}`,
