@@ -47,6 +47,7 @@ export function buildScene(world, selected = null) {
     const layer = world.layers[layerName];
     for (const item of layer.items) {
       if (layerName === 'events' && (item.kind === ROUTE_POINT || item.kind === ROUTE_SPEED)) continue; // route data, not a shape (Shoot panel draws it)
+      if (layerName === 'events' && typeof item.kind === 'string' && item.kind.startsWith('sound_')) continue; // a text cue (Sound panel), not a shape
       const isSel = !!selected && selected.layer === layerName && selected.id === item.id;
       const label = item.label ?? layer.label;
       const base = Array.isArray(item.position) && item.position.length === 3 && item.position.every(Number.isFinite) ? item.position : [0, 0, 0];
