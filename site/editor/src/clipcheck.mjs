@@ -4,7 +4,9 @@
 // Every rule returns { ok, rule, message, severity } in the same shape as ./shotchecks.mjs: severity 'block' (show "Fix first") or 'warn'. A passing rule still returns a short
 // message so the panel can show a tick. These results are ADVICE shown next to the shot: they never start, stop or unlock a send. The upload guard (checkStage in ./clipupload.mjs)
 // is untouched and is only ASKED here, so a file it would refuse is reported, never let through.
-// The numbers in LIMITS are STARTING VALUES from common practice, not measured on this project: tighten them, never loosen them to make a clip pass.
+// The numbers in LIMITS are STARTING VALUES from common practice: tighten them, never loosen them to make a clip pass. They were measured against real H.264 clips made with ffmpeg
+// (docs/threshold-measurements.md, pinned by test/threshold-measurements.test.mjs): none was changed. No clip made by a real video model was available, so the black and frozen limits
+// are still unproven on that kind of footage; the document lists the cases to look at first.
 import { checkStage } from './clipupload.mjs';
 import { shotsOf, cuesInShot } from './soundshots.mjs';
 

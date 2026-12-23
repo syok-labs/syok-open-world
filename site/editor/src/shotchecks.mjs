@@ -3,7 +3,8 @@
 // Every rule returns { ok, rule, message, severity } where severity is 'block' (do not send until fixed, or the owner chooses "send anyway") or 'warn'.
 // A passing rule has ok: true and still returns a short message, so the panel can show a tick for it.
 // Geometry (boxes, wall crossing, projection) is reused from ./shotcheck.mjs, the existing "Check shots" module; the numbers below are STARTING
-// VALUES from common camera practice, not measured on this project: tighten them, never loosen them to make a shot pass.
+// VALUES from common camera practice: tighten them, never loosen them to make a shot pass. They were measured on shoots built from all 14 templates, with sensible and with deliberately
+// bad shots (docs/threshold-measurements.md, pinned by test/threshold-measurements.test.mjs): every number was kept; only HOW the subject is tested for being in frame changed (see BODY_POINTS).
 import { sampleCamera } from './shoot.mjs';
 import { ENGINES, DEFAULT_ENGINE } from './film.mjs';
 import { buildingsOf, pointInBuilding, segmentCrossesWall, project, SUBJECT_HEIGHT } from './shotcheck.mjs';
@@ -35,6 +36,7 @@ export const PASSABLE_KINDS = Object.freeze(['gazebo', 'bus_stop', 'swing_set', 
 export const SOLID_KINDS = Object.freeze(['tree', 'rock', 'car', 'boat', 'tent', 'container', 'wall', 'column', 'bush', 'bench', 'lamp_post', ...EXTRA_SOLID, ...FURNITURE_KINDS]);
 export const RULES = Object.freeze(['camera_inside_solid', 'path_through_geometry', 'subject_in_frame', 'shot_length', 'lens_range', 'cut_jump', 'camera_speed']);
 const STEP = 0.1, MAX_SAMPLES = 600;
+const BODY_POINTS = [0.9, 0.5, 0.25];   // fractions of a subject's height tested for being in frame
 const r1 = (v) => Math.round(v * 10) / 10;
 const res = (rule, ok, message, severity = 'warn') => ({ ok, rule, message, severity });
 
@@ -105,7 +107,9 @@ export function runShotChecks({ world, shot, engine, limits = {}, maxClipSeconds
     for (const m of plan) {
       const h = (SUBJECT_HEIGHT[m.kind] ?? 1.7) * (m.scale ?? 1);
       let n = 0;
-      for (const s of S) { const p = poseAt(m, s.t).position, pr = project(s, [p[0], p[1] + h / 2, p[2]]); if (pr && Math.abs(pr.x) <= 1 && Math.abs(pr.y) <= 1) n++; }
+      // MEASURED (docs/threshold-measurements.md): testing only the middle of the body called the starter shoot's own close-up (85 mm at 3.4 m, aimed at the head) "nobody in frame" and blocked it,
+      // on every template. A subject is in frame when its head, middle or knees (0.9, 0.5 and 0.25 of its height) is.
+      for (const s of S) { const p = poseAt(m, s.t).position; if (BODY_POINTS.some((f) => { const pr = project(s, [p[0], p[1] + h * f, p[2]]); return pr && Math.abs(pr.x) <= 1 && Math.abs(pr.y) <= 1; })) n++; }
       const frac = n / S.length;
       if (!best || frac > best.frac) best = { frac, m };
     }
