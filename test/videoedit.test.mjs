@@ -110,3 +110,29 @@ test('no network, no key in the new module; it names no router path', () => {
   const code = readFileSync(new URL('../src/videoedit.mjs', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
   assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage|document|window)\b|import\s*\(|\/v1\/|key|token|Bearer/i.test(code));
 });
+
+// ---- optional reference picture (the only extra field the router's videoedit route takes: refImageUrl -> reference_image) ----
+const REF = 'https://files.example.com/p/look.png';
+test('videoeditRefProblem: blank is fine, a public https picture is fine, everything else gets one plain sentence', () => {
+  for (const v of [undefined, null, '', '   ']) assert.equal(V.videoeditRefProblem(v), '');
+  for (const v of [REF, ' https://cdn.example.org/a/b.JPG ', 'https://x.example.com/a.jpeg', 'https://x.example.com/a.webp?v=1']) assert.equal(V.videoeditRefProblem(v), '', v);
+  for (const v of ['http://files.example.com/a.png', 'https://localhost/a.png', 'https://10.0.0.1/a.png', 'https://user:pw@files.example.com/a.png', 'https://files.example.com/a.gif', 'https://files.example.com/a.mp4', 'https://files.example.com/a b.png', 'oss://b/a.png', 'ftp://x.example.com/a.png', 'https://[::1]/a.png', 'https://nodot/a.png', 'https://' + 'a'.repeat(2000) + '.example.com/a.png']) { const m = V.videoeditRefProblem(v); assert.ok(m && !m.includes('\n'), v); }
+  assert.match(V.videoeditRefProblem(5), /must be text/);
+});
+test('videoedit request (argument videoeditRef; the plain refImageUrl is still ignored, see above): no ref keeps today\'s keys exactly; a good ref adds only refImageUrl; a bad ref is refused; vace is untouched', () => {
+  const base = ['engine', 'prompt', 'resolution', 'sendEngine', 'seconds', 'shotId', 'take', 'videoUrl'].sort();
+  for (const r of [undefined, '', '  ']) assert.deepEqual(Object.keys(vreq({ videoeditRef: r })).sort(), base);
+  assert.deepEqual(vreq({ videoeditRef: undefined }), vreq());
+  const r = vreq({ videoeditRef: ` ${REF} ` }); assert.equal(r.refImageUrl, REF); assert.deepEqual(Object.keys(r).sort(), [...base, 'refImageUrl'].sort());
+  assert.throws(() => vreq({ videoeditRef: 'https://files.example.com/a.gif' }), /\.png, \.jpg or \.webp/);
+  assert.throws(() => vreq({ videoeditRef: 'http://files.example.com/a.png' }), /public https link/);
+  assert.ok(!('negativePrompt' in r) && !('seed' in r));   // the router's repaint route does not accept these, so the page never sends them
+});
+test('start call: videoedit body carries refImageUrl only when set, never control or strength; confirm text names the picture', () => {
+  const body = (req) => JSON.parse(A.buildStartCall(req).init.body);
+  assert.deepEqual(Object.keys(body(vreq())).sort(), ['engine', 'prompt', 'resolution', 'seconds', 'videoUrl']);
+  const b = body(vreq({ videoeditRef: REF })); assert.equal(b.refImageUrl, REF); assert.deepEqual(Object.keys(b).sort(), ['engine', 'prompt', 'refImageUrl', 'resolution', 'seconds', 'videoUrl']);
+  assert.ok(!('control' in b) && !('strength' in b));
+  assert.ok(S.confirmSummary(vreq({ videoeditRef: REF })).lines.some((l) => l.includes(REF)));
+  assert.ok(!S.confirmSummary(vreq()).lines.some((l) => /Reference picture/.test(l)));
+});

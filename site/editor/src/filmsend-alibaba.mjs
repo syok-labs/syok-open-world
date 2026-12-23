@@ -13,6 +13,7 @@ export function buildStartCall(req) {
   if (req.sendEngine === 'videoedit') {
     const b = { engine: 'videoedit', videoUrl: req.videoUrl, prompt: req.prompt, resolution: req.resolution };
     if (req.seconds !== undefined) b.seconds = req.seconds;
+    if (req.refImageUrl) b.refImageUrl = req.refImageUrl;
     return { path: START_PATH, init: { method: 'POST', body: JSON.stringify(b) } };
   }
   const body = { videoUrl: req.videoUrl, prompt: req.prompt, control: req.control, strength: req.strength };

@@ -48,6 +48,26 @@ const steps = [
     assert.equal((fcp.match(/<note>SOUND /g) || []).length, 1); assert.match(fcp, /<asset-clip ref="r2" name="cam-wide"[^>]*>\n\s*<note>SOUND music /);
     assert.equal((fcp.match(/<asset-clip /g) || []).length, 3);
   } },
+  { name: "the clip file chosen in the Film panel is the file the three exports link to; a refused name shows a plain message and downloads nothing", async run({ page, assert }) {
+    const pick = (name) => page.setInputFiles("#film-clip-file", { name, mimeType: "video/mp4", buffer: Buffer.alloc(64) });
+    await pick("Harbour take 2.mp4");
+    await page.waitForFunction(() => document.getElementById("film-panel").dataset.clipName === "Harbour take 2.mp4");
+    const edl = await grab(page, "#edit-export-edl");
+    assert.match(edl.text, /\* SOURCE FILE: Harbour take 2\.mp4\n/); assert.doesNotMatch(edl.text, /Whitebox clip\.mp4/);
+    const t = JSON.parse((await grab(page, "#edit-export-otio")).text);
+    assert.equal(t.tracks.children[0].children[0].media_references.DEFAULT_MEDIA.target_url, "Harbour take 2.mp4");
+    const fcp = (await grab(page, "#edit-export-fcpxml")).text;
+    assert.match(fcp, /<asset id="r2" name="Harbour take 2\.mp4"/); assert.match(fcp, /src="Harbour%20take%202\.mp4"/);
+    assert.match(await page.locator("#status").innerText(), /linked to Harbour take 2\.mp4/);
+    await pick(`${"x".repeat(90)}.mp4`);
+    let downloads = 0; page.on("download", () => { downloads += 1; });
+    await page.click("#edit-export-edl");
+    assert.match(await page.locator("#edit-export-status").innerText(), /takes up to 80/); assert.match(await page.locator("#status").innerText(), /takes up to 80/);
+    await page.waitForTimeout(300); assert.equal(downloads, 0);
+    await page.setInputFiles("#film-clip-file", []);                                                  // no file chosen again: the usual default name is back
+    await page.waitForFunction(() => document.getElementById("film-panel").dataset.clipName === "");
+    assert.match((await grab(page, "#edit-export-edl")).text, /\* SOURCE FILE: Whitebox clip\.mp4\n/);
+  } },
   { name: "dropping a shot in the Film panel leaves its cut out of the files", async run({ page, assert }) {
     await page.click("#film-list li:nth-child(2) button");
     await page.click("#film-drop");
