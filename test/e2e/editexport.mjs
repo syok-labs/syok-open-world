@@ -28,6 +28,25 @@ const steps = [
     assert.equal(fcp.name, "Syok Open World cut.fcpxml");
     assert.match(fcp.text, /^<\?xml version="1\.0"/); assert.match(fcp.text, /<fcpxml version="1\.10">/); assert.equal((fcp.text.match(/<asset-clip /g) || []).length, 3);
     assert.match(await page.locator("#status").innerText(), /Saved Syok Open World cut\.fcpxml \(3 kept cuts\)\. Nothing was sent anywhere\./);
+    assert.doesNotMatch(edl.text + otio.text + fcp.text, /SOUND|syok_sound|<note>/);   // no cues yet: no sound text at all
+  } },
+  { name: "sound cues saved in the Sound panel appear as plain text in the EDL, OTIO and Final Cut XML, on the first shot only", async run({ page, assert }) {
+    await page.click("#sound-add-music"); await page.click("#sound-add-ambience");
+    await page.click("#sound-save");
+    await page.waitForFunction(() => /2 cues/.test(document.querySelector("#sound-shots li:first-child button").textContent));
+    const edl = await grab(page, "#edit-export-edl");
+    const lines = edl.text.split("\n").filter((l) => l.startsWith("* SOUND:"));
+    assert.equal(lines.length, 2); assert.ok(lines.every((l) => /^\* SOUND: (music|ambience) \d+(\.\d+)?-\d+(\.\d+)? s: [^\n]+$/.test(l)), lines.join("|"));
+    const ev1 = edl.text.split("\n\n")[1];
+    assert.match(ev1, /^001  AX /); assert.match(ev1, /\* CAMERA: cam-wide\n\* SOUND: music /);
+    const t = JSON.parse((await grab(page, "#edit-export-otio")).text);
+    const [a, b, c] = t.tracks.children[0].children;
+    assert.equal(a.metadata.syok_sound.music.length, 1); assert.equal(a.metadata.syok_sound.ambience.length, 1); assert.deepEqual(a.metadata.syok_sound.spoken, []);
+    assert.equal(typeof a.metadata.syok_sound.music[0].text, "string"); assert.ok(a.metadata.syok_sound.music[0].end > a.metadata.syok_sound.music[0].start);
+    assert.equal(b.metadata.syok_sound, undefined); assert.equal(c.metadata.syok_sound, undefined);
+    const fcp = (await grab(page, "#edit-export-fcpxml")).text;
+    assert.equal((fcp.match(/<note>SOUND /g) || []).length, 1); assert.match(fcp, /<asset-clip ref="r2" name="cam-wide"[^>]*>\n\s*<note>SOUND music /);
+    assert.equal((fcp.match(/<asset-clip /g) || []).length, 3);
   } },
   { name: "dropping a shot in the Film panel leaves its cut out of the files", async run({ page, assert }) {
     await page.click("#film-list li:nth-child(2) button");

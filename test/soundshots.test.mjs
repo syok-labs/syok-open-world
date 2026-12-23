@@ -122,3 +122,17 @@ test('sound items are not drawn as 3D shapes', () => {
   const w = applyOperations(createWorld('S'), [{ op: 'set_sound', items: [{ id: 's1', kind: 'sound_music', mood: 'calm', start: 0, end: 3 }] }], { internal: true });
   assert.equal(buildScene(w).meshes.length, 0);
 });
+
+test('soundExportOf: plain per-shot cues for the edit files, local times, spoken end is the speech estimate, empty world gives nothing', async () => {
+  const { soundExportOf } = await import('../src/soundshots.mjs');
+  const { estimateSpeechSeconds } = await import('../src/soundplan.mjs');
+  assert.deepEqual(soundExportOf(base()), []); assert.deepEqual(soundExportOf({}), []);
+  const w = base(), b = shotsOf(w)[1];
+  const r = setShotCuesOps(w, b.id, [{ id: 'snd-1', type: 'dialogue', t: 1, cast: 'p1', text: 'We are late.' }, { id: 'snd-2', type: 'music', start: 0, end: 4, mood: 'tense' }, { id: 'snd-3', type: 'ambience', start: 0, end: 4, what: 'rain' }]);
+  assert.ok(r.ok);
+  const w2 = applyOperations(w, r.ops, { internal: true });
+  assert.deepEqual(soundExportOf(w2).map((e) => [e.camera, e.start]), [['c2', 6]]);
+  assert.deepEqual(soundExportOf(w2)[0].cues.filter((c) => c.kind !== 'spoken'), [{ kind: 'music', text: 'tense', start: 0, end: 4 }, { kind: 'ambience', text: 'rain', start: 0, end: 4 }]);
+  assert.equal(soundExportOf(w2)[0].cues.length, 3);
+  assert.deepEqual(soundExportOf(w2)[0].cues.find((c) => c.kind === 'spoken'), { kind: 'spoken', text: 'Ana: We are late.', start: 1, end: Math.round((1 + estimateSpeechSeconds('We are late.')) * 100) / 100 });
+});
