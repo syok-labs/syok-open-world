@@ -33,8 +33,9 @@ const canvasBlob = (canvas) => new Promise((resolve, reject) => canvas.toBlob((b
 
 // recognizeText(kind, bytes, { range: { from, to } | null }, { renderPages, onProgress }) for readOcrReference.
 // renderPages(bytes, rangeText, onPage, stopped) is renderPdfPages from ./docread.js. onProgress(message) gets short plain-words progress.
-export async function recognizeText(kind, bytes, { range } = {}, { renderPages, onProgress = () => {} } = {}) {
-  let worker = null, timedOut = false, timer;
+export async function recognizeText(kind, bytes, { range } = {}, { renderPages, onProgress: progress = () => {} } = {}) {
+  let worker = null, timedOut = false, finished = false, timer;
+  const onProgress = (m) => { if (!finished && !timedOut) progress(m); };   // a late message must never overwrite the final answer
   let rejectEngine;
   const engineFailed = new Promise((_, reject) => { rejectEngine = reject; });
   engineFailed.catch(() => {});
@@ -43,6 +44,7 @@ export async function recognizeText(kind, bytes, { range } = {}, { renderPages, 
   const body = async () => {
     // The engine starts at the first page or picture to read, so a bad page range is refused before anything is loaded.
     const start = async () => {
+      if (timedOut) throw fail('timeout');
       if (worker) return worker;
       onProgress('Starting the text recognition engine (loaded from this site only)...');
       let Tesseract;
@@ -79,5 +81,5 @@ export async function recognizeText(kind, bytes, { range } = {}, { renderPages, 
     return overLimit ? { text: '', from: done.from, to: done.to, overLimit: true } : { text: parts.join('\n\n'), from: done.from, to: done.to };
   };
   try { return await Promise.race([body(), deadline, engineFailed]); }
-  finally { clearTimeout(timer); try { worker?.terminate(); } catch { /* already gone */ } }
+  finally { finished = true; clearTimeout(timer); try { worker?.terminate(); } catch { /* already gone */ } }
 }

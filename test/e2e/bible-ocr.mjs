@@ -208,6 +208,18 @@ const steps = [
     assert.ok(!local.some((u) => /jsdelivr|unpkg|cdn/i.test(u)));
     console.log("     accuracy:", JSON.stringify(Object.fromEntries(Object.entries(accuracies).map(([k, v]) => [k, +(v * 100).toFixed(1)]))));
   } },
+  { name: "the 120 second limit (clock moved forward): the run is stopped with a plain message, adds nothing, the inputs work again and the late engine messages do not overwrite the answer", async run({ page, assert }) {
+    await page.clock.install();
+    await press(page, { name: "slow.png", mimeType: "image/png", buffer: PNG });
+    await page.waitForFunction(() => /Starting the text recognition engine|Reading the picture/.test(document.getElementById("bible-status").textContent), null, { timeout: 30000 });
+    await page.clock.fastForward(125000);
+    await page.waitForFunction(() => /took longer than 120 seconds/.test(document.getElementById("bible-status").textContent), null, { timeout: 30000 });
+    await page.clock.runFor(5000); await new Promise((r) => setTimeout(r, 4000));
+    assert.match(await text(page, "#bible-status"), /Reading the text took longer than 120 seconds, so it was stopped\. Try fewer pages or a smaller picture\./);
+    assert.equal(await page.getAttribute("#bible-status", "data-ok"), "false");
+    assert.equal(await ds(page, "ocr"), "idle"); assert.equal(await ds(page, "references"), "4");
+    assert.ok(await page.isEnabled("#bible-ocr-file") && await page.isEnabled("#bible-ref-file"), "inputs usable again");
+  } },
 ];
 
 const r = await runPage(steps, { beforeGoto, screenshot: "bible-ocr.png", timeout: 120000 });
