@@ -2,6 +2,7 @@
 // Pure module: no DOM, no network, no third-party code. The reader is ours and understands plain Fountain-style text only:
 // scene headings (INT./EXT./EST./INT./EXT./I/E, or a leading "."), character cues in capitals, dialogue under them, and action.
 // Everything that comes out is plain text with control characters removed and every list and string capped.
+import { checkReferences, normalizeReferences } from './bibleref.mjs';
 export const MAX_CHARACTERS = 50;
 export const MAX_LOCATIONS = 50;
 export const MAX_NAME = 60;
@@ -90,7 +91,7 @@ const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 // Returns an error text, or null when the Bible is well formed. Used by the world check and by the set_bible operation.
 export function checkBible(b) {
   if (!isObj(b)) return 'bible must be an object';
-  const extra = Object.keys(b).find((k) => !['characters', 'locations', 'style'].includes(k)); if (extra) return `bible has an unknown field "${extra}"`;
+  const extra = Object.keys(b).find((k) => !['characters', 'locations', 'style', 'references'].includes(k)); if (extra) return `bible has an unknown field "${extra}"`;
   if (!Array.isArray(b.characters) || b.characters.length > MAX_CHARACTERS) return `bible characters must be a list of at most ${MAX_CHARACTERS}`;
   if (!Array.isArray(b.locations) || b.locations.length > MAX_LOCATIONS) return `bible locations must be a list of at most ${MAX_LOCATIONS}`;
   if (typeof b.style !== 'string' || b.style.length > MAX_STYLE) return `bible style must be text of at most ${MAX_STYLE} characters`;
@@ -115,6 +116,7 @@ export function checkBible(b) {
     }
   }
   if (/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2066-\u2069\ufeff]/.test(b.style)) return 'bible style has control characters';
+  if (b.references !== undefined) { const re = checkReferences(b.references, (id) => (ids.has(id) ? `bible id "${id}" is used twice` : null)); if (re) return re; }   // optional: a Bible without references is unchanged
   return null;
 }
 
@@ -139,22 +141,26 @@ export function normalizeBible(input) {
     }
     return out;
   };
-  return { characters: build(src.characters, 'c', MAX_CHARACTERS, { description: MAX_TEXT, look: MAX_TEXT }),
+  const out = { characters: build(src.characters, 'c', MAX_CHARACTERS, { description: MAX_TEXT, look: MAX_TEXT }),
     locations: build(src.locations, 'l', MAX_LOCATIONS, { note: MAX_TEXT, link: MAX_LINK }), style: cleanMulti(src.style, MAX_STYLE) };
+  const refs = normalizeReferences(src.references, (want) => nextId(want, 'r'));   // only present when there is at least one
+  if (refs.length) out.references = refs;
+  return out;
 }
 
 // Adds the names a screenplay read found to a Bible (never changes or removes anything already there; repeats of a name are skipped; the caps hold).
 export function mergeImport(bible, parsed) {
   const b = normalizeBible(bible);
+  const refs = b.references;
   const have = { c: new Set(b.characters.map((c) => keyOf(c.name))), l: new Set(b.locations.map((l) => keyOf(l.name))) };
   let addedCharacters = 0, addedLocations = 0, skipped = 0;
   const merged = normalizeBible({ characters: [...b.characters, ...(parsed?.characters ?? []).filter((n) => typeof n === 'string').map((name) => ({ name }))],
-    locations: [...b.locations, ...(parsed?.locations ?? []).filter((n) => typeof n === 'string').map((name) => ({ name }))], style: b.style });
+    locations: [...b.locations, ...(parsed?.locations ?? []).filter((n) => typeof n === 'string').map((name) => ({ name }))], style: b.style, references: refs });
   addedCharacters = merged.characters.filter((c) => !have.c.has(keyOf(c.name))).length;
   addedLocations = merged.locations.filter((l) => !have.l.has(keyOf(l.name))).length;
   skipped = ((parsed?.characters?.length ?? 0) - addedCharacters) + ((parsed?.locations?.length ?? 0) - addedLocations);
   return { bible: merged, addedCharacters, addedLocations, skipped };
 }
 
-export const bibleSize = (b) => (b ? b.characters.length + b.locations.length + (b.style ? 1 : 0) : 0);
+export const bibleSize = (b) => (b ? b.characters.length + b.locations.length + (b.style ? 1 : 0) + (b.references?.length ?? 0) : 0);
 export const setBibleOp = (bible) => ({ op: 'set_bible', bible: normalizeBible(bible) });

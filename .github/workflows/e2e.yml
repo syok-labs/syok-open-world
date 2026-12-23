@@ -138,6 +138,16 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node bible.mjs
+      - name: Run Guided tour e2e (Help button, Next Back and arrow keys, Tab stays inside, Escape, skip and finish remembered, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node tour.mjs
+      - name: Run Bible reference files e2e (attach text and image, refuse PDF SVG and fakes, one undo step, reload, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node bible-ref.mjs
       - name: Run Check this clip e2e (clips made in the page and the real recorded clip, length, size, black and frozen frames, advice only, zero outside requests; software GL)
         working-directory: test/e2e
         env:
