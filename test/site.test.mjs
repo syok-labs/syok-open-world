@@ -22,7 +22,7 @@ test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
   assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['agent-panel.js', 'area-panel.js', 'bible-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'docread.js', 'edit-export.js', 'editor.js', 'faces.js', 'film-panel.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'mapload.js', 'ocr.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shoot-panel.js', 'sound-panel.js', 'src', 'tour.js', 'versions-panel.js']);
-  assert.deepEqual(vendorFiles, ['vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mammoth/LICENSE', 'vendor/mammoth/mammoth.browser.min.js', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/pdfjs/LICENSE', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/tesseract/LICENSE', 'vendor/tesseract/LICENSE-CORE', 'vendor/tesseract/LICENSE-TESSDATA', 'vendor/tesseract/eng.traineddata', 'vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
+  assert.deepEqual(vendorFiles, ['vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mammoth/LICENSE', 'vendor/mammoth/mammoth.browser.min.js', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/pdfjs/LICENSE', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/tesseract/LICENSE', 'vendor/tesseract/LICENSE-CORE', 'vendor/tesseract/LICENSE-TESSDATA', 'vendor/tesseract/chi_sim.traineddata', 'vendor/tesseract/eng.traineddata', 'vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
   const router = 'https://syok-ai-router.hosehmanagement.workers.dev';
@@ -471,19 +471,21 @@ test('the Content-Security-Policy is unchanged by PDF and Word reading: pdf.js r
 test('Bible OCR: tesseract.js, its WebAssembly core and ONE English language file are exact pinned vendored copies with their licence texts, loaded lazily by ocr.js only, every path is a local constant, and the policy needs no change', () => {
   const { entries } = JSON.parse(readFileSync(new URL('policy/vendor.json', repo)));
   const mine = entries.filter((e) => e.path.startsWith('site/vendor/tesseract/'));
-  assert.deepEqual(mine.map((e) => e.path).sort(), ['site/vendor/tesseract/LICENSE', 'site/vendor/tesseract/LICENSE-CORE', 'site/vendor/tesseract/LICENSE-TESSDATA', 'site/vendor/tesseract/eng.traineddata', 'site/vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'site/vendor/tesseract/tesseract.esm.min.js', 'site/vendor/tesseract/worker.min.js']);
+  assert.deepEqual(mine.map((e) => e.path).sort(), ['site/vendor/tesseract/LICENSE', 'site/vendor/tesseract/LICENSE-CORE', 'site/vendor/tesseract/LICENSE-TESSDATA', 'site/vendor/tesseract/chi_sim.traineddata', 'site/vendor/tesseract/eng.traineddata', 'site/vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'site/vendor/tesseract/tesseract.esm.min.js', 'site/vendor/tesseract/worker.min.js']);
   for (const e of mine) assert.equal(e.licence, 'Apache-2.0', e.path);
   const sha = (f) => createHash('sha256').update(readFileSync(new URL('site/' + f, repo))).digest('hex');
   assert.equal(sha('vendor/tesseract/tesseract.esm.min.js'), '64871d76c75609fd5413b88a8171e2ef40deedd77d5875ba23df104b2d05eb29');
   assert.equal(sha('vendor/tesseract/worker.min.js'), '576b7df7e3393e137e51849357c9adb53fe7ac1bb69bfa06cf3d61520f182c6d');
   assert.equal(sha('vendor/tesseract/tesseract-core-simd-lstm.wasm.js'), 'c58b46a4c796c0b8afccf77591d5b875b6896b45d402bbce8caa6f5362447b38');
   assert.equal(sha('vendor/tesseract/eng.traineddata'), '7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2');
+  assert.equal(sha('vendor/tesseract/chi_sim.traineddata'), 'a5fcb6f0db1e1d6d8522f39db4e848f05984669172e584e8d76b6b3141e1f730');
+  assert.equal(statSync(new URL('site/vendor/tesseract/chi_sim.traineddata', repo)).size, 2469156);
   assert.ok(statSync(new URL('site/vendor/tesseract/eng.traineddata', repo)).size < 12000000, 'the one language file is the small official fast model, well under 12 MB');
   for (const f of ['LICENSE', 'LICENSE-CORE', 'LICENSE-TESSDATA']) assert.match(read('vendor/tesseract/' + f), /Apache License\s+Version 2\.0/, f);
   const notice = readFileSync(new URL('NOTICE', repo), 'utf8');
   assert.match(notice, /Tesseract\.js 7\.0\.0/); assert.match(notice, /Tesseract\.js-core 7\.0\.0/); assert.match(notice, /tessdata_fast/);
   const comps = JSON.parse(readFileSync(new URL('policy/components.json', repo))).components;
-  for (const [name, version] of [['tesseract.js', '7.0.0'], ['tesseract.js-core', '7.0.0'], ['tessdata-fast-eng', '4.0.0-fast@87416418']]) assert.ok(comps.some((c) => c.name === name && c.licence === 'Apache-2.0' && c.version === version), name);
+  for (const [name, version] of [['tesseract.js', '7.0.0'], ['tesseract.js-core', '7.0.0'], ['tessdata-fast-eng', '4.0.0-fast@87416418'], ['tessdata-fast-chi-sim', '4.0.0-fast@87416418']]) assert.ok(comps.some((c) => c.name === name && c.licence === 'Apache-2.0' && c.version === version), name);
   // lazy: nothing but ocr.js names the engine folder, and ocr.js only imports it inside a function, by constants
   for (const f of ours.filter((x) => x.endsWith('.js') || x.endsWith('.html'))) if (f !== 'editor/ocr.js') assert.ok(!/vendor\/tesseract/.test(read(f)), f + ': only ocr.js names the OCR engine');
   const o = read('editor/ocr.js');
@@ -493,6 +495,7 @@ test('Bible OCR: tesseract.js, its WebAssembly core and ONE English language fil
   // every path is set to our own folder, the engine's own cache is off, and the worker is a same-origin file (not a blob)
   assert.ok(o.includes("const FOLDER = new URL('../vendor/tesseract/', import.meta.url).href;"));
   assert.ok(o.includes("const WORKER = FOLDER + 'worker.min.js';") && o.includes("const CORE = FOLDER + 'tesseract-core-simd-lstm.wasm.js';"));
+  assert.ok(o.includes("const LANGS = { eng: 'eng', chi_sim: 'chi_sim+eng' };") && o.includes('createWorker(LANGS[lang], 1,'), 'languages come from a fixed two-entry table');
   assert.match(o, /workerPath: WORKER, corePath: CORE, langPath: FOLDER, workerBlobURL: false, cacheMethod: 'none', gzip: false/);
   // the engine only starts from the button: the panel calls recognizeText inside the button's click handler and nowhere else
   const panel = read('editor/bible-panel.js');

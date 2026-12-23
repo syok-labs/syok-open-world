@@ -1,6 +1,5 @@
 // Optional text recognition (OCR) for Bible references: reads the text of a scanned PDF page range or of a PNG, JPEG or WebP picture, inside this page.
-// Nothing is uploaded and no request leaves the site: the engine is our own pinned copy of tesseract.js (Apache-2.0) with its WebAssembly core and ONE English
-// language file, all under site/vendor/tesseract (see policy/vendor.json), loaded by constant same-origin paths and ONLY when the person presses
+// Nothing is uploaded and no request leaves the site: the engine is our own pinned copy of tesseract.js (Apache-2.0) with its WebAssembly core and English language file (and, only when the person picks Simplified Chinese, one more), all under site/vendor/tesseract (see policy/vendor.json), loaded by constant same-origin paths and ONLY when the person presses
 // "Read text from picture (OCR)", never at page start. Every path is set explicitly (worker, core, language folder) and the engine's own cache is off, so it
 // has nothing to look up elsewhere. PDF pages are drawn by docread.js (pdf.js) and passed in as renderPages.
 // What goes in and what comes out is checked by readOcrReference in ./src/bibleref.mjs: the same caps as a text file, 20 pages, 10 MB, 120 seconds.
@@ -10,6 +9,9 @@ const TESSERACT = '../vendor/tesseract/tesseract.esm.min.js';
 const FOLDER = new URL('../vendor/tesseract/', import.meta.url).href;
 const WORKER = FOLDER + 'worker.min.js';
 const CORE = FOLDER + 'tesseract-core-simd-lstm.wasm.js';
+// English is the default. Simplified Chinese reads with the Chinese file AND the English file together (Chinese pages often hold Latin letters and digits);
+// the Chinese file is fetched only when that language is picked. Same-origin, vendored, never anything else.
+const LANGS = { eng: 'eng', chi_sim: 'chi_sim+eng' };
 const MAX_SIDE = 4000;   // a bigger picture is shrunk to this on its longest side before reading
 const fail = (code) => Object.assign(new Error(code), { code });
 
@@ -33,7 +35,8 @@ const canvasBlob = (canvas) => new Promise((resolve, reject) => canvas.toBlob((b
 
 // recognizeText(kind, bytes, { range: { from, to } | null }, { renderPages, onProgress }) for readOcrReference.
 // renderPages(bytes, rangeText, onPage, stopped) is renderPdfPages from ./docread.js. onProgress(message) gets short plain-words progress.
-export async function recognizeText(kind, bytes, { range } = {}, { renderPages, onProgress: progress = () => {} } = {}) {
+export async function recognizeText(kind, bytes, { range, lang = 'eng' } = {}, { renderPages, onProgress: progress = () => {} } = {}) {
+  if (!Object.hasOwn(LANGS, lang)) throw fail('engine');
   let worker = null, timedOut = false, finished = false, timer;
   const onProgress = (m) => { if (!finished && !timedOut) progress(m); };   // a late message must never overwrite the final answer
   let rejectEngine;
@@ -50,7 +53,7 @@ export async function recognizeText(kind, bytes, { range } = {}, { renderPages, 
       let Tesseract;
       try { Tesseract = (await import(TESSERACT)).default; } catch { throw fail('engine'); }
       try {
-        worker = await Tesseract.createWorker('eng', 1, {
+        worker = await Tesseract.createWorker(LANGS[lang], 1, {
           workerPath: WORKER, corePath: CORE, langPath: FOLDER, workerBlobURL: false, cacheMethod: 'none', gzip: false,
           errorHandler: () => rejectEngine(fail('engine')),   // without this the engine throws inside the page
           logger: () => {},
