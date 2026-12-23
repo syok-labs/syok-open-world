@@ -4,6 +4,9 @@
 import { spawnSync } from "node:child_process"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { runPage } from "./page.mjs";
 
+// Without ffmpeg there are no test clips to make: say so and stop (CI installs ffmpeg for this step, so it runs there).
+if (spawnSync("ffmpeg", ["-version"]).error) { console.log("     ffmpeg not installed: silent sound track e2e skipped"); process.exit(0); }
+
 const outside = [];
 const beforeGoto = async (page, srv) => {
   await page.route("**/*", async (route) => { const u = route.request().url(); if (u.startsWith(srv.url) || u.startsWith("data:") || u.startsWith("blob:")) return route.continue(); outside.push(u); return route.abort(); });
