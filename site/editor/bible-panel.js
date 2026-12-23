@@ -26,6 +26,7 @@ export function mountBiblePanel({ app, say }) {
   const refFile = el('input', { id: 'bible-ref-file', type: 'file', accept: REF_ACCEPT }); refFile.setAttribute('aria-label', 'Attach a reference file');
   const ocrFile = el('input', { id: 'bible-ocr-file', type: 'file', accept: OCR_ACCEPT }); ocrFile.setAttribute('aria-label', 'Choose a scanned PDF or a picture to read');
   const ocrPages = el('input', { id: 'bible-ocr-pages', type: 'text', size: 8, maxLength: 12, placeholder: 'e.g. 1-5' });
+  const ocrLang = el('select', { id: 'bible-ocr-lang' }, el('option', { value: 'eng', textContent: 'English (default)' }), el('option', { value: 'chi_sim', textContent: '简体中文 Simplified Chinese' })); ocrLang.setAttribute('aria-label', 'Language of the text in the picture');
   const ocrRun = btn('bible-ocr-run', 'Read text from picture (OCR)'); ocrRun.disabled = true;
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Bible: characters, locations, style' }),
     el('p', { className: 'note', textContent: 'Notes for the whole project, saved in the world file with Save Bible (one Undo step). Pasted text is read in this page only and is not sent anywhere.' }),
@@ -35,8 +36,8 @@ export function mountBiblePanel({ app, say }) {
     el('p', { className: 'note', textContent: `Attach plain text, Markdown or Fountain notes, a PDF or Word (.docx) file, or a small image (PNG, JPEG, GIF or WebP), as reference notes. From a PDF or Word file only the text is kept (no pictures, no layout; a scanned PDF has no text to read: use the OCR box below). At most ${MAX_REFERENCES} files. They are read in this page only, kept in the world file when you press Save Bible, and never sent anywhere.` }),
     refs, el('div', { className: 'bar' }, refFile),
     el('h3', { textContent: 'Read text from a picture (OCR)' }),
-    el('p', { className: 'note', textContent: `For a scanned PDF (pages that are pictures of text) or a PNG, JPEG or WebP picture of a page, in English. Choose the file, then press the button: only then does this page load the reading engine and its English language file (about 8 MB, from this site, nothing from anywhere else). The text is read in this page and nothing is uploaded. At most ${MAX_OCR_PAGES} pages and ${Math.round(MAX_OCR_BYTES / 1000000)} MB, and it stops after ${OCR_TIMEOUT_MS / 1000} seconds. OCR can make mistakes: read the text it gives you and correct it before you rely on it. The result is kept as a text reference like any other.` }),
-    el('div', { className: 'bar' }, ocrFile, el('label', { textContent: 'PDF pages (blank = all) ' }, ocrPages), ocrRun),
+    el('p', { className: 'note', textContent: `For a scanned PDF (pages that are pictures of text) or a PNG, JPEG or WebP picture of a page, in English (the default) or Simplified Chinese. Choose the file and the language, then press the button: only then does this page load the reading engine and its English language file (about 8 MB, from this site, nothing from anywhere else); Simplified Chinese adds one more language file (about 2.5 MB, also from this site) and only when you pick it. The text is read in this page and nothing is uploaded. At most ${MAX_OCR_PAGES} pages and ${Math.round(MAX_OCR_BYTES / 1000000)} MB, and it stops after ${OCR_TIMEOUT_MS / 1000} seconds. OCR can make mistakes: read the text it gives you and correct it before you rely on it. The result is kept as a text reference like any other.` }),
+    el('div', { className: 'bar' }, ocrFile, el('label', { textContent: 'PDF pages (blank = all) ' }, ocrPages), el('label', { textContent: 'Language ' }, ocrLang), ocrRun),
     el('h3', { textContent: 'Import from a screenplay' }), paste, el('div', { className: 'bar' }, read), scenes,
     el('div', { className: 'bar' }, save, revert), status));
 
@@ -77,13 +78,13 @@ export function mountBiblePanel({ app, say }) {
     const f = ocrFile.files && ocrFile.files[0];
     if (!f) return tell(false, 'Choose a scanned PDF or a picture first.');
     let bytes; try { bytes = new Uint8Array(await f.arrayBuffer()); } catch { return tell(false, `Could not read ${f.name}.`); }
-    ocrRun.disabled = true; ocrFile.disabled = true; refFile.disabled = true; root.dataset.ocr = 'running';
+    ocrRun.disabled = true; ocrFile.disabled = true; ocrLang.disabled = true; refFile.disabled = true; root.dataset.ocr = 'running';
     let read;
     try {
       tell(true, `Reading the text of ${f.name} in this page. This can take a while...`);
-      read = await readOcrReference({ name: f.name, type: f.type, bytes, pages: ocrPages.value },
+      read = await readOcrReference({ name: f.name, type: f.type, bytes, pages: ocrPages.value, lang: ocrLang.value },
         (kind, data, opts) => recognizeText(kind, data, opts, { renderPages: renderPdfPages, onProgress: (m) => { status.textContent = m; } }));
-    } finally { ocrFile.disabled = false; refFile.disabled = false; ocrFile.value = ''; ocrRun.disabled = true; root.dataset.ocr = 'idle'; }
+    } finally { ocrFile.disabled = false; ocrLang.disabled = false; refFile.disabled = false; ocrFile.value = ''; ocrRun.disabled = true; root.dataset.ocr = 'idle'; }
     const r = addReference(refList(), read);
     if (!r.ok) return tell(false, r.message);
     draft.references = r.references; dirty = true; drawRefs(); drawState();

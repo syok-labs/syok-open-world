@@ -46,4 +46,6 @@ openlibm (MIT and BSD). Of these, the libpng, IJG, libtiff and Leptonica licence
 should confirm them (see the pull request). Source: https://github.com/naptha/tesseract.js-core (tag v7.0.0), or `npm pack tesseract.js-core@7.0.0`.
 English language data: the official Tesseract "fast" model eng.traineddata from https://github.com/tesseract-ocr/tessdata_fast (commit 87416418657359cb625c412a48b6e1d6d41c29bd),
 Apache-2.0 (site/vendor/tesseract/LICENSE-TESSDATA), unmodified.
+Simplified Chinese language data: the official Tesseract "fast" model chi_sim.traineddata from the same repository and commit, Apache-2.0 (same LICENSE-TESSDATA), unmodified;
+loaded only when the person picks Simplified Chinese.
 All of it is used only to read the text of a scanned PDF or a picture attached to the Bible when the person presses Read text from picture (OCR); it is loaded only then.
