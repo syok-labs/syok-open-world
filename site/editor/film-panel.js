@@ -8,7 +8,7 @@
 // Shot states (state, engine, prompt text, number of drafts) are kept on this device through the same storage as Save (app.keepGet / keepPut / keepRemove), checked on read by ./src/film.mjs, and cleared when the world is replaced by a different one. Clip links, keys and tokens are never kept.
 // Mounts into <div id="film-panel">.
 import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, takeRows, setPick, KEEP_NAME, worldKey, serializeShots, applyKept, keptIsFor, ENGINES, ENGINE_IDS, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL } from './src/film.mjs';
-import { SEND_ENGINE, MAX_SENDS_PER_SESSION, POLL_MS, sendProblems, buildSendRequest, confirmSummary, createGate, createTask, applyPoll, applyPollError, cancelTask, isTerminal, addResult, resultKey, buildStartCall, buildPollCall, parseStart, parsePoll, SEND_ENGINES, SEND_ENGINE_NAMES, SEND_ENGINE_VIDEOEDIT, DEFAULT_SEND_ENGINE, VIDEOEDIT, CONTROLS, CONTROL, maxSecondsFor, controlDisabledReason, videoeditEstimate, RATE_NOTE } from './src/filmsend.mjs';
+import { ESTIMATE_EXPLAIN, STOPPED_NOTE, taskLine, SEND_ENGINE, MAX_SENDS_PER_SESSION, POLL_MS, sendProblems, buildSendRequest, confirmSummary, createGate, createTask, applyPoll, applyPollError, cancelTask, isTerminal, addResult, resultKey, buildStartCall, buildPollCall, parseStart, parsePoll, SEND_ENGINES, SEND_ENGINE_NAMES, SEND_ENGINE_VIDEOEDIT, DEFAULT_SEND_ENGINE, VIDEOEDIT, CONTROLS, CONTROL, maxSecondsFor, controlDisabledReason, videoeditEstimate, RATE_NOTE } from './src/filmsend.mjs';
 import { runShotChecks, blockers, summariseChecks } from './src/shotchecks.mjs';
 import { checkClip, expectedFromShot, summariseClip } from './src/clipcheck.mjs';
 import { readClip } from './clip-reader.js';
@@ -73,7 +73,7 @@ export function mountFilmPanel({ app, say }) {
   const confirmText = el('p', { id: 'film-confirm-text', className: 'note' });
   const confirmCheck = el('input', { id: 'film-confirm-check', type: 'checkbox' });
   const confirmBox = el('div', { id: 'film-confirm', hidden: true }, confirmText, el('label', {}, confirmCheck, ' I have read this and want to send it.'));
-  const stopBtn = btn('film-stop', 'Stop checking', { hidden: true });
+  const stopBtn = btn('film-stop', 'Stop waiting', { hidden: true });
   const taskNote = el('p', { id: 'film-task', className: 'note', role: 'status' }); taskNote.setAttribute('aria-live', 'polite');
   const resultNote = el('p', { id: 'film-result', className: 'note', hidden: true, tabIndex: 0 });
   const playBtn = btn('film-result-play', 'Play on this page', { hidden: true });
@@ -175,10 +175,10 @@ export function mountFilmPanel({ app, say }) {
     if (document.activeElement !== prompt) prompt.value = s.prompt;
     for (const [b, a] of [[make, 'make_draft'], [approve, 'approve'], [retake, 'retake'], [drop, 'drop']]) b.disabled = !canDo(s, a);
     try {
-      if (videoedit(s)) { const v = videoeditEstimate({ seconds: s.seconds, resolution: resolutionPick.value, retakes }); estimate.textContent = `US$${v.lowUsd.toFixed(2)} for ${v.billedSeconds} s of drafts at ${v.resolution} (${ESTIMATE_LABEL}). ${RATE_NOTE}`; estimate.dataset.label = v.label; }
+      if (videoedit(s)) { const v = videoeditEstimate({ seconds: s.seconds, resolution: resolutionPick.value, retakes }); estimate.textContent = `US$${v.lowUsd.toFixed(2)} for ${v.billedSeconds} s of drafts at ${v.resolution} (${ESTIMATE_LABEL}). ${RATE_NOTE} ${ESTIMATE_EXPLAIN}`; estimate.dataset.label = v.label; }
       else {
       const e = estimateCost({ seconds: s.seconds, engine: s.engine, retakes });
-      estimate.textContent = `${e.allowed ? `${usd(e.lowUsd)} to ${usd(e.highUsd)}` : 'Not possible with this engine'} for ${e.billedSeconds} s of drafts (${ESTIMATE_LABEL}). ${e.notes.slice(1).join(' ')}`;
+      estimate.textContent = `${e.allowed ? `${usd(e.lowUsd)} to ${usd(e.highUsd)}` : 'Not possible with this engine'} for ${e.billedSeconds} s of drafts (${ESTIMATE_LABEL}). ${e.notes.slice(1).join(' ')} ${ESTIMATE_EXPLAIN}`;
       estimate.dataset.label = e.label;
       }
     } catch (err) { estimate.textContent = err.message; }
@@ -221,7 +221,7 @@ export function mountFilmPanel({ app, say }) {
       if (results[`${s.id}#${s.takes.length}`]) problems.push('This take already has its result. Retake it and make a new draft to send again.');
       review.disabled = problems.length > 0 || active();
       if (problems.length) { off = `Missing: ${problems.join(' ')}`; unstage(); }
-      else if (active()) off = 'A send is running. Wait for it to finish or stop checking.';
+      else if (active()) off = 'A send is running. Wait for it to finish or press Stop waiting.';
       else if (!gate.state().confirmed) off = 'Missing: press "Review before sending", read the estimate and tick the confirm box.';
       else if (checkBlocked()) off = 'Check this shot found a problem to fix first (see the list above), or tick "Send anyway".';
     }
@@ -232,7 +232,7 @@ export function mountFilmPanel({ app, say }) {
     root.dataset.sendReady = String(!send.disabled);
     const t = task && task.shotId === s.id ? task : null;
     stopBtn.hidden = !active();
-    taskNote.textContent = t ? `Take ${t.take}: ${t.state}${t.error ? `. ${t.error}` : ''}${t.state === 'cancelled' ? '. This page stopped asking; the job may still run at Alibaba.' : ''}` : '';
+    taskNote.textContent = taskLine(t);
     root.dataset.task = t ? t.state : '';
     const r = results[`${s.id}#${s.takes.length}`] ?? (t && t.state === 'done' ? results[resultKey(t)] : null);
     resultNote.hidden = !r;
@@ -272,10 +272,10 @@ export function mountFilmPanel({ app, say }) {
     while (task && task.taskId === mine.taskId && !isTerminal(task)) {
       await sleep(ms);
       if (!task || task.taskId !== mine.taskId || isTerminal(task)) break;
-      try {
-        const call = buildPollCall(task.taskId);
-        task = applyPoll(task, parsePoll(await bridge().api(call.path, call.init)), Date.now());
-      } catch (e) { task = applyPollError(task, e.message || 'no answer', Date.now()); }
+      let answer = null, failure = null;
+      try { const call = buildPollCall(task.taskId); answer = parsePoll(await bridge().api(call.path, call.init)); } catch (e) { failure = e; }
+      if (!task || task.taskId !== mine.taskId || isTerminal(task)) break;   // stopped (or replaced) while the call was in flight: a stopped task stays stopped and its message is not overwritten
+      task = failure ? applyPollError(task, failure.message || 'no answer', Date.now()) : applyPoll(task, answer, Date.now());
       if (task.state === 'done') { try { results = addResult(results, task); } catch { /* already recorded */ } }
       if (isTerminal(task)) tell(task.state === 'done', task.state === 'done' ? 'Alibaba finished the clip.' : (task.error || 'The job was stopped.'));
       draw();
@@ -315,7 +315,7 @@ export function mountFilmPanel({ app, say }) {
     draw();
   });
   confirmCheck.addEventListener('change', () => { try { if (confirmCheck.checked) gate.confirm(); else gate.unconfirm(); } catch (e) { confirmCheck.checked = false; tell(false, e.message); } draw(); });
-  stopBtn.addEventListener('click', () => { if (task) { task = cancelTask(task); clearTimeout(timer); tell(true, 'Stopped checking. The job may still run, and be billed, at Alibaba.'); draw(); } });
+  stopBtn.addEventListener('click', () => { if (task) { task = cancelTask(task); clearTimeout(timer); tell(true, STOPPED_NOTE); draw(); } });
 
   const act = (action, msg) => {
     const s = cur(); if (!s) return;
