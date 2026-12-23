@@ -102,6 +102,9 @@ export function buildSendRequest({ shot, pkg, clipLink, strength = DEFAULT_STREN
 }
 
 // ---------- the estimate shown before sending ----------
+// Plain words for a beginner: what the number on screen is. Shown next to the estimate in the Film panel and in the confirm step. No number or rule depends on them.
+export const ESTIMATE_EXPLAIN = 'This is an estimate, not a price. The provider measures the real usage and charges for that. Nothing is spent until you press Send to engine and confirm.';
+export const ESTIMATE_EXPLAIN_CONFIRM = 'This is an estimate, not a price. Alibaba measures the real usage and charges your own Alibaba account for that. Nothing is spent until you tick the box and press Send to engine.';
 const usd = (v) => `US$${v.toFixed(2)}`;
 export function sendEstimate(request, freeSecondsLeft) {
   if (request.sendEngine === SEND_ENGINE_VIDEOEDIT) {
@@ -123,6 +126,7 @@ export function confirmSummary(request, used = 0) {
         : `Alibaba will download this link, so anyone with it can see the clip: ${request.videoUrl}`,
       ...(request.refImageUrl ? [`Reference picture Alibaba will download: ${request.refImageUrl}`] : []),
       `Cost: ${e.text}`,
+      ESTIMATE_EXPLAIN_CONFIRM,
       `This is send ${used + 1} of ${MAX_SENDS_PER_SESSION} allowed in this session.`,
     ],
   };
@@ -179,6 +183,19 @@ export function applyPollError(task, message, now, { timeoutMs = POLL_TIMEOUT_MS
 }
 // Stops this page from asking. It does NOT stop the job at Alibaba (no cancel call is built), so it may still be billed.
 export function cancelTask(task) { return isTerminal(task) ? task : { ...task, state: 'cancelled', reason: 'user' }; }
+// Plain words for the Stop waiting button and the job line. Stopping only stops THIS PAGE from asking: no cancel call exists, so the provider may still finish and charge.
+export const STOP_WARNING = 'Stop waiting only stops this page from asking. It does not cancel the job: the provider may still finish the clip and charge for it.';
+export const STOPPED_NOTE = 'This page stopped asking. The job was NOT cancelled: the provider may still finish the clip and charge for it.';
+export const JOB_ID_NOTE = 'To see whether it finished or was charged, look for this job id in your Alibaba console.';
+// The line shown under the Film panel's Send box for the current job. Starts exactly as before ("Take N: state. error"); then the job id, and the warnings that apply.
+export function taskLine(t) {
+  if (!t) return '';
+  const parts = [`Take ${t.take}: ${t.state}${t.error ? `. ${t.error}` : ''}`];
+  if (t.state === 'cancelled' && t.reason === 'user') parts.push(STOPPED_NOTE);
+  else if (!isTerminal(t)) parts.push(STOP_WARNING);
+  if (typeof t.taskId === 'string' && t.taskId) parts.push(`Job id: ${t.taskId}. ${JOB_ID_NOTE}`);
+  return parts.join('. ').replace(/\.\. /g, '. ');
+}
 // One result per take: a second result for the same shot and take is refused, and only a done task can be recorded.
 export const resultKey = (t) => `${t.shotId}#${t.take}`;
 export function addResult(results, task) {
