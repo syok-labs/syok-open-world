@@ -84,6 +84,32 @@ const steps = [
     assert.equal(await page.locator("#adv-list li").count(), 1);
     assert.deepEqual(outside, []);
   } },
+  { name: "later fixes: Remove, preset and any draft change un-tick the risk box; corrupt saved text keeps OFF with a message; save-blocked message survives", async run({ page, assert }) {
+    await page.fill("#adv-name", "Tmp2"); await page.fill("#adv-url", "https://t2.example.com"); await page.click("#adv-add");
+    await page.check("#adv-consent"); assert.equal(await page.isEnabled("#adv-apply"), true);
+    await page.click("#adv-list li:last-child button");                                              // Remove
+    assert.equal(await page.isChecked("#adv-consent"), false); assert.equal(await page.isDisabled("#adv-apply"), true);
+    await page.fill("#adv-name", "Tmp3"); await page.fill("#adv-url", "https://t3.example.com"); await page.click("#adv-add"); await page.check("#adv-consent");
+    await page.click("#adv-preset-runpod"); assert.equal(await page.isChecked("#adv-consent"), false);   // preset
+    await page.check("#adv-consent"); await page.click("#adv-discard"); assert.equal(await page.isChecked("#adv-consent"), false);
+    const tryAdd = async (name, url) => { await page.fill("#adv-name", name); await page.fill("#adv-url", url); await page.click("#adv-add"); return text(page, "#adv-status"); };
+    assert.match(await tryAdd("N", "http://10.evil.com"), /use https/);
+    assert.match(await tryAdd("N", "https://x.example.com/a%3Fb"), /encoded/);
+    assert.match(await tryAdd("N", "https://x.example.com/sk-abc"), /key or token/);
+    assert.match(await tryAdd("N\u202eX", "https://x.example.com"), /name must be/);
+    await page.evaluate(() => localStorage.setItem("syok_open_world_advanced", "{broken"));
+    await page.reload({ waitUntil: "load" });
+    assert.equal(await call(page), "connections_off");
+    await page.click("#settings-wrap > summary"); await page.click("#adv-box > summary");
+    assert.match(await text(page, "#adv-status"), /Saved settings could not be read; connection kept off until you apply new settings/);
+    assert.match(await text(page, "#adv-state"), /Connection to Syok: OFF/);
+    await page.evaluate(() => { Storage.prototype.setItem = function () { throw new Error("blocked"); }; });
+    await page.uncheck("#adv-connections-off"); await page.check("#adv-consent"); await page.click("#adv-apply");
+    assert.match(await text(page, "#adv-status"), /This browser blocked saving/);
+    assert.ok(!/^Applied\./.test(await text(page, "#adv-status")));
+    assert.equal(await call(page), "ok");
+    assert.deepEqual(outside, []);
+  } },
 ];
 
 const r = await runPage(steps, { beforeGoto, initScript: fakeBridge, screenshot: "settings.png" });

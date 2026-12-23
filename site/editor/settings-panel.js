@@ -3,11 +3,11 @@
 // (so words, voice, clip upload and film sending stop). The owner's endpoints (AI provider, cloud GPU such as Modal / RunPod / Beam, API, MCP) are
 // saved on this device only and are NOT called by the page yet; the panel says so. No key, token or password is asked for, held or sent here.
 // Nothing changes until Apply, and Apply stays disabled until the risk box is ticked. Mounts into <div id="settings-panel">.
-import { KINDS, GPU_PRESETS, CONSENT_TEXT, MAX_ENDPOINTS, loadConfig, saveConfig, normaliseConfig, applyConfig, describeChanges, checkEndpoint } from './src/advsettings.mjs';
+import { KINDS, GPU_PRESETS, CONSENT_TEXT, MAX_ENDPOINTS, loadConfigState, saveConfig, normaliseConfig, applyConfig, describeChanges, checkEndpoint, OFF_NOTE, UNREADABLE_MESSAGE } from './src/advsettings.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const copy = (c) => ({ connectionsOff: c.connectionsOff, endpoints: c.endpoints.map((e) => ({ ...e })) });
-const OFF_MESSAGE = 'The connection to Syok is turned off in Settings > Advanced. Turn it back on there to use this.';
+const OFF_MESSAGE = 'The page\'s own calls to Syok are turned off in Settings > Advanced. Turn the connection back on there to use this.';
 
 // Replace (or restore) the bridge's two network functions. The originals are kept on the bridge object so turning it back on restores exactly them.
 export function enforceConnections(bridge, off) {
@@ -24,7 +24,8 @@ export function mountSettingsPanel({ say } = {}) {
   const root = document.getElementById('settings-panel');
   if (!root) return;
   const store = (() => { try { return window.localStorage; } catch { return { getItem() { return null; }, setItem() { throw new Error('blocked'); } }; } })();
-  let applied = loadConfig(store), draft = copy(applied);
+  const loaded = loadConfigState(store);
+  let applied = loaded.config, draft = copy(applied), unreadable = loaded.unreadable, consentSnap = '';
   const bridge = () => window.SyokOpenWorldBridge;
 
   const state = el('p', { id: 'adv-state', className: 'note', role: 'status' }); state.setAttribute('aria-live', 'polite');
@@ -35,7 +36,7 @@ export function mountSettingsPanel({ say } = {}) {
   kind.setAttribute('aria-label', 'Kind');
   const url = el('input', { id: 'adv-url', type: 'text', maxLength: 200, size: 36, autocomplete: 'off', spellcheck: false, placeholder: 'Address, starting with https; add :port if needed' }); url.setAttribute('aria-label', 'Endpoint address');
   const add = el('button', { id: 'adv-add', type: 'button', textContent: 'Add endpoint' });
-  const presets = GPU_PRESETS.map((g) => el('button', { id: `adv-preset-${g.toLowerCase()}`, type: 'button', textContent: `Add ${g}`, onclick: () => { name.value = g; kind.value = 'gpu'; url.focus(); msg(`Fill in your own ${g} address, then press Add endpoint. Keys are not entered here.`); } }));
+  const presets = GPU_PRESETS.map((g) => el('button', { id: `adv-preset-${g.toLowerCase()}`, type: 'button', textContent: `Add ${g}`, onclick: () => { consent.checked = false; name.value = g; kind.value = 'gpu'; url.focus(); msg(`Fill in your own ${g} address, then press Add endpoint. Keys are not entered here.`); } }));
   const changes = el('ul', { id: 'adv-changes' }); changes.setAttribute('aria-label', 'What Apply will change');
   const consent = el('input', { id: 'adv-consent', type: 'checkbox' });
   const apply = el('button', { id: 'adv-apply', type: 'button', textContent: 'Apply', disabled: true });
@@ -45,7 +46,7 @@ export function mountSettingsPanel({ say } = {}) {
 
   const box = el('details', { id: 'adv-box', className: 'panel' }, el('summary', { textContent: 'Advanced' }),
     el('p', { className: 'note', textContent: 'For technical users. These choices can cost credits or tokens, break things, or send your work somewhere you did not mean. Nothing changes until you tick the box and press Apply. Keys are never typed here: keep them in your own Syok account.' }),
-    el('div', { className: 'bar' }, el('label', {}, off, ' Turn off the connection to Syok (words, voice, upload and film sending stop)')), state,
+    el('div', { className: 'bar' }, el('label', {}, off, ' Turn off the connection to Syok (the page\'s own words, voice, upload and film sending stop; background sign-in renewal to the router may continue)')), state,
     el('p', { className: 'note', textContent: 'Your own endpoints: AI provider, cloud GPU, API or MCP server. They are saved on this device only. This page does not call them yet; today only the switch above changes what the page does.' }),
     list,
     el('div', { className: 'bar' }, name, kind, url, add),
@@ -57,18 +58,19 @@ export function mountSettingsPanel({ say } = {}) {
 
   const sameAs = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function draw() {
+    if (consent.checked && consentSnap !== JSON.stringify(draft)) consent.checked = false;   // any change after a tick needs a fresh tick
     off.checked = draft.connectionsOff;
-    list.replaceChildren(...draft.endpoints.map((e, i) => el('li', {}, `${e.name} (${KINDS[e.kind]}): ${e.url} `, el('button', { type: 'button', textContent: 'Remove', onclick: () => { draft.endpoints.splice(i, 1); draw(); } }))));
+    list.replaceChildren(...draft.endpoints.map((e, i) => el('li', {}, `${e.name} (${KINDS[e.kind]}): ${e.url} `, el('button', { type: 'button', textContent: 'Remove', onclick: () => { draft.endpoints.splice(i, 1); consent.checked = false; draw(); } }))));
     let plain = [];
     try { plain = describeChanges(applied, normaliseConfig(draft).config); } catch (e) { plain = [String(e.message)]; }
     changes.replaceChildren(...(plain.length ? plain : ['Nothing yet.']).map((t) => el('li', { textContent: t })));
-    apply.disabled = !consent.checked || sameAs(applied, draft);
+    apply.disabled = !consent.checked || (sameAs(applied, draft) && !unreadable);
     apply.setAttribute('aria-disabled', String(apply.disabled));
     state.textContent = `Connection to Syok: ${applied.connectionsOff ? 'OFF' : 'on'}. Saved endpoints: ${applied.endpoints.length}.`;
     root.dataset.connectionsOff = String(applied.connectionsOff);
   }
   off.addEventListener('change', () => { draft.connectionsOff = off.checked; consent.checked = false; draw(); });
-  consent.addEventListener('change', draw);
+  consent.addEventListener('change', () => { consentSnap = JSON.stringify(draft); draw(); });
   add.addEventListener('click', () => {
     if (draft.endpoints.length >= MAX_ENDPOINTS) return msg(`At most ${MAX_ENDPOINTS} endpoints.`, false);
     const r = checkEndpoint({ name: name.value, kind: kind.value, url: url.value });
@@ -80,14 +82,16 @@ export function mountSettingsPanel({ say } = {}) {
   apply.addEventListener('click', () => {
     try {
       const { config, warnings } = applyConfig(draft, { acknowledged: consent.checked });
-      if (!saveConfig(store, config)) { msg('This browser blocked saving. The change is applied for this visit only.', false); }
-      applied = config; draft = copy(config); consent.checked = false;
+      const saved = saveConfig(store, config);
+      applied = config; unreadable = !saved && unreadable; draft = copy(config); consent.checked = false;
       enforceConnections(bridge(), applied.connectionsOff);
-      if (store && store.getItem) { /* saved above when allowed */ }
-      msg(['Applied.', applied.connectionsOff ? 'The connection to Syok is OFF.' : '', ...warnings].filter(Boolean).join(' '));
+      if (saved) unreadable = false;
+      if (!saved) msg(['This browser blocked saving. The change is applied for this visit only.', applied.connectionsOff ? 'The connection to Syok is OFF.' : '', ...warnings].filter(Boolean).join(' '), false);
+      else msg(['Applied.', applied.connectionsOff ? 'The connection to Syok is OFF (' + OFF_NOTE + ').' : '', ...warnings].filter(Boolean).join(' '));
     } catch (e) { msg(String(e.message), false); }
     draw();
   });
   enforceConnections(bridge(), applied.connectionsOff);   // a saved "off" holds after a reload
   draw();
+  if (unreadable) msg(UNREADABLE_MESSAGE + '.', false);
 }
