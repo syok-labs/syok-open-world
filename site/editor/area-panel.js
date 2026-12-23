@@ -58,7 +58,7 @@ export function mountAreaPanel({ app, say }) {
       say(done);
       status.dataset.requests = String(r.requests);
     } catch (e) {
-      show('error', `Could not load this area: ${e.message}. Nothing in the world was changed.`);
+      show('error', e && e.code === 'connections_off' ? `${e.message}. Nothing was downloaded and nothing in the world was changed.` : `Could not load this area: ${e.message}. Nothing in the world was changed.`);
       credit.textContent = '';
     } finally { busy = false; go.disabled = false; }
   });

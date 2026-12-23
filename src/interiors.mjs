@@ -266,3 +266,13 @@ export function furnishRoomOp(room, prefix, origin = [0, 0, 0]) {
 export function defaultOpenings(room) {
   return { doors: [{ wall: 'south', offset: r3(room.width / 2) }], windows: [{ wall: 'north', offset: r3(room.width / 2) }] };
 }
+// Openings for a room with the door on `doorWall` and the window on `windowWall` (any of the four walls; default door south, window north, as before).
+// Fixed rule, no choice left to chance: each opening is centred on its wall; when both are on the SAME wall the door goes at 30% and the window at 70% of its length.
+// Returns { doors, windows }. A wall that is not one of the four is refused with a plain error; whether the openings then fit is decided by checkRoom.
+export function openingsFor(room, { doorWall = 'south', windowWall = 'north' } = {}) {
+  if (!room || !isNum(room.width) || !isNum(room.depth)) throw new Error('room needs a width and a depth');
+  if (!WALLS.includes(doorWall)) throw new Error(`the door wall must be one of ${WALLS.join(', ')}`);
+  if (!WALLS.includes(windowWall)) throw new Error(`the window wall must be one of ${WALLS.join(', ')}`);
+  const same = doorWall === windowWall, at = (wall, f) => r3(wallLen(room, wall) * f);
+  return { doors: [{ wall: doorWall, offset: at(doorWall, same ? 0.3 : 0.5) }], windows: [{ wall: windowWall, offset: at(windowWall, same ? 0.7 : 0.5) }] };
+}

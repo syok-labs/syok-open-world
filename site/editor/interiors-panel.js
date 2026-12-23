@@ -2,10 +2,11 @@
 // The layout is made by fixed rules in ./src/interiors.mjs: no AI call, no network, the same input always gives the same room.
 // One press adds the walls, a door, a window and the furniture as ONE undo step (the internal furnish_room operation).
 // DOM only: no three.js and no network call of its own. Mounts into <div id="interiors-panel">.
-import { STYLES, LIMITS, checkRoom, defaultOpenings, furnishRoomOp, layoutRoom } from './src/interiors.mjs';
+import { STYLES, WALLS, LIMITS, checkRoom, openingsFor, furnishRoomOp, layoutRoom } from './src/interiors.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const NAMES = { living: 'Living room', bedroom: 'Bedroom', kitchen: 'Kitchen', office: 'Office' };
+const WALL_NAMES = { north: 'North wall', east: 'East wall', south: 'South wall', west: 'West wall' };
 const SPACING = 24;   // metres between rooms, so a new room never lands on an earlier one
 
 export function mountInteriorsPanel({ app, say }) {
@@ -19,15 +20,21 @@ export function mountInteriorsPanel({ app, say }) {
   const [width, widthL] = num('room-width', 'Width', 5, LIMITS.size), [depth, depthL] = num('room-depth', 'Depth', 4, LIMITS.size);
   const style = el('select', { id: 'room-style' }); style.setAttribute('aria-label', 'Style');
   for (const s of STYLES) style.append(el('option', { value: s, textContent: NAMES[s] }));
+  const wallSelect = (id, label, value) => {
+    const sel = el('select', { id }); sel.setAttribute('aria-label', label);
+    for (const w of WALLS) sel.append(el('option', { value: w, textContent: WALL_NAMES[w] }));
+    sel.value = value; return [sel, el('label', { textContent: `${label} ` }, sel)];
+  };
+  const [doorWall, doorL] = wallSelect('room-door-wall', 'Door on', 'south'), [windowWall, windowL] = wallSelect('room-window-wall', 'Window on', 'north');
   const go = el('button', { id: 'room-furnish', type: 'button', textContent: 'Furnish room' });
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Interiors: furnish a room' }),
-    el('p', { className: 'note', textContent: 'Makes four walls with a door on the south wall and a window on the north wall, then places furniture by fixed rules. No AI is used and nothing is sent anywhere. The same size and style always give the same room. One Undo takes the whole room back.' }),
-    el('div', { className: 'bar' }, widthL, depthL, el('label', { textContent: 'Style ' }, style), go), status));
+    el('p', { className: 'note', textContent: 'Makes four walls with a door and a window on the walls you choose (the door on the south wall and the window on the north wall to start with), then places furniture by fixed rules. No AI is used and nothing is sent anywhere. The same size and style always give the same room. One Undo takes the whole room back.' }),
+    el('div', { className: 'bar' }, widthL, depthL, el('label', { textContent: 'Style ' }, style), doorL, windowL, go), status));
 
   const read = () => {
     const w = Number(width.value), d = Number(depth.value);
     const room = { width: w, depth: d, height: 2.6, style: style.value };
-    return Number.isFinite(w) ? { ...room, ...defaultOpenings(room) } : room;
+    return Number.isFinite(w) && Number.isFinite(d) ? { ...room, ...openingsFor(room, { doorWall: doorWall.value, windowWall: windowWall.value }) } : room;
   };
   const nextPrefix = () => {
     const ids = new Set(app.nlStore().getWorld().layers.build.items.map((i) => i.id));

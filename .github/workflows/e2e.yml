@@ -38,7 +38,7 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node record.mjs
-      - name: Run recorder fallback e2e (no video encoder, PNG frames zip)
+      - name: Run recorder fallback e2e (no video encoder, PNG frames zip, the viewport is not drawn while the frames are drawn)
         working-directory: test/e2e
         env:
           CHROME_PATH: /usr/bin/google-chrome
@@ -53,7 +53,7 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node faces.mjs
-      - name: Run map loading e2e (Area panel, recorded tiles through route fulfilment, zero requests on load; software GL, no network)
+      - name: Run map loading e2e (Area panel, recorded tiles through route fulfilment, zero requests on load, blocked with a clear message when the Settings connection switch is off; software GL, no network)
         working-directory: test/e2e
         env:
           CHROME_PATH: /usr/bin/google-chrome
@@ -68,7 +68,7 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node sound.mjs
-      - name: Run Interiors e2e (Furnish room as one undo step, same input same layout, bad size refused, Save/Load round trip, zero outside requests; software GL)
+      - name: Run Interiors e2e (Furnish room as one undo step, door and window on any of the four walls, same input same layout, bad size refused, Save/Load round trip, zero outside requests; software GL)
         working-directory: test/e2e
         env:
           CHROME_PATH: /usr/bin/google-chrome

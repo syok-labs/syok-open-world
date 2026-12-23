@@ -23,6 +23,8 @@ const BAD_NAME = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\u2028\u2
 // Words that say what the OFF switch really does (checked against site/bridge.js: the page's own calls go through api and apiRaw; the bridge's
 // background sign-in renewal talks to the Syok router by itself and is not touched by this switch).
 export const OFF_NOTE = "the page's own calls to Syok are blocked, but the background sign-in renewal to the Syok router may still continue";
+// Map tile and area downloads (site/editor/mapload.js) are covered by the same switch. Shown when the owner presses "Load this area" while it is OFF.
+export const MAP_OFF_MESSAGE = 'Map downloads are turned off because the connection switch in Settings > Advanced is off. Turn the connection back on there and press Apply to load map tiles';
 export const UNREADABLE_MESSAGE = 'Saved settings could not be read; connection kept off until you apply new settings';
 
 // One endpoint -> { ok: true, value, warnings } or { ok: false, error } (plain words).
@@ -76,7 +78,7 @@ export function applyConfig(raw, { acknowledged } = {}) {
 // Plain sentences for "what Apply will change" (shown next to the tick box).
 export function describeChanges(before, after) {
   const out = [];
-  if (before.connectionsOff !== after.connectionsOff) out.push(after.connectionsOff ? 'Turn OFF the connection to Syok (words, voice and film sending stop working until you turn it on again): ' + OFF_NOTE + '.' : 'Turn the connection to Syok back ON.');
+  if (before.connectionsOff !== after.connectionsOff) out.push(after.connectionsOff ? 'Turn OFF the connection to Syok (words, voice and film sending stop working and map downloads are blocked until you turn it on again): ' + OFF_NOTE + '.' : 'Turn the connection to Syok back ON.');
   const b = new Map(before.endpoints.map((e) => [e.name.toLowerCase(), e])), a = new Map(after.endpoints.map((e) => [e.name.toLowerCase(), e]));
   for (const [k, e] of a) {
     if (!b.has(k)) out.push(`Add ${KINDS[e.kind]} "${e.name}" at ${e.url}.`);
@@ -99,4 +101,15 @@ export function loadConfigState(storage) {
 export function saveConfig(storage, config) {
   const { config: c } = normaliseConfig(config);
   try { storage.setItem(STORE_KEY, JSON.stringify(c)); return true; } catch { return false; }
+}
+
+// The switch as the running page sees it. The settings panel sets it on load and on every Apply (so a change that the browser could not save still holds
+// for this visit); until then the saved config decides, and a saved text that cannot be read counts as OFF (never silently back on).
+let runtimeOff = null;
+export const setConnectionsOffRuntime = (v) => { runtimeOff = v === null || v === undefined ? null : v === true; };
+// -> MAP_OFF_MESSAGE when map downloads must be blocked, otherwise null. storage may be null (no saved config readable -> not blocked).
+export function mapDownloadBlocked(storage) {
+  if (runtimeOff !== null) return runtimeOff ? MAP_OFF_MESSAGE : null;
+  const st = loadConfigState(storage);
+  return st.unreadable || st.config.connectionsOff ? MAP_OFF_MESSAGE : null;
 }

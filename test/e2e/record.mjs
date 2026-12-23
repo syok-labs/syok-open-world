@@ -39,6 +39,21 @@ function checkClip(assert, got, codec, label) {
   return m;
 }
 
+// Page-side counter of draw calls on the VIEWPORT's own canvas (the recorder draws on canvases that are never in the page). While the recorder runs the viewport
+// must not be drawn: two renderers drawing the same scene at once is what made the recording time depend on how busy the machine was (the old fallback flake).
+const countViewportDraws = () => {
+  window.__viewportDraws = 0; window.__viewportDrawsWhileRecording = 0;
+  // "recording" = the status line shows a frame count that is not the last one (the last one stays on screen a moment after the drawing has finished)
+  const recording = () => { const m = /frame (\d+) of (\d+)/.exec(document.getElementById("record-status")?.textContent || ""); return !!m && Number(m[1]) < Number(m[2]); };
+  for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+    if (!C) continue;
+    for (const fn of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "drawRangeElements"]) {
+      const orig = C.prototype[fn]; if (!orig) continue;
+      C.prototype[fn] = function (...a) { if (this.canvas && this.canvas.parentElement && this.canvas.parentElement.id === "viewport") { window.__viewportDraws++; if (recording()) window.__viewportDrawsWhileRecording++; } return orig.apply(this, a); };
+    }
+  }
+};
+const viewportDraws = (page) => page.evaluate(() => window.__viewportDraws);
 const steps = [
   { name: "Starter 3-camera shoot then Record: three downloads, valid MP4s with 240 frames at 24 fps over 10 s", async run({ page, url, assert, responses }) {
     await page.waitForSelector("#record");
@@ -49,6 +64,7 @@ const steps = [
     await page.waitForFunction(() => /Starter shoot ready/.test(document.getElementById("record-status").textContent));
     const dls = []; page.on("download", (d) => dls.push(d));
     await page.click("#record");
+    await page.waitForFunction(() => /Colour clip: frame [1-9]/.test(document.getElementById("record-status").textContent), null, { timeout: 280000 });
     await page.waitForFunction(() => document.documentElement.dataset.recorded || /Recording stopped|cannot write any video/.test(document.getElementById("record-status").textContent), null, { timeout: 280000 });
     const status = await page.locator("#record-status").innerText();
     assert.ok(await page.evaluate(() => !!document.documentElement.dataset.recorded), "recording did not finish: " + status);
@@ -76,6 +92,9 @@ const steps = [
       assert.ok(colourful < px.length / 3 * 0.01, "depth frame is not grey");
       assert.ok(hi - lo >= 40, `depth frame has no depth spread (${lo}..${hi})`);
     }
+    assert.equal(await page.evaluate(() => window.__viewportDrawsWhileRecording), 0, "the viewport was drawn while the recorder was drawing the shoot");
+    const resumed = await viewportDraws(page); await new Promise((r) => setTimeout(r, 500));
+    assert.ok((await viewportDraws(page)) > resumed, "the viewport draws again after the recording");
     noOutside(assert, responses, url);
   } },
 ];
@@ -85,11 +104,15 @@ const fallback = [
     await page.waitForFunction(() => /Starter shoot ready/.test(document.getElementById("record-status").textContent));
     await page.click("#record");
     await page.waitForFunction(() => /cannot write any video/.test(document.getElementById("record-status").textContent), null, { timeout: 60000 });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.ok((await viewportDraws(page)) > 0, "the draw counter sees the viewport's own draws");
     assert.equal(await page.isVisible("#record-frames"), true);
     assert.equal(await page.evaluate(() => !!document.documentElement.dataset.recorded), false);
     const dl = page.waitForEvent("download", { timeout: 280000 });
     await page.click("#record-frames");
+    await page.waitForFunction(() => /PNG frames: frame [1-9]/.test(document.getElementById("record-status").textContent), null, { timeout: 60000 });
     const z = await save(await dl, "frames.zip");
+    assert.equal(await page.evaluate(() => window.__viewportDrawsWhileRecording), 0, "the viewport was drawn while the PNG frames were drawn");
     assert.equal(z.suggested, "Whitebox frames.zip");
     assert.deepEqual([...z.buf.subarray(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
     const t = spawnSync("unzip", ["-Z1", z.file]);
@@ -105,5 +128,5 @@ const fallback = [
 ];
 const second = process.argv[2] === "fallback";
 await main(second ? fallback : steps, second
-  ? { screenshot: "record-fallback.png", timeout: 290000, initScript: () => { delete window.VideoEncoder; } }
-  : { screenshot: "record.png", timeout: 290000 });
+  ? { screenshot: "record-fallback.png", timeout: 290000, initScript: `delete window.VideoEncoder; (${countViewportDraws.toString()})();` }
+  : { screenshot: "record.png", timeout: 290000, initScript: `(${countViewportDraws.toString()})();` });

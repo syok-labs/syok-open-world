@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STYLES, WALLS, LIMITS, checkRoom, layoutRoom, shellItems, roomItems, furnishRoomOp, defaultOpenings, FURNITURE_KINDS } from '../src/interiors.mjs';
+import { STYLES, WALLS, LIMITS, checkRoom, layoutRoom, shellItems, roomItems, furnishRoomOp, defaultOpenings, openingsFor, FURNITURE_KINDS } from '../src/interiors.mjs';
 import { KINDS, HIDDEN_KINDS, kindDef, buildKind, clampParams, BOUND } from '../src/kinds.mjs';
 import { createWorld, validateWorld } from '../src/world.mjs';
 import { applyOperations, checkOperation, OP_NAMES } from '../src/ops.mjs';
@@ -13,6 +13,7 @@ const CASES = [];
 for (const style of STYLES) for (const [w, d] of [[3, 3], [4, 3.5], [5, 4], [6, 6], [8, 5], [2.5, 2.5], [12, 9]]) {
   CASES.push([`${style} ${w}x${d} door south, window north`, room(style, w, d)]);
   CASES.push([`${style} ${w}x${d} door west + east, windows north + south`, room(style, w, d, { doors: [{ wall: 'west', offset: d / 2 }, { wall: 'east', offset: 0.9 }], windows: [{ wall: 'north', offset: w / 2 }, { wall: 'south', offset: w - 1 }] })]);
+  for (const [dw, ww] of [['north', 'south'], ['east', 'west'], ['west', 'east'], ['south', 'north']]) CASES.push([`${style} ${w}x${d} door ${dw}, window ${ww} (chosen walls)`, room(style, w, d, openingsFor({ width: w, depth: d }, { doorWall: dw, windowWall: ww }))]);
   CASES.push([`${style} ${w}x${d} no openings`, room(style, w, d, { doors: [], windows: [] })]);
 }
 // Real footprint of a placed piece, taken from the parts of the kind itself (not from the layout code's own table).
@@ -148,3 +149,51 @@ for (const name of FURNITURE_KINDS) {
     assert.equal(clampParams(name, { [k.params[0].name]: 1e9 })[k.params[0].name], k.params[0].max);
   });
 }
+
+// ---- the door and the window can go on any of the four walls ----
+test('openingsFor: the default is door south, window north, the same as defaultOpenings', () => {
+  assert.deepEqual(openingsFor({ width: 5, depth: 4 }), defaultOpenings({ width: 5 }));
+});
+test('openingsFor: every wall for the door and for the window gives a valid room with the opening on the chosen wall and in the middle of it', () => {
+  for (const dw of WALLS) for (const ww of WALLS) for (const style of STYLES) {
+    const base = { width: 6, depth: 5, height: 2.6, style }, o = openingsFor(base, { doorWall: dw, windowWall: ww }), r = { ...base, ...o };
+    assert.equal(checkRoom(r), null, `${style} door ${dw} window ${ww}`);
+    assert.equal(o.doors[0].wall, dw); assert.equal(o.windows[0].wall, ww);
+    const len = (w) => (w === 'north' || w === 'south' ? 6 : 5);
+    assert.equal(o.doors[0].offset, dw === ww ? Math.round(len(dw) * 300) / 1000 : len(dw) / 2);
+    assert.equal(o.windows[0].offset, dw === ww ? Math.round(len(ww) * 700) / 1000 : len(ww) / 2);
+    const { items } = layoutRoom(r), shell = shellItems(r);
+    assert.ok(shell.some((it) => it.role === `door ${dw}` && it.kind === 'door'), 'door item on its wall');
+    assert.ok(shell.some((it) => it.role === `window ${ww}` && it.kind === 'window_frame'), 'window item on its wall');
+    assert.deepEqual(layoutRoom(r), layoutRoom(structuredClone(r)), 'same input, same layout');
+    assert.ok(items.length > 0);
+  }
+});
+test('openingsFor: the door and window sit where the wall is: door west puts the door item on the west edge (x = -width/2), window east on x = +width/2', () => {
+  const base = { width: 6, depth: 5, height: 2.6, style: 'living' }, r = { ...base, ...openingsFor(base, { doorWall: 'west', windowWall: 'east' }) };
+  const shell = shellItems(r);
+  assert.equal(shell.find((it) => it.role === 'door west').position[0], -3);
+  assert.equal(shell.find((it) => it.role === 'window east').position[0], 3);
+});
+test('openingsFor: a wall that is not one of the four is refused in plain words, for the door and for the window', () => {
+  for (const bad of ['up', 'South', '', null, 3, ['north']]) {
+    assert.throws(() => openingsFor({ width: 5, depth: 4 }, { doorWall: bad }), /door wall must be one of north, east, south, west/, String(bad));
+    assert.throws(() => openingsFor({ width: 5, depth: 4 }, { windowWall: bad }), /window wall must be one of north, east, south, west/, String(bad));
+  }
+  assert.throws(() => openingsFor({ width: 5 }), /width and a depth/);
+});
+test('furnish_room refuses an opening on a wall that does not exist, and an opening that does not fit the chosen wall', () => {
+  const base = { width: 5, depth: 4, height: 2.6, style: 'living' };
+  const op = (extra) => ({ ...furnishRoomOp({ ...base, ...openingsFor(base) }, 'r'), room: { ...base, ...extra } });
+  assert.throws(() => applyOperations(createWorld('t'), [op({ doors: [{ wall: 'up', offset: 2 }] })], { internal: true }), /operation 0: bad fields for "furnish_room"[^]*wall must be one of north, east, south, west/);
+  assert.throws(() => applyOperations(createWorld('t'), [op({ windows: [{ wall: 'west', offset: 3.9 }] })], { internal: true }), /does not fit on the west wall \(4 m long\)/);
+  // the same wall for both: door at 30%, window at 70% fits a 5 m wall, and fails on the smallest room with a plain reason
+  assert.equal(checkRoom({ ...base, ...openingsFor(base, { doorWall: 'north', windowWall: 'north' }) }), null);
+  const tiny = { width: 2.5, depth: 2.5, height: 2.6, style: 'office' };
+  assert.match(checkRoom({ ...tiny, ...openingsFor(tiny, { doorWall: 'north', windowWall: 'north' }) }), /touches door 0 on the north wall/);
+  const out = applyOperations(createWorld('t'), [{ ...furnishRoomOp({ ...base, ...openingsFor(base, { doorWall: 'east', windowWall: 'west' }) }, 'rw') }], { internal: true });
+  assert.deepEqual(validateWorld(out), []);
+  const ri = roomItems({ ...base, ...openingsFor(base, { doorWall: 'east', windowWall: 'west' }) }, 'rw').items;
+  assert.ok(ri.some((i) => i.role === 'door east' && i.position[0] === 2.5) && ri.some((i) => i.role === 'window west' && i.position[0] === -2.5));
+  assert.ok(out.layers.build.items.some((i) => i.id === 'rw-1'));
+});

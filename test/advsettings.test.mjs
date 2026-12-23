@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkEndpoint, normaliseConfig, applyConfig, describeChanges, loadConfig, saveConfig, defaults, STORE_KEY, GPU_PRESETS, MAX_ENDPOINTS } from '../src/advsettings.mjs';
+import { MAP_OFF_MESSAGE, mapDownloadBlocked, setConnectionsOffRuntime, checkEndpoint, normaliseConfig, applyConfig, describeChanges, loadConfig, saveConfig, defaults, STORE_KEY, GPU_PRESETS, MAX_ENDPOINTS } from '../src/advsettings.mjs';
 
 const ep = (o = {}) => ({ name: 'My Modal', kind: 'gpu', url: 'https://me--wan.modal.run', ...o });
 const memory = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v), m }; };
@@ -88,4 +88,25 @@ test('a stored text that cannot be read keeps the connection OFF and says why; a
 test('the OFF wording says the page\'s own calls stop while background renewal to the router may continue', () => {
   assert.match(OFF_NOTE, /own calls/); assert.match(OFF_NOTE, /background/); assert.match(OFF_NOTE, /may still continue/);
   assert.ok(describeChanges({ connectionsOff: false, endpoints: [] }, { connectionsOff: true, endpoints: [] })[0].includes(OFF_NOTE));
+});
+
+test('map downloads: blocked when the saved switch is OFF or the saved text cannot be read, open otherwise; a runtime setting overrides the saved text', () => {
+  setConnectionsOffRuntime(null);
+  const s = memory();
+  assert.equal(mapDownloadBlocked(s), null, 'nothing saved: open');
+  assert.equal(mapDownloadBlocked(null), null, 'no storage at all: open');
+  saveConfig(s, { connectionsOff: true, endpoints: [] });
+  assert.equal(mapDownloadBlocked(s), MAP_OFF_MESSAGE);
+  saveConfig(s, { connectionsOff: false, endpoints: [] });
+  assert.equal(mapDownloadBlocked(s), null);
+  s.m.set(STORE_KEY, '{not json');
+  assert.equal(mapDownloadBlocked(s), MAP_OFF_MESSAGE, 'unreadable saved text keeps it OFF');
+  setConnectionsOffRuntime(false); assert.equal(mapDownloadBlocked(s), null, 'applied ON for this visit wins');
+  setConnectionsOffRuntime(true); assert.equal(mapDownloadBlocked(memory()), MAP_OFF_MESSAGE, 'applied OFF for this visit wins');
+  setConnectionsOffRuntime('yes'); assert.equal(mapDownloadBlocked(memory()), null, 'only exactly true means OFF');
+  setConnectionsOffRuntime(null);
+  assert.match(MAP_OFF_MESSAGE, /Map downloads are turned off/); assert.match(MAP_OFF_MESSAGE, /Settings > Advanced/); assert.ok(!/\.$/.test(MAP_OFF_MESSAGE));
+});
+test('the change list says map downloads stop too', () => {
+  assert.match(describeChanges({ connectionsOff: false, endpoints: [] }, { connectionsOff: true, endpoints: [] })[0], /map downloads are blocked/);
 });

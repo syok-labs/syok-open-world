@@ -9,6 +9,7 @@
 import { planTerrain, planTileJson, planVectorTiles, versionFromTileJson, checkRequest, checkPlan, checkResponse, makeByteLimiter, hostFor, FETCH_TIMEOUT_MS, MAX_TOTAL_BYTES, TERRAIN_PROVIDERS } from './src/mapplan.mjs';
 import { decodeTerrarium } from './src/elevation.mjs';
 import { buildMap, areaBox } from './src/mapbuild.mjs';
+import { mapDownloadBlocked } from './src/advsettings.mjs';
 
 const SCHEME = 'https://';
 export const MAX_IN_FLIGHT = 4;
@@ -22,8 +23,13 @@ async function withSlot(job) {
   try { return await job(); } finally { const next = waiting.shift(); if (next) next(); else open--; }
 }
 
+// Settings > Advanced "Turn off the connection" also stops every map download: checked before any request and again for each tile request.
+const savedStorage = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };
+const refuseIfOff = () => { const why = mapDownloadBlocked(savedStorage()); if (why) throw Object.assign(new Error(why), { code: 'connections_off', status: 0 }); };
+
 // One request. Returns { bytes, status }. Throws an Error whose message is plain text; err.status holds the HTTP status when there was one.
 export async function getBytes(req, budget) {
+  refuseIfOff();
   const bad = checkRequest(req);
   if (bad) throw new Error(bad);
   return withSlot(() => getOne(req, budget));
@@ -95,6 +101,7 @@ async function loadTerrain(box, provider, budget) {
 // input: { lat, lon, sideMetres, clearOthers?, onProgress?(text) }. Returns { op, report, notes }.
 // Throws a plain Error when the buildings and roads cannot be loaded; a failure of only the terrain gives flat ground and a note.
 export async function loadArea({ lat, lon, sideMetres, clearOthers = false, onProgress = () => {} }) {
+  refuseIfOff();                                                    // the connection switch is OFF: nothing is requested
   const box = areaBox({ lat, lon, sideMetres });                    // refuses a bad box before any request
   let total = 0;
   const spend = { requests: 0, add(n) { total += n; if (total > MAX_TOTAL_BYTES) throw new Error(`the downloads passed the ${MAX_TOTAL_BYTES} byte limit for one load`); } };
