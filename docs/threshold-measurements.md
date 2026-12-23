@@ -27,7 +27,7 @@ pinned by `test/threshold-measurements.test.mjs`.
 | `minShotSeconds` 1 | kept | 1.0 s passes, 0.9 s warns, 0.5 s warns; the starter shots (3 and 4 s) pass. |
 | `flipDegrees` 120 / `samePlaceMetres` 10 | kept | 45, 90, 110, 119 degrees pass; 121, 150, 180 warn. |
 | `minInFrameFraction` 0.5 | **number kept, rule fixed** | See below. A runner passing a still camera is in frame 82% of the time and a car passing 87%, so 50% was not too strict for any sensible shot measured. |
-| every `clip` limit (`blackLuma` 16, `frozenDiff` 0.5, the fractions, `lengthTolerance`, sizes) | kept | See "Clip limits" below. No clear false alarm or miss on the clips that were available. |
+| every `clip` limit (`blackLuma` 16, `frozenDiff` 0.5, the fractions, `lengthTolerance`, sizes) | kept | See "Clip limits" below. The two false alarms found were fixed by the method, not the numbers: `FROZEN_LOCAL_DIFF` 1.5 and `BLACK_BRIGHT_LUMA` 32 (new, see "Frozen and black: the method"). |
 | `SILENT_PEAK_DB` -60 / `SILENT_RMS_DB` -70 (new, advice `clip_silent`) | **added** | Measured on 15 real AAC sound tracks, in ffmpeg and in Chrome with the same result: a silent track is -120, very quiet speech-like sound (-51 peak) passes, -61 peak and a -71 average hiss warn. See "Silent sound tracks". |
 | `TOP_DOWN_DEGREES` 75 (new, `cut_jump`) | **added** | A camera that looks more than 75 degrees up or down has no heading to compare; 20 top-down cases that warned 5 times by accident now never warn; real 121 to 180 degree flips still warn. See "Top-down cuts". |
 
@@ -55,22 +55,18 @@ The tables are at the end of this page, under "Raw output": the first block is t
 - **Length.** Frame counts a video model produces (8n+1 or 4n+1 frames at 24 or 16 fps) land within the 0.25 s or 10% tolerance of every whole-second shot from 2 to 10 s (pinned by a test; derived from the frame
   arithmetic, no model was run).
 
-### Cases that look like false alarms and were NOT changed
+### Cases that looked like false alarms (both now fixed, see "Frozen and black: the method")
 
-No clip made by a real video model was available offline, and the rule is to change a limit only when the measurement clearly shows a fault. These are the cases to look at first when real clips exist:
-
-1. **A still scene with a small moving thing is called frozen (block).** A bright thing covering 0.5% of the picture, moving across a still background, changes the picture by 0.36 to 0.45 on average, under the 0.5 limit, so
-   `clip_frozen` says "Every sampled frame is the same picture" (block). At 1% it is 0.51 to 0.64 and passes. A truly held frame measures 0.00 exactly, so a limit near 0.1 would still catch it, but lowering it loosens the check
-   and nothing here proves a real clip lives in that gap.
-2. **A dark but visible scene is called black (block).** The 10% brightness scene (mean 10.7) and the night scene with 30 bright lights (mean 6.3) block as "black" because only the mean is used. The 15% and brighter scenes pass.
-   A measure of the brightest part of the picture would separate a night scene from a failed black clip; that is a new measure, not a limit.
+1. **A still scene with a small moving thing was called frozen (block).** A bright thing covering 0.5% of the picture, moving across a still background, changed the picture by 0.36 to 0.45 on average, under the 0.5 limit. Fixed by also looking at the largest change in any one region.
+2. **A dark but visible scene was called black (block).** The 10% brightness scene (mean 10.7) and the night scene with 30 bright lights (mean 6.3) blocked as "black" because only the mean was used. Fixed by also looking at the brightest 0.1% of the picture.
 
 ## Other findings, not thresholds (later list)
 
 - `cut_jump` and a camera that looks straight down: **fixed**, see "Top-down cuts" below.
 - A silent sound track: **done**, see "Silent sound tracks" below.
 - `videoeditSecondsProblem` and fractional lengths: **fixed**, see "Whole seconds for wan2.7-videoedit" below.
-- `src/shotcheck.mjs` (the older "Check shots") samples the middle of the body too; it did not flag the starter's close-up in the one check made (0 results), so it was left alone.
+- `src/shotcheck.mjs` (the older "Check shots") sampled only the middle of the body: **fixed**, see "Older Check shots: the body points" below.
+- Still open (not a threshold): heavy noise on a black clip (ffmpeg `noise=alls=80` at 960 by 544: mean 13, brightest 0.1% 33 to 35) and a thing under about 0.1% of the picture on a dark scene are not told apart from a lit scene / still read black. See the notes under the tables of the method section.
 ## Later fixes (this page's earlier later-list)
 
 ### Whole seconds for wan2.7-videoedit (`src/videoedit.mjs`)
@@ -145,6 +141,51 @@ Not measured: clips from a real video model (none was available offline), music,
 Up to 74 degrees a camera that moves half a metre turns its heading by 12 degrees or less, a tenth of the 120 degree rule, so its heading is a real direction; above 75 it grows quickly and the direction is mostly an accident of where the camera happens to sit.
 The angle itself is exactly 75 only in theory (floating point puts a camera at "75 degrees" on either side), so the tests use 74 and 76. Real flips still warn: two ground cameras 121, 150 and 180 degrees apart warn, 45, 90 and 119 do not (unchanged); the 150 degree message still says "about 150 degrees". Steeply UP counts the same as steeply down.
 This only skips the cut rule; a camera that looks down is still checked for everything else (subject in frame, lens, speed). If real top-down cuts still warn, lower the number; never raise it to hide a warning.
+
+### Frozen and black: the method (`src/clipcheck.mjs`)
+
+No `LIMITS` number moved (`LIMITS` is pinned by a test; the old tests pass unchanged). Two checks were added to the rules, each with its own constant, and each can only turn a "block" into a pass for the cases measured below. Every clip below is a real H.264 file from ffmpeg 6.1 read the way `clip-reader.js` reads it (8 frames at 160 px); part D of `node scripts/measure-thresholds.mjs` prints the tables again (the raw table is at the end of this page).
+The real `site/editor/clip-reader.js` was also run in headless Chrome on ffmpeg clips (`test/e2e/clipmethods.mjs`): same verdicts for a still scene with a 0.11% moving thing (not frozen), the same scene held (frozen, block), a dark scene with a lit thing (not black), black and a dim 3% scene (black, block).
+
+**Frozen: the largest change in any one block.** A pair of sampled frames is "the same picture" only when the mean change is at or under `frozenDiff` (0.5, unchanged) **and** no block of the picture, in an 8 by 8 grid, changed by more than `FROZEN_LOCAL_DIFF = 1.5` on average (`frameLocalDiff`). The mean dilutes a small thing across the whole picture; a block it crosses does not.
+
+| scene | mean change | largest block change | frozen |
+|---|---|---|---|
+| held frame, nothing moving (several clips) | 0.00 | 0.00 | block (as before) |
+| still scene with sensor noise of +-1, +-2, +-4 levels, nothing moving | 0.00 to 0.04 | 0.01 to 0.16 | block (as before) |
+| still scene with noise of +-8 levels (the mean alone already says it moves) | 0.65 to 0.68 | 0.83 to 0.99 | passes (as before) |
+| small bright thing moving over 0.1% of the picture | 0.12 | 3.15 to 5.06 | was block, passes |
+| 0.25%, 0.5% | 0.26, 0.36 | 5.87 to 13.40 | was block, passes |
+| 0.5% but only 20 levels brighter than its surroundings (the faintest tried) | 0.12 | 2.21 to 4.48 | was block, passes |
+| 1% to 5% (already passed on the mean) | 0.51 to 1.13 | 8.93 to 17.83 | passes |
+| normal moving clips | 3.87 to 12.28 | 29.96 to 45.76 | passes |
+
+**Why 1.5.** The still scenes that really are held (even with +-4 levels of noise) top out at 0.16; the faintest moving thing measured sits at 2.21. 1.5 is between them (about 9 times the noise, 0.7 times the faintest thing), and above the 1.0 that a one-level change everywhere gives, so the existing "45% of pixels move by half a level" test is still frozen.
+Not measured: clips from a real video model (none offline). A thing under about 0.1% of the picture (a few pixels at the 160 px read size) or fainter than about 20 levels would still read frozen; a pair needs at least half of the 7 pairs to be same to warn, and all 7 to block.
+
+**Black: the brightest 0.1% of the picture.** A frame is black only when its mean is at or under `blackLuma` (16, unchanged) **and** the brightest 0.1% of its pixels is at or under `BLACK_BRIGHT_LUMA = 32`, twice the mean limit (`lumaPercentile(frame, 0.999)`). A dark scene with a lit thing or lights has a few bright pixels; a failed black clip does not.
+
+| scene | mean brightness | brightest 0.1% | black |
+|---|---|---|---|
+| black, almost black (8,8,8) | 0 and 6.6 | 0 and 7 | block (as before) |
+| dark texture only, 5%, 10%, 15% brightness, nothing lit | 3.0, 8.7, 14.2 | 7, 15, 23 | block (as before) |
+| black with ffmpeg noise 20 and 40 at 960 by 544 | 0.9 and 3.9 | 6 and 15 | block (as before) |
+| black with noise 20 and 25 at 320 by 180 | 3.5 and 4.7 | 19 to 25 | block (as before) |
+| dark scene, 10% brightness, a lit thing over 5% | 10.7 | 53 to 54 | was block, passes |
+| same, thing over 0.5% | 8.9 | 47 to 54 | was block, passes |
+| night, 1, 5 and 30 bright lights, a lit thing | 5.0 to 6.3 | 105 to 227 | was block, passes |
+| same dark scene, thing over 0.1% (14 pixels) | 8.7 | 25 to 32 | block (the thing is too small to tell from noise) |
+| black with ffmpeg noise 80 at 960 by 544 (a picture of static) | 13.1 | 33 to 35 | passes (was block) |
+| black with ffmpeg noise 40 at 320 by 180 | 9.0 | 39 to 42 | passes (was block) |
+
+**Why 32.** Black and noisy black sit at 25 or less (heavier noise at a smaller picture is brighter, because less of it is averaged away when the frame is drawn at 160 px); a lit thing over 0.5% of the picture or any light is 47 or more. 32 is between them, and it is twice the mean limit, so no number was tuned to one clip.
+Honest limits: (1) a black clip with a bright logo, timestamp or watermark over 0.1% or more of the picture is no longer called black, but it is still caught by the frozen rule when it does not move; (2) very heavy noise on black (a picture of static) now passes the black rule: it is a visible picture and is not frozen, so nothing blocks it; (3) the measures use the picture as drawn by the page at 160 px, and Chrome scales slightly differently from ffmpeg (see the cross-check at the top), so the 32 has less room to the 47 of the faintest lit thing than the tables suggest.
+Not measured: clips from a real video model.
+
+### Older Check shots: the body points (`src/shotcheck.mjs`)
+
+`src/shotcheck.mjs` (the older "Check shots": `subject_too_small` and `action_not_covered`) tested only the middle of the body (half its height), like `src/shotchecks.mjs` did before its fix. A close-up on the head (85 mm, 3.4 m away, aimed at 1.55 m) puts the middle (0.85 m) and the knees (0.43 m) below the picture, so a person walking across that shot read "no camera ever sees it". It now tests the same head, middle and knees (0.9, 0.5 and 0.25 of the height) as the new rules: `BODY_POINTS` is one exported list in `src/shotcheck.mjs`, imported by `src/shotchecks.mjs`, and `bodyInFrame` finds the first of them in frame.
+Measured with `test/shotcheck.test.mjs`: the head close-up gives no result for a walker or a still person (the old code said `action_not_covered` for the walker: the new head and knees tests fail on it and pass on the new code), a close-up on the knees likewise, a camera aimed away (or at the sky) still reports `action_not_covered` ("no camera ever sees it"). Nothing else in the older check changed. The block-level rule `subject_in_frame` of `src/shotchecks.mjs` is unchanged (still 0 of 18 templates fire on the starter close-up; aimed away still blocks on 18 of 18).
 
 ## Raw output of `node scripts/measure-thresholds.mjs`
 
@@ -238,17 +279,55 @@ Limits now: black luma <= 16 (warn at 50% of frames, block at 90%), same picture
 | short 0.5 s | 0.50 | true | 128.0..128.2 | 2.96 / 3.74 / 4.37 | none |
 | short 0.3 s | 0.29 | true | 128.1..128.2 | 0.00 / 2.57 / 3.05 | none |
 | short 0.2 s | 0.17 | true | 128.1..128.2 | 0.00 / 1.28 / 3.08 | frozen:warn |
-| still scene, small thing moving, 0.1% of the picture | 4.00 | false | 107.7..107.7 | 0.12 / 0.12 / 0.13 | frozen:block audio:warn |
-| still scene, small thing moving, 0.25% of the picture | 4.00 | false | 107.8..107.8 | 0.26 / 0.26 / 0.26 | frozen:block audio:warn |
-| still scene, small thing moving, 0.5% of the picture | 4.00 | false | 108.0..108.0 | 0.36 / 0.36 / 0.37 | frozen:block audio:warn |
+| still scene, small thing moving, 0.1% of the picture | 4.00 | false | 107.7..107.7 | 0.12 / 0.12 / 0.13 | audio:warn |
+| still scene, small thing moving, 0.25% of the picture | 4.00 | false | 107.8..107.8 | 0.26 / 0.26 / 0.26 | audio:warn |
+| still scene, small thing moving, 0.5% of the picture | 4.00 | false | 108.0..108.0 | 0.36 / 0.36 / 0.37 | audio:warn |
 | still scene, small thing moving, 1% of the picture | 4.00 | false | 108.3..108.3 | 0.51 / 0.51 / 0.51 | audio:warn |
 | still scene, small thing moving, 2% of the picture | 4.00 | false | 108.9..108.9 | 0.72 / 0.72 / 0.72 | audio:warn |
 | still scene, small thing moving, 5% of the picture | 4.00 | false | 110.7..110.7 | 1.12 / 1.13 / 1.13 | audio:warn |
-| dark scene, texture at 10% brightness, a lit thing (5% of the picture) moving | 4.00 | false | 10.7..10.7 | 0.75 / 0.75 / 0.75 | black:block audio:warn |
+| dark scene, texture at 10% brightness, a lit thing (5% of the picture) moving | 4.00 | false | 10.7..10.7 | 0.75 / 0.75 / 0.75 | audio:warn |
 | dark scene, texture at 15% brightness, a lit thing (5% of the picture) moving | 4.00 | false | 16.2..16.2 | 0.75 / 0.75 / 0.75 | audio:warn |
 | dark scene, texture at 20% brightness, a lit thing (5% of the picture) moving | 4.00 | false | 21.6..21.6 | 0.75 / 0.75 / 0.76 | audio:warn |
 | dark scene, texture at 30% brightness, a lit thing (5% of the picture) moving | 4.00 | false | 32.7..32.7 | 0.75 / 0.75 / 0.76 | audio:warn |
-| night: 30 bright lights on a very dark picture, a lit thing (2%) moving | 4.00 | false | 6.3..6.3 | 1.19 / 1.19 / 1.19 | black:block audio:warn |
+| night: 30 bright lights on a very dark picture, a lit thing (2%) moving | 4.00 | false | 6.3..6.3 | 1.19 / 1.19 / 1.19 | audio:warn |
+
+## D. Frozen and black: the method. Per clip: the three numbers the rules look at and the verdict
+
+Frozen: a pair of sampled frames is "the same picture" when the mean change is <= 0.5 AND the largest change of any one block (the frame cut 8 by 8) is <= 1.5. Black: a frame is black when its mean is <= 16 AND its brightest 0.1% is <= 32.
+
+| clip | mean brightness (black needs <= 16) | brightest 0.1% (black needs <= 32) | mean change between frames (same needs <= 0.5) | largest block change (same needs <= 1.5) | black / frozen rules failed |
+|---|---|---|---|---|---|
+| still scene, small bright thing (0.1% of the picture) moving | 107.74..107.74 | 165.00..177.00 | 0.12..0.13 | 3.15..5.06 | none |
+| still scene, small bright thing (0.25% of the picture) moving | 107.84..107.84 | 165.00..208.00 | 0.26..0.26 | 5.87..9.71 | none |
+| still scene, small bright thing (0.5% of the picture) moving | 107.99..108.00 | 165.00..217.00 | 0.36..0.37 | 6.66..13.40 | none |
+| still scene, small bright thing (1% of the picture) moving | 108.29..108.30 | 166.00..217.00 | 0.51..0.51 | 8.93..17.43 | none |
+| still scene, small bright thing (2% of the picture) moving | 108.90..108.91 | 183.00..217.00 | 0.72..0.72 | 12.38..17.83 | none |
+| still scene, small bright thing (5% of the picture) moving | 110.70..110.71 | 212.00..218.00 | 1.12..1.13 | 15.06..15.23 | none |
+| still scene, small thing (0.5%) moving, only 20 levels brighter than its surroundings | 107.79..107.79 | 165.00..177.00 | 0.12..0.12 | 2.21..4.48 | none |
+| still scene, small thing (0.5%) moving, only 30 levels brighter than its surroundings | 107.84..107.85 | 165.00..186.00 | 0.18..0.19 | 3.33..6.81 | none |
+| still scene, small thing (0.5%) moving, only 40 levels brighter than its surroundings | 107.89..107.89 | 165.00..197.00 | 0.24..0.25 | 4.48..9.03 | none |
+| still scene, nothing moving (made in code) | 107.68 | 165.00 | 0.00 | 0.00 | frozen:block |
+| still scene with sensor noise of plus or minus 1 levels, nothing moving | 107.68..107.69 | 165.00 | 0.00..0.00 | 0.01..0.04 | frozen:block |
+| still scene with sensor noise of plus or minus 2 levels, nothing moving | 107.68..107.69 | 165.00 | 0.00..0.01 | 0.03..0.07 | frozen:block |
+| still scene with sensor noise of plus or minus 4 levels, nothing moving | 107.70..107.71 | 166.00 | 0.01..0.04 | 0.05..0.16 | frozen:block |
+| still scene with sensor noise of plus or minus 8 levels, nothing moving | 107.99..108.12 | 166.00..167.00 | 0.65..0.68 | 0.83..0.99 | none |
+| frozen (one frame held) | 128.06 | 235.00 | 0.00 | 0.00 | frozen:block |
+| moving (testsrc2) | 126.23..128.14 | 235.00..236.00 | 3.87..6.36 | 29.96..45.76 | none |
+| moving, slow zoom (mandelbrot) | 133.69..142.60 | 211.00..213.00 | 7.69..12.28 | 31.80..42.41 | none |
+| black (colour 0,0,0) | 0.00 | 0.00 | 0.00 | 0.00 | black:block frozen:block |
+| almost black (colour 8,8,8) | 6.56 | 7.00 | 0.00 | 0.00 | black:block frozen:block |
+| black with noise (ffmpeg noise 20) | 0.93..0.96 | 6.00 | 1.00..1.02 | 1.15..1.23 | black:block |
+| black with heavy noise (ffmpeg noise 40) | 3.88..3.96 | 14.00..15.00 | 2.79..2.85 | 3.16..3.26 | black:block |
+| black with heavy noise (ffmpeg noise 80) | 13.01..13.18 | 33.00..35.00 | 6.35..6.49 | 7.13..7.47 | none |
+| dark texture only, 5% brightness, nothing lit | 2.97..2.97 | 7.00 | 0.00..0.00 | 0.00..0.01 | black:block frozen:block |
+| dark texture only, 10% brightness, nothing lit | 8.65..8.65 | 15.00 | 0.00..0.00 | 0.00..0.01 | black:block frozen:block |
+| dark texture only, 15% brightness, nothing lit | 14.16..14.16 | 23.00 | 0.00..0.00 | 0.00..0.03 | black:block frozen:block |
+| dark scene, 10% brightness, a lit thing (5%) moving | 10.66..10.66 | 53.00..54.00 | 0.75..0.75 | 10.04..10.14 | none |
+| dark scene, 10% brightness, a lit thing (0.5%) moving | 8.85..8.86 | 47.00..54.00 | 0.24..0.24 | 4.49..8.95 | none |
+| dark scene, 10% brightness, a lit thing (0.1%) moving | 8.68..8.69 | 25.00..32.00 | 0.08..0.08 | 2.11..3.29 | black:block |
+| night: 1 bright light on a very dark picture, a lit thing (2%) moving | 5.04..5.05 | 105.00..106.00 | 1.19..1.19 | 20.60..29.53 | none |
+| night: 5 bright lights on a very dark picture, a lit thing (2%) moving | 5.21..5.22 | 105.00..107.00 | 1.19..1.19 | 20.60..29.52 | none |
+| night: 30 bright lights on a very dark picture, a lit thing (2%) moving | 6.29..6.30 | 227.00 | 1.19..1.19 | 20.60..29.52 | none |
 
 ## C. Sound level of the sound track: AAC clips made with ffmpeg, decoded to 32-bit float, judged by checkClip (advice clip_silent)
 

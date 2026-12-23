@@ -111,3 +111,35 @@ test('geometry helpers: wall crossing, inside test and projection', () => {
   const p = project(s, [1, 0, -2]); assert.ok(Math.abs(p.x - 0.5 * 36 / 18 * 0.5 * 2 / 2) < 10); assert.equal(p.depth, 2);
   assert.ok(Math.abs(p.x - 1) < 1e-9);                                          // 1 m right at 2 m with 36 mm on 36 mm sensor: at the edge
 });
+
+// MEASURED (docs/threshold-measurements.md, "Frozen and black: the method"): this older check sampled only the middle of the body, so a close-up on the head read as nobody in frame.
+// It now tests the head, middle and knees (BODY_POINTS), the same as src/shotchecks.mjs.
+test('a close-up on the head (85 mm, 3.4 m away) is not called off camera or unseen, for a moving or a still person', () => {
+  const closeUp = () => shootWith([kf(0, [0, 1.6, 3.4], [0, 1.55, 0], 85), kf(10, [0, 1.6, 3.4], [0, 1.55, 0], 85)]);
+  const walker = closeUp(), id = person(walker, [-0.3, 0]);
+  walker.apply(P.addWaypointOps(walker.getWorld(), id, [-0.3, 0])); walker.apply(P.addWaypointOps(walker.getWorld(), id, [0.3, 0]));
+  assert.deepEqual(checkShots(walker.getWorld()), []);
+  const still = closeUp(); person(still, [0, 0]);
+  assert.deepEqual(checkShots(still.getWorld()), []);
+});
+test('a close-up on the knees counts too, and a camera aimed away from the person still blocks as unseen', () => {
+  const knees = shootWith([kf(0, [0, 0.5, 3.4], [0, 0.4, 0], 85), kf(10, [0, 0.5, 3.4], [0, 0.4, 0], 85)]);
+  const k = person(knees, [-0.3, 0]);
+  knees.apply(P.addWaypointOps(knees.getWorld(), k, [-0.3, 0])); knees.apply(P.addWaypointOps(knees.getWorld(), k, [0.3, 0]));
+  assert.deepEqual(checkShots(knees.getWorld()), []);
+  const away = shootWith([kf(0, [0, 1.6, 8], [0, 1.6, 50]), kf(10, [0, 1.6, 8], [0, 1.6, 50])]);
+  const a = person(away, [0, 0]);
+  away.apply(P.addWaypointOps(away.getWorld(), a, [0, 0])); away.apply(P.addWaypointOps(away.getWorld(), a, [1, 0]));
+  const r = checkShots(away.getWorld());
+  assert.deepEqual(codes(r), ['action_not_covered']); assert.match(r[0].message, /no camera ever sees it/);
+});
+test('a person whose head, middle and knees are all out of the picture (camera aimed at the sky) is not in frame', () => {
+  const sky = shootWith([kf(0, [0, 1.6, 8], [0, 60, 20]), kf(10, [0, 1.6, 8], [0, 60, 20])]);
+  const id = person(sky, [0, 0]);
+  sky.apply(P.addWaypointOps(sky.getWorld(), id, [0, 0])); sky.apply(P.addWaypointOps(sky.getWorld(), id, [1, 0]));
+  assert.deepEqual(codes(checkShots(sky.getWorld())), ['action_not_covered']);
+});
+test('both checks share one list of body points: head, middle, knees', async () => {
+  const a = await import('../src/shotcheck.mjs');
+  assert.deepEqual(a.BODY_POINTS, [0.9, 0.5, 0.25]);
+});

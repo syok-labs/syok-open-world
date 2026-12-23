@@ -6,7 +6,8 @@
 // is untouched and is only ASKED here, so a file it would refuse is reported, never let through.
 // The numbers in LIMITS are STARTING VALUES from common practice: tighten them, never loosen them to make a clip pass. They were measured against real H.264 clips made with ffmpeg
 // (docs/threshold-measurements.md, pinned by test/threshold-measurements.test.mjs): none was changed. No clip made by a real video model was available, so the black and frozen limits
-// are still unproven on that kind of footage; the document lists the cases to look at first.
+// are still unproven on that kind of footage; the document lists the cases to look at first. The two false alarms it found (a still scene with a small moving thing read frozen; a dark scene with a lit thing read black)
+// were fixed by the METHOD, not by a number: the frozen rule also looks at the largest change in any one block and the black rule also looks at the brightest 0.1% of the picture.
 import { checkStage } from './clipupload.mjs';
 import { shotsOf, cuesInShot } from './soundshots.mjs';
 
@@ -30,6 +31,11 @@ export const RULES = Object.freeze(['clip_file', 'clip_length', 'clip_size', 'cl
 export const ADVICE_RULES = Object.freeze(['clip_silent']);
 export const SILENT_PEAK_DB = -60;   // loudest point of the sound, in dB below the loudest possible (dBFS); at or under this the sound track counts as silent ...
 export const SILENT_RMS_DB = -70;    // ... and so does one whose average level is at or under this (a steady faint hiss has a peak about 12 dB over its average and would slip past the peak alone)
+// Added after measuring (docs/threshold-measurements.md, "Frozen and black: the method"). They are separate constants because LIMITS is pinned by a test, and none of the LIMITS numbers moved.
+export const FROZEN_LOCAL_DIFF = 1.5;     // a pair of frames is "the same picture" only if the mean change is at or under frozenDiff AND no one block of the picture changed by more than this on average
+export const BLACK_BRIGHT_PERCENTILE = 0.999;   // a frame is not black if the brightest 0.1% of its pixels ...
+export const BLACK_BRIGHT_LUMA = 32;      // ... are brighter than this (twice blackLuma): a dark scene with something lit in it, as opposed to a failed black clip
+export const FROZEN_GRID = 8;          // frames are cut into this many blocks across and down to find the largest local change
 export const DB_FLOOR = -120;        // what digital silence (all zeros) is reported as, so the number can be shown and compared
 export const SAMPLES = 8, MAX_SAMPLES = 16, MAX_SIDE = 160;   // frames sampled per clip, and the longest side they are drawn at (small on purpose)
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -70,6 +76,32 @@ export function lumaOf(frame) {
   const d = frame.data, n = frame.width * frame.height; let sum = 0;
   for (let i = 0; i < n; i++) sum += 0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2];
   return sum / n;
+}
+// Brightness (0..255, rounded) that this share of the frame's pixels is at or under: lumaPercentile(frame, 0.99) is the brightness of the brightest 1% of the picture. null when the frame is unusable.
+export function lumaPercentile(frame, p) {
+  if (!frame || !frame.data || !isNum(frame.width) || !isNum(frame.height) || frame.data.length < frame.width * frame.height * 4 || frame.width * frame.height <= 0 || !isNum(p)) return null;
+  const d = frame.data, n = frame.width * frame.height, hist = new Uint32Array(256);
+  for (let i = 0; i < n; i++) hist[Math.min(255, Math.max(0, Math.round(0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2])))]++;
+  const need = Math.min(1, Math.max(0, p)) * n; let acc = 0;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= need) return v; }
+  return 255;
+}
+// Largest change in any one region: the frame is cut into grid x grid blocks and this is the highest MEAN absolute brightness difference of one block (0..255), or null when the
+// frames cannot be compared. A small bright thing moving across a still picture barely moves the mean of the whole frame, but it moves the mean of the blocks it crosses.
+export function frameLocalDiff(a, b, grid = FROZEN_GRID) {
+  if (!a || !b || a.width !== b.width || a.height !== b.height || !a.data || !b.data) return null;
+  const w = a.width, h = a.height, n = w * h; if (!(n > 0) || a.data.length < n * 4 || b.data.length < n * 4) return null;
+  const g = Math.max(1, Math.floor(grid)), sums = new Float64Array(g * g), counts = new Uint32Array(g * g);
+  for (let y = 0; y < h; y++) {
+    const by = Math.min(g - 1, Math.floor((y * g) / h));
+    for (let x = 0; x < w; x++) {
+      const j = (y * w + x) * 4, k = by * g + Math.min(g - 1, Math.floor((x * g) / w));
+      sums[k] += Math.abs((0.2126 * a.data[j] + 0.7152 * a.data[j + 1] + 0.0722 * a.data[j + 2]) - (0.2126 * b.data[j] + 0.7152 * b.data[j + 1] + 0.0722 * b.data[j + 2]));
+      counts[k]++;
+    }
+  }
+  let best = 0; for (let k = 0; k < g * g; k++) if (counts[k] > 0) best = Math.max(best, sums[k] / counts[k]);
+  return best;
 }
 // Mean absolute brightness difference between two frames of the same size, 0..255, or null when they cannot be compared.
 export function frameDiff(a, b) {
@@ -154,18 +186,20 @@ export function checkClip({ clip, expected: want, limits = {} } = {}) {
   // picture content: black and frozen frames
   const frames = Array.isArray(clip.frames) ? clip.frames : [];
   const lumas = frames.map(lumaOf).filter((v) => v !== null);
+  // a frame is black when it is dark on average AND even its brightest 0.1% is dim: a night scene with lights or a dark scene with a lit thing is dark but visible (measured, see BLACK_BRIGHT_LUMA)
+  const isBlack = (f) => { const m = lumaOf(f); return m !== null && m <= L.blackLuma && (lumaPercentile(f, BLACK_BRIGHT_PERCENTILE) ?? 0) <= BLACK_BRIGHT_LUMA; };
   if (lumas.length === 0) {
     out.push(res('clip_black', false, 'No frames could be read from this clip, so black frames could not be checked.', 'warn'));
     out.push(res('clip_frozen', false, 'No frames could be read from this clip, so frozen frames could not be checked.', 'warn'));
   } else {
-    const black = lumas.filter((v) => v <= L.blackLuma).length, bf = black / lumas.length;
+    const black = frames.filter(isBlack).length, bf = black / lumas.length;
     if (bf >= L.blackBlockFraction) out.push(res('clip_black', false, `${black} of ${lumas.length} sampled frames are black. The clip is empty or failed. Retake it.`, 'block'));
     else if (bf >= L.blackWarnFraction) out.push(res('clip_black', false, `${black} of ${lumas.length} sampled frames are black. Most of the clip is dark: look at it before using it.`, 'warn'));
     else out.push(res('clip_black', true, black ? `${black} of ${lumas.length} sampled frames are black, so most of the clip has a picture.` : `None of the ${lumas.length} sampled frames is black.`));
-    const diffs = []; for (let i = 0; i + 1 < frames.length; i++) { const d = frameDiff(frames[i], frames[i + 1]); if (d !== null) diffs.push(d); }
+    const diffs = []; for (let i = 0; i + 1 < frames.length; i++) { const d = frameDiff(frames[i], frames[i + 1]); if (d !== null) diffs.push({ mean: d, local: frameLocalDiff(frames[i], frames[i + 1]) ?? d }); }
     if (diffs.length === 0) out.push(res('clip_frozen', false, 'Too few comparable frames to tell whether the picture moves.', 'warn'));
     else {
-      const same = diffs.filter((d) => d <= L.frozenDiff).length, sf = same / diffs.length;
+      const same = diffs.filter((d) => d.mean <= L.frozenDiff && d.local <= FROZEN_LOCAL_DIFF).length, sf = same / diffs.length;
       if (sf >= L.frozenBlockFraction) out.push(res('clip_frozen', false, 'Every sampled frame is the same picture: the clip looks frozen. Retake it.', 'block'));
       else if (sf >= L.frozenWarnFraction) out.push(res('clip_frozen', false, `${same} of ${diffs.length} neighbouring sampled frames are the same picture: part of the clip looks frozen.`, 'warn'));
       else out.push(res('clip_frozen', true, 'The picture changes from frame to frame, so it is not frozen.'));

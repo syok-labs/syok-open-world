@@ -7,7 +7,7 @@
 // bad shots (docs/threshold-measurements.md, pinned by test/threshold-measurements.test.mjs): every number was kept; only HOW the subject is tested for being in frame changed (see BODY_POINTS).
 import { sampleCamera } from './shoot.mjs';
 import { ENGINES, DEFAULT_ENGINE } from './film.mjs';
-import { buildingsOf, pointInBuilding, segmentCrossesWall, project, SUBJECT_HEIGHT } from './shotcheck.mjs';
+import { buildingsOf, pointInBuilding, segmentCrossesWall, project, SUBJECT_HEIGHT, BODY_POINTS } from './shotcheck.mjs';
 import { buildKind } from './kinds.mjs';
 import { FURNITURE_KINDS } from './interiors.mjs';
 import { buildCastPlan, poseAt } from './editor/shoot-panel.mjs';
@@ -36,7 +36,6 @@ export const PASSABLE_KINDS = Object.freeze(['gazebo', 'bus_stop', 'swing_set', 
 export const SOLID_KINDS = Object.freeze(['tree', 'rock', 'car', 'boat', 'tent', 'container', 'wall', 'column', 'bush', 'bench', 'lamp_post', ...EXTRA_SOLID, ...FURNITURE_KINDS]);
 export const RULES = Object.freeze(['camera_inside_solid', 'path_through_geometry', 'subject_in_frame', 'shot_length', 'lens_range', 'cut_jump', 'camera_speed']);
 const STEP = 0.1, MAX_SAMPLES = 600;
-const BODY_POINTS = [0.9, 0.5, 0.25];   // fractions of a subject's height tested for being in frame
 const r1 = (v) => Math.round(v * 10) / 10;
 const res = (rule, ok, message, severity = 'warn') => ({ ok, rule, message, severity });
 

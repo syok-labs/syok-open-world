@@ -13,6 +13,7 @@ import { buildCastPlan, poseAt } from './editor/shoot-panel.mjs';
 export const BUILDING_KINDS = ['house', 'shop', 'warehouse', 'tower', 'lighthouse'];
 export const MIN_SUBJECT_FRACTION = 0.05;   // a subject shorter than 5% of the frame height is "too small"
 export const SUBJECT_HEIGHT = { person: 1.7, vehicle: 1.5, crowd: 1.7 };   // metres at scale 1
+export const BODY_POINTS = [0.9, 0.5, 0.25];   // fractions of a subject's height tested for being in frame: head, middle, knees (shared with ./shotchecks.mjs)
 const MAX_SAMPLES_PER_CUT = 2000;
 const r1 = (v) => Math.round(v * 10) / 10;
 
@@ -106,6 +107,12 @@ export function project(s, point) {
   return { depth, x: (dot(d, right) * s.focalLength) / depth / halfW, y: (dot(d, up) * s.focalLength) / depth / halfH };
 }
 const inFrame = (pr) => !!pr && Math.abs(pr.x) <= 1 && Math.abs(pr.y) <= 1;
+// The first of the subject's head, middle and knees (BODY_POINTS) that is in frame for this camera sample: its projection, or null when none is. base = [x, y, z] of the feet, h = height in metres.
+// MEASURED (docs/threshold-measurements.md): testing only the middle of the body called a close-up on the head "not in frame" at all.
+export function bodyInFrame(s, base, h) {
+  for (const f of BODY_POINTS) { const pr = project(s, [base[0], base[1] + h * f, base[2]]); if (inFrame(pr)) return pr; }
+  return null;
+}
 
 const list = (ids) => ids.join(', ');
 const secs = (a, b) => (b - a < 0.05 ? `${r1(a)} s` : `${r1(a)} s to ${r1(b)} s`);
@@ -149,9 +156,8 @@ export function checkShots(world) {
     const gaps = []; let gap = null;
     for (const s of S) {
       if (s.last) continue;
-      const p = poseAt(m, s.t).position, mid = [p[0], p[1] + h / 2, p[2]];
-      const pr = project(s, mid);
-      const visible = inFrame(pr);
+      const pr = bodyInFrame(s, poseAt(m, s.t).position, h);
+      const visible = !!pr;
       if (visible) {
         seen++;
         const frac = (h * s.focalLength) / (pr.depth * s.sensorHeight);
