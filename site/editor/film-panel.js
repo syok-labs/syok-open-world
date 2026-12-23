@@ -7,7 +7,7 @@
 // page's own signed-in bridge to the owner's router: the panel never sees or stores a key or token), at most 2 times per session.
 // Shot states (state, engine, prompt text, number of drafts) are kept on this device through the same storage as Save (app.keepGet / keepPut / keepRemove), checked on read by ./src/film.mjs, and cleared when the world is replaced by a different one. Clip links, keys and tokens are never kept.
 // Mounts into <div id="film-panel">.
-import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, KEEP_NAME, worldKey, serializeShots, applyKept, keptIsFor, ENGINES, ENGINE_IDS, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL } from './src/film.mjs';
+import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, takeRows, setPick, KEEP_NAME, worldKey, serializeShots, applyKept, keptIsFor, ENGINES, ENGINE_IDS, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL } from './src/film.mjs';
 import { SEND_ENGINE, MAX_SENDS_PER_SESSION, POLL_MS, sendProblems, buildSendRequest, confirmSummary, createGate, createTask, applyPoll, applyPollError, cancelTask, isTerminal, addResult, resultKey, buildStartCall, buildPollCall, parseStart, parsePoll } from './src/filmsend.mjs';
 import { checkStage, buildStageCall, parseStage, stageErrorMessage, safeName, DEFAULT_NAME } from './src/clipupload.mjs';
 
@@ -69,11 +69,12 @@ export function mountFilmPanel({ app, say }) {
     el('div', { className: 'bar' }, upload), uploadNote,
     el('div', { className: 'bar' }, el('label', { textContent: 'Public link to the clip ' }, clipLink), review),
     confirmBox, el('div', { className: 'bar' }, stopBtn), taskNote, resultNote, el('div', { className: 'bar' }, playBtn), resultVideo);
+  const takesList = el('ul', { id: 'film-takes', className: 'shoot-list' }); takesList.setAttribute('aria-label', 'Takes of this shot');
   const out = el('pre', { id: 'film-package', className: 'note', hidden: true, tabIndex: 0 });
   const detail = el('div', { id: 'film-detail' },
     el('div', { className: 'bar' }, el('label', { textContent: 'Engine ' }, engine), el('label', { textContent: 'Retakes you expect ' }, retakeCount)),
     el('label', { textContent: 'Prompt text ' }, prompt), estimate,
-    el('div', { className: 'bar' }, make, approve, retake, drop, send), missing, sendBox, out);
+    el('div', { className: 'bar' }, make, approve, retake, drop, send), missing, takesList, sendBox, out);
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Film: shots to finished video' }),
     el('p', { className: 'note', textContent: 'One shot per camera. Make draft only builds the package that would be sent. Sending is built for the Alibaba route only, needs your confirmation first, and is limited to 2 sends per session.' }),
     list, detail, sizes, status));
@@ -111,10 +112,25 @@ export function mountFilmPanel({ app, say }) {
       estimate.textContent = `${e.allowed ? `${usd(e.lowUsd)} to ${usd(e.highUsd)}` : 'Not possible with this engine'} for ${e.billedSeconds} s of drafts (${ESTIMATE_LABEL}). ${e.notes.slice(1).join(' ')}`;
       estimate.dataset.label = e.label;
     } catch (err) { estimate.textContent = err.message; }
+    drawTakes(s);
     drawSend(s);
     out.hidden = !pkg || pkg.shotId !== s.id;
     if (!out.hidden) out.textContent = JSON.stringify(pkg, null, 2);
   }
+  // ---- earlier takes: draft number, engine, prompt, status, and the owner's pick (kept with the shot states on this device) ----
+  function drawTakes(s) {
+    const rows = takeRows(s);
+    takesList.replaceChildren(...rows.map((t) => {
+      const b = btn(`film-pick-${t.n}`, t.picked ? 'Picked (press to clear)' : 'Mark as pick'); b.dataset.n = String(t.n); b.setAttribute('aria-pressed', String(t.picked));
+      const li = el('li', { className: 'bar' }, el('span', { textContent: `Take ${t.n}: ${ENGINES[t.engine]?.name ?? t.engine}, ${t.status}${t.prompt ? `, "${t.prompt.slice(0, 60)}"` : ''}${t.picked ? ' (pick)' : ''}` }), b);
+      li.dataset.n = String(t.n); li.dataset.picked = String(t.picked); return li;
+    }));
+    if (!rows.length) takesList.append(el('li', { className: 'note', textContent: 'No takes yet.' }));
+  }
+  takesList.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-n]'), s = cur(); if (!b || !s) return;
+    try { const n = Number(b.dataset.n); replace(setPick(s, s.pick === n ? null : n)); draw(); } catch (err) { tell(false, err.message); }
+  });
   // ---- Send to engine (Alibaba route only) ----
   const unstage = () => { staged = null; gate.unstage(); confirmCheck.checked = false; confirmBox.hidden = true; };
   const active = () => task && !isTerminal(task);
