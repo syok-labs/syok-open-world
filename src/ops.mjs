@@ -7,6 +7,7 @@ import { makeCastMember } from './cast.mjs';
 import { FACE_DEFAULTS, FACE_FIELDS, makeFace, validateFace } from './face.mjs';
 import { createCamera, addKeyframe, MAX_DURATION, MAX_FPS } from './shoot.mjs';
 import { createTerrain, applyBrush, checkBrush, validateTerrain, TERRAIN_ID, TERRAIN_KIND } from './terrain.mjs';
+import { validateSoundItem, MAX_CUES } from './soundplan.mjs';
 import { checkExtrusion, checkRibbon, EXTRUSION_KIND, RIBBON_KIND } from './mapitems.mjs';
 import { CREDIT_SOURCES, checkCreditCovers } from './mapplan.mjs';
 
@@ -48,6 +49,23 @@ const OPS = {
   terrain_create: (o) => [o.size, o.cell, o.seed, o.amplitude].every((v) => v === undefined || Number.isFinite(v)),
   terrain_brush: (o) => !checkBrush(o),
 };
+// Sound cues (soundplan.mjs): set_sound is INTERNAL like load_map (not in OP_NAMES, so the words feature never offers it; the Sound panel applies it). It replaces ALL sound items of the events layer with the given list (one op = one Undo step).
+const SOUND_FIELDS = ['id', 'kind', 'cast', 'text', 't', 'voice', 'mood', 'start', 'end', 'what'];
+const checkSetSound = (o) => {
+  if (!Array.isArray(o.items)) return 'set_sound needs items (a list of sound cues)';
+  if (o.items.length > MAX_CUES) return `set_sound takes at most ${MAX_CUES} cues`;
+  const seen = new Set();
+  for (const it of o.items) {
+    if (!it || typeof it !== 'object' || !isStr(it.id) || !it.id) return 'every sound cue needs an id';
+    if (seen.has(it.id)) return `two sound cues share the id "${it.id}"`;
+    seen.add(it.id);
+    if (!['sound_dialogue', 'sound_music', 'sound_ambience'].includes(it.kind)) return `cue "${it.id}": kind must be sound_dialogue, sound_music or sound_ambience`;
+    const u = Object.keys(it).find((k) => !SOUND_FIELDS.includes(k)); if (u) return `cue "${it.id}": unknown field "${u}"`;
+    const e = validateSoundItem(it); if (e) return `cue "${it.id}": ${e}`;
+  }
+  return unknownMsg(o, ['items']) || true;
+};
+const INTERNAL_OPS = { load_map: checkLoadMap, set_sound: checkSetSound };
 // Cast and shoot operations (cast.mjs, shoot.mjs). Fields are whitelisted; values are validated by those modules when applied.
 const CAST_FIELDS = ['kind', 'label', 'position', 'heading', 'scale', 'name', 'count'];
 const CAMERA_FIELDS = ['name', 'focalLength', 'sensorWidth', 'aspect', 'aperture', 'near', 'far', 'interpolation'];
@@ -119,7 +137,7 @@ function checkLoadMap(o) {
   }
   return null;
 }
-const INTERNAL_OPS = { load_map: checkLoadMap };
+
 
 // opts.strictKinds: add_item must use a kind from kinds.mjs (or an alias). The model-facing loop (words.mjs) sets it;
 // the editor keeps legacy free-form kinds working. add_item with params always requires a known kind.
@@ -215,6 +233,12 @@ export function applyOperations(world, ops, opts = {}) {
         const { kind, label, position, ...cam } = items[at];
         items[at] = cameraItem(tryMake(i, () => addKeyframe(cam, key)), label);
       }
+      continue;
+    }
+    if (o.op === 'set_sound') {
+      const ev = w.layers.events, keep = ev.items.filter((x) => !(typeof x.kind === 'string' && x.kind.startsWith('sound_')));
+      for (const it of o.items) if (keep.some((x) => x.id === it.id)) throw new Error(`operation ${i}: id "${it.id}" exists`);
+      ev.items = [...keep, ...o.items.map((it) => ({ ...it, label: 'hand_made', position: [0, 0, 0] }))];
       continue;
     }
     if (o.op === 'set_cut_list') {

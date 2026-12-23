@@ -2,6 +2,7 @@ import { checkSky } from './sky.mjs';
 import { validateCastMember, CAST_KINDS } from './cast.mjs';
 import { validateCamera, createShoot, MAX_DURATION, MAX_FPS } from './shoot.mjs';
 import { checkMapCredits } from './geo.mjs';
+import { validateSoundItem } from './soundplan.mjs';
 import { checkMapItem } from './mapitems.mjs';
 // cast.mjs, shoot.mjs and geo.mjs import from this file too; they only use LAYERS/LABELS inside functions, so the cycle is safe.
 // World file format: one open JSON file, five layers, every layer labelled.
@@ -36,11 +37,19 @@ export function validateWorld(w) {
       if (!LABELS.includes(it.label ?? layer.label)) errors.push(`item "${it.id}" has an unknown label`);
     }
   }
-  errors.push(...checkCastLayer(w.layers.cast), ...checkShootLayer(w.layers.shoot), ...checkMapLayers(w.layers));
+  errors.push(...checkCastLayer(w.layers.cast), ...checkShootLayer(w.layers.shoot), ...checkMapLayers(w.layers), ...checkSoundItems(w.layers.events));
   errors.push(...checkMapCredits(w).filter((e) => !errors.includes(e)));
   if (w.sky !== undefined) { const se = checkSky(w.sky); if (se) errors.push(se); }
   for (const k of Object.keys(w.layers)) if (!LAYERS.includes(k)) errors.push(`unknown layer "${k}"`);
   return errors;
+}
+
+// Events layer: items of kind sound_dialogue / sound_music / sound_ambience must be well formed (soundplan.mjs). Other kinds are left alone.
+function checkSoundItems(layer) {
+  const out = [];
+  if (!layer || !Array.isArray(layer.items)) return out;
+  for (const it of layer.items) { const e = it && typeof it.kind === 'string' && it.kind.startsWith('sound_') ? validateSoundItem(it) : null; if (e) out.push(`events item "${it.id}": ${e}`); }
+  return out;
 }
 
 // Map items (kind extrusion or ribbon, src/mapitems.mjs) must be well formed wherever they are. Other kinds are left alone.

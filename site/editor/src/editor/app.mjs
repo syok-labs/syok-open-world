@@ -116,6 +116,13 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       emit(true);
       return { ok: true, message: `Loaded ${n} buildings and ${r} road pieces${op.terrain ? ' with terrain' : ' on flat ground'}. Undo takes it back.` };
     },
+    // ---- sound cues (src/soundshots.mjs builds the operation; site/editor/sound-panel.js edits). ONE undo step. Text cues only: no audio is made. ----
+    setSound(op) {
+      if (!op || op.op !== 'set_sound') return { ok: false, message: 'Could not do that: this is not a sound change.' };
+      try { store.apply([op], { internal: true }); } catch (e) { return fail(e); }
+      emit(true);
+      return { ok: true, message: `Saved ${op.items.length} sound cue${op.items.length === 1 ? '' : 's'}. Undo takes it back.` };
+    },
     // The credit lines saved in the world (map data licences), for the status line.
     credits: () => collectCredits(store.getWorld()),
     beginGroup: () => store.beginGroup(),

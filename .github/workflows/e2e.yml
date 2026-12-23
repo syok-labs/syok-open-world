@@ -63,6 +63,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node film.mjs
+      - name: Run Sound panel e2e (text cues per shot, Save as one undo step, Save/Load round trip, says audio is not wired, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node sound.mjs
       - name: Run Film send e2e (Alibaba route, fake bridge and fake local router, confirm step, 2-send limit, no real host; software GL)
         working-directory: test/e2e
         env:
