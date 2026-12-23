@@ -310,7 +310,7 @@ test('the Film panel is wired in: mount point, editor.js mounts it, it imports o
   assert.deepEqual(specs, ['./src/film.mjs', './src/filmsend.mjs', './src/shotchecks.mjs', './src/clipupload.mjs']);
   assert.ok(existsSync(new URL('editor/src/film.mjs', dir)));
   assert.match(js, /'film-send', 'Send to engine', \{ disabled: true \}/);
-  assert.ok(existsSync(new URL('editor/src/filmsend.mjs', dir)) && existsSync(new URL('editor/src/filmsend-alibaba.mjs', dir)));
+  assert.ok(existsSync(new URL('editor/src/filmsend.mjs', dir)) && existsSync(new URL('editor/src/filmsend-alibaba.mjs', dir)) && existsSync(new URL('editor/src/videoedit.mjs', dir)));
   assert.ok(!/three|fetch|XMLHttpRequest|WebSocket|import\s*\(/.test(js.replace(/\/\/.*$/gm, '')), 'film-panel.js: no three.js, no network');
   assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|importScripts|sendBeacon)\b|import\s*\(/.test(read('editor/src/film.mjs')));
 });
@@ -320,7 +320,7 @@ test('Film send: the panel reaches the router only through the page bridge, stor
   assert.equal((js.match(/\bbridge\(\)\.api\(|\bb\.api\(/g) || []).length, 3, 'exactly three bridge calls: start, poll and the clip upload');
   assert.ok(!/localStorage|document\.cookie|Authorization|authHeader|accessToken|Bearer/.test(js), 'no token handling in the panel');
   assert.deepEqual([...js.matchAll(/(?:sessionStorage)\.(\w+)\(([^,)]*)/g)].map((m) => m[1] + ' ' + m[2]), ['getItem USED_KEY', 'setItem USED_KEY']);
-  for (const f of ['editor/src/filmsend.mjs', 'editor/src/filmsend-alibaba.mjs']) assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|localStorage|sessionStorage)\b|import\s*\(/.test(read(f).replace(/\/\/.*$/gm, '')), f);
+  for (const f of ['editor/src/filmsend.mjs', 'editor/src/filmsend-alibaba.mjs', 'editor/src/videoedit.mjs']) assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|localStorage|sessionStorage)\b|import\s*\(/.test(read(f).replace(/\/\/.*$/gm, '')), f);
   // the draft contract (route paths) appears in the adapter only
   for (const f of ['editor/film-panel.js', 'editor/src/filmsend.mjs']) assert.ok(!/\/v1\//.test(read(f)), f + ' must not name a router path');
   assert.match(read('editor/src/filmsend-alibaba.mjs'), /START_PATH = '\/v1\/qwen\/repaint'/);

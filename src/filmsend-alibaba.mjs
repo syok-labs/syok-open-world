@@ -8,7 +8,13 @@ export const pollPath = (taskId) => `/v1/qwen/video/${taskId}`;
 export const TASK_ID_RE = /^[\w-]{8,64}$/;   // the router refuses anything else, so the page checks it before building a path
 
 // req: { videoUrl, prompt, control, strength, refImageUrl?, seconds? } -> { path, init }. init has no headers: the bridge adds them.
+// req.sendEngine 'videoedit' (wan2.7-videoedit): the body carries engine + resolution + seconds and NO control/strength (the model has none). Anything else is the original vace body, unchanged.
 export function buildStartCall(req) {
+  if (req.sendEngine === 'videoedit') {
+    const b = { engine: 'videoedit', videoUrl: req.videoUrl, prompt: req.prompt, resolution: req.resolution };
+    if (req.seconds !== undefined) b.seconds = req.seconds;
+    return { path: START_PATH, init: { method: 'POST', body: JSON.stringify(b) } };
+  }
   const body = { videoUrl: req.videoUrl, prompt: req.prompt, control: req.control, strength: req.strength };
   if (req.refImageUrl) body.refImageUrl = req.refImageUrl;
   if (req.seconds !== undefined) body.seconds = req.seconds;

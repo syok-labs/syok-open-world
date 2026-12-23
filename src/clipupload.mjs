@@ -67,9 +67,10 @@ export const STAGE_HOURS = 48;
 export const STAGE_TYPES = Object.freeze(['video/mp4', 'video/webm']);
 
 // clip: { type, bytes, head? }. Returns '' when fine, else one plain sentence.
-export function checkStage(clip) {
+export function checkStage(clip, engine = 'vace') {
   if (!clip || typeof clip !== 'object') return 'There is no recorded clip yet. Record one first, or paste a link instead.';
-  if (!STAGE_TYPES.includes(clip.type)) return 'The clip must be an MP4 or WebM video.';
+  if (engine === 'videoedit') { if (!['video/mp4', 'video/quicktime'].includes(clip.type)) return 'wan2.7-videoedit takes an MP4 or MOV clip. This recording is not one of those, so paste a link to an MP4 or MOV instead.'; }
+  else if (!STAGE_TYPES.includes(clip.type)) return 'The clip must be an MP4 or WebM video.';
   if (!Number.isFinite(clip.bytes) || clip.bytes <= 0) return 'The clip is empty.';
   if (clip.bytes > MAX_STAGE_BYTES) return `The clip is ${(clip.bytes / 1048576).toFixed(1)} MB; Alibaba's temporary storage takes at most ${MAX_STAGE_BYTES / 1048576} MB. Record a shorter or smaller clip.`;
   if (clip.head !== undefined && clip.type === 'video/mp4') {
@@ -79,11 +80,13 @@ export function checkStage(clip) {
   return '';
 }
 // -> { path, init } for bridge.api(path, init): the file itself is the body; the Content-Type header replaces the bridge's JSON default.
-export function buildStageCall({ blob } = {}) {
+// engine 'videoedit' adds ?engine=videoedit (the router stages it for wan2.7-videoedit); the default 'vace' call is unchanged.
+export function buildStageCall({ blob, engine = 'vace' } = {}) {
+  if (engine !== 'vace' && engine !== 'videoedit') throw new Error(`unknown send engine "${engine}"`);
   const bytes = blob && Number.isFinite(blob.size) ? blob.size : NaN;
-  const bad = checkStage({ type: blob && blob.type, bytes });
+  const bad = checkStage({ type: blob && blob.type, bytes }, engine);
   if (bad) throw new Error(bad);
-  return { path: STAGE_PATH, init: { method: 'POST', body: blob, headers: { 'Content-Type': blob.type } } };
+  return { path: engine === 'videoedit' ? `${STAGE_PATH}?engine=videoedit` : STAGE_PATH, init: { method: 'POST', body: blob, headers: { 'Content-Type': blob.type } } };
 }
 // Reads the answer (a url that starts with the oss scheme, and expiresHours) -> { url, expiresHours }. Throws a plain sentence when there is no usable link.
 export function parseStage(answer) {
