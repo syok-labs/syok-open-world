@@ -112,3 +112,30 @@ export function toFCPXML(shoot, opts = {}) {
   L.push('          </spine>', '        </sequence>', '      </project>', '    </event>', '  </library>', '</fcpxml>', '');
   return L.join('\n');
 }
+
+// ---------- download files (the browser layer only wraps these in a Blob) ----------
+// File names use letters, digits, space, dot, hyphen and underscore only.
+export const EDIT_FORMATS = Object.freeze([
+  Object.freeze({ id: 'edl', label: 'EDL', ext: 'edl', mime: 'text/plain' }),
+  Object.freeze({ id: 'otio', label: 'OTIO', ext: 'otio', mime: 'application/json' }),
+  Object.freeze({ id: 'fcpxml', label: 'Final Cut XML', ext: 'fcpxml', mime: 'application/xml' })
+]);
+export function editFileName(title, ext) {
+  if (!EDIT_FORMATS.some((f) => f.ext === ext)) throw new Error('unknown edit file type');
+  const base = String(title ?? '').replace(/[^A-Za-z0-9 ._-]/g, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '').slice(0, MAX_EDIT_NAME).trim();
+  return `${base || 'Syok Open World cut'}.${ext}`;
+}
+// Takes list for editClips: every cut of a camera in droppedCameras is marked not kept.
+export function keptTakes(shoot, droppedCameras = []) {
+  if (!shoot || !Array.isArray(shoot.cuts)) throw new Error('shoot must come from createShoot');
+  const gone = new Set(droppedCameras);
+  return shoot.cuts.map((c, i) => ({ cut: i, kept: !gone.has(c.camera) }));
+}
+export function keptCutCount(shoot, droppedCameras = []) { return keptTakes(shoot, droppedCameras).filter((t) => t.kept).length; }
+export function buildEditFile(shoot, formatId, { droppedCameras = [], title = 'Syok Open World cut' } = {}) {
+  const f = EDIT_FORMATS.find((x) => x.id === formatId);
+  if (!f) throw new Error('unknown edit format');
+  const opts = { takes: keptTakes(shoot, droppedCameras), title };
+  const text = formatId === 'edl' ? toEDL(shoot, opts) : formatId === 'otio' ? toOTIOString(shoot, opts) : toFCPXML(shoot, opts);
+  return { filename: editFileName(title, f.ext), mime: f.mime, text };
+}
