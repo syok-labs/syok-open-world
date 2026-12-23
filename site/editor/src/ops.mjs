@@ -8,6 +8,7 @@ import { FACE_DEFAULTS, FACE_FIELDS, makeFace, validateFace } from './face.mjs';
 import { createCamera, addKeyframe, MAX_DURATION, MAX_FPS } from './shoot.mjs';
 import { createTerrain, applyBrush, checkBrush, validateTerrain, TERRAIN_ID, TERRAIN_KIND } from './terrain.mjs';
 import { validateSoundItem, MAX_CUES } from './soundplan.mjs';
+import { checkBible, normalizeBible } from './bible.mjs';
 import { checkExtrusion, checkRibbon, EXTRUSION_KIND, RIBBON_KIND } from './mapitems.mjs';
 import { CREDIT_SOURCES, checkCreditCovers } from './mapplan.mjs';
 import { validateMaterial, MATERIAL_LAYERS, MATERIAL_NAMES } from './materials.mjs';
@@ -75,7 +76,9 @@ const checkSetMaterial = (o) => {
   if (typeof o.material !== 'string' || validateMaterial(o.material)) return `material must be one of ${MATERIAL_NAMES.join(', ')} (or null to remove it)`;
   return null;
 };
-const INTERNAL_OPS = { load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial };
+// set_bible (bible.mjs): INTERNAL like set_sound. Replaces the whole Bible (characters, locations, style) of the world file; one op = one Undo step.
+const checkSetBible = (o) => unknownMsg(o, ['bible']) || checkBible(o.bible) || true;
+const INTERNAL_OPS = { load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_bible: checkSetBible };
 // Cast and shoot operations (cast.mjs, shoot.mjs). Fields are whitelisted; values are validated by those modules when applied.
 const CAST_FIELDS = ['kind', 'label', 'position', 'heading', 'scale', 'name', 'count'];
 const CAMERA_FIELDS = ['name', 'focalLength', 'sensorWidth', 'aspect', 'aperture', 'near', 'far', 'interpolation'];
@@ -252,6 +255,7 @@ export function applyOperations(world, ops, opts = {}) {
       if (o.material === null) delete it.material; else it.material = o.material;
       continue;
     }
+    if (o.op === 'set_bible') { w.bible = normalizeBible(o.bible); continue; }
     if (o.op === 'set_sound') {
       const ev = w.layers.events, keep = ev.items.filter((x) => !(typeof x.kind === 'string' && x.kind.startsWith('sound_')));
       for (const it of o.items) if (keep.some((x) => x.id === it.id)) throw new Error(`operation ${i}: id "${it.id}" exists`);

@@ -134,6 +134,14 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       emit(true);
       return { ok: true, message: `Saved ${op.items.length} sound cue${op.items.length === 1 ? '' : 's'}. Undo takes it back.` };
     },
+    // ---- project Bible (src/bible.mjs; site/editor/bible-panel.js edits). ONE undo step. ----
+    bible: () => store.getWorld().bible ?? { characters: [], locations: [], style: '' },
+    setBible(op) {
+      if (!op || op.op !== 'set_bible') return { ok: false, message: 'Could not do that: this is not a Bible change.' };
+      try { store.apply([op], { internal: true }); } catch (e) { return fail(e); }
+      emit(true);
+      return { ok: true, message: `Saved the Bible: ${op.bible.characters.length} character${op.bible.characters.length === 1 ? '' : 's'}, ${op.bible.locations.length} location${op.bible.locations.length === 1 ? '' : 's'}. Undo takes it back.` };
+    },
     // The credit lines saved in the world (map data licences), for the status line.
     credits: () => collectCredits(store.getWorld()),
     beginGroup: () => store.beginGroup(),
