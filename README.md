@@ -2,6 +2,8 @@
 
 An open-source, browser-based 3D world builder. Describe a place in words, get a checked and editable 3D world, shoot it with a virtual camera, and turn the approved shots into film.
 
+**Browsers:** the editor is tested in headless Chrome in CI. A one-off check of the same e2e tests in Firefox 162 found 31 of 35 runs passing, with the 4 failures explained, and no WebGL in true headless Firefox; see [docs/browser-support.md](docs/browser-support.md). Safari and Edge were not tested.
+
 Status: Phase 1 in progress. The page has a template-based editor (move, delete, undo, save, export .glb); building a world from words is not wired in yet. Nothing is released yet. The plan, with each item's status and evidence, will live in PLAN.md in this repository.
 
 ## What is open and what is Syok
