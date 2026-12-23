@@ -45,4 +45,5 @@ select{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--li
 /* Phones: nothing may be wider than the screen (the share link box is size=50). */
 .panel{min-width:0}
 #share-link{width:100%;max-width:100%;min-width:0;flex:1 1 12rem}
+#nl-clarify[hidden]{display:none}#nl-clarify-question{font-weight:600}#nl-clarify-choices{display:flex;gap:8px;flex-wrap:wrap}
 @media (max-width:520px){#nl-form{flex-wrap:wrap}#nl-input{flex:1 1 100%}}
