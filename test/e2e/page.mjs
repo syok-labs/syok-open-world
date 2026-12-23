@@ -2,7 +2,7 @@
 // console errors / failed requests / non-2xx responses, runs each step, writes a full-page screenshot,
 // and returns {ok, failures}. Any recorded problem or failed step => ok=false. Never loosen assertions.
 import fs from "node:fs"; import path from "node:path"; import assert from "node:assert/strict"; import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
+import { chromium, firefox } from "playwright-core";
 import { startServer } from "./server.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const OUT = path.join(here, "out");
@@ -17,7 +17,12 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
   const failures = [], responses = [];
   let browser;
   try {
-    browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true, args: ["--no-sandbox"] });
+    // Default: headless Chrome (what CI runs). BROWSER=firefox runs the same tests in Firefox (FIREFOX_PATH = firefox binary; FIREFOX_HEADED=1 runs it
+    // headed, e.g. under xvfb-run, because headless Firefox has no WebGL here). Same assertions either way - see docs/browser-support.md.
+    browser = process.env.BROWSER === "firefox"
+      ? await firefox.launch({ executablePath: process.env.FIREFOX_PATH || undefined, headless: process.env.FIREFOX_HEADED !== "1",
+          firefoxUserPrefs: { "webgl.force-enabled": true, "webgl.forbid-software": false } })
+      : await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true, args: ["--no-sandbox"] });
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     if (timeout) page.setDefaultTimeout(timeout);
     if (initScript) await page.addInitScript(initScript);
