@@ -3,7 +3,8 @@
 // Every rule returns { ok, rule, message, severity } where severity is 'block' (do not send until fixed, or the owner chooses "send anyway") or 'warn'.
 // A passing rule has ok: true and still returns a short message, so the panel can show a tick for it.
 // Geometry (boxes, wall crossing, projection) is reused from ./shotcheck.mjs, the existing "Check shots" module; the numbers below are STARTING
-// VALUES from common camera practice, not measured on this project: tighten them, never loosen them to make a shot pass.
+// VALUES from common camera practice: tighten them, never loosen them to make a shot pass. They were measured on shoots built from all 14 templates, with sensible and with deliberately
+// bad shots (docs/threshold-measurements.md, pinned by test/threshold-measurements.test.mjs): every number was kept; only HOW the subject is tested for being in frame changed (see BODY_POINTS).
 import { sampleCamera } from './shoot.mjs';
 import { ENGINES, DEFAULT_ENGINE } from './film.mjs';
 import { buildingsOf, pointInBuilding, segmentCrossesWall, project, SUBJECT_HEIGHT } from './shotcheck.mjs';
