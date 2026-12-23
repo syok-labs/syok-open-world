@@ -245,3 +245,22 @@ test('sound cues: buildEditFile passes them to every format and equals the direc
   assert.equal(buildEditFile(shoot, 'fcpxml', { sound: SND }).text, toFCPXML(shoot, opts));
   for (const f of ['edl', 'otio', 'fcpxml']) assert.equal(buildEditFile(shoot, f, { sound: [] }).text, buildEditFile(shoot, f).text);
 });
+
+// ---- later fixes 1: real names ----
+import { buildEditFile } from '../src/editexport.mjs';
+test('a clip is called by the shot\'s own camera name when it has one, by the camera id otherwise, and a take name still wins', () => {
+  const cams = [createCamera({ id: 'cam-a', name: 'Harbour wide', keyframes: [{ t: 0, position: [0, 2, 8], target: [0, 1, 0], focalLength: 35 }] }), createCamera({ id: 'cam-b', keyframes: [{ t: 0, position: [0, 2, 8], target: [0, 1, 0], focalLength: 35 }] })];
+  const s = createShoot({ duration: 4, fps: 24, cameras: cams, cuts: [{ camera: 'cam-a', start: 0, end: 2 }, { camera: 'cam-b', start: 2, end: 4 }] });
+  assert.deepEqual(editClips(s).map((c) => c.name), ['Harbour wide', 'cam-b']);
+  assert.deepEqual(editClips(s, { takes: [{ cut: 0, name: 'Take 3' }] }).map((c) => c.name), ['Take 3', 'cam-b']);
+  const edl = toEDL(s);
+  assert.match(edl, /\* FROM CLIP NAME: Harbour wide\n\* SOURCE FILE: Whitebox clip\.mp4\n\* CAMERA: cam-a/);
+  assert.equal(toOTIO(s).tracks.children[0].children[0].name, 'Harbour wide');
+  assert.match(toFCPXML(s), /<asset-clip ref="r2" name="Harbour wide"/);
+});
+test('buildEditFile uses the real clip file name when given and the usual name otherwise; a bad name is refused', () => {
+  const withName = buildEditFile(shoot, 'edl', { media: 'Harbour take 2.mp4' });
+  assert.match(withName.text, /\* SOURCE FILE: Harbour take 2\.mp4/); assert.ok(!/Whitebox clip\.mp4/.test(withName.text));
+  assert.match(buildEditFile(shoot, 'edl').text, /\* SOURCE FILE: Whitebox clip\.mp4/);
+  assert.throws(() => buildEditFile(shoot, 'edl', { media: 'a\nb.mp4' }), /one line/);
+});

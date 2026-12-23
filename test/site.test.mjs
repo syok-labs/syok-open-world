@@ -499,3 +499,13 @@ test('the clarifying question is wired into the page: its box is in index.html, 
   assert.deepEqual([...cp.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/clarify.mjs']);
   assert.ok(existsSync(new URL('editor/src/clarify.mjs', dir)));
 });
+
+test('later fixes: top-bar Tutorial button starts the guided tour (never by itself); Settings panel is mounted with and without WebGL', () => {
+  const h = read('index.html'), js = read('editor/tour.js'), ed = read('editor/editor.js');
+  assert.match(h, /<header class="top">[\s\S]*?<button id="top-tutorial" type="button"[^>]*>Tutorial<\/button>[\s\S]*?<\/header>/);
+  assert.match(js, /getElementById\('top-tutorial'\)[\s\S]*addEventListener\('click', open\)/);
+  assert.ok(!/\bopen\(\);?\s*$/m.test(js.replace(/\/\/.*$/gm, '')), 'the tour is never opened by a bare call');
+  assert.equal((ed.match(/mountSettingsPanel\(\{ say \}\)/g) ?? []).length, 2, 'once in the no-WebGL branch, once in the WebGL branch');
+  const noGl = ed.slice(ed.indexOf('if (!renderer) {'), ed.indexOf('} else {', ed.indexOf('if (!renderer) {')));
+  assert.match(noGl, /mountSettingsPanel\(\{ say \}\)/);
+});
