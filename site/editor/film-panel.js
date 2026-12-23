@@ -5,9 +5,9 @@
 // "Send to engine" works for ONE route only (Alibaba wan2.1-vace-plus) and stays disabled, with a plain reason, until the owner has chosen the clip
 // file, pasted a public link to it, reviewed the estimate and ticked the confirm box. It sends only through window.SyokOpenWorldBridge.api (the
 // page's own signed-in bridge to the owner's router: the panel never sees or stores a key or token), at most 2 times per session.
-// Shot states live in this page only (they are not in the world file yet), so they are gone when the page is reloaded.
+// Shot states (state, engine, prompt text, number of drafts) are kept on this device through the same storage as Save (app.keepGet / keepPut / keepRemove), checked on read by ./src/film.mjs, and cleared when the world is replaced by a different one. Clip links, keys and tokens are never kept.
 // Mounts into <div id="film-panel">.
-import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, ENGINES, ENGINE_IDS, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL } from './src/film.mjs';
+import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, KEEP_NAME, worldKey, serializeShots, applyKept, keptIsFor, ENGINES, ENGINE_IDS, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL } from './src/film.mjs';
 import { SEND_ENGINE, MAX_SENDS_PER_SESSION, POLL_MS, sendProblems, buildSendRequest, confirmSummary, createGate, createTask, applyPoll, applyPollError, cancelTask, isTerminal, addResult, resultKey, buildStartCall, buildPollCall, parseStart, parsePoll } from './src/filmsend.mjs';
 import { checkStage, buildStageCall, parseStage, stageErrorMessage, safeName, DEFAULT_NAME } from './src/clipupload.mjs';
 
@@ -26,6 +26,15 @@ export function mountFilmPanel({ app, say }) {
   const gate = createGate({ used: readUsed() });
   let lastClip = null, uploading = false;   // lastClip: the recorder's newest finished clip (kept in memory only)
   let clip = null, staged = null, task = null, results = {}, timer = null;
+  let kept = null, keptLoaded = false, syncedKey = '', lastText = null;   // kept: the stored text read once at load; lastText: what is stored now
+  const forget = () => { kept = null; lastText = null; Promise.resolve(app.keepRemove(KEEP_NAME)).catch(() => {}); };
+  function persist() {
+    if (!keptLoaded || shots.length === 0) return;
+    const text = serializeShots(world(), shots);
+    if (text === lastText) return;
+    if (text === null) { forget(); return; }
+    lastText = text; Promise.resolve(app.keepPut(KEEP_NAME, text)).catch(() => {});
+  }
   const status = el('p', { id: 'film-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
   const btn = (id, text, extra = {}) => el('button', { id, type: 'button', textContent: text, ...extra });
@@ -71,12 +80,22 @@ export function mountFilmPanel({ app, say }) {
 
   const cur = () => shots.find((s) => s.id === selected) ?? null;
   const replace = (s) => { shots = shots.map((x) => (x.id === s.id ? s : x)); };
-  function sync() { shots = shotsFromWorld(world(), shots); if (!shots.some((s) => s.id === selected)) { selected = shots[0]?.id ?? null; pkg = null; } }
+  function sync() {
+    const first = shots.length === 0;
+    shots = shotsFromWorld(world(), shots);
+    if (!shots.some((s) => s.id === selected)) { selected = shots[0]?.id ?? null; pkg = null; }
+    if (first && shots.length > 0 && keptLoaded) {
+      if (kept !== null && keptIsFor(kept, world())) { const r = applyKept(kept, world(), shots); shots = r.shots; lastText = kept; if (r.restored) tell(true, `Brought back ${r.restored} shot state${r.restored === 1 ? '' : 's'} saved on this device.`); }
+      else if (kept !== null) forget();   // stored states belong to another world
+    }
+    if (shots.length > 0) syncedKey = worldKey(world());
+  }
   function draw() {
     list.replaceChildren(...shots.map((s) => {
       const b = btn(`film-select-${s.id}`, `${s.cameraName}: ${s.seconds} s, ${s.status}${s.takes.length ? `, ${s.takes.length} take${s.takes.length === 1 ? '' : 's'}` : ''}`); b.dataset.id = s.id; b.dataset.status = s.status; b.setAttribute('aria-pressed', String(s.id === selected));
       return el('li', {}, b);
     }));
+    persist();
     root.dataset.shots = String(shots.length);
     root.dataset.dropped = JSON.stringify(shots.filter((x) => x.status === 'dropped').map((x) => x.cameraId));
     document.dispatchEvent(new CustomEvent('syok-film-changed'));
@@ -224,6 +243,11 @@ export function mountFilmPanel({ app, say }) {
   upload.addEventListener('click', doUpload);
   document.addEventListener('syok-clip-ready', (e) => { const d = e.detail; if (d && d.blob && typeof d.blob.size === 'number') { lastClip = { blob: d.blob, name: typeof d.name === 'string' ? d.name : DEFAULT_NAME }; draw(); } });
   const refresh = () => { try { sync(); draw(); } catch (e) { tell(false, e.message); } };
-  app.subscribe(refresh);
+  // A different world (Start from template, Load, a share link) clears the kept states; the same cameras coming back keeps them.
+  app.subscribe((ev) => {
+    if (ev && ev.reframe && syncedKey !== '' && worldKey(world()) !== syncedKey) { shots = []; selected = null; pkg = null; syncedKey = ''; unstage(); forget(); draw(); }
+    refresh();
+  });
+  Promise.resolve(app.keepGet(KEEP_NAME)).catch(() => null).then((t) => { kept = typeof t === 'string' ? t : null; keptLoaded = true; shots = []; refresh(); });
   refresh();
 }

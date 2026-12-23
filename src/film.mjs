@@ -192,3 +192,67 @@ export function buildJobPackage(shot) {
     sent: false,
   };
 }
+
+// ---------- keeping shot states on this device ----------
+// Film keep: remembers each shot's state on this device so a page reload brings it back. Pure: no DOM, no network, no storage calls of its own.
+// The panel passes in the storage the editor already uses for Save (see src/storage.mjs); this file only builds and checks the small text.
+// What is kept per shot: the camera id, the state, the engine, the prompt text and how many drafts were made. Nothing else:
+// never a clip, a link (Alibaba result links expire in 48 hours), a key, a token or anything signed.
+
+export const KEEP_FORMAT = 'syok-open-world-film-shots';
+export const KEEP_VERSION = 1;
+export const KEEP_NAME = 'film-shots';
+export const MAX_KEEP_SHOTS = 200, MAX_KEEP_TAKES = 50, MAX_KEEP_PROMPT = 2000, MAX_KEEP_CHARS = 400000;
+
+// Which world these states belong to: the camera ids of the shoot, sorted. A different set of cameras is a different world.
+export function worldKey(world) {
+  const items = world?.layers?.shoot?.items;
+  if (!Array.isArray(items)) return '';
+  return items.filter((i) => i && i.kind === 'camera' && typeof i.id === 'string').map((i) => i.id).sort().join('|');
+}
+
+// Text to store for these shots in this world, or null when there is nothing worth keeping (no shots, or every shot is still untouched).
+export function serializeShots(world, shots) {
+  const key = worldKey(world);
+  if (!key || !Array.isArray(shots)) return null;
+  const rows = shots.filter((s) => s && typeof s.cameraId === 'string').slice(0, MAX_KEEP_SHOTS).map((s) => ({
+    cameraId: s.cameraId, status: s.status, engine: s.engine,
+    prompt: typeof s.prompt === 'string' ? s.prompt.slice(0, MAX_KEEP_PROMPT) : '',
+    takes: Array.isArray(s.takes) ? Math.min(s.takes.length, MAX_KEEP_TAKES) : 0,
+  }));
+  if (!rows.some((r) => r.status !== 'draft' || r.takes > 0 || r.prompt !== '' || r.engine !== ENGINE_IDS[0])) return null;
+  return JSON.stringify({ format: KEEP_FORMAT, version: KEEP_VERSION, world: key, shots: rows });
+}
+
+const isInt = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+// One stored row checked against its shot; the cleaned row, or null to ignore it.
+function checkRow(r, shot) {
+  if (!r || typeof r !== 'object' || Array.isArray(r) || r.cameraId !== shot.cameraId) return null;
+  if (!STATUSES.includes(r.status) || !ENGINES[r.engine] || typeof r.prompt !== 'string' || r.prompt.length > MAX_KEEP_PROMPT || !isInt(r.takes, MAX_KEEP_TAKES)) return null;
+  if (r.status !== 'draft' && r.status !== 'dropped' && r.takes < 1) return null;   // approved / retaken / enlarged need a draft behind them
+  return r;
+}
+
+// Puts stored states onto freshly built shots. Anything wrong (bad JSON, wrong format, another world, a bad row) is ignored and the shots stay as they are.
+// Returns { shots, restored } where restored counts the shots changed.
+export function applyKept(raw, world, shots) {
+  const same = { shots, restored: 0 };
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > MAX_KEEP_CHARS) return same;
+  let data; try { data = JSON.parse(raw); } catch { return same; }
+  if (!data || typeof data !== 'object' || data.format !== KEEP_FORMAT || data.version !== KEEP_VERSION || !Array.isArray(data.shots) || data.shots.length > MAX_KEEP_SHOTS) return same;
+  if (typeof data.world !== 'string' || data.world === '' || data.world !== worldKey(world)) return same;
+  const byCamera = new Map(); for (const r of data.shots) if (r && typeof r === 'object' && typeof r.cameraId === 'string') byCamera.set(r.cameraId, r);
+  let restored = 0;
+  const out = shots.map((s) => {
+    const r = checkRow(byCamera.get(s.cameraId), s); if (!r) return s;
+    restored += 1;
+    const takes = Array.from({ length: r.takes }, (_, i) => ({ n: i + 1, engine: r.engine, size: { ...ENGINES[r.engine].draftSize }, packageBuilt: true, rendered: false }));
+    return { ...s, status: r.status, engine: r.engine, prompt: r.prompt.trim(), takes };
+  });
+  return { shots: out, restored };
+}
+
+// True when the stored text belongs to this world (used to decide whether a replaced world should clear it).
+export function keptIsFor(raw, world) {
+  try { const d = JSON.parse(raw); return !!d && d.format === KEEP_FORMAT && d.world === worldKey(world) && worldKey(world) !== ''; } catch { return false; }
+}

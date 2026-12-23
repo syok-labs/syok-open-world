@@ -58,7 +58,7 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node mapload.mjs
-      - name: Run Film panel e2e (shots per camera, Make draft builds a package only, Approve / Retake / Drop, Send disabled, zero outside requests; software GL)
+      - name: Run Film panel e2e (shots per camera, Make draft builds a package only, Approve / Retake / Drop, Send disabled, shot states kept across a reload, corrupt stored value ignored, zero outside requests; software GL)
         working-directory: test/e2e
         env:
           CHROME_PATH: /usr/bin/google-chrome
