@@ -58,7 +58,7 @@ function timesOf(start, end) {
 
 // shot: { cameraId, start, end, seconds, engine } (what shotsFromWorld gives). Returns one result per rule, in RULES order.
 // Never throws on a bad shot: it returns a single block that says what is wrong.
-export function runShotChecks({ world, shot, engine, limits = {} } = {}) {
+export function runShotChecks({ world, shot, engine, limits = {}, maxClipSeconds, engineName } = {}) {
   const L = { ...LIMITS, ...limits };
   const cam = shot && cameraOf(world, shot.cameraId);
   if (!cam) return [res('camera_inside_solid', false, 'This shot has no camera in the world any more, so it cannot be checked. Pick another shot.', 'block')];
@@ -103,8 +103,8 @@ export function runShotChecks({ world, shot, engine, limits = {} } = {}) {
   }
 
   // (d) shot length against the engine's limits
-  const secs = shot.end - shot.start, max = eng.maxClipSeconds.value;
-  if (max !== null && secs > max + 1e-9) out.push(res('shot_length', false, `This shot is ${r1(secs)} s but ${eng.name} takes clips of ${max} s or less. Cut the shot shorter.`, 'block'));
+  const secs = shot.end - shot.start, max = maxClipSeconds === undefined ? eng.maxClipSeconds.value : maxClipSeconds, engLabel = engineName ?? eng.name;   // maxClipSeconds / engineName: the page's send route can take longer clips than the engine's draft limit
+  if (max !== null && secs > max + 1e-9) out.push(res('shot_length', false, `This shot is ${r1(secs)} s but ${engLabel} takes clips of ${max} s or less. Cut the shot shorter.`, 'block'));
   else if (secs < L.minShotSeconds) out.push(res('shot_length', false, `This shot is only ${r1(secs)} s. Under ${L.minShotSeconds} s is rarely worth paying for: make it longer or merge it into the next shot.`, 'warn'));
   else out.push(res('shot_length', true, `${r1(secs)} s is a fine length${max !== null ? ` (the engine takes up to ${max} s)` : ''}.`));
 
