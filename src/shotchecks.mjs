@@ -147,14 +147,23 @@ export function runShotChecks({ world, shot, engine, limits = {}, maxClipSeconds
 }
 
 const heading = (a, b) => (Math.atan2(b[0] - a[0], b[2] - a[2]) * 180) / Math.PI;   // degrees, direction camera looks on the ground
+// How steeply a camera looks up or down, 0 (level) to 90 (straight up or down), from its position and target.
+const pitch = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); return d > 0 ? (Math.asin(Math.min(1, Math.abs(b[1] - a[1]) / d)) * 180) / Math.PI : 0; };
+// DECISION (measured, docs/threshold-measurements.md): a camera that looks almost straight down (or up) has no real heading, because the ground direction it "faces" is set by a few
+// centimetres of sideways offset: exactly above its target the heading reads 0, so a top-down shot next to a ground camera warned "turns the view around" on one side and not on the
+// others, and 0.5 m off centre it moved to a different side. Past this angle a camera's heading is not compared. It is NOT a LIMITS entry on purpose: LIMITS is pinned by a test and
+// this is a separate rule about when the heading means anything. 75 degrees: below it a 0.5 m sideways shift of a camera 8 m above its target turns the heading by at most 12 degrees (74),
+// above it the same shift turns it 14 (76), 20 (80), 36 (85) and 74 (89) degrees, and 180 exactly overhead. Tighten it (lower number) if real top-down cuts still warn; never raise it to hide a warning.
+export const TOP_DOWN_DEGREES = 75;
 function jumpBetween(world, cuts, cam, L) {
-  const stateAt = (cut, t) => { const c = cameraOf(world, cut.camera); if (!c || !c.keyframes?.length) return null; try { const s = sampleCamera(c, t); return { ...s, heading: heading(s.position, s.target) }; } catch { return null; } };
+  const stateAt = (cut, t) => { const c = cameraOf(world, cut.camera); if (!c || !c.keyframes?.length) return null; try { const s = sampleCamera(c, t); return { ...s, heading: heading(s.position, s.target), steep: pitch(s.position, s.target) > TOP_DOWN_DEGREES }; } catch { return null; } };
   for (let i = 0; i + 1 < cuts.length; i++) {
     const a = cuts[i], b = cuts[i + 1];
     if (a.camera === cam.id && b.camera === cam.id) continue;
     if (a.camera !== cam.id && b.camera !== cam.id) continue;
     const sa = stateAt(a, a.end), sb = stateAt(b, b.start);
     if (!sa || !sb) continue;
+    if (sa.steep || sb.steep) continue;   // a camera looking (almost) straight up or down has no heading to compare, see TOP_DOWN_DEGREES
     if (Math.hypot(sa.target[0] - sb.target[0], sa.target[2] - sb.target[2]) > L.samePlaceMetres) continue;
     let d = Math.abs(sa.heading - sb.heading) % 360; if (d > 180) d = 360 - d;
     if (d >= L.flipDegrees) return { deg: d, where: `at ${r1(b.start)} s` };

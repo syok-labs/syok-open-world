@@ -168,6 +168,13 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node clipcheck.mjs
+      - name: Install ffmpeg (the silent sound track e2e makes its test MP4 files with it)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Run silent sound track e2e (real MP4 files from ffmpeg decoded by the page, a silent track warns, a normal one passes, advice only, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node clipsilent.mjs
       - name: Run Outside-agent control e2e (off by default, risk box, origin allow-list, page object and postMessage through the editor checks, null-origin frame ignored, off after reload, zero outside requests; software GL)
         working-directory: test/e2e
         env:

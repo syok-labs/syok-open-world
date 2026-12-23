@@ -136,3 +136,22 @@ test('start call: videoedit body carries refImageUrl only when set, never contro
   assert.ok(S.confirmSummary(vreq({ videoeditRef: REF })).lines.some((l) => l.includes(REF)));
   assert.ok(!S.confirmSummary(vreq()).lines.some((l) => /Reference picture/.test(l)));
 });
+
+test('videoedit refuses a fractional length with a plain sentence that says how to fix it; whole numbers pass and the body is unchanged', () => {
+  for (const s of [2.5, 4.5, 9.999, 3.0001]) {
+    const m = V.videoeditSecondsProblem(s);
+    assert.match(m, /whole number of seconds/); assert.match(m, /Change the shot length/); assert.ok(m.includes(`${s} s`)); assert.ok(!m.includes('\n'));
+  }
+  assert.match(V.videoeditSecondsProblem(4.5), /for example 5 s/);
+  for (const s of [2, 3, 4, 4.0, 10]) assert.equal(V.videoeditSecondsProblem(s), '');
+  assert.match(V.videoeditSecondsProblem(1.5), /2 to 10 s/);   // out of range is still the range sentence
+  assert.match(V.videoeditSecondsProblem(10.5), /2 to 10 s/);
+  const clip = { name: 'a.mp4', type: 'video/mp4', bytes: 1000 };
+  assert.match(S.sendProblems({ shot: drafted({ end: 4.5 }), clip, link: LINK, sendEngine: 'videoedit' }).join(' '), /whole number of seconds/);
+  assert.throws(() => vreq({}, { end: 4.5 }), /whole number of seconds/);
+  assert.throws(() => V.videoeditEstimate({ seconds: 4.5 }), /whole number of seconds/);
+  assert.deepEqual(vreq({}, { end: 4 }), { engine: S.SEND_ENGINE, sendEngine: 'videoedit', shotId: 's1', take: 1, videoUrl: LINK, prompt: buildJobPackage(drafted({ end: 4 })).prompt, seconds: 4, resolution: '720P' });
+  assert.deepEqual(S.sendProblems({ shot: drafted({ end: 4 }), clip, link: LINK, sendEngine: 'videoedit' }), []);
+  // the default route is untouched: vace still takes a fractional length up to 5 s
+  assert.deepEqual(S.sendProblems({ shot: drafted({ end: 4.5 }), clip, link: LINK }), []);
+});

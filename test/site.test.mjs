@@ -533,6 +533,18 @@ test('Clip check: the Film panel reads clips through clip-reader.js, shows advic
   assert.match(read('editor/src/clipcheck.mjs'), /import \{ checkStage \} from '\.\/clipupload\.mjs';/);
   for (const id of ['film-clipcheck-recorded', 'film-clipcheck-file', 'film-clipcheck-summary', 'film-clipcheck']) assert.ok(fp.includes(`'${id}'`), id);
 });
+test('Clip check sound level: clip-reader measures a small MP4 with an OfflineAudioContext only (no device, no network, no new import), the level rule is advice and the page rules are unchanged', () => {
+  const cr = read('editor/clip-reader.js').replace(/\/\/.*$/gm, ''), h = read('index.html');
+  assert.match(cr, /OfflineAudioContext/); assert.match(cr, /decodeAudioData/); assert.match(cr, /levelOfSamples/);
+  assert.ok(!/new\s+(webkit)?AudioContext|createMediaElementSource|getUserMedia|fetch\s*\(|XMLHttpRequest/.test(cr), 'a live AudioContext opens a sound device; the level is measured offline');
+  assert.match(cr, /MAX_AUDIO_DECODE_BYTES = 16 \* 1024 \* 1024/);   // small files only
+  assert.match(cr, /out\.hasAudio === true && blob\.size <= MAX_AUDIO_DECODE_BYTES/);   // only a clip that has a sound track is decoded
+  assert.deepEqual([...cr.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/clipcheck.mjs']);
+  assert.match(h, /<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https:\/\/syok-ai-router\.hosehmanagement\.workers\.dev [^"]*">/);   // the page's content rules did not change for this
+  assert.ok(!/default-src|script-src|media-src/.test(h.match(/Content-Security-Policy" content="([^"]*)"/)[1]));
+  const fp = read('editor/film-panel.js'), a = fp.indexOf('function drawClipChecks'), b = fp.indexOf("clipPick.addEventListener('change'");
+  assert.ok(!/clip_silent/.test(fp.slice(a, b)), 'the panel shows whatever rows checkClip returns; it has no special case for the silent advice');
+});
 test('the clarifying question is wired into the page: its box is in index.html, editor.js asks before sending, the panel imports only site copies and the question never reaches the network by itself', () => {
   const h = read('index.html'), ed = read('editor/editor.js'), cp = read('editor/clarify-panel.js');
   for (const id of ['nl-clarify', 'nl-clarify-question', 'nl-clarify-choices', 'nl-clarify-skip']) assert.match(h, new RegExp(`id="${id}"`));
