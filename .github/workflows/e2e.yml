@@ -158,6 +158,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node bible-docs.mjs
+      - name: Run Bible OCR e2e (text read from a PNG, a WebP and a scanned PDF page range inside the page, engine loaded only when the button is pressed, refusals, one undo step, reload, zero outside requests)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node bible-ocr.mjs
       - name: Run Check this clip e2e (clips made in the page and the real recorded clip, length, size, black and frozen frames, advice only, zero outside requests; software GL)
         working-directory: test/e2e
         env:

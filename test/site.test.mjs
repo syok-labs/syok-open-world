@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { closure, ENTRY, TARGET } from '../scripts/build-site.mjs';
 import { HOSTS } from '../src/mapplan.mjs';
@@ -22,7 +22,7 @@ test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
   assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['agent-panel.js', 'area-panel.js', 'bible-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'docread.js', 'edit-export.js', 'editor.js', 'faces.js', 'film-panel.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'mapload.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shoot-panel.js', 'sound-panel.js', 'src', 'tour.js', 'versions-panel.js']);
-  assert.deepEqual(vendorFiles, ['vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mammoth/LICENSE', 'vendor/mammoth/mammoth.browser.min.js', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/pdfjs/LICENSE', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
+  assert.deepEqual(vendorFiles, ['vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mammoth/LICENSE', 'vendor/mammoth/mammoth.browser.min.js', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/pdfjs/LICENSE', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/tesseract/LICENSE', 'vendor/tesseract/LICENSE-CORE', 'vendor/tesseract/LICENSE-TESSDATA', 'vendor/tesseract/eng.traineddata', 'vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
   const router = 'https://syok-ai-router.hosehmanagement.workers.dev';
@@ -37,7 +37,7 @@ test('no external urls in any shipped file we wrote (strict); vendored files are
   assert.ok(read('index.html').includes('href="https://github.com/syok-labs/syok-open-world"'));
 });
 test('the editor code makes no network calls of its own', () => {
-  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/bible-panel.js' || x === 'editor/interiors-panel.js' || x === 'editor/clarify-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'editor/agent-panel.js' || x === 'editor/clip-reader.js' || x === 'editor/docread.js' || x === 'editor/tour.js' || x === 'site.js')) {
+  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/bible-panel.js' || x === 'editor/interiors-panel.js' || x === 'editor/clarify-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'editor/agent-panel.js' || x === 'editor/clip-reader.js' || x === 'editor/docread.js' || x === 'editor/ocr.js' || x === 'editor/tour.js' || x === 'site.js')) {
     let text = read(f);
     // The recorder may load exactly one thing dynamically: the pinned, vendored Mediabunny file, by a constant path.
     if (f === 'editor/recorder.js') {
@@ -60,6 +60,13 @@ test('the editor code makes no network calls of its own', () => {
       assert.ok(text.includes("const PDFJS_WORKER = '../vendor/pdfjs/pdf.worker.min.mjs';") && text.includes('new URL(PDFJS_WORKER, import.meta.url)'));
       assert.ok(text.includes("const MAMMOTH = '../vendor/mammoth/mammoth.browser.min.js';") && text.includes('await import(MAMMOTH)'));
       text = text.replace('await import(PDFJS)', '').replace('await import(MAMMOTH)', '');
+    }
+    // The OCR reader may load exactly one thing dynamically, only when the person presses "Read text from picture (OCR)": our own pinned tesseract.js file, by a constant relative path.
+    // The engine's worker, WebAssembly core and language file are then fetched by the engine itself from the same folder (checked by the OCR vendoring test and the e2e).
+    if (f === 'editor/ocr.js') {
+      assert.equal(text.match(/import\s*\(/g).length, 1, 'ocr.js: exactly one dynamic import');
+      assert.ok(text.includes("const TESSERACT = '../vendor/tesseract/tesseract.esm.min.js';") && text.includes('(await import(TESSERACT)).default'));
+      text = text.replace('(await import(TESSERACT)).default', '');
     }
     assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/.test(text), f);
   }
@@ -262,7 +269,8 @@ test('mapload.js is the only file that fetches map data, and it follows the fetc
     // faces.js has one pinned same-origin dynamic import of the head model (checked by its own tests); it still may not use any network API
     const re = f === 'editor/faces.js' ? /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b/ : FORBIDDEN_API;
     // docread.js has exactly two pinned same-origin dynamic imports (pdf.js, mammoth; checked by 'the editor code makes no network calls of its own'); the rest of it is held to the full rule
-    const body = f === 'editor/docread.js' ? read(f).replace('await import(PDFJS)', '').replace('await import(MAMMOTH)', '') : read(f);
+    // ocr.js has exactly one pinned same-origin dynamic import (tesseract.js; checked by the same test) and is otherwise held to the full rule
+    const body = f === 'editor/docread.js' ? read(f).replace('await import(PDFJS)', '').replace('await import(MAMMOTH)', '') : f === 'editor/ocr.js' ? read(f).replace('(await import(TESSERACT)).default', '') : read(f);
     assert.ok(!re.test(body), f + ' must not call the network');
   }
   const t = read('editor/mapload.js');
@@ -398,7 +406,7 @@ test('the Bible panel is wired in: mount point, editor.js mounts it, it imports 
   assert.match(read('index.html'), /id="bible-panel"/);
   assert.match(read('editor/editor.js'), /mountBiblePanel\(\{ app, say \}\)/);
   assert.match(js, /getElementById\('bible-panel'\)/);
-  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/bibleref.mjs', './docread.js', './src/bible.mjs']);
+  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/bibleref.mjs', './docread.js', './ocr.js', './src/bible.mjs']);
   assert.ok(existsSync(new URL('editor/src/bible.mjs', dir)));
   assert.ok(!/three|fetch|XMLHttpRequest|WebSocket|sendBeacon|import\s*\(/.test(js.replace(/\/\/.*$/gm, '')), 'bible-panel.js: no three.js, no network');
 });
@@ -457,6 +465,42 @@ test('Bible PDF and Word files: pdf.js and mammoth are exact pinned vendored cop
 test('the Content-Security-Policy is unchanged by PDF and Word reading: pdf.js runs from a same-origin module worker, and no script-src, worker-src or default-src is added', () => {
   const content = /content="([^"]*)"/.exec(CSP_META.exec(read('index.html'))[0])[1];
   assert.ok(!/script-src|worker-src|default-src|child-src/.test(content));
+});
+test('Bible OCR: tesseract.js, its WebAssembly core and ONE English language file are exact pinned vendored copies with their licence texts, loaded lazily by ocr.js only, every path is a local constant, and the policy needs no change', () => {
+  const { entries } = JSON.parse(readFileSync(new URL('policy/vendor.json', repo)));
+  const mine = entries.filter((e) => e.path.startsWith('site/vendor/tesseract/'));
+  assert.deepEqual(mine.map((e) => e.path).sort(), ['site/vendor/tesseract/LICENSE', 'site/vendor/tesseract/LICENSE-CORE', 'site/vendor/tesseract/LICENSE-TESSDATA', 'site/vendor/tesseract/eng.traineddata', 'site/vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'site/vendor/tesseract/tesseract.esm.min.js', 'site/vendor/tesseract/worker.min.js']);
+  for (const e of mine) assert.equal(e.licence, 'Apache-2.0', e.path);
+  const sha = (f) => createHash('sha256').update(readFileSync(new URL('site/' + f, repo))).digest('hex');
+  assert.equal(sha('vendor/tesseract/tesseract.esm.min.js'), '64871d76c75609fd5413b88a8171e2ef40deedd77d5875ba23df104b2d05eb29');
+  assert.equal(sha('vendor/tesseract/worker.min.js'), '576b7df7e3393e137e51849357c9adb53fe7ac1bb69bfa06cf3d61520f182c6d');
+  assert.equal(sha('vendor/tesseract/tesseract-core-simd-lstm.wasm.js'), 'c58b46a4c796c0b8afccf77591d5b875b6896b45d402bbce8caa6f5362447b38');
+  assert.equal(sha('vendor/tesseract/eng.traineddata'), '7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2');
+  assert.ok(statSync(new URL('site/vendor/tesseract/eng.traineddata', repo)).size < 12000000, 'the one language file is the small official fast model, well under 12 MB');
+  for (const f of ['LICENSE', 'LICENSE-CORE', 'LICENSE-TESSDATA']) assert.match(read('vendor/tesseract/' + f), /Apache License\s+Version 2\.0/, f);
+  const notice = readFileSync(new URL('NOTICE', repo), 'utf8');
+  assert.match(notice, /Tesseract\.js 7\.0\.0/); assert.match(notice, /Tesseract\.js-core 7\.0\.0/); assert.match(notice, /tessdata_fast/);
+  const comps = JSON.parse(readFileSync(new URL('policy/components.json', repo))).components;
+  for (const [name, version] of [['tesseract.js', '7.0.0'], ['tesseract.js-core', '7.0.0'], ['tessdata-fast-eng', '4.0.0-fast@87416418']]) assert.ok(comps.some((c) => c.name === name && c.licence === 'Apache-2.0' && c.version === version), name);
+  // lazy: nothing but ocr.js names the engine folder, and ocr.js only imports it inside a function, by constants
+  for (const f of ours.filter((x) => x.endsWith('.js') || x.endsWith('.html'))) if (f !== 'editor/ocr.js') assert.ok(!/vendor\/tesseract/.test(read(f)), f + ': only ocr.js names the OCR engine');
+  const o = read('editor/ocr.js');
+  assert.ok(!/^\s*import\b[^(\n]*['"]\.\.\/vendor/m.test(o), 'no static import of the engine');
+  assert.deepEqual([...o.matchAll(/^import .* from\s+'([^']+)'/gm)].map((m) => m[1]), ['./src/bibleref.mjs']);
+  assert.ok(!/<script[^>]*tesseract/i.test(read('index.html')));
+  // every path is set to our own folder, the engine's own cache is off, and the worker is a same-origin file (not a blob)
+  assert.ok(o.includes("const FOLDER = new URL('../vendor/tesseract/', import.meta.url).href;"));
+  assert.ok(o.includes("const WORKER = FOLDER + 'worker.min.js';") && o.includes("const CORE = FOLDER + 'tesseract-core-simd-lstm.wasm.js';"));
+  assert.match(o, /workerPath: WORKER, corePath: CORE, langPath: FOLDER, workerBlobURL: false, cacheMethod: 'none', gzip: false/);
+  // the engine only starts from the button: the panel calls recognizeText inside the button's click handler and nowhere else
+  const panel = read('editor/bible-panel.js');
+  assert.equal((panel.match(/recognizeText\(/g) || []).length, 1);
+  assert.ok(panel.indexOf("ocrRun.addEventListener('click'") < panel.indexOf('recognizeText('), 'recognizeText is called inside the button handler');
+  assert.match(panel, /Read text from picture \(OCR\)/); assert.match(panel, /OCR can make mistakes/);
+});
+test('the Content-Security-Policy is unchanged by OCR: the engine runs from a same-origin worker file with its WebAssembly core, and no script-src, worker-src, child-src, default-src, unsafe-eval or wasm-unsafe-eval is added', () => {
+  const content = /content="([^"]*)"/.exec(CSP_META.exec(read('index.html'))[0])[1];
+  assert.ok(!/script-src|worker-src|default-src|child-src|unsafe-eval|wasm-unsafe-eval|blob:/.test(content));
 });
 test('Outside-agent control: part of Settings > Advanced, off by default, sees only the editor app (no bridge, no saved endpoints), replies only to the origin that asked', () => {
   const js = read('editor/agent-panel.js').replace(/\/\/.*$/gm, ''), ed = read('editor/editor.js');
