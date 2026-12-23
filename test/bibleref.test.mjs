@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readReference, readDocumentReference, acceptExtracted, documentKind, checkDocx, refFileLimit, REF_ACCEPT, MAX_REF_DOC_BYTES, MAX_DOC_PAGES, MAX_DOCX_ENTRIES, MAX_REF_FILE, checkReferences, normalizeReferences, addReference, sniffImage, bytesToBase64, MAX_REFERENCES, MAX_REF_IMAGE_BYTES, MAX_REF_TEXT_BYTES, MAX_REF_TOTAL, MAX_REF_NAME } from '../src/bibleref.mjs';
+import { readReference, readDocumentReference, acceptExtracted, documentKind, checkDocx, refFileLimit, REF_ACCEPT, MAX_REF_DOC_BYTES, MAX_DOC_PAGES, MAX_DOCX_ENTRIES, MAX_REF_FILE, checkReferences, normalizeReferences, addReference, sniffImage, bytesToBase64, MAX_REFERENCES, MAX_REF_IMAGE_BYTES, MAX_REF_TEXT_BYTES, MAX_REF_TOTAL, MAX_REF_NAME, readOcrReference, acceptOcr, ocrKind, parsePageRange, imageSize, MAX_OCR_PAGES, MAX_OCR_BYTES, MAX_OCR_PIXELS, OCR_TIMEOUT_MS, OCR_ACCEPT } from '../src/bibleref.mjs';
 import { checkBible, normalizeBible, emptyBible, mergeImport, bibleSize } from '../src/bible.mjs';
 import { validateWorld, saveWorld, loadWorld, createWorld } from '../src/world.mjs';
 
@@ -231,4 +231,117 @@ test('a world file with a hand-edited reference is still checked on load exactly
   assert.ok(checkBible(mk('x'.repeat(MAX_REF_TEXT_BYTES + 1))));
   assert.ok(checkBible(mk('bad\u0007control')));
   assert.ok(checkBible({ ...emptyBible(), references: [{ id: 'r1', name: 'a.pdf', kind: 'pdf', text: 'x' }] }), 'there is no stored kind "pdf": extracted files are plain text');
+});
+
+// ---- OCR: reading text from a scanned PDF or a picture (the recogniser is given by the page; here a fake one) ----
+const pngOf = (w, h, extra = 0) => { const b = new Uint8Array(33 + extra); b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]); new DataView(b.buffer).setUint32(16, w); new DataView(b.buffer).setUint32(20, h); return b; };
+const jpegOf = (w, h) => { const b = new Uint8Array(40); b.set([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]); b.set([0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3], 20); return b; };
+const webpLossless = (w, h) => { const b = new Uint8Array(30); b.set([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x4c, 0, 0, 0, 0, 0x2f]); new DataView(b.buffer).setUint32(21, (w - 1) | ((h - 1) << 14), true); return b; };
+const webpExt = (w, h) => { const b = new Uint8Array(30); b.set([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x58, 10, 0, 0, 0, 0, 0, 0, 0, (w - 1) & 255, ((w - 1) >> 8) & 255, (w - 1) >> 16, (h - 1) & 255, ((h - 1) >> 8) & 255, (h - 1) >> 16]); return b; };
+const SCAN_PDF = enc('%PDF-1.4 scanned');
+const fakeOcr = (out) => async (kind, bytes, opts) => (typeof out === 'function' ? out(kind, bytes, opts) : out);
+const codeErr = (code, message = code) => Object.assign(new Error(message), { code });
+
+test('OCR constants: 20 pages, 10 MB, 120 seconds, 50 million pixels; the file picker takes only PDF, PNG, JPEG and WebP', () => {
+  assert.equal(MAX_OCR_PAGES, 20); assert.equal(MAX_OCR_BYTES, 10000000); assert.equal(OCR_TIMEOUT_MS, 120000); assert.equal(MAX_OCR_PIXELS, 50000000);
+  assert.equal(OCR_ACCEPT, '.pdf,image/png,image/jpeg,image/webp');
+});
+test('imageSize reads width and height from the header of a PNG, JPEG and WebP (lossless and extended) without decoding, and gives null for anything else', () => {
+  assert.deepEqual(imageSize(pngOf(1275, 1650)), { width: 1275, height: 1650 });
+  assert.deepEqual(imageSize(jpegOf(800, 600)), { width: 800, height: 600 });
+  assert.deepEqual(imageSize(webpLossless(640, 480)), { width: 640, height: 480 });
+  assert.deepEqual(imageSize(webpExt(3000, 2000)), { width: 3000, height: 2000 });
+  assert.equal(imageSize(pngOf(0, 10)), null); assert.equal(imageSize(GIF), null); assert.equal(imageSize(enc('hello world, not a picture')), null); assert.equal(imageSize(null), null);
+  const notIhdr = pngOf(10, 10); notIhdr[12] = 0x41; assert.equal(imageSize(notIhdr), null, 'the first PNG chunk must be IHDR');
+  assert.equal(imageSize(JPG), null, 'a JPEG with no frame header');
+  assert.deepEqual(imageSize(pngOf(60000, 60000).buffer), { width: 60000, height: 60000 }, 'an ArrayBuffer works too');
+});
+test('ocrKind: a PDF named .pdf with the %PDF- bytes, or a real PNG, JPEG or WebP; GIF, text, a fake PDF and a .docx are not read by OCR', () => {
+  assert.equal(ocrKind({ name: 'a.pdf', bytes: SCAN_PDF }), 'pdf');
+  assert.equal(ocrKind({ name: 'a.png', bytes: PNG }), 'image'); assert.equal(ocrKind({ name: 'a.bin', bytes: JPG }), 'image'); assert.equal(ocrKind({ name: 'a.webp', bytes: WEBP }), 'image');
+  assert.equal(ocrKind({ name: 'a.gif', bytes: GIF }), ''); assert.equal(ocrKind({ name: 'a.txt', bytes: enc('hello there') }), ''); assert.equal(ocrKind({ name: 'a.pdf', bytes: enc('hello there') }), '');
+  assert.equal(ocrKind({ name: 'a.docx', bytes: Uint8Array.from([0x50, 0x4b, 3, 4, 0, 0]) }), ''); assert.equal(ocrKind(null), '');
+});
+test('parsePageRange: blank = every page, 3, 2-5; at most 20 pages; checked against the real page count when known', () => {
+  assert.deepEqual(parsePageRange(''), { ok: true, from: 1, to: null, count: null });
+  assert.deepEqual(parsePageRange('  '), { ok: true, from: 1, to: null, count: null });
+  assert.deepEqual(parsePageRange('', 7), { ok: true, from: 1, to: 7, count: 7 });
+  assert.deepEqual(parsePageRange('3'), { ok: true, from: 3, to: 3, count: 1 });
+  assert.deepEqual(parsePageRange(' 2 - 5 '), { ok: true, from: 2, to: 5, count: 4 });
+  assert.deepEqual(parsePageRange('1-20', 300), { ok: true, from: 1, to: 20, count: 20 });
+  assert.match(parsePageRange('1-21').message, /at most 20 pages/); assert.match(parsePageRange('', 21).message, /at most 20 pages/); assert.match(parsePageRange('5-30', 300).message, /at most 20 pages/);
+  for (const bad of ['0', '3-1', 'a', '1,3', '-4', '2-', '1-2-3', '1e3', '2 3', '99999999', '٣']) assert.equal(parsePageRange(bad).ok, false, bad);
+  assert.match(parsePageRange('abc').message, /for example 3 or 2-5/); assert.match(parsePageRange('3-1').message, /not end before it starts/); assert.match(parsePageRange('0').message, /start at 1/);
+  assert.match(parsePageRange('2-9', 3).message, /This PDF has 3 pages/); assert.match(parsePageRange('4', 1).message, /This PDF has 1 page\./);
+  assert.equal(parsePageRange(undefined).ok, true); assert.equal(parsePageRange(5).ok, true, 'a non-string is the blank range');
+});
+test('a good OCR result becomes an ordinary text reference: name says (OCR) and the pages, text cleaned like a text file, same shape, passes checkReferences, and joins the Bible like any other', async () => {
+  const r = await readOcrReference({ name: 'scan.pdf', bytes: SCAN_PDF, pages: '2-3' }, fakeOcr({ text: 'Hello\r\nworld\u200b\n\n\n\nEnd\t.', from: 2, to: 3 }));
+  assert.deepEqual(r, { ok: true, ref: { name: 'scan.pdf (OCR p2-3)', kind: 'text', text: 'Hello\nworld\n\nEnd    .' } });
+  assert.equal(checkReferences([{ id: 'r1', ...r.ref }]), null);
+  assert.equal(addReference([], r).ok, true);
+  assert.equal((await readOcrReference({ name: 'one.pdf', bytes: SCAN_PDF, pages: '4' }, fakeOcr({ text: 'x', from: 4, to: 4 }))).ref.name, 'one.pdf (OCR p4)');
+  assert.equal((await readOcrReference({ name: 'all.pdf', bytes: SCAN_PDF }, fakeOcr({ text: 'x', from: 1, to: 6 }))).ref.name, 'all.pdf (OCR p1-6)');
+  assert.equal((await readOcrReference({ name: 'photo.png', bytes: pngOf(100, 100, 50) }, fakeOcr({ text: 'a line' }))).ref.name, 'photo.png (OCR)');
+  assert.equal((await readOcrReference({ name: 'p.jpg', bytes: jpegOf(100, 50) }, fakeOcr({ text: 'a line' }))).ok, true);
+  assert.equal((await readOcrReference({ name: 'p.webp', bytes: webpLossless(100, 50) }, fakeOcr({ text: 'a line' }))).ok, true);
+  const long = await readOcrReference({ name: 'x'.repeat(100) + '.png', bytes: pngOf(10, 10) }, fakeOcr({ text: 'x' }));
+  assert.ok(long.ref.name.length <= MAX_REF_NAME && long.ref.name.endsWith(' (OCR)'), long.ref.name);
+  const b = { ...emptyBible(), references: [{ id: 'r1', ...r.ref }] };
+  assert.equal(checkBible(b), null);
+});
+test('OCR text is held to the same caps as a text file: 100 KB per file refused and never cut, 600000 characters in total, 10 references', async () => {
+  const ok = (n) => readOcrReference({ name: 'a.png', bytes: pngOf(100, 100) }, fakeOcr({ text: 'x'.repeat(n) }));
+  assert.equal((await ok(MAX_REF_TEXT_BYTES)).ok, true);
+  for (const n of [MAX_REF_TEXT_BYTES + 1, MAX_REF_TEXT_BYTES * 4 + 1]) { const r = await ok(n); assert.equal(r.ok, false); assert.match(r.message, /too much text/); assert.match(r.message, new RegExp(String(MAX_REF_TEXT_BYTES))); }
+  assert.match((await readOcrReference({ name: 'a.pdf', bytes: SCAN_PDF }, fakeOcr({ text: '', overLimit: true, from: 1, to: 20 }))).message, /too much text/);
+  let list = []; const one = await ok(MAX_REF_TEXT_BYTES);
+  for (let i = 0; i < 6; i++) { const r = addReference(list, one); assert.equal(r.ok, true, 'ref ' + i); list = r.references; }
+  const seventh = addReference(list, one); assert.equal(seventh.ok, false); assert.match(seventh.message, /too big together/);
+  let ten = []; for (let i = 0; i < MAX_REFERENCES; i++) ten = addReference(ten, { ok: true, ref: { name: 'n' + i, kind: 'text', text: 'abc' } }).references;
+  assert.equal(addReference(ten, one).ok, false);
+});
+test('OCR results are validated: no text, whitespace only, wrong shapes, a bad page range from the recogniser, control characters removed', async () => {
+  const no = async (out, re, input = { name: 'a.png', bytes: pngOf(100, 100) }) => { const r = await readOcrReference(input, fakeOcr(out)); assert.equal(r.ok, false, JSON.stringify(out)); assert.match(r.message, re); };
+  await no({ text: '' }, /No text could be read from a\.png/); await no({ text: ' \n\u200b ' }, /too small, too blurry or not in English/);
+  await no({ text: 5 }, /Could not read any text/); await no(null, /Could not read any text/); await no({}, /Could not read any text/);
+  await no({ text: 'x', from: 0, to: 2 }, /bad page range/, { name: 'a.pdf', bytes: SCAN_PDF }); await no({ text: 'x', from: 3, to: 2 }, /bad page range/, { name: 'a.pdf', bytes: SCAN_PDF });
+  await no({ text: 'x', from: 1, to: 21 }, /bad page range/, { name: 'a.pdf', bytes: SCAN_PDF }); await no({ text: 'x', from: 1 }, /bad page range/, { name: 'a.pdf', bytes: SCAN_PDF });
+  assert.equal((await readOcrReference({ name: 'a.png', bytes: pngOf(100, 100) }, fakeOcr({ text: 'a\u0000b\u202ec' }))).ref.text, 'abc');
+  assert.equal(acceptOcr({ name: 'a.png', kind: 'zip', text: 'x' }).ok, false); assert.equal(acceptOcr(null).ok, false);
+});
+test('files are refused before the recogniser is even called: empty, GIF, text named .png, a fake PDF, over 10 MB, over 50 million pixels, an unreadable header, a bad page range', async () => {
+  let called = 0; const ocr = async () => { called++; return { text: 'x' }; };
+  const no = async (input, re) => { const r = await readOcrReference(input, ocr); assert.equal(r.ok, false, input.name); assert.match(r.message, re, input.name); };
+  await no({ name: 'a.png', bytes: new Uint8Array(0) }, /is empty/); await no({ name: 'a.gif', bytes: GIF }, /reads a scanned PDF or a PNG, JPEG or WebP/);
+  await no({ name: 'a.png', bytes: enc('plain words, not a picture') }, /reads a scanned PDF or a PNG, JPEG or WebP/); await no({ name: 'a.pdf', bytes: enc('plain words, not a pdf') }, /reads a scanned PDF/);
+  await no({ name: 'a.png', bytes: pad(pngOf(10, 10), MAX_OCR_BYTES + 1) }, /at most 10 MB/); await no({ name: 'a.pdf', bytes: pad(SCAN_PDF, MAX_OCR_BYTES + 1) }, /at most 10 MB/);
+  await no({ name: 'a.png', bytes: pngOf(10000, 5001) }, /too many pixels/); await no({ name: 'a.webp', bytes: webpExt(16384, 16384) }, /too many pixels/);
+  await no({ name: 'a.png', bytes: PNG }, /not a readable picture/);   // PNG signature with no IHDR size
+  await no({ name: 'a.pdf', bytes: SCAN_PDF, pages: '1-21' }, /at most 20 pages/); await no({ name: 'a.pdf', bytes: SCAN_PDF, pages: 'x' }, /for example 3 or 2-5/);
+  assert.equal(called, 0, 'the recogniser never ran for any of them');
+  assert.equal((await readOcrReference({ name: 'a.png', bytes: pad(pngOf(10, 10), MAX_OCR_BYTES) }, ocr)).ok, true, 'exactly 10 MB is allowed'); assert.equal(called, 1);
+  assert.equal((await readOcrReference({ name: 'a.png', bytes: pngOf(10000, 5000) }, ocr)).ok, true, 'exactly 50 million pixels is allowed');
+  assert.equal((await readOcrReference({ name: 'a.png', bytes: PNG }, null)).ok, false); assert.equal((await readOcrReference(null, ocr)).ok, false);
+});
+test('the page range is passed to the recogniser for a PDF (null for a picture)', async () => {
+  const seen = [];
+  const ocr = async (kind, bytes, opts) => { seen.push([kind, opts]); return { text: 'x', from: 1, to: 1 }; };
+  await readOcrReference({ name: 'a.pdf', bytes: SCAN_PDF, pages: '2-4' }, ocr); await readOcrReference({ name: 'a.pdf', bytes: SCAN_PDF }, ocr); await readOcrReference({ name: 'a.png', bytes: pngOf(5, 5), pages: '9' }, ocr);
+  assert.deepEqual(seen, [['pdf', { range: { from: 2, to: 4 } }], ['pdf', { range: { from: 1, to: null } }], ['image', { range: null }]]);
+});
+test('recogniser failures are said in plain words, with no internal text: timeout (120 s), password, range, too many pages, a huge picture, engine start, anything else', async () => {
+  const fail = async (e, re) => { const r = await readOcrReference({ name: 'a.pdf', bytes: SCAN_PDF }, async () => { throw e; }); assert.equal(r.ok, false); assert.match(r.message, re); assert.ok(!/at .*\.(m?js)|Error:|undefined/.test(r.message), r.message); };
+  await fail(codeErr('timeout'), /took longer than 120 seconds, so it was stopped/); await fail(codeErr('password'), /password-protected/);
+  await fail(codeErr('range', 'This PDF has 3 pages.'), /^This PDF has 3 pages\.$/); await fail(codeErr('too_many_pages'), /at most 20 pages/);
+  await fail(codeErr('image_too_big'), /too many pixels/); await fail(codeErr('engine'), /could not start in this browser/);
+  await fail(codeErr('corrupt'), /Could not read the text of a\.pdf/); await fail(new Error('boom at file.mjs:3'), /Could not read the text of a\.pdf/); await fail('a string', /Could not read the text/); await fail(null, /Could not read the text/);
+  await fail(codeErr('range', 'x'.repeat(500)), /Could not read the text/);   // a long "range" message is not trusted
+});
+test('a world file with an OCR text reference is checked on load exactly like any other text reference', () => {
+  const ref = (text) => ({ id: 'r1', name: 'scan.pdf (OCR p1-2)', kind: 'text', text });
+  assert.equal(checkReferences([ref('some words')]), null);
+  assert.match(checkReferences([ref('x'.repeat(MAX_REF_TEXT_BYTES + 1))]), /longer than/); assert.match(checkReferences([ref('a\u0000b')]), /control characters/);
+  assert.match(checkReferences([{ ...ref('ok'), ocr: true }]), /unknown field "ocr"/, 'no extra OCR field can ride along');
+  assert.match(checkReferences([{ ...ref('ok'), name: 'a\u202eb' }]), /needs a name/);
 });

@@ -7,6 +7,9 @@
     { "name": "wan-2.1-vace", "kind": "model", "licence": "Apache-2.0" },
     { "name": "pdfjs-dist", "kind": "library", "licence": "Apache-2.0", "version": "6.5.438", "note": "pdf.js, vendored unchanged in site/vendor/pdfjs (policy/vendor.json); loaded only when a PDF is attached to the Bible" },
     { "name": "mammoth", "kind": "library", "licence": "BSD-2-Clause", "version": "1.13.1", "note": "vendored unchanged in site/vendor/mammoth (policy/vendor.json); loaded only when a .docx is attached to the Bible; the bundle also holds MIT/BSD dependencies (see NOTICE)" },
-    {"name": "google-gnm", "kind": "model", "licence": "Apache-2.0", "version": "4.0", "note": "GNM Head by Google LLC: JavaScript port and converted weights in site/vendor/gnm (policy/vendor.json), credit in NOTICE"}
+    {"name": "google-gnm", "kind": "model", "licence": "Apache-2.0", "version": "4.0", "note": "GNM Head by Google LLC: JavaScript port and converted weights in site/vendor/gnm (policy/vendor.json), credit in NOTICE"},
+    { "name": "tesseract.js", "kind": "library", "licence": "Apache-2.0", "version": "7.0.0", "note": "OCR engine API and worker, vendored unchanged in site/vendor/tesseract (policy/vendor.json); loaded only when the person presses Read text from picture (OCR) in the Bible panel" },
+    { "name": "tesseract.js-core", "kind": "library", "licence": "Apache-2.0", "version": "7.0.0", "note": "Tesseract compiled to WebAssembly (SIMD, LSTM only), vendored unchanged in site/vendor/tesseract; contains Leptonica and image libraries, see NOTICE" },
+    { "name": "tessdata-fast-eng", "kind": "model", "licence": "Apache-2.0", "version": "4.0.0-fast@87416418", "note": "official Tesseract fast English language model (4.1 MB), vendored unchanged in site/vendor/tesseract" }
   ]
 }
