@@ -5,6 +5,11 @@
 // an English picture still reads correctly afterwards (regression); nothing left the local server.
 // NOT covered (untested): real scans, multi-column pages, handwriting, vertical text, Traditional Chinese, photos of curved pages.
 import { runPage } from "./page.mjs";
+import { spawnSync } from "node:child_process";
+
+// Without a Chinese system font the test pictures would be empty boxes and prove nothing: say so and stop (CI installs the font for this step, so it runs there).
+const fonts = spawnSync("fc-list", [":lang=zh"], { encoding: "utf8" });
+if (fonts.error || !String(fonts.stdout || "").includes("CJK")) { console.log("     no Chinese system font installed: Chinese OCR e2e skipped"); process.exit(0); }
 
 const outside = [], local = [];
 const beforeGoto = async (page, srv) => {
