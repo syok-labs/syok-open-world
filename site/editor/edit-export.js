@@ -1,0 +1,43 @@
+// Edit export panel (browser layer): three buttons that download the shoot's kept cuts as an EDL, an OpenTimelineIO file and a Final Cut XML file.
+// The files are built here from the shoot with ./src/editexport.mjs and handed to the browser through a Blob and a temporary link: nothing is sent anywhere.
+// A cut is kept unless its camera's shot was dropped in the Film panel above. The buttons stay off until at least one cut is kept.
+// Mounts into <div id="edit-export">.
+import { EDIT_FORMATS, buildEditFile, keptCutCount } from './src/editexport.mjs';
+import { shootFromWorld } from './src/recorder-ui.mjs';
+
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+
+export function mountEditExport({ app, say }) {
+  const root = document.getElementById('edit-export');
+  if (!root) return;
+  const status = el('p', { id: 'edit-export-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
+  const buttons = new Map(EDIT_FORMATS.map((f) => [f.id, el('button', { id: `edit-export-${f.id}`, type: 'button', textContent: `Download ${f.label}`, disabled: true })]));
+  root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Edit: download the cut list' }),
+    el('p', { className: 'note', textContent: 'Saves the kept cuts of the shoot as a file for your video editor. The file is made on this page and saved to your computer; nothing is sent anywhere. A shot you dropped in the Film panel is left out.' }),
+    el('div', { className: 'bar' }, ...buttons.values()), status));
+
+  const dropped = () => { try { const v = JSON.parse(document.getElementById('film-panel')?.dataset.dropped || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } };
+  const current = () => { try { const shoot = shootFromWorld(app.nlStore().getWorld()); const gone = dropped(); return { shoot, gone, kept: keptCutCount(shoot, gone) }; } catch (e) { return { error: e.message, kept: 0 }; } };
+  function draw() {
+    const c = current();
+    for (const b of buttons.values()) b.disabled = c.kept < 1;
+    root.dataset.kept = String(c.kept);
+    status.textContent = c.kept < 1 ? `Nothing to export yet. ${c.error || 'Every shot is dropped.'}` : `${c.kept} kept cut${c.kept === 1 ? '' : 's'} ready to download.`;
+  }
+  function save(id) {
+    const c = current();
+    if (c.kept < 1) { say({ ok: false, message: 'There are no kept cuts to export.' }); return draw(); }
+    try {
+      const f = buildEditFile(c.shoot, id, { droppedCameras: c.gone });
+      const url = URL.createObjectURL(new Blob([f.text], { type: f.mime }));
+      const a = Object.assign(document.createElement('a'), { href: url, download: f.filename });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      say({ ok: true, message: `Saved ${f.filename} (${c.kept} kept cut${c.kept === 1 ? '' : 's'}). Nothing was sent anywhere.` });
+    } catch (e) { say({ ok: false, message: e.message }); }
+  }
+  for (const [id, b] of buttons) b.addEventListener('click', () => save(id));
+  document.addEventListener('syok-film-changed', draw);
+  app.subscribe(draw);
+  draw();
+}

@@ -135,3 +135,27 @@ test('FCPXML: kept takes, names with special characters are escaped, 30 fps, bad
   assert.throws(() => toFCPXML(shoot, { width: 0 }), /width/);
   assert.throws(() => toFCPXML(shoot, { takes: [{ cut: 0, kept: false }, { cut: 1, kept: false }, { cut: 2, kept: false }] }), /nothing to export/);
 });
+
+test('download files: names are safe, dropped cameras are left out, each format is non-empty and matches the direct writers', async () => {
+  const { EDIT_FORMATS, editFileName, keptTakes, keptCutCount, buildEditFile } = await import('../src/editexport.mjs');
+  assert.deepEqual(EDIT_FORMATS.map((f) => f.ext), ['edl', 'otio', 'fcpxml']);
+  assert.equal(editFileName('Syok Open World cut', 'edl'), 'Syok Open World cut.edl');
+  assert.equal(editFileName('a/b\\c:d*e?"<>|f', 'otio'), 'a b c d e f.otio');
+  assert.equal(editFileName('   ', 'fcpxml'), 'Syok Open World cut.fcpxml');
+  assert.equal(editFileName('../../x', 'edl'), 'x.edl');
+  assert.match(editFileName('é'.repeat(200) + 'ok', 'edl'), /^[A-Za-z0-9 ._-]+$/);
+  assert.throws(() => editFileName('x', 'exe'), /unknown/);
+  assert.equal(keptCutCount(shoot), 3);
+  assert.equal(keptCutCount(shoot, ['cam-mid']), 2);
+  assert.equal(keptCutCount(shoot, ['cam-wide', 'cam-mid', 'cam-close']), 0);
+  assert.deepEqual(keptTakes(shoot, ['cam-mid']).map((t) => t.kept), [true, false, true]);
+  const opts = { takes: keptTakes(shoot, ['cam-mid']), title: 'Syok Open World cut' };
+  const edl = buildEditFile(shoot, 'edl', { droppedCameras: ['cam-mid'] });
+  assert.equal(edl.text, toEDL(shoot, opts)); assert.equal(edl.filename, 'Syok Open World cut.edl');
+  assert.equal(buildEditFile(shoot, 'otio', { droppedCameras: ['cam-mid'] }).text, toOTIOString(shoot, opts));
+  assert.equal(buildEditFile(shoot, 'fcpxml', { droppedCameras: ['cam-mid'] }).text, toFCPXML(shoot, opts));
+  assert.equal(parseEDL(edl.text, shoot.fps).length, 2);
+  for (const f of EDIT_FORMATS) assert.ok(buildEditFile(shoot, f.id).text.length > 50);
+  assert.throws(() => buildEditFile(shoot, 'edl', { droppedCameras: ['cam-wide', 'cam-mid', 'cam-close'] }), /nothing to export/);
+  assert.throws(() => buildEditFile(shoot, 'mov'), /unknown/);
+});

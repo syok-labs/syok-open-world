@@ -78,6 +78,8 @@ export function mountFilmPanel({ app, say }) {
       return el('li', {}, b);
     }));
     root.dataset.shots = String(shots.length);
+    root.dataset.dropped = JSON.stringify(shots.filter((x) => x.status === 'dropped').map((x) => x.cameraId));
+    document.dispatchEvent(new CustomEvent('syok-film-changed'));
     const s = cur();
     detail.hidden = !s;
     root.dataset.selected = s?.id ?? ''; root.dataset.status = s?.status ?? '';
