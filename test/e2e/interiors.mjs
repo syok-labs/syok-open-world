@@ -46,6 +46,38 @@ const steps = [
     assert.match(await text(page, "#room-status"), /Added a kitchen room/);
     assert.notEqual((await shapes(page)) - two, two - one);
   } },
+  { name: "the door and the window can go on any wall: West door and East window put the door item on the west edge and the window item on the east edge, all four walls are offered, and the same choice twice gives the same room", async run({ page, assert }) {
+    assert.deepEqual(await page.locator("#room-door-wall option").allInnerTexts(), ["North wall", "East wall", "South wall", "West wall"]);
+    assert.equal(await page.inputValue("#room-door-wall"), "south"); assert.equal(await page.inputValue("#room-window-wall"), "north");
+    await page.selectOption("#room-style", "bedroom"); await page.fill("#room-width", "6"); await page.fill("#room-depth", "5");
+    await page.selectOption("#room-door-wall", "west"); await page.selectOption("#room-window-wall", "east");
+    const before = await shapes(page);
+    await page.click("#room-furnish");
+    assert.match(await text(page, "#room-status"), /Added a bedroom/);
+    const added = (await shapes(page)) - before;
+    const rooms = Number(await page.getAttribute("#interiors-panel", "data-rooms")), prefix = `room-${rooms}-`;
+    await page.click("#save");
+    await page.waitForFunction(() => /^Saved/.test(document.getElementById("status").textContent));
+    const world = await page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem("syok-open-world:syok-open-world-project")).world));
+    const mine = world.layers.build.items.filter((i) => i.id.startsWith(prefix)), ox = (rooms - 1) * 24;
+    const door = mine.find((i) => i.kind === "door"), win = mine.find((i) => i.kind === "window_frame");
+    assert.ok(door && win, "a door and a window were made");
+    assert.equal(door.position[0], ox - 3); assert.equal(door.rotationY, 90);       // west wall: x = -width/2, facing into the room
+    assert.equal(win.position[0], ox + 3); assert.equal(win.rotationY, 270);        // east wall: x = +width/2
+    assert.ok(mine.filter((i) => i.kind === "wall").length >= 4);
+    await page.click("#room-furnish");
+    assert.equal((await shapes(page)) - before - added, added, "same choice, same number of pieces");
+    // the same wall for both works when it fits; the smallest room cannot hold both and says so in plain words, changing nothing
+    await page.selectOption("#room-door-wall", "north"); await page.selectOption("#room-window-wall", "north");
+    await page.fill("#room-width", "2.5"); await page.fill("#room-depth", "2.5");
+    const n = await shapes(page);
+    await page.click("#room-furnish");
+    assert.match(await text(page, "#room-status"), /^Could not furnish: window 0 touches door 0 on the north wall\.$/);
+    assert.equal(await page.getAttribute("#interiors-panel", "data-ok"), "false");
+    assert.equal(await shapes(page), n);
+    await page.selectOption("#room-door-wall", "south"); await page.selectOption("#room-window-wall", "north");
+    await page.fill("#room-width", "1"); await page.fill("#room-depth", "4");
+  } },
   { name: "a bad size is refused in plain words and changes nothing; the world has no problem afterwards", async run({ page, assert }) {
     const before = await shapes(page);
     await page.fill("#room-width", "1");

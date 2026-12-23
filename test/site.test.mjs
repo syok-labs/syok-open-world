@@ -460,3 +460,16 @@ test('the clarifying question is wired into the page: its box is in index.html, 
   assert.deepEqual([...cp.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/clarify.mjs']);
   assert.ok(existsSync(new URL('editor/src/clarify.mjs', dir)));
 });
+test('the viewport loop does not draw while the recorder draws the shoot (two renderers on one scene made the recording time depend on machine load)', () => {
+  const ed = read('editor/editor.js');
+  assert.match(ed, /controls\.update\(\); if \(!scene\.userData\.recording\) renderer\.render\(scene, camera\); requestAnimationFrame\(loop\);/);
+  assert.match(read('editor/recorder.js'), /scene\.userData\.recording = true;/);
+  assert.match(read('editor/recorder.js'), /scene\.userData\.recording = false;/);
+});
+test('the Interiors panel offers the four walls for the door and for the window, built from the pure openingsFor', () => {
+  const js = read('editor/interiors-panel.js');
+  assert.match(js, /id: 'room-door-wall'|wallSelect\('room-door-wall'/); assert.match(js, /wallSelect\('room-window-wall'/);
+  assert.match(js, /for \(const w of WALLS\) sel\.append/);
+  assert.match(js, /openingsFor\(room, \{ doorWall: doorWall\.value, windowWall: windowWall\.value \}\)/);
+  assert.ok(!/defaultOpenings/.test(js));
+});

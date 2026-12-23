@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { getBytes, loadArea, MAX_IN_FLIGHT } from '../site/editor/mapload.js';
 import { planTileJson, planVectorTiles, planTerrain, hostFor } from '../src/mapplan.mjs';
 import { areaBox } from '../src/mapbuild.mjs';
+// the SAME module file the page loads (site/editor/src copy), so the runtime flag is the one mapload.js reads
+import { setConnectionsOffRuntime, MAP_OFF_MESSAGE, STORE_KEY } from '../site/editor/src/advsettings.mjs';
 
 const F = (n) => readFileSync(new URL(`./fixtures/map/${n}`, import.meta.url));
 const realFetch = globalThis.fetch;
@@ -151,4 +153,36 @@ test('the plan helpers used by the loader name the same hosts the page CSP allow
   const box = areaBox({ lat: 3.139, lon: 101.6869, sideMetres: 500 });
   const urls = [planTileJson(), ...planVectorTiles(box, '20261220_080001_pt').requests, ...planTerrain(box, { provider: 'aws' }).requests];
   for (const r of urls) assert.ok(hostFor(r.hostKey));
+});
+
+// ---- Settings > Advanced "Turn off the connection" also blocks map tile and area downloads ----
+const fakeStorage = (text) => ({ getItem: (k) => (k === STORE_KEY ? text : null), setItem() {} });
+const withStorage = async (storage, fn) => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true, writable: true });
+  try { await fn(); } finally { if (had) Object.defineProperty(globalThis, 'localStorage', had); else delete globalThis.localStorage; setConnectionsOffRuntime(null); }
+};
+test('connections switched OFF (saved): loadArea and getBytes refuse with the clear message and code, and fetch is never called', async () => {
+  let n = 0; globalThis.fetch = async () => { n++; return reply(new Uint8Array(1)); };
+  await withStorage(fakeStorage(JSON.stringify({ connectionsOff: true, endpoints: [] })), async () => {
+    await assert.rejects(loadArea({ lat: 3.139, lon: 101.6869, sideMetres: 500 }), (e) => e.message === MAP_OFF_MESSAGE && e.code === 'connections_off');
+    await assert.rejects(getBytes(req(), budget()), (e) => e.message === MAP_OFF_MESSAGE && e.code === 'connections_off');
+  });
+  assert.equal(n, 0);
+});
+test('connections switched OFF for this visit only (runtime flag, nothing saved) blocks too; unreadable saved text blocks; ON lets the request through', async () => {
+  let n = 0; globalThis.fetch = async () => { n++; return reply(new Uint8Array([7])); };
+  await withStorage(fakeStorage(null), async () => {
+    setConnectionsOffRuntime(true);
+    await assert.rejects(getBytes(req(), budget()), /Map downloads are turned off/);
+    setConnectionsOffRuntime(false);
+    assert.deepEqual([...(await getBytes(req(), budget())).bytes], [7]);
+  });
+  await withStorage(fakeStorage('{broken'), async () => { await assert.rejects(getBytes(req(), budget()), /Map downloads are turned off/); });
+  assert.equal(n, 1, 'only the one request made while ON reached fetch');
+});
+test('connections ON (saved) or nothing saved: map loading works as before', async () => {
+  globalThis.fetch = async () => reply(new Uint8Array([1]));
+  await withStorage(fakeStorage(JSON.stringify({ connectionsOff: false, endpoints: [] })), async () => { assert.equal((await getBytes(req(), budget())).bytes.length, 1); });
+  await withStorage(fakeStorage(null), async () => { assert.equal((await getBytes(req(), budget())).bytes.length, 1); });
 });

@@ -206,6 +206,33 @@ const steps = [
     assert.deepEqual(log, [], "picking a city downloads nothing");
     await page.fill("#area-lat", "3.1390"); await page.fill("#area-lon", "101.6869");
   } },
+  { name: "Settings > Advanced connection switch OFF blocks map downloads: clear message, zero requests, the world unchanged, still blocked after a reload", async run({ page, assert }) {
+    const adv = async (off) => {
+      await page.evaluate(() => { document.getElementById("settings-wrap").open = true; document.getElementById("adv-box").open = true; });
+      if (off) await page.check("#adv-connections-off"); else await page.uncheck("#adv-connections-off");
+      await page.check("#adv-consent"); await page.click("#adv-apply");
+      await page.waitForFunction((o) => document.getElementById("settings-panel").dataset.connectionsOff === String(o), off);
+    };
+    await adv(true);
+    reset();
+    const n = await shapes(page), undoDisabled = await page.locator("#undo").isDisabled();
+    await press(page);
+    assert.equal(await state(page), "error");
+    assert.equal(await page.innerText("#area-status"), "Map downloads are turned off because the connection switch in Settings > Advanced is off. Turn the connection back on there and press Apply to load map tiles. Nothing was downloaded and nothing in the world was changed.");
+    assert.deepEqual(log, [], "no request to a map host");
+    assert.deepEqual(unexpected, [], "no request to any other address");
+    assert.equal(await shapes(page), n); assert.equal(await page.locator("#undo").isDisabled(), undoDisabled);
+    assert.equal(await page.locator("#area-load").isDisabled(), false, "button usable again");
+    await page.reload({ waitUntil: "load" });
+    await page.waitForFunction(() => /^Ready\./.test(document.getElementById("status").textContent));
+    reset(); await press(page);
+    assert.equal(await state(page), "error"); assert.match(await page.innerText("#area-status"), /^Map downloads are turned off/);
+    assert.deepEqual(log, [], "still blocked after a reload (the saved switch holds)");
+    await adv(false);
+    reset(); await press(page);
+    assert.equal(await state(page), "done", await page.innerText("#area-status"));
+    assert.equal(log.length, 4, "with the connection back on, the same load makes its 4 requests");
+  } },
   { name: "the connect-src policy blocks any address that is not on the list, even from page code", async run({ page, assert }) {
     reset();
     const r = await page.evaluate(() => fetch("https://example.com/").then(() => "reached", (e) => "blocked: " + e.message));

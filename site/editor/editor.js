@@ -216,7 +216,8 @@ if (!renderer) {
   mountRecorder({ app, scene });
   const resize = () => { renderer.setSize(W(), H(), false); camera.aspect = W() / H(); camera.updateProjectionMatrix(); };
   window.addEventListener('resize', resize);
-  (function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
+  // The viewport is not drawn while the recorder draws the shoot (scene.userData.recording): two WebGL renderers drawing the same scene at once made each recorded frame take as long as the viewport's own redraws allowed, so the recording time depended on how busy the machine was.
+  (function loop() { controls.update(); if (!scene.userData.recording) renderer.render(scene, camera); requestAnimationFrame(loop); })();
 }
 say({ ok: true, message: 'Ready. Pick a template, click an object to move or delete it, then Save or Export GLB.' + storageNote });
 
