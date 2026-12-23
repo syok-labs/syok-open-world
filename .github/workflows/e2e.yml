@@ -73,7 +73,7 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node filmsend.mjs
-      - name: Run Check this shot e2e (Film panel: a blocked shot cannot be sent until fixed or Send anyway, fake bridge and local router, zero outside requests; software GL)
+      - name: Run Check this shot e2e (Film panel - a blocked shot cannot be sent until fixed or Send anyway, fake bridge and local router, zero outside requests; software GL)
         working-directory: test/e2e
         env:
           CHROME_PATH: /usr/bin/google-chrome
