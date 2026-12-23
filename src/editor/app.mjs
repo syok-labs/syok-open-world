@@ -127,6 +127,14 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       emit(true);
       return { ok: true, message: `Saved ${op.items.length} sound cue${op.items.length === 1 ? '' : 's'}. Undo takes it back.` };
     },
+    // ---- interiors (src/interiors.mjs builds the operation; site/editor/interiors-panel.js asks for it). ONE undo step. ----
+    furnishRoom(op) {
+      if (!op || op.op !== 'furnish_room') return { ok: false, message: 'Could not do that: this is not a room.' };
+      const before = store.getWorld().layers.build.items.length;
+      try { store.apply([op], { internal: true }); } catch (e) { return fail(e); }
+      emit(true);
+      return { ok: true, message: `Added a ${op.room.style} room: ${store.getWorld().layers.build.items.length - before} items. Undo takes it back.` };
+    },
     // The credit lines saved in the world (map data licences), for the status line.
     credits: () => collectCredits(store.getWorld()),
     beginGroup: () => store.beginGroup(),

@@ -11,6 +11,7 @@ import { mountGuide } from './guide.js';
 import { mountShootPanel } from './shoot-panel.js';
 import { mountFilmPanel } from './film-panel.js';
 import { mountSoundPanel } from './sound-panel.js';
+import { mountInteriorsPanel } from './interiors-panel.js';
 import { mountEditExport } from './edit-export.js';
 import { mountSettingsPanel } from './settings-panel.js';
 import { isPanelItem } from './src/editor/shoot-panel.mjs';
@@ -78,6 +79,7 @@ function refreshButtons() {
 }
 
 mountLibraryPanel({ app, say, adapter }); // takes, clips, references and sounds with stars, kept in this browser
+mountInteriorsPanel({ app, say });
 mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
 
 // ---- words and voice (the model call goes only through window.SyokOpenWorldBridge) ----
