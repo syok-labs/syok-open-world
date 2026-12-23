@@ -307,7 +307,7 @@ test('the Film panel is wired in: mount point, editor.js mounts it, it imports o
   assert.match(read('editor/editor.js'), /mountFilmPanel\(\{ app, say \}\)/);
   assert.match(js, /getElementById\('film-panel'\)/);
   const specs = [...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
-  assert.deepEqual(specs, ['./src/film.mjs', './src/filmsend.mjs', './src/clipupload.mjs']);
+  assert.deepEqual(specs, ['./src/film.mjs', './src/filmsend.mjs', './src/shotchecks.mjs', './src/clipupload.mjs']);
   assert.ok(existsSync(new URL('editor/src/film.mjs', dir)));
   assert.match(js, /'film-send', 'Send to engine', \{ disabled: true \}/);
   assert.ok(existsSync(new URL('editor/src/filmsend.mjs', dir)) && existsSync(new URL('editor/src/filmsend-alibaba.mjs', dir)));
