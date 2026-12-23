@@ -52,12 +52,14 @@ export function mountFilmPanel({ app, say }) {
   const stopBtn = btn('film-stop', 'Stop checking', { hidden: true });
   const taskNote = el('p', { id: 'film-task', className: 'note', role: 'status' }); taskNote.setAttribute('aria-live', 'polite');
   const resultNote = el('p', { id: 'film-result', className: 'note', hidden: true, tabIndex: 0 });
+  const playBtn = btn('film-result-play', 'Play on this page', { hidden: true });
+  const resultVideo = el('video', { id: 'film-result-video', controls: true, preload: 'none', hidden: true }); resultVideo.setAttribute('aria-label', 'Finished clip from the engine'); resultVideo.style.maxWidth = '100%';
   const sendBox = el('div', { id: 'film-send-box', hidden: true },
     el('p', { className: 'note', textContent: 'Alibaba downloads the clip itself, so it needs a link it can reach. Press Upload clip to save the clip you just recorded in Alibaba\'s temporary storage (kept for 48 hours, under your own Alibaba key) and fill in the link below. No job is started until you review and confirm. You can also save a clip yourself and paste a public https link here (anyone with such a link can see the clip). The file chosen below is only checked for its name and size; it is not read or sent. The clip must hold only this shot, 5 seconds or less (this page cannot read its real length).' }),
     el('div', { className: 'bar' }, el('label', { textContent: 'Clip file ' }, clipFile)),
     el('div', { className: 'bar' }, upload), uploadNote,
     el('div', { className: 'bar' }, el('label', { textContent: 'Public link to the clip ' }, clipLink), review),
-    confirmBox, el('div', { className: 'bar' }, stopBtn), taskNote, resultNote);
+    confirmBox, el('div', { className: 'bar' }, stopBtn), taskNote, resultNote, el('div', { className: 'bar' }, playBtn), resultVideo);
   const out = el('pre', { id: 'film-package', className: 'note', hidden: true, tabIndex: 0 });
   const detail = el('div', { id: 'film-detail' },
     el('div', { className: 'bar' }, el('label', { textContent: 'Engine ' }, engine), el('label', { textContent: 'Retakes you expect ' }, retakeCount)),
@@ -121,7 +123,11 @@ export function mountFilmPanel({ app, say }) {
     const r = results[`${s.id}#${s.takes.length}`] ?? (t && t.state === 'done' ? results[resultKey(t)] : null);
     resultNote.hidden = !r;
     resultNote.textContent = r ? `Finished clip link (Alibaba keeps it for about 24 hours, so save it soon): ${r.url}` : '';
+    const playable = r && String(r.url).toLowerCase().startsWith('https:') ? r.url : '';
+    if (resultVideo.dataset.url !== playable) { resultVideo.dataset.url = playable; resultVideo.removeAttribute('src'); resultVideo.hidden = true; }
+    playBtn.hidden = !playable || !resultVideo.hidden;
   }
+  playBtn.addEventListener('click', () => { const u = resultVideo.dataset.url; if (!u) return; resultVideo.src = u; resultVideo.hidden = false; playBtn.hidden = true; });
   const bridge = () => window.SyokOpenWorldBridge;
   function drawUpload() {
     const problem = lastClip ? checkStage({ type: lastClip.blob.type, bytes: lastClip.blob.size }) : 'No clip recorded in this tab yet. Press Record in the Shoot panel first, or paste a link below.';
