@@ -143,7 +143,21 @@ export function transition(shot, action) {
   if (!canDo(shot, action)) throw new Error(action === 'make_draft' ? 'This shot already has a draft waiting: approve it, retake it or drop it first.' : `Make a draft first: there is nothing to ${action} yet.`);
   const status = NEXT[shot.status][action];
   const takes = action === 'make_draft' ? [...shot.takes, makeTake(shot)] : shot.takes;
-  return { ...shot, status, takes };
+  // takeLog: what each draft was made with (draft number, engine, prompt text). Plain text only, never a link, key or token.
+  const takeLog = action === 'make_draft' ? [...(shot.takeLog ?? []), { n: takes.length, engine: shot.engine, prompt: String(shot.prompt ?? '').trim().slice(0, MAX_LOG_PROMPT) }] : shot.takeLog;
+  return { ...shot, status, takes, ...(takeLog ? { takeLog } : {}) };
+}
+export const MAX_LOG_PROMPT = 500;
+// The earlier takes of a shot as plain rows for a list: draft number, engine, prompt text, status (the newest take has the shot's status, earlier ones were retaken) and whether it is the owner's pick.
+export function takeRows(shot) {
+  const log = Array.isArray(shot?.takeLog) ? shot.takeLog : [], takes = Array.isArray(shot?.takes) ? shot.takes : [];
+  return takes.map((t, i) => ({ n: t.n, engine: t.engine, prompt: log[i] && log[i].n === t.n ? log[i].prompt : '', status: i === takes.length - 1 ? shot.status : 'retaken', picked: shot.pick === t.n }));
+}
+// Marks one take as the pick (or clears it with null). Only a take that exists can be picked.
+export function setPick(shot, n) {
+  if (n === null) { const { pick, ...rest } = shot; return rest; }
+  if (!Number.isInteger(n) || n < 1 || n > shot.takes.length) throw new Error(`There is no take ${n} to pick.`);
+  return { ...shot, pick: n };
 }
 const verb = (a) => ({ make_draft: 'made into a draft', approve: 'approved', retake: 'retaken', drop: 'dropped', enlarge: 'enlarged' })[a];
 // A take records that a package was built. It never claims a video exists: rendered stays false until an engine really returns one.
@@ -221,7 +235,14 @@ export function serializeShots(world, shots) {
     takes: Array.isArray(s.takes) ? Math.min(s.takes.length, MAX_KEEP_TAKES) : 0,
   }));
   if (!rows.some((r) => r.status !== 'draft' || r.takes > 0 || r.prompt !== '' || r.engine !== ENGINE_IDS[0])) return null;
-  return JSON.stringify({ format: KEEP_FORMAT, version: KEEP_VERSION, world: key, shots: rows });
+  // Optional extras at the top level, written only when there is something in them: the take history per camera and the picked take per camera.
+  const log = {}, picks = {};
+  for (const s of shots.slice(0, MAX_KEEP_SHOTS)) {
+    if (!s || typeof s.cameraId !== 'string') continue;
+    if (Array.isArray(s.takeLog) && s.takeLog.length) log[s.cameraId] = s.takeLog.slice(0, MAX_KEEP_TAKES).map((t) => ({ n: t.n, engine: t.engine, prompt: String(t.prompt ?? '').slice(0, MAX_LOG_PROMPT) }));
+    if (Number.isInteger(s.pick)) picks[s.cameraId] = s.pick;
+  }
+  return JSON.stringify({ format: KEEP_FORMAT, version: KEEP_VERSION, world: key, shots: rows, ...(Object.keys(log).length ? { log } : {}), ...(Object.keys(picks).length ? { picks } : {}) });
 }
 
 const isInt = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
@@ -233,6 +254,7 @@ function checkRow(r, shot) {
   return r;
 }
 
+const own = (o, k) => (o && typeof o === 'object' && !Array.isArray(o) && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
 // Puts stored states onto freshly built shots. Anything wrong (bad JSON, wrong format, another world, a bad row) is ignored and the shots stay as they are.
 // Returns { shots, restored } where restored counts the shots changed.
 export function applyKept(raw, world, shots) {
@@ -247,7 +269,12 @@ export function applyKept(raw, world, shots) {
     const r = checkRow(byCamera.get(s.cameraId), s); if (!r) return s;
     restored += 1;
     const takes = Array.from({ length: r.takes }, (_, i) => ({ n: i + 1, engine: r.engine, size: { ...ENGINES[r.engine].draftSize }, packageBuilt: true, rendered: false }));
-    return { ...s, status: r.status, engine: r.engine, prompt: r.prompt.trim(), takes };
+    const next = { ...s, status: r.status, engine: r.engine, prompt: r.prompt.trim(), takes };
+    const lg = own(data.log, s.cameraId);
+    if (Array.isArray(lg) && lg.length === r.takes && lg.every((t, i) => t && typeof t === 'object' && t.n === i + 1 && ENGINES[t.engine] && typeof t.prompt === 'string' && t.prompt.length <= MAX_LOG_PROMPT)) next.takeLog = lg.map((t) => ({ n: t.n, engine: t.engine, prompt: t.prompt }));
+    const pk = own(data.picks, s.cameraId);
+    if (Number.isInteger(pk) && pk >= 1 && pk <= r.takes) next.pick = pk;
+    return next;
   });
   return { shots: out, restored };
 }

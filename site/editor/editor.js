@@ -7,6 +7,7 @@ import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor
 import { mountPanels } from './panels.js';
 import { mountAreaPanel } from './area-panel.js';
 import { mountLibraryPanel } from './library-panel.js';
+import { mountVersionsPanel } from './versions-panel.js';
 import { mountGuide } from './guide.js';
 import { mountShootPanel } from './shoot-panel.js';
 import { mountFilmPanel } from './film-panel.js';
@@ -78,6 +79,7 @@ function refreshButtons() {
   $('selection').textContent = sel ? `Selected: ${sel.id} (${sel.kind}) at ${sel.position.map((v) => Math.round(v * 10) / 10).join(', ')}` : 'Nothing selected. Click an object.';
 }
 
+mountVersionsPanel({ app, say }); // named snapshots of the world, kept on this device
 mountLibraryPanel({ app, say, adapter }); // takes, clips, references and sounds with stars, kept in this browser
 mountInteriorsPanel({ app, say });
 mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
