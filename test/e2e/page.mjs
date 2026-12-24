@@ -25,7 +25,9 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
       ? await firefox.launch({ executablePath: process.env.FIREFOX_PATH || undefined, headless: process.env.FIREFOX_HEADED !== "1",
           firefoxUserPrefs: { "webgl.force-enabled": true, "webgl.forbid-software": false } })
       : await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true, args: ["--no-sandbox"] });
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    /* updated: the default window is 1280x640 (was 1280x800; the width stays because the Captured test clicks the 3D view at 70 percent of its width, which must stay left of the 360 px panel column). With the editor shell the 3D view fills the whole window, and software GL (no GPU, as on CI) draws every frame
+       in proportion to the window area, so the heavy 3D e2e files ran about three times slower at 1280x800 and the job hit its 20 minute limit. Tests that need another size set it themselves. */
+    const page = await browser.newPage({ viewport: { width: 1280, height: 640 } });
     if (timeout) page.setDefaultTimeout(timeout);
     /* updated: the entry gate (site/editor/entrygate.js) shows once to a first visitor and is remembered under this key. Every older test
        starts as a returning visitor (the key is set before the page runs), so none of their assertions changed. test/e2e/gate.mjs passes gate: true. */

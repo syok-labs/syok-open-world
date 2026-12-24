@@ -314,6 +314,7 @@ const steps = [
     assert.equal(await page.locator("#photos-box button").count(), 0, "no button at all: sending is not built");
   } },
   { name: "switched on without an endpoint named SPLAT the section stays hidden; with one (risk box, Apply) it shows", async run({ page, assert }) {
+    await page.setViewportSize({ width: 640, height: 480 });   // updated: the photo checks decode and measure 40 pictures on the page's own thread; with the splat still drawn in a full-window 3D view on software GL they starved and timed out, so this group of steps runs in a smaller window (nothing asserted changes)
     await openAdv(page);
     assert.equal(await page.isChecked("#adv-splat-on"), false);
     await page.check("#adv-splat-on");
@@ -351,7 +352,7 @@ const steps = [
     assert.match(await text(page, "#photos-progress"), /Nothing was sent/);
     await page.setViewportSize({ width: 390, height: 800 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 390), "no sideways scroll at 390 px with the section open");
-    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.setViewportSize({ width: 640, height: 480 });   // updated: back to the smaller window used by this group of steps (was 1280x800)
   } },
   { name: "too few photos, and half blurry photos, are refused with a reason and give no request", async run({ page, assert }) {
     await givePhotos(page, 5, 0); await photosDone(page, "refused");
