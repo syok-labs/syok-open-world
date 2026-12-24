@@ -97,9 +97,10 @@ const steps = [
     await page.click("#door-way-template");
     assert.equal(await focusedId(page), "template"); assert.equal(await doorShown(page), false);
     await fresh(page);
+    const cityList = page.waitForResponse((r) => r.url().endsWith("/data/cities15000.js"));   // set up before the click so the answer cannot be missed
     await page.click("#door-way-template-2");
     assert.equal(await focusedId(page), "city-input");
-    await page.waitForLoadState("networkidle");   // the city list loads on focus; let it finish before the next reload
+    await cityList; await page.waitForLoadState("networkidle");   // the city list loads on focus; wait for it by name (networkidle alone can return before the request starts on a busy machine), then let it finish before the next reload
     await page.evaluate(() => localStorage.clear());
   } },
   { name: "saved world: a returning visitor with a save never sees the door; About this page offers Load and it uses the editor's own Load", async run({ page, assert }) {

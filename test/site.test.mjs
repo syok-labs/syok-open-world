@@ -21,7 +21,7 @@ const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;
 test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['agent-panel.js', 'area-panel.js', 'bible-panel.js', 'captured-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'docread.js', 'edit-export.js', 'editor.js', 'faces.js', 'film-panel.js', 'front-door.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'mapload.js', 'ocr.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shoot-panel.js', 'sound-panel.js', 'src', 'tour.js', 'versions-panel.js']);
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['agent-panel.js', 'area-panel.js', 'audio-length.js', 'bible-panel.js', 'captured-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'docread.js', 'edit-export.js', 'editor.js', 'faces.js', 'film-panel.js', 'front-door.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'mapload.js', 'ocr.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shoot-panel.js', 'sound-panel.js', 'src', 'tour.js', 'versions-panel.js']);
   assert.deepEqual(vendorFiles, ['vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mammoth/LICENSE', 'vendor/mammoth/mammoth.browser.min.js', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/pdfjs/LICENSE', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/spark/LICENSE', 'vendor/spark/spark.module.min.js', 'vendor/tesseract/LICENSE', 'vendor/tesseract/LICENSE-CORE', 'vendor/tesseract/LICENSE-TESSDATA', 'vendor/tesseract/chi_sim.traineddata', 'vendor/tesseract/eng.traineddata', 'vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/addons/postprocessing/Pass.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
@@ -37,7 +37,7 @@ test('no external urls in any shipped file we wrote (strict); vendored files are
   assert.ok(read('index.html').includes('href="https://github.com/syok-labs/syok-open-world"'));
 });
 test('the editor code makes no network calls of its own', () => {
-  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/bible-panel.js' || x === 'editor/captured-panel.js' || x === 'editor/interiors-panel.js' || x === 'editor/clarify-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'editor/agent-panel.js' || x === 'editor/clip-reader.js' || x === 'editor/docread.js' || x === 'editor/ocr.js' || x === 'editor/tour.js' || x === 'editor/front-door.js' || x === 'site.js')) {
+  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/audio-length.js' || x === 'editor/bible-panel.js' || x === 'editor/captured-panel.js' || x === 'editor/interiors-panel.js' || x === 'editor/clarify-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'editor/agent-panel.js' || x === 'editor/clip-reader.js' || x === 'editor/docread.js' || x === 'editor/ocr.js' || x === 'editor/tour.js' || x === 'editor/front-door.js' || x === 'site.js')) {
     let text = read(f);
     // The recorder may load exactly one thing dynamically: the pinned, vendored Mediabunny file, by a constant path.
     if (f === 'editor/recorder.js') {
@@ -388,16 +388,30 @@ test('the bridge only sends the session to an address shaped like a person\'s ow
   for (const ok of ['https://syok-ai-router-personal-e89c5e54.syok-e94acbe4.workers.dev']) assert.equal(fn(ok), ok);
   for (const bad of ['http://a.b.workers.dev', 'https://a.b.workers.dev/x', 'https://a.b.workers.dev:8443', 'https://evil.com', 'https://a.b.workers.dev.evil.com', 'https://workers.dev', 'https://a.workers.dev', 'https://a.b.c.workers.dev', 'https://A.b.workers.dev', 'https://a.b.workers.dev?x=1', null, undefined, 5, {}]) assert.equal(fn(bad), null, String(bad));
 });
-test('the Sound panel is wired in: mount point, editor.js mounts it, it imports only site copies, no network, and says audio is not wired', () => {
+test('the Sound panel is wired in: mount point, editor.js mounts it, it imports only site copies, no network of its own, no route names, nothing plays by itself, and it says what is and is not verified', () => {
   const js = read('editor/sound-panel.js');
   assert.match(read('index.html'), /id="sound-panel"/);
   assert.match(read('editor/editor.js'), /mountSoundPanel\(\{ app, say \}\)/);
   assert.match(js, /getElementById\('sound-panel'\)/);
-  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/soundshots.mjs', './src/soundplan.mjs']);
-  assert.ok(existsSync(new URL('editor/src/soundshots.mjs', dir)));
+  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/soundshots.mjs', './src/soundplan.mjs', './src/soundgen.mjs', './audio-length.js']);
+  assert.ok(existsSync(new URL('editor/src/soundshots.mjs', dir)) && existsSync(new URL('editor/src/soundgen.mjs', dir)));
   assert.ok(!/three|fetch|XMLHttpRequest|WebSocket|sendBeacon|import\s*\(/.test(js.replace(/\/\/.*$/gm, '')), 'sound-panel.js: no three.js, no network');
-  assert.match(js, /not wired/);
-  assert.ok(!/\/v1\//.test(js) && !/new Audio|AudioContext|speechSynthesis|\.play\(/.test(js), 'the panel must not play or make sound');
+  assert.match(js, /only when you press Make sound, read the estimate and press Confirm/);
+  assert.match(js, /not verified/);
+  assert.ok(!/\/v1\//.test(js) && !/new Audio|AudioContext|speechSynthesis|\.play\(|autoplay/.test(js), 'the panel names no route and starts no sound by itself (it only shows audio controls for the owner to press)');
+  // the sound is sent only from the Confirm click handler
+  assert.equal((js.match(/runSound\(/g) || []).length, 1);
+  assert.match(js, /confirmBtn\.addEventListener\('click', async \(\) => \{[\s\S]*?runSound\(/);
+  // the decoder is a measure-only offline decoder: no live context, no device, no network
+  const al = read('editor/audio-length.js').replace(/\/\/.*$/gm, '');
+  assert.match(al, /OfflineAudioContext/);
+  assert.ok(!/new\s+AudioContext|createMediaElementSource|getUserMedia|fetch|XMLHttpRequest|WebSocket|import\s*\(|\bimport\b/.test(al.replace(/globalThis\.OfflineAudioContext \|\| globalThis\.webkitOfflineAudioContext/, '')), 'audio-length.js: decode only');
+});
+test('soundgen.mjs reaches the router only through the injected bridge: the shipped copy equals the source, uses no network API, and names exactly the four free-list paths', () => {
+  const src = read('editor/src/soundgen.mjs');
+  assert.equal(src, readFileSync(new URL('../src/soundgen.mjs', import.meta.url), 'utf8'));
+  assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|localStorage|sessionStorage)\b|import\s*\(/.test(src.replace(/\/\/.*$/gm, '')));
+  assert.deepEqual([...new Set(src.replace(/^\s*\/\/.*$/gm, '').match(/\/v1\/[a-z/]+/g))].sort(), ['/v1/aws', '/v1/fish/speak', '/v1/fish/status', '/v1/voice/speak']);
 });
 
 test('interiors-panel.js: mounted from editor.js, one pure import, no three.js, no network', () => {

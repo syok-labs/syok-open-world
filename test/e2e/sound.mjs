@@ -1,4 +1,4 @@
-// e2e for the Sound panel (headless Chrome, software GL, no network). Proves: the panel says audio is not wired, lists one shot per camera of the Starter
+// e2e for the Sound panel (headless Chrome, software GL, no network). Proves: the panel says audio is made only after Make sound and Confirm (that part has its own e2e, soundgen.mjs), lists one shot per camera of the Starter
 // shoot, cues (a spoken line, music, ambience) can be added, edited and checked in plain words, a bad cue blocks Save with a reason, Save puts the cues in
 // the world as ONE undo step, they survive Save to this browser + reload + Load, Undo takes them back, and the page made no request outside its own server.
 import { runPage } from "./page.mjs";
@@ -11,9 +11,9 @@ const text = (page, sel) => page.locator(sel).innerText();
 const ds = (page, key) => page.getAttribute("#sound-panel", `data-${key}`);
 
 const steps = [
-  { name: "the Sound panel is on the page and says plainly that audio is not made or wired; there is no audio element or play button", async run({ page, assert }) {
+  { name: "the Sound panel is on the page and says plainly that audio is made only after Make sound and Confirm, is not verified, and that music and ambience stay text; there is no audio element or play button", async run({ page, assert }) {
     await page.waitForSelector("#sound-panel #sound-shots", { state: "attached" });
-    assert.match(await text(page, "#sound-notice"), /Audio is not made yet.*text cues only.*not wired/s);
+    assert.match(await text(page, "#sound-notice"), /Audio is made only when you press Make sound, read the estimate and press Confirm.*Music and ambience cannot be made yet.*not verified/s);
     assert.equal(await page.locator("#sound-panel audio, #sound-panel video").count(), 0);
     assert.equal(await ds(page, "shots"), "0");
   } },

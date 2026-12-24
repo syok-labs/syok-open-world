@@ -1,12 +1,15 @@
 // Sound panel (browser layer): per shot, the owner writes TEXT cues (who says which line and when, a music mood, an ambience) with times inside the shot.
 // The cues are saved in the world file (events layer, one Undo step) by the set_sound operation. DOM only: no three.js and no network call of its own.
-// NOTHING here makes any sound: audio generation (speech, music, ambience) is not wired yet, and the panel says so. All logic is in ./src/soundshots.mjs.
-// Mounts into <div id="sound-panel">.
+// "Make sound" (first trial, spoken lines only): OFF unless signed in on a plan that allows words and the Sound switch of the shot is on; it always shows the estimate and waits for
+// Confirm, never runs by itself, and only uses the free routes listed in ./src/soundgen.mjs (the page's own bridge does the sending). The audio is kept in this tab only (never in the
+// world file, never uploaded) and its real length is measured from the decoded audio. Logic: ./src/soundshots.mjs and ./src/soundgen.mjs. Mounts into <div id="sound-panel">.
 import { shotsOf, cuesInShot, persons, newCue, checkShotCues, shotReport, setShotCuesOps, TYPES } from './src/soundshots.mjs';
 import { MOODS, AMBIENCES, MAX_LINE_CHARS, estimateSpeechSeconds } from './src/soundplan.mjs';
+import { ROUTES, ROUTE_IDS, UNVERIFIED, soundGate, planSound, describeEstimate, confirmPlan, runSound, timedLines } from './src/soundgen.mjs';
+import { decodeSeconds } from './audio-length.js';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const NOT_WIRED = 'Audio is not made yet. These are text cues only: nothing here records, generates or plays any speech, music or ambience, and nothing is sent anywhere. Real audio generation is a later step and is not wired.';
+const NOT_WIRED = 'Audio is made only when you press Make sound, read the estimate and press Confirm. Only free routes of your own Syok account are used, any payment stops it, and the audio stays in this tab. Music and ambience cannot be made yet (no free route): they stay text cues. How it sounds and the real free limits are not verified.';
 const LABEL = { dialogue: 'Spoken line', music: 'Music', ambience: 'Ambience' };
 
 export function mountSoundPanel({ app, say }) {
@@ -24,16 +27,36 @@ export function mountSoundPanel({ app, say }) {
   const add = Object.fromEntries(TYPES.map((t) => [t, btn(`sound-add-${t}`, `Add ${LABEL[t].toLowerCase()}`)]));
   const save = btn('sound-save', 'Save cues'), revert = btn('sound-revert', 'Discard changes');
   const detail = el('div', { id: 'sound-detail' }, el('div', { className: 'bar' }, ...Object.values(add)), rows, report, check, el('div', { className: 'bar' }, save, revert));
-  root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Sound: cues per shot (text only)' }),
+  // ---- Make sound (first trial): spoken lines only, free routes only ----
+  const soundOn = new Set();                 // shot ids with the Sound switch on; empty (all off) whenever the page opens
+  let pending = null, running = false, ctl = null;   // pending = { plan, shotId } shown with its estimate and waiting for Confirm
+  const made = new Map();                    // shot id -> { items: [{ result, url, text }] }: Blobs kept in this tab only
+  const bridge = () => window.SyokOpenWorldBridge;
+  const onBox = el('input', { id: 'sound-make-on', type: 'checkbox' });
+  const onLabel = el('label', { textContent: ' Sound for this shot (off by default)' }); onLabel.prepend(onBox);
+  const routeSel = el('select', { id: 'sound-make-route' }); routeSel.setAttribute('aria-label', 'Free route');
+  for (const r of ROUTE_IDS) routeSel.append(el('option', { value: r, textContent: ROUTES[r].label }));
+  const langSel = el('select', { id: 'sound-make-lang' }); langSel.setAttribute('aria-label', 'Language');
+  for (const l of ROUTES.melo.langs) langSel.append(el('option', { value: l, textContent: l }));
+  const makeBtn = btn('sound-make-btn', 'Make sound'), confirmBtn = btn('sound-make-confirm', 'Confirm and make sound'), cancelBtn = btn('sound-make-cancel', 'Cancel'), stopBtn = btn('sound-make-stop', 'Stop'), discardBtn = btn('sound-make-discard', 'Discard the sound');
+  const gateNote = el('p', { id: 'sound-make-gate', className: 'note' });
+  const estText = el('p', { id: 'sound-make-estimate-text', className: 'note' }), estList = el('ul', { id: 'sound-make-refused', className: 'note' });
+  const estimateBox = el('div', { id: 'sound-make-estimate', hidden: true }, estText, estList, el('div', { className: 'bar' }, confirmBtn, cancelBtn));
+  const results = el('div', { id: 'sound-make-results' });
+  const make = el('div', { id: 'sound-make' },
+    el('p', { className: 'note', textContent: 'Make sound (first trial, spoken lines only). Nothing is sent until you press Make sound and then Confirm. Not verified by anyone yet: ' + UNVERIFIED.join(' ') }),
+    el('div', { className: 'bar' }, onLabel, el('label', { textContent: 'Route ' }, routeSel), el('label', { textContent: 'Language ' }, langSel), makeBtn, stopBtn),
+    gateNote, estimateBox, results);
+  root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Sound: cues per shot, and a first sound trial' }),
     el('p', { id: 'sound-notice', className: 'note', textContent: NOT_WIRED }),
     el('p', { className: 'note', textContent: 'Times are seconds from the start of the shot. Cues are saved in the world file with Save and can be undone. The speaking time shown is an estimate (2.5 words a second), not measured.' }),
-    list, detail, status));
+    list, detail, make, status));
 
   const shot = () => shotsOf(world()).find((s) => s.id === selected) ?? null;
   const reload = () => { const s = shot(); draft = s ? cuesInShot(world(), s) : []; dirty = false; };
   function sync() {
     const shots = shotsOf(world());
-    if (!shots.some((s) => s.id === selected)) { selected = shots[0]?.id ?? null; dirty = false; }
+    if (!shots.some((s) => s.id === selected)) { selected = shots[0]?.id ?? null; dirty = false; pending = null; }
     if (!dirty) reload();
   }
   const num = (id, label, value, set, extra = {}) => {
@@ -68,7 +91,7 @@ export function mountSoundPanel({ app, say }) {
   }
   // Re-check the draft after any change (no redraw of the rows, so typing keeps its focus).
   function touched() {
-    dirty = true;
+    dirty = true; pending = null;
     drawState();
   }
   function drawState() {
@@ -89,8 +112,80 @@ export function mountSoundPanel({ app, say }) {
     save.disabled = !dirty || errors.length > 0; revert.disabled = !dirty;
     for (const t of TYPES) add[t].disabled = t === 'dialogue' && !persons(world()).length;
     add.dialogue.title = add.dialogue.disabled ? 'Add a person in the Shoot panel first.' : '';
+    drawMake();
+  }
+
+  // The plan for the selected shot as SAVED (never the unsaved draft), with the route and language chosen now.
+  const currentPlan = () => { const s = shot(); return s ? planSound(cuesInShot(world(), s), { route: routeSel.value, lang: langSel.value }) : null; };
+  const forget = (shotId) => { const m = made.get(shotId); made.delete(shotId); drawMake(); if (m) for (const i of m.items) URL.revokeObjectURL(i.url); };
+  function drawMake() {
+    const s = shot();
+    make.hidden = !s;
+    if (!s) return;
+    onBox.checked = soundOn.has(s.id);
+    langSel.disabled = routeSel.value !== 'melo';
+    const b = bridge(), gate = b ? soundGate(b) : { ok: false, reason: 'The Syok connection is not available on this page.' };
+    const hasLine = cuesInShot(world(), s).some((c) => c.type === 'dialogue');
+    const why = running ? 'Making sound now. Stop cancels the lines still waiting.' : !gate.ok ? gate.reason : !soundOn.has(s.id) ? 'Switch Sound on for this shot to make its spoken lines.' : dirty ? 'Save the cues first: sound is made from the saved cues.' : !hasLine ? 'This shot has no spoken line.' : pending ? 'Read the estimate, then Confirm or Cancel.' : '';
+    makeBtn.disabled = !!why; stopBtn.hidden = !running; discardBtn.hidden = !made.has(s.id) || running;
+    makeBtn.title = why; gateNote.textContent = why;
+    root.dataset.make = gate.ok ? 'available' : 'off'; root.dataset.pending = String(!!pending); root.dataset.running = String(running);
+    estimateBox.hidden = !pending || pending.shotId !== s.id; confirmBtn.disabled = running;
+    if (pending && pending.shotId === s.id) {
+      estText.textContent = describeEstimate(pending.plan);
+      estList.replaceChildren(...pending.plan.refused.map((r) => el('li', { textContent: `Not sent, ${r.cueId}: ${r.reason}` })), ...pending.plan.problems.filter((p) => p.level === 'warn').map((p) => el('li', { textContent: `Note: ${p.message}` })));
+    }
+    drawResults(s);
+  }
+  function drawResults(s) {
+    const m = made.get(s.id);
+    if (!m) { results.replaceChildren(); return; }
+    const cues = cuesInShot(world(), s), text = new Map(cues.map((c) => [c.id, c.text]));
+    const { lines, warnings } = timedLines(s, cues, m.items.map((i) => i.result));
+    const rows = m.items.map((i) => {
+      const t = lines.find((l) => l.cueId === i.result.cueId), stale = text.get(i.result.cueId) !== i.text;
+      const real = i.result.lengthSource === 'measured' ? `${i.result.seconds} s measured from the audio (the estimate was ${i.result.estimatedSeconds} s)` : `length could not be measured, so the estimate ${i.result.estimatedSeconds} s is shown`;
+      const row = el('div', { className: 'bar', id: `sound-made-${i.result.cueId}` }, el('strong', { textContent: i.result.cueId }), el('span', { className: 'note', textContent: ` "${i.text}": ${real}${t ? `, from ${t.start} s to ${t.end} s` : ''}${stale ? ' (the words changed since: make it again)' : ''}` }));
+      row.dataset.seconds = String(i.result.seconds ?? ''); row.dataset.source = i.result.lengthSource;
+      row.append(el('audio', { controls: true, preload: 'none', src: i.url }));
+      return row;
+    });
+    results.replaceChildren(...rows, ...warnings.map((w) => el('p', { className: 'note', textContent: `Note: ${w}` })), discardBtn,
+      el('p', { className: 'note', textContent: 'This audio lives in this tab only. It is not saved in the world file and is gone when you close or reload the page.' }));
   }
   function draw() { drawRows(); drawState(); }
+  onBox.addEventListener('change', () => { const s = shot(); if (!s) return; if (onBox.checked) soundOn.add(s.id); else { soundOn.delete(s.id); if (pending && pending.shotId === s.id) pending = null; } drawMake(); });
+  for (const sel of [routeSel, langSel]) sel.addEventListener('change', () => { pending = null; drawMake(); });
+  makeBtn.addEventListener('click', async () => {
+    const s = shot(); if (!s || makeBtn.disabled) return;
+    const b = bridge();
+    if (b && typeof b.ready === 'function') { try { await b.ready(); } catch { /* the gate below decides */ } }
+    const gate = b ? soundGate(b) : { ok: false, reason: 'The Syok connection is not available on this page.' };
+    if (!gate.ok) { tell(false, gate.reason); return drawMake(); }
+    const plan = currentPlan();
+    if (!plan.ok) { tell(false, plan.problems.filter((p) => p.level === 'block').map((p) => p.message).join(' ')); pending = null; return drawMake(); }
+    pending = { plan, shotId: s.id };
+    tell(true, 'Estimate ready. Nothing has been sent. Press Confirm to make the sound, or Cancel.');
+    drawMake();
+  });
+  cancelBtn.addEventListener('click', () => { pending = null; tell(true, 'Cancelled. Nothing was sent.'); drawMake(); });
+  stopBtn.addEventListener('click', () => { if (ctl) ctl.abort(); });
+  confirmBtn.addEventListener('click', async () => {
+    const s = shot(); if (!pending || running || !s || pending.shotId !== s.id) return;
+    const { plan } = pending, cuesNow = cuesInShot(world(), s);
+    const texts = new Map(cuesNow.map((c) => [c.id, c.text]));
+    let confirmation; try { confirmation = confirmPlan(plan); } catch (e) { tell(false, e.message); pending = null; return drawMake(); }
+    running = true; ctl = new AbortController(); pending = null; drawMake();
+    let r;
+    try { r = await runSound(plan, confirmation, { bridge: bridge(), decode: decodeSeconds, signal: ctl.signal, onProgress: (p) => tell(true, `Made line ${p.done} of ${p.total}.`) }); }
+    finally { running = false; ctl = null; }
+    const old = made.get(s.id);   // the old audio elements leave the page first; only then are their addresses revoked
+    if (r.results.length) made.set(s.id, { items: r.results.map((x) => ({ result: x, url: URL.createObjectURL(x.blob), text: texts.get(x.cueId) ?? '' })) });   // a run that made nothing keeps what was made before
+    tell(r.ok, r.ok ? `Made ${r.ran} spoken line${r.ran === 1 ? '' : 's'} for ${s.name}. Listen before you rely on it: the quality is not verified. Kept in this tab only.` : `${r.stopped ? r.stopped.message : 'Stopped.'}${r.results.length ? ` ${r.results.length} line${r.results.length === 1 ? ' was' : 's were'} made before it stopped.` : ''}`);
+    drawMake();
+    if (old && r.results.length) for (const i of old.items) URL.revokeObjectURL(i.url);
+  });
+  discardBtn.addEventListener('click', () => { const s = shot(); if (!s) return; forget(s.id); tell(true, 'The made sound was discarded from this tab.'); drawMake(); });
   for (const t of TYPES) add[t].addEventListener('click', () => {
     const s = shot(); if (!s) return;
     try { draft = [...draft, newCue(world(), s, t, draft)]; dirty = true; draw(); tell(true, `${LABEL[t]} added (not saved yet).`); } catch (e) { tell(false, e.message); }
@@ -105,8 +200,8 @@ export function mountSoundPanel({ app, say }) {
     catch (e) { tell(false, e.message); }
   });
   revert.addEventListener('click', () => { reload(); draw(); tell(true, 'Changes discarded.'); });
-  list.addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (!b || b.dataset.id === selected) return; selected = b.dataset.id; dirty = false; reload(); draw(); });
-  const refresh = () => { try { sync(); draw(); } catch (e) { tell(false, e.message); } };
+  list.addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (!b || b.dataset.id === selected) return; selected = b.dataset.id; dirty = false; pending = null; reload(); draw(); });
+  const refresh = () => { try { sync(); if (pending && !running) { const p = currentPlan(); if (!p || p.planId !== pending.plan.planId) pending = null; } draw(); } catch (e) { tell(false, e.message); } };
   app.subscribe(refresh);
   refresh();
 }

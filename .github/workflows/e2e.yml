@@ -200,13 +200,18 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node clipcheck.mjs
-      - name: Install ffmpeg (the silent sound track e2e makes its test MP4 files with it)
+      - name: Install ffmpeg (the silent sound track and Make sound e2e make their test files with it)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Run silent sound track e2e (real MP4 files from ffmpeg decoded by the page, a silent track warns, a normal one passes, advice only, zero outside requests; software GL)
         working-directory: test/e2e
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node clipsilent.mjs
+      - name: Run Make sound e2e (fake bridge inside the page and a real ffmpeg MP3, estimate and Confirm before anything is sent, length measured from the decoded audio, payment and Amazon Polly stop the run, Fish free needs its key, nothing saved, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node soundgen.mjs
       - name: Run frozen and black method e2e (real MP4 files from ffmpeg read by the page, a still scene with a small moving thing is not frozen, a held scene is, a dark scene with a lit thing is not black, black is, advice only, zero outside requests; skipped with a note when ffmpeg is missing; software GL)
         working-directory: test/e2e
         env:
