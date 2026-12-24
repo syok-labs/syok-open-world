@@ -53,6 +53,7 @@ export async function mountGuide({ app, adapter, say }) {
   // Keyboard: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo, Delete removes the selected object, arrows move it.
   document.addEventListener('keydown', (e) => {
     if (e.defaultPrevented) return;
+    if ((document.documentElement.dataset.route || 'scene-builder') !== 'scene-builder') return; // keys act on the world only while it is on screen
     const act = keyAction(e, { typing: isTypingTarget(e.target), hasSelection: !!app.selectedItem() });
     if (!act) return;
     e.preventDefault();

@@ -14,17 +14,18 @@ export const STEPS = Object.freeze([
 // Every existing panel or control block, by the group of the right-hand column that holds it. Ids are the page's own ids; none is renamed.
 export const GROUPS = Object.freeze({
   build: Object.freeze(['guide', 'guide-again', 'panels', 'area-panel', 'city-box', 'interiors-panel', 'captured-panel', 'bible-panel']),
-  edit: Object.freeze(['edit-tools', 'selection', 'delete', 'edit-export', 'versions-panel']),
+  edit: Object.freeze(['edit-tools', 'selection', 'delete', 'edit-export']),
   shoot: Object.freeze(['record-bar', 'starter-shoot', 'record', 'shoot-panel']),
-  film: Object.freeze(['film-panel', 'sound-panel', 'library-panel']),
+  film: Object.freeze(['film-panel', 'sound-panel']),
 });
 
-// Controls that live in the four top-right menus (Project, History, Share, Settings) instead of the panel column.
+// Controls that live in popover menus (the world menu, Export, Share, Help) instead of the panel column. Undo and Redo float on the view;
+// the Library, the Versions panel, the account note and Settings are on their own routes.
 export const MENUS = Object.freeze({
-  project: Object.freeze(['template', 'start-template', 'save', 'load', 'export', 'export-level', 'export-godot']),
-  history: Object.freeze(['undo', 'redo']),
+  world: Object.freeze(['template', 'start-template', 'load', 'save']),
+  export: Object.freeze(['export', 'export-level', 'export-godot', 'export-fcpxml']),
   share: Object.freeze(['share-panel']),
-  settings: Object.freeze(['account-note', 'settings-wrap', 'settings-panel']),
+  help: Object.freeze(['door-again', 'tour-help']),
 });
 
 // Small own icons: path data for a 24 x 24 box, drawn as a line.
@@ -64,8 +65,6 @@ export const RAIL = Object.freeze([
 export const MORE = Object.freeze([
   Object.freeze({ id: 'more-select', label: 'Selection and moving', group: 'edit', target: 'edit-tools' }),
   Object.freeze({ id: 'more-export', label: 'Edit export (EDL, OTIO, Final Cut)', group: 'edit', target: 'edit-export' }),
-  Object.freeze({ id: 'more-versions', label: 'Versions and takes', group: 'edit', target: 'versions-panel' }),
-  Object.freeze({ id: 'more-library', label: 'Library', group: 'film', target: 'library-panel' }),
   Object.freeze({ id: 'more-city', label: 'Jump to a city', group: 'build', target: 'city-box' }),
   Object.freeze({ id: 'more-guide', label: 'Quick tour checklist', group: 'build', target: 'guide' }),
 ]);
@@ -85,7 +84,7 @@ export function worldTitle(name) {
   return s ? s.slice(0, 60) : UNTITLED;
 }
 
-// The shell replaces the old column once the entry screen is out of the way: the page says it is ready and the entry screen is not open.
+// True once the page is ready and the start card is not covering the view.
 export const shellMode = ({ doorReady = false, doorOpen = false } = {}) => !!doorReady && !doorOpen;
 
 // ---- right-hand panel column: one group at a time ----

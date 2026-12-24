@@ -1,0 +1,303 @@
+// e2e for the app frame: the sidebar, the top bar with its breadcrumb, the hash routes, the menus, the Outline and Inspector panels and Fly mode.
+// Headless Chrome, software GL, no network beyond this site. The page harness already fails on any console error, failed request or non-2xx answer.
+import path from "node:path";
+import { main, OUT } from "./page.mjs";
+
+const attr = (page, sel, name) => page.getAttribute(sel, name);
+const text = async (page, sel) => (await page.locator(sel).innerText()).replace(/\s+/g, " ").trim();
+const route = (page) => page.evaluate(() => document.documentElement.dataset.route);
+const openRoutes = (page) => page.$$eval("#app-main > .route", (n) => n.filter((s) => !s.hidden).map((s) => s.dataset.route));
+const noSideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth);
+const camera = (page) => page.evaluate(() => (document.querySelector("#viewport canvas").dataset.camera || "").split(",").map(Number));
+const frames = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+const outside = (assert, responses, url) => { const origin = new URL(url).origin; for (const r of responses) assert.ok(r.url.startsWith(origin) || /^(data|blob):/.test(r.url), "request outside the page's own server: " + r.url); };
+const shown = (page, sel) => page.evaluate((s) => { const n = document.querySelector(s); return !!n && n.getClientRects().length > 0 && getComputedStyle(n).visibility !== "hidden"; }, sel);
+const fresh = async (page, size) => { // a returning visitor to the site with nothing stored, on the Scene Builder with its start card closed
+  if (size) await page.setViewportSize(size);
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem("syok-open-world:entered", "1"); sessionStorage.clear(); history.replaceState(null, "", location.pathname); });
+  await page.reload({ waitUntil: "load" });
+  await page.waitForSelector("html[data-door-ready=true]");
+  await page.waitForSelector("#viewport canvas", { state: "attached" });
+  if (await page.evaluate(() => document.documentElement.dataset.doorOpen === "true")) await page.locator("#door-skip").click();
+};
+
+const TOOL_PAGES = [["view-maker", "View Maker"], ["layout-builder", "Layout Builder"], ["picture-maker", "Picture Maker"], ["lighting", "Lighting"], ["scene-builder", "Scene Builder"], ["mesh-maker", "Mesh Maker"], ["splat-viewer", "Splat Viewer"]];
+const WORK_PAGES = [["library", "Library"], ["activity", "Activity"]];
+const DEV = [["quickstart", "Quickstart"], ["docs", "Docs"], ["api-keys", "API keys"], ["operations", "Operations"], ["playground", "Playground"]];
+
+const steps = [
+  { name: "every route opens from the sidebar and the breadcrumb names it", async run({ page, assert }) {
+    await fresh(page, { width: 1536, height: 864 });
+    assert.equal(await route(page), "scene-builder", "the default route");
+    assert.deepEqual(await page.$$eval("#sidebar nav[aria-label=Tools] a .lbl", (n) => n.map((s) => s.textContent)), TOOL_PAGES.map((t) => t[1]), "tools in order");
+    for (const [id, label] of [...TOOL_PAGES, ...WORK_PAGES]) {
+      await page.locator(`#sidebar a.nav-it[data-route="${id}"]`).click();
+      await page.waitForFunction((r) => document.documentElement.dataset.route === r, id);
+      assert.deepEqual(await openRoutes(page), [id], `${id}: only its page shows`);
+      assert.equal(await text(page, "#crumb-tool"), label, `${id}: breadcrumb`);
+      assert.equal(await attr(page, `#sidebar a.nav-it[data-route="${id}"]`, "aria-current"), "page", `${id}: highlighted`);
+      assert.equal(await page.locator("#sidebar a.nav-it[aria-current=page]").count(), 1);
+      const tool = TOOL_PAGES.some((t) => t[0] === id);
+      assert.equal(await shown(page, "#top-tutorial"), tool, `${id}: Tutorial only on tool pages`);
+      assert.equal(await shown(page, "#act-share"), tool, `${id}: Share only on tool pages`);
+      assert.equal(await shown(page, "#act-help"), true, `${id}: Help everywhere`);
+      assert.equal(await shown(page, "#topbar-agent"), id === "layout-builder", `${id}: Connect your agent only on Layout Builder`);
+      if (id === "layout-builder") assert.equal(await text(page, "#crumb-session-text"), "Unsaved scene");
+      else if (tool && id !== "scene-builder") assert.equal(await text(page, "#crumb-session-text"), "Untitled session");
+      if (id === "layout-builder") {
+        assert.equal(await attr(page, "#topbar-agent", "href"), "#/settings/advanced");
+        const x = (s) => page.$eval(s, (n) => n.getBoundingClientRect().x);
+        assert.ok(await x("#topbar-agent") < await x("#top-tutorial"), "left of Tutorial");
+        await page.locator("#topbar-agent").click();
+        await page.waitForFunction(() => document.documentElement.dataset.route === "settings" && document.getElementById("adv-box").open);
+      }
+    }
+    await page.locator("#side-account").click();
+    await page.locator('#menu-account a[href="#/settings"]').click();
+    await page.waitForFunction(() => document.documentElement.dataset.route === "settings");
+    assert.match(await text(page, ".crumbs"), /Personal workspace ?\/ ?Settings/);
+    assert.equal(await shown(page, "#settings-wrap"), true);
+    assert.equal(await shown(page, "#library-panel"), false);
+    await page.evaluate(() => { location.hash = "#/no-such-page"; });
+    await page.waitForFunction(() => document.documentElement.dataset.route === "scene-builder");
+  } },
+  { name: "the tool name in the breadcrumb opens the list of tools", async run({ page, assert }) {
+    await page.locator("#crumb-tool").click();
+    assert.deepEqual(await page.$$eval("#menu-tools a span", (n) => n.map((s) => s.textContent)), TOOL_PAGES.map((t) => t[1]));
+    await page.locator('#menu-tools a[href="#/lighting"]').click();
+    await page.waitForFunction(() => document.documentElement.dataset.route === "lighting");
+    assert.equal(await page.locator('#menu-tools[data-open="true"]').count(), 0, "the menu closes after a choice");
+  } },
+  { name: "the Developer switch shows its own list and Studio goes back to the last page", async run({ page, assert }) {
+    await page.locator("#mode-developer").click();
+    await page.waitForFunction(() => document.documentElement.dataset.route === "developer");
+    assert.equal(await attr(page, "#mode-developer", "aria-pressed"), "true");
+    assert.equal(await shown(page, "#side-studio"), false);
+    assert.deepEqual(await page.$$eval("#side-developer a .lbl", (n) => n.map((s) => s.textContent)), DEV.map((d) => d[1]));
+    for (const [sub, label] of DEV) {
+      await page.locator(`#side-developer a[data-sub="${sub}"]`).click();
+      await page.waitForFunction((l) => document.getElementById("crumb-tool").textContent === l, label);
+      assert.equal(await page.evaluate(() => location.hash), `#/developer/${sub}`);
+      assert.equal(await text(page, "#crumb-tool"), label);
+    }
+    await page.locator("#mode-studio").click();
+    await page.waitForFunction(() => document.documentElement.dataset.route === "lighting");
+    assert.equal(await shown(page, "#side-developer"), false);
+  } },
+  { name: "the sidebar collapses to icons and stays that way after a reload", async run({ page, assert }) {
+    await page.evaluate(() => { location.hash = "#/scene-builder"; });
+    const width = () => page.$eval("#sidebar", (n) => Math.round(n.getBoundingClientRect().width));
+    assert.equal(await width(), 260);
+    await page.locator("#side-toggle").click();
+    await page.waitForFunction(() => Math.round(document.getElementById("sidebar").getBoundingClientRect().width) === 64);
+    assert.equal(await attr(page, "#side-toggle", "aria-expanded"), "false");
+    await page.reload({ waitUntil: "load" });
+    await page.waitForSelector('html[data-sidebar="collapsed"]');
+    await page.waitForFunction(() => Math.round(document.getElementById("sidebar").getBoundingClientRect().width) === 64);
+    assert.equal(await noSideScroll(page), true);
+    await page.screenshot({ path: path.join(OUT, "frame-collapsed.png") });
+    await page.locator("#side-toggle").click();
+    await page.waitForFunction(() => Math.round(document.getElementById("sidebar").getBoundingClientRect().width) === 260);
+  } },
+  { name: "the account menu: not signed in, links, motion switch remembered, no theme switch", async run({ page, assert }) {
+    await fresh(page);
+    await page.locator("#side-account").click();
+    const m = await page.$eval("#menu-account", (n) => { const r = n.getBoundingClientRect(); return { h: r.height, need: n.scrollHeight, top: r.top, bottom: r.bottom }; });
+    assert.ok(m.h <= m.need + 3 && m.top >= 0 && m.bottom <= (await page.evaluate(() => innerHeight)), "the menu is only as tall as its items: " + JSON.stringify(m));
+    assert.equal(await text(page, "#acct-who"), "Not signed in");
+    assert.equal(await text(page, "#key-state"), "Not signed in");
+    for (const want of ["Personal workspace", "Usage", "Billing", "Settings", "Pause motion", "System status", "Not built yet"]) assert.ok((await text(page, "#menu-account")).includes(want), want);
+    assert.equal(await page.locator("#menu-account button[disabled]").count(), 1);
+    await page.locator("#acct-motion").click();
+    assert.equal(await attr(page, "html", "data-reduce-motion"), "true");
+    assert.equal(await text(page, "#acct-motion"), "Play motion");
+    await page.keyboard.press("Escape");
+    await page.reload({ waitUntil: "load" });
+    await page.waitForSelector('html[data-reduce-motion="true"]');
+    await page.locator("#side-account").click();
+    await page.locator("#acct-motion").click();
+    assert.equal(await attr(page, "html", "data-reduce-motion"), null);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#theme-toggle").count(), 0, "no theme switch");
+    assert.equal(await page.locator("button, a", { hasText: /dark (mode|theme)|light (mode|theme)/i }).count(), 0);
+  } },
+  { name: "the world menu and the export menu hold their items", async run({ page, assert }) {
+    await fresh(page);
+    await page.locator("#crumb-session").click();
+    const world = await text(page, "#menu-world");
+    for (const want of ["New world", "Start from a template", "Browse all worlds", "Open saved world", "Current world", "Save world", "Versions", "Share", "Recent worlds"]) assert.ok(world.toLowerCase().includes(want.toLowerCase()), want);
+    assert.match(world, /Not saved yet\. Press Save world/);
+    await page.locator("#world-template-toggle").click();
+    assert.equal(await shown(page, "#template"), true);
+    assert.equal(await shown(page, "#start-template"), true);
+    await page.locator("#save").click();
+    await page.waitForFunction(() => document.getElementById("crumb-saved").textContent === "Saved in this browser");
+    await page.locator("#side-worlds").click();
+    await page.waitForSelector("#menu-recent [data-recent]");
+    await page.locator("#menu-world-new").click();
+    assert.equal(await shown(page, "#door-title"), true, "New world shows the start card");
+    await page.locator("#door-skip").click();
+    await page.locator("#act-export").click();
+    assert.deepEqual(await page.$$eval("#menu-export button.mi", (n) => n.map((b) => (b.querySelector("span")?.textContent ?? b.textContent).trim())), ["3D model (GLB)", "Level file", "Godot project", "Film timeline (FCPXML)"]);
+    assert.equal(await page.isEnabled("#export-fcpxml"), false, "no film timeline before there is a shoot");
+    const dl = page.waitForEvent("download");
+    await page.locator("#export").click();
+    assert.match((await dl).suggestedFilename(), /\.glb$/);
+  } },
+  { name: "the view menu has five items in order and each does its work", async run({ page, assert }) {
+    await fresh(page);
+    assert.deepEqual(await page.$$eval("#view-menu button", (n) => n.map((b) => b.title)), ["Viewport settings", "Navigation", "Gizmo", "Show original", "Hide light icons"]);
+    for (const [id, word] of [["view-original", "original"], ["view-icons", "noicons"]]) {
+      await page.locator("#" + id).click(); await frames(page);
+      assert.equal(await attr(page, "#" + id, "aria-pressed"), "true");
+      await page.waitForFunction((w) => document.querySelector("#viewport canvas").dataset.view.split(" ").includes(w), word);
+      await page.locator("#" + id).click();
+      await page.waitForFunction((w) => !document.querySelector("#viewport canvas").dataset.view.split(" ").includes(w), word);
+    }
+    await page.locator("#view-settings").click();
+    await page.locator("#view-grid").check();
+    await page.waitForFunction(() => document.querySelector("#viewport canvas").dataset.view.includes("grid"));
+    await page.locator("#view-fov").fill("70");
+    assert.equal(await text(page, "#view-fov-out"), "70");
+    await page.locator("#view-grid").uncheck();
+    await page.waitForFunction(() => !document.querySelector("#viewport canvas").dataset.view.includes("grid"));
+    await page.keyboard.press("Escape");
+  } },
+  { name: "the Outline lists the items and selects one, and the Inspector moves it as one undo step", async run({ page, assert }) {
+    await fresh(page);
+    await page.locator("#toggle-outline").click();
+    assert.equal(await shown(page, "#outline"), true);
+    const count = await page.locator("#outline-list button").count();
+    assert.ok(count > 1, "items listed: " + count);
+    await page.locator("#toggle-inspector").click();
+    assert.match(await text(page, "#inspector-sub"), /Nothing selected/);
+    const first = page.locator("#outline-list button").first();
+    const name = (await first.innerText()).trim();
+    await first.click();
+    assert.equal(await attr(page, "#outline-list button >> nth=0", "aria-current"), "true");
+    assert.equal(await text(page, "#inspector-title"), name);
+    assert.equal(await page.isEnabled("#insp-duplicate"), false);
+    assert.equal(await page.isEnabled("#undo"), false);
+    const before = await page.inputValue("#pos-x"), next = String(Number(before) + 3);
+    await page.locator("#pos-x").fill(next); await page.locator("#pos-x").press("Enter");
+    await page.waitForFunction(() => !document.getElementById("undo").disabled);
+    assert.equal(await page.inputValue("#pos-x"), next);
+    await page.screenshot({ path: path.join(OUT, "frame-inspector.png") });
+    await page.locator("#undo").click();
+    assert.equal(await page.inputValue("#pos-x"), before, "one undo takes the whole move back");
+    assert.equal(await page.isEnabled("#undo"), false, "and there was only that one step");
+    await page.locator("#insp-delete").click();
+    assert.equal(await page.locator("#outline-list button").count(), count - 1);
+    await page.locator("#undo").click();
+    assert.equal(await page.locator("#outline-list button").count(), count);
+  } },
+  { name: "the Gizmo moves the selected object by dragging, as one undo step", async run({ page, assert }) {
+    await fresh(page);
+    await page.locator("#toggle-outline").click();
+    await page.locator("#outline-list button").first().click();
+    await page.locator("#view-gizmo").click();
+    await page.waitForFunction(() => !!document.querySelector("#viewport canvas").dataset.gizmoAt);
+    await page.locator("#toggle-outline").click();
+    await page.locator("#toggle-inspector").click();
+    const before = [await page.inputValue("#pos-x"), await page.inputValue("#pos-z")];
+    await frames(page);
+    const at = (await page.getAttribute("#viewport canvas", "data-gizmo-at")).split(",").map(Number), box = await page.locator("#viewport canvas").boundingBox();
+    const cam = await camera(page), x = box.x + at[0], y = box.y + at[1];
+    await page.mouse.move(x, y); await frames(page); await page.mouse.down(); await page.mouse.move(x + 70, y + 30, { steps: 4 }); await page.mouse.up();
+    await page.waitForFunction(() => !document.getElementById("undo").disabled);
+    assert.notDeepEqual([await page.inputValue("#pos-x"), await page.inputValue("#pos-z")], before, "the object moved");
+    assert.deepEqual(await camera(page), cam, "the drag did not also turn the view");
+    await page.locator("#undo").click();
+    assert.deepEqual([await page.inputValue("#pos-x"), await page.inputValue("#pos-z")], before);
+    assert.equal(await page.isEnabled("#undo"), false, "one drag, one step");
+  } },
+  { name: "Fly mode moves the camera with W, and not while typing", async run({ page, assert }) {
+    await fresh(page);
+    await page.locator("#view-nav").click();
+    await page.locator("#nav-fly").check();
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.querySelector("#viewport canvas").dataset.nav === "fly");
+    await page.evaluate(() => document.activeElement?.blur()); await frames(page);
+    const start = await camera(page);
+    await page.keyboard.down("w");
+    await page.waitForFunction((s) => document.querySelector("#viewport canvas").dataset.camera !== s, start.join(","));
+    await page.keyboard.up("w");
+    await frames(page);
+    const after = await camera(page);
+    assert.ok(Math.hypot(...after.map((v, i) => v - start[i])) > 0.01, `moved: ${start} to ${after}`);
+    await page.locator("#nl-input").click();
+    await page.keyboard.down("w"); await page.waitForTimeout(300); await page.keyboard.up("w"); await frames(page);
+    assert.deepEqual(await camera(page), after, "typing a w does not fly");
+    assert.equal(await page.inputValue("#nl-input"), "w");
+  } },
+  { name: "a share link opens the Scene Builder from any page", async run({ page, assert }) {
+    await fresh(page);
+    await page.locator("#act-share").click();
+    await page.locator("#share-make").click();
+    await page.waitForFunction(() => document.getElementById("share-link").value.includes("#world=1."));
+    const link = await page.inputValue("#share-link");
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => { location.hash = "#/library"; });
+    await page.waitForFunction(() => document.documentElement.dataset.route === "library");
+    await page.evaluate((l) => { location.hash = l.slice(l.indexOf("#")); }, link);
+    await page.waitForFunction(() => document.getElementById("share-panel").dataset.opened);
+    assert.equal(await route(page), "scene-builder");
+    const other = await page.context().browser().newContext(), tab = await other.newPage();
+    const errors = []; tab.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); }); tab.on("pageerror", (e) => errors.push(e.message));
+    await tab.goto(link);
+    await tab.waitForFunction(() => document.getElementById("share-panel").dataset.opened);
+    assert.equal(await tab.evaluate(() => document.documentElement.dataset.route), "scene-builder");
+    assert.deepEqual(errors, []);
+    await other.close();
+  } },
+  { name: "a very long session or file name is cut with an ellipsis and never runs into the top-bar links, at 390x844 and 1536x864", async run({ page, assert }) {
+    const LONG = "a-very-long-reference-photograph-file-name-from-my-camera-roll-2026-12-25-final-version-three.jpeg";
+    for (const size of [{ width: 390, height: 844 }, { width: 1536, height: 864 }]) {
+      await fresh(page, size);
+      for (const [id, holder] of [["view-maker", "#crumb-session-text"], ["scene-builder", "#world-name"]]) {
+        await page.evaluate((r) => { location.hash = "#/" + r; }, id);
+        await page.waitForFunction((r) => document.documentElement.dataset.route === r, id);
+        await page.evaluate(([s, t]) => { document.querySelector(s).textContent = t; }, [holder, LONG.repeat(2)]);
+        const m = await page.evaluate((s) => {
+          const r = (q) => document.querySelector(q).getBoundingClientRect();
+          const n = document.querySelector(s), tool = r("#crumb-tool"), icon = r("#crumb-tool .ic"), name = r(s), links = r(".top-links"), box = r(".crumbs");
+          const word = document.querySelector("#crumb-tool span");
+          return { whole: word.scrollWidth <= word.clientWidth, cut: n.scrollWidth > n.clientWidth, ellipsis: getComputedStyle(n).textOverflow, tool: tool.width, icon: icon.width, nameRight: name.right, boxRight: box.right, linksLeft: links.left, tutorial: r("#top-tutorial").width };
+        }, holder);
+        const at = `${id} at ${size.width}: ${JSON.stringify(m)}`;
+        assert.ok(m.cut && m.ellipsis === "ellipsis", "cut with an ellipsis, " + at);
+        assert.ok(m.tool >= 60 && m.icon > 0 && m.tutorial > 0, "the tool keeps its icon and some letters, " + at);
+        assert.ok(m.whole, "the long name gives way before the tool name does, " + at);
+        assert.ok(m.boxRight <= m.linksLeft + 0.5 && m.nameRight <= m.linksLeft + 0.5, "no overlap with the links, " + at);
+        assert.equal(await noSideScroll(page), true, at);
+      }
+      await page.screenshot({ path: path.join(OUT, `frame-long-name-${size.width}.png`) });
+    }
+  } },
+  { name: "1536x864 and 390x844 have no sideways scroll on any page, and the phone sidebar slides over", async run({ page, url, assert, responses }) {
+    for (const size of [{ width: 1536, height: 864 }, { width: 390, height: 844 }]) {
+      await fresh(page, size);
+      for (const id of [...TOOL_PAGES, ...WORK_PAGES, ["settings"], ["developer"]].map((t) => t[0])) {
+        await page.evaluate((r) => { location.hash = "#/" + r; }, id);
+        await page.waitForFunction((r) => document.documentElement.dataset.route === r, id);
+        assert.equal(await noSideScroll(page), true, `${id} at ${size.width}: no sideways scroll`);
+      }
+    }
+    await page.evaluate(() => { location.hash = "#/scene-builder"; });
+    if (await page.evaluate(() => document.documentElement.dataset.doorOpen === "true")) await page.locator("#door-skip").click();
+    await page.locator('#steps .step[data-step="build"]').click();
+    const covered = await page.$$eval("#view-menu button, #toggle-rail, #toggle-inspector", (n) => n.filter((b) => { const r = b.getBoundingClientRect(), p = document.getElementById("side-panel").getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return x > p.left && x < p.right && y > p.top && y < p.bottom && b.contains(document.elementFromPoint(x, y)); }).map((b) => b.id));
+    assert.deepEqual(covered, [], "no floating button lies on top of the bottom sheet");
+    await page.locator("#side-close").click();
+    const left = () => page.$eval("#sidebar", (n) => n.getBoundingClientRect().right);
+    assert.ok(await left() <= 0 || !(await shown(page, "#sidebar")), "the sidebar is off screen on a phone");
+    await page.locator("#side-toggle").click();
+    await page.waitForFunction(() => document.getElementById("sidebar").getBoundingClientRect().left === 0);
+    await page.screenshot({ path: path.join(OUT, "frame-phone-sidebar.png") });
+    await page.locator('#sidebar a.nav-it[data-route="library"]').click();
+    await page.waitForFunction(() => document.documentElement.dataset.route === "library" && !document.documentElement.dataset.sidebarOpen);
+    outside(assert, responses, url);
+  } },
+];
+
+await main(steps, { screenshot: "frame.png", revealQueries: false });

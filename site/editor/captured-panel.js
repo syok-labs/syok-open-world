@@ -19,6 +19,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
   let picking = null, picks = [], levelPts = [], measured = null, pickedScale = null, pickedSig = null;   // picking: null, 'scale' (two points) or 'level' (ground points)
   let centres = null, centresNote = '';                                // the splat's centre points (read once when the file is picked), for the typed-up levelling and the collision proxy
   const markers = new THREE.Group(); scene.add(markers);
+  scene.userData.splatShown = () => !!mesh; // a splat sorts itself over several frames: the view keeps drawing while one is loaded
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 
   const badge = el('span', { id: 'captured-badge', className: 'captured-badge', textContent: 'captured', hidden: true });

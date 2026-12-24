@@ -304,3 +304,11 @@ image, image-webp, indexmap, js-sys, png, serde, serde-wasm-bindgen, serde_core,
 memchr (Unlicense or MIT); ruzstd, zip, zrip (MIT); zlib-rs and foldhash (Zlib); tiny-keccak (CC0-1.0); moxcms and pxfm (BSD-3-Clause or Apache-2.0). All are on policy/approved.json.
 The list was read from the crates' path strings inside the wasm and from the source Cargo.lock, so a crate that leaves no such string would not show. About 50 of the 176 packages in that
 Cargo.lock were checked on crates.io (every one that can be compiled to WebAssembly); the rest are native-only (windows, objc2, wgpu, ash and similar) and were not checked. None checked is non-permissive.
+
+Inter 5.3.2 (packaging) by The Inter Project Authors (https://github.com/rsms/inter), SIL Open Font License 1.1 (site/vendor/fonts/LICENSE-INTER). The latin 400, 500 and 600 woff2 files of
+the npm package @fontsource/inter@5.3.2, unchanged, served from this site's own folder. The interface text of the page.
+
+Lora 5.3.1 (packaging) by The Lora Project Authors (https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name "Lora", SIL Open Font License 1.1 (site/vendor/fonts/LICENSE-LORA).
+The latin 400, 500 and 600 woff2 files of the npm package @fontsource/lora@5.3.1, unchanged. The page's headings.
+
+Three.js 0.188.0 addon TransformControls (MIT, three.js authors, site/vendor/three/LICENSE), unmodified from the npm package (site/vendor/three/addons/controls/TransformControls.js). The move gizmo of the Scene Builder.

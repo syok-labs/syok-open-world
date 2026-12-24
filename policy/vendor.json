@@ -4,6 +4,7 @@
     { "component": "three", "version": "0.188.0", "licence": "MIT", "path": "site/vendor/three/three.module.js", "licenceFile": "site/vendor/three/LICENSE", "source": "npm package three@0.188.0, build/three.module.js", "sha256": "39285d39d35cc2200d6f702a4ecdd72289ee905fdc47efee823b3b254221e25d" },
     { "component": "three", "version": "0.188.0", "licence": "MIT", "path": "site/vendor/three/three.core.js", "licenceFile": "site/vendor/three/LICENSE", "source": "npm package three@0.188.0, build/three.core.js (imported by three.module.js)", "sha256": "d1b39908842386771ba74ea324af1e0e9778f9c3667a95fb2e4bef07038519a7" },
     { "component": "three", "version": "0.188.0", "licence": "MIT", "path": "site/vendor/three/addons/controls/OrbitControls.js", "licenceFile": "site/vendor/three/LICENSE", "source": "npm package three@0.188.0, examples/jsm/controls/OrbitControls.js", "sha256": "8801a6fbfe0775849c8f2abb0708c102517168520a777ee91c7770d8fa03de01" },
+    { "component": "three", "version": "0.188.0", "licence": "MIT", "path": "site/vendor/three/addons/controls/TransformControls.js", "licenceFile": "site/vendor/three/LICENSE", "source": "npm package three@0.188.0, examples/jsm/controls/TransformControls.js", "sha256": "149227b6d2ec4f857f5ffe2b2bbb4283a7643c2c5fe64789a75abbd692251f96" },
     { "component": "three", "version": "0.188.0", "licence": "MIT", "path": "site/vendor/three/LICENSE", "licenceFile": "site/vendor/three/LICENSE", "source": "npm package three@0.188.0, LICENSE", "sha256": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc" },
     { "component": "three", "version": "0.188.0", "licence": "MIT", "path": "site/vendor/three/addons/postprocessing/Pass.js", "licenceFile": "site/vendor/three/LICENSE", "source": "npm package three@0.188.0 (tarball sha256 not recorded), examples/jsm/postprocessing/Pass.js (imported by Spark)", "sha256": "444b409c235ead986893c472e720da1b779a56985c7d10b279c7944b52bd61c5" },
     { "component": "spark", "version": "2.4.0", "licence": "MIT", "path": "site/vendor/spark/spark.module.min.js", "licenceFile": "site/vendor/spark/LICENSE", "source": "npm package @sparkjsdev/spark@2.4.0 (tarball sha256 1d566126a4cd13400d3f2f4bc0dd79fca75224b25d1dbb4b465d2c16bc7798e7), dist/spark.module.min.js (it also contains its own WebAssembly decoder built from Rust crates and the fflate JavaScript library, listed in NOTICE; it imports three and three/addons/postprocessing/Pass.js through the page's import map)", "sha256": "a2f01f68dbcd5e060d55348f803e509fc789b97904e01b98763fcf0314351aaf" },
@@ -30,6 +31,78 @@
     { "component": "tesseract.js-core", "version": "7.0.0", "licence": "Apache-2.0", "path": "site/vendor/tesseract/LICENSE-CORE", "licenceFile": "site/vendor/tesseract/LICENSE-CORE", "source": "npm package tesseract.js-core@7.0.0, LICENSE", "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08" },
     { "component": "tessdata-fast-eng", "version": "4.0.0-fast@87416418", "licence": "Apache-2.0", "path": "site/vendor/tesseract/eng.traineddata", "licenceFile": "site/vendor/tesseract/LICENSE-TESSDATA", "source": "official Tesseract fast integer English model: github.com/tesseract-ocr/tessdata_fast, commit 87416418657359cb625c412a48b6e1d6d41c29bd, eng.traineddata (4,113,088 bytes, unmodified, not gzipped)", "sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2" },
     { "component": "tessdata-fast-chi-sim", "version": "4.0.0-fast@87416418", "licence": "Apache-2.0", "path": "site/vendor/tesseract/chi_sim.traineddata", "licenceFile": "site/vendor/tesseract/LICENSE-TESSDATA", "source": "official Tesseract fast integer Simplified Chinese model: github.com/tesseract-ocr/tessdata_fast, commit 87416418657359cb625c412a48b6e1d6d41c29bd, chi_sim.traineddata (2,469,156 bytes, unmodified, not gzipped; same commit and licence file as eng.traineddata)", "sha256": "a5fcb6f0db1e1d6d8522f39db4e848f05984669172e584e8d76b6b3141e1f730" },
-    { "component": "tessdata-fast-eng", "version": "4.0.0-fast@87416418", "licence": "Apache-2.0", "path": "site/vendor/tesseract/LICENSE-TESSDATA", "licenceFile": "site/vendor/tesseract/LICENSE-TESSDATA", "source": "github.com/tesseract-ocr/tessdata_fast, commit 87416418657359cb625c412a48b6e1d6d41c29bd, LICENSE", "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30" }
+    { "component": "tessdata-fast-eng", "version": "4.0.0-fast@87416418", "licence": "Apache-2.0", "path": "site/vendor/tesseract/LICENSE-TESSDATA", "licenceFile": "site/vendor/tesseract/LICENSE-TESSDATA", "source": "github.com/tesseract-ocr/tessdata_fast, commit 87416418657359cb625c412a48b6e1d6d41c29bd, LICENSE", "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30" },
+    {
+      "component": "inter-font",
+      "version": "5.3.2",
+      "licence": "OFL-1.1",
+      "path": "site/vendor/fonts/inter-latin-400-normal.woff2",
+      "licenceFile": "site/vendor/fonts/LICENSE-INTER",
+      "source": "npm package @fontsource/inter@5.3.2, files/inter-latin-400-normal.woff2",
+      "sha256": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc"
+    },
+    {
+      "component": "inter-font",
+      "version": "5.3.2",
+      "licence": "OFL-1.1",
+      "path": "site/vendor/fonts/inter-latin-500-normal.woff2",
+      "licenceFile": "site/vendor/fonts/LICENSE-INTER",
+      "source": "npm package @fontsource/inter@5.3.2, files/inter-latin-500-normal.woff2",
+      "sha256": "f3779f1efccc4bdcdf9c0a02ab95bf6bd092ed09c48c08cedc725889edd1d19f"
+    },
+    {
+      "component": "inter-font",
+      "version": "5.3.2",
+      "licence": "OFL-1.1",
+      "path": "site/vendor/fonts/inter-latin-600-normal.woff2",
+      "licenceFile": "site/vendor/fonts/LICENSE-INTER",
+      "source": "npm package @fontsource/inter@5.3.2, files/inter-latin-600-normal.woff2",
+      "sha256": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a"
+    },
+    {
+      "component": "inter-font",
+      "version": "5.3.2",
+      "licence": "OFL-1.1",
+      "path": "site/vendor/fonts/LICENSE-INTER",
+      "licenceFile": "site/vendor/fonts/LICENSE-INTER",
+      "source": "npm package @fontsource/inter@5.3.2, LICENSE",
+      "sha256": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345"
+    },
+    {
+      "component": "lora-font",
+      "version": "5.3.1",
+      "licence": "OFL-1.1",
+      "path": "site/vendor/fonts/lora-latin-400-normal.woff2",
+      "licenceFile": "site/vendor/fonts/LICENSE-LORA",
+      "source": "npm package @fontsource/lora@5.3.1, files/lora-latin-400-normal.woff2",
+      "sha256": "ac079950fd9885261c0f73d9e87233f31b5427333ce0eb20e26c119458493c40"
+    },
+    {
+      "component": "lora-font",
+      "version": "5.3.1",
+      "licence": "OFL-1.1",
+      "path": "site/vendor/fonts/lora-latin-500-normal.woff2",
+      "licenceFile": "site/vendor/fonts/LICENSE-LORA",
+      "source": "npm package @fontsource/lora@5.3.1, files/lora-latin-500-normal.woff2",
+      "sha256": "03bcdff46fdcba0524c012d0392a5459023955e517d185c95a038e1f1e350523"
+    },
+    {
+      "component": "lora-font",
+      "version": "5.3.1",
+      "licence": "OFL-1.1",
+      "path": "site/vendor/fonts/lora-latin-600-normal.woff2",
+      "licenceFile": "site/vendor/fonts/LICENSE-LORA",
+      "source": "npm package @fontsource/lora@5.3.1, files/lora-latin-600-normal.woff2",
+      "sha256": "7bbfe9f3c9e9d6d07e17da4d5229a42b042cc2e16024993cb687dc08cc762557"
+    },
+    {
+      "component": "lora-font",
+      "version": "5.3.1",
+      "licence": "OFL-1.1",
+      "path": "site/vendor/fonts/LICENSE-LORA",
+      "licenceFile": "site/vendor/fonts/LICENSE-LORA",
+      "source": "npm package @fontsource/lora@5.3.1, LICENSE",
+      "sha256": "948aed765160f7b974105606c21994715a171f89fca48e57bf1e0a23aca0bef1"
+    }
   ]
 }

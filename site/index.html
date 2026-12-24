@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-shell="on">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,6 +8,16 @@
 <meta name="description" content="An open-source 3D world editor in your browser: start from a template, edit, save and export a .glb file. Apache-2.0.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="editor/page-view-maker.css">
+<link rel="stylesheet" href="editor/page-layout-builder.css">
+<link rel="stylesheet" href="editor/page-picture-maker.css">
+<link rel="stylesheet" href="editor/page-lighting.css">
+<link rel="stylesheet" href="editor/page-mesh-maker.css">
+<link rel="stylesheet" href="editor/page-splat-viewer.css">
+<link rel="stylesheet" href="editor/page-library.css">
+<link rel="stylesheet" href="editor/page-activity.css">
+<link rel="stylesheet" href="editor/page-settings.css">
+<link rel="stylesheet" href="editor/page-developer.css">
 <noscript><style>#gate{display:none}body>*{visibility:visible!important}</style></noscript>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head>
@@ -20,69 +30,94 @@
   </button>
   <p class="gate-line">Open source. Runs in your browser.</p>
 </div>
+<div id="app" class="app">
+<aside id="sidebar" class="sidebar" aria-label="Main"></aside>
+<button id="side-scrim" class="side-scrim" type="button" aria-label="Close the sidebar" hidden></button>
+<div class="maincol">
 <header class="top">
-  <div class="shell-title">
-    <span class="brand">Syok Open World</span>
-    <span id="world-name" class="world-name">Untitled world</span>
+  <button id="side-toggle" class="top-btn" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Show or hide the sidebar" title="Show or hide the sidebar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3zM9 5v14"/></svg></button>
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <button id="crumb-parent" class="crumb" type="button" data-menu="menu-account" aria-haspopup="true" aria-expanded="false" hidden></button>
+    <span id="crumb-parent-sep" class="crumb-sep" aria-hidden="true" hidden>/</span>
+    <button id="crumb-tool" class="crumb" type="button" data-menu="menu-tools" aria-haspopup="true" aria-expanded="false">Scene Builder</button>
+    <span id="crumb-sep" class="crumb-sep" aria-hidden="true">/</span>
+    <button id="crumb-session" class="crumb crumb-session" type="button" data-menu="menu-world" aria-haspopup="true" aria-expanded="false" title="World menu"><span id="world-name" class="world-name">Untitled world</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg></button>
+    <span id="crumb-session-text" class="crumb" hidden></span>
+  </nav>
+  <span id="crumb-saved" class="crumb-saved">Not saved yet</span>
+  <div class="top-links" id="shell-actions">
+    <a id="topbar-agent" class="top-btn agent-pill" href="#/settings/advanced" data-lead="code" title="Connect your agent" hidden>Connect your agent</a>
+    <button id="top-tutorial" type="button" class="top-btn" data-lead="play" aria-haspopup="dialog" title="Start the guided tour of the editor">Tutorial</button>
+    <button id="act-share" type="button" class="top-btn" data-lead="share" data-menu="menu-share" aria-haspopup="true" aria-expanded="false" aria-controls="menu-share" title="Share a link to this world">Share</button>
+    <button id="act-help" type="button" class="top-btn" data-lead="help" data-menu="menu-help" aria-haspopup="true" aria-expanded="false" aria-controls="menu-help" title="Help">Help</button>
   </div>
-  <nav id="steps" class="steps" aria-label="Editing steps">
+</header>
+<main class="door" id="app-main">
+  <section id="route-scene-builder" class="route" data-route="scene-builder">
+    <h1>Build a 3D world in your browser</h1>
+    <p class="pitch">Start from one of eighteen templates, click an object to move or delete it, then save the project in this browser or export it as a .glb file. Typing or saying a change, such as &ldquo;add a lighthouse&rdquo;, needs a signed-in Syok account; without one, every other editor function still works.</p>
+    <div class="start-wrap"><section id="front-door" class="front-door" aria-labelledby="door-title" hidden></section></div>
+    <section id="editor" class="shell" aria-label="World editor" hidden>
+      <div id="viewport" class="viewport" role="img" aria-label="3D view of the world. Drag to look around, scroll to zoom, click an object to select it."></div>
+      <nav id="rail" class="rail fl" aria-label="Tools"></nav>
+      <div class="histbar fl" role="group" aria-label="History">
+        <button id="undo" class="fb" type="button" aria-keyshortcuts="Control+Z Meta+Z" title="Undo" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg>Undo</button>
+        <button id="redo" class="fb" type="button" aria-keyshortcuts="Control+Shift+Z Control+Y" title="Redo" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg>Redo</button>
+      </div>
+      <div id="view-menu" class="view-menu fl" role="group" aria-label="View">
+        <button id="view-settings" class="vm" type="button" data-menu="menu-viewport" aria-haspopup="true" aria-expanded="false" title="Viewport settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Viewport settings</span></button>
+        <button id="view-nav" class="vm" type="button" data-menu="menu-nav" aria-haspopup="true" aria-expanded="false" title="Navigation"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0M15 9l-2 4-4 2 2-4z"/></svg><span>Navigation</span></button>
+        <button id="view-gizmo" class="vm" type="button" aria-pressed="false" title="Gizmo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 13V4M12 13l8 4M12 13l-8 4M10 6l2-2 2 2"/></svg><span>Gizmo</span></button>
+        <button id="view-original" class="vm" type="button" aria-pressed="false" title="Show original"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3zM12 3v18"/></svg><span>Show original</span></button>
+        <button id="view-icons" class="vm" type="button" aria-pressed="false" title="Hide light icons"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3l18 18M10 6a9 9 0 0112 6 9 9 0 01-2 3M6 8c-2 1-4 4-4 4s4 7 10 7c1 0 3 0 4-1"/></svg><span>Hide light icons</span></button>
+      </div>
+      <nav id="steps" class="steps fl" aria-label="Editing steps">
     <button type="button" class="step" data-step="build" aria-controls="side-panel" aria-expanded="false"><span class="step-n" aria-hidden="true">1</span> Build</button>
     <button type="button" class="step" data-step="edit" aria-controls="side-panel" aria-expanded="false"><span class="step-n" aria-hidden="true">2</span> Edit details</button>
     <button type="button" class="step" data-step="shoot" aria-controls="side-panel" aria-expanded="false"><span class="step-n" aria-hidden="true">3</span> Shoot</button>
     <button type="button" class="step" data-step="film" aria-controls="side-panel" aria-expanded="false"><span class="step-n" aria-hidden="true">4</span> Film</button>
   </nav>
-  <div class="shell-actions" id="shell-actions">
-    <button id="act-project" class="icon-btn" type="button" data-menu="menu-project" aria-haspopup="true" aria-expanded="false" aria-controls="menu-project" aria-label="Project" title="Project: save, load, export, templates"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h6l2 2h10v11H3z"/></svg></button>
-    <button id="act-history" class="icon-btn" type="button" data-menu="menu-history" aria-haspopup="true" aria-expanded="false" aria-controls="menu-history" aria-label="History" title="History: undo and redo"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12a8 8 0 108-8 M4 4v5h5 M12 8v4l3 2"/></svg></button>
-    <button id="act-share" class="icon-btn" type="button" data-menu="menu-share" aria-haspopup="true" aria-expanded="false" aria-controls="menu-share" aria-label="Share" title="Share a link to this world"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V3 M8 7l4-4 4 4 M5 12v8h14v-8"/></svg></button>
-    <button id="act-settings" class="icon-btn" type="button" data-menu="menu-settings" aria-haspopup="true" aria-expanded="false" aria-controls="menu-settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h10 M18 7h2 M4 17h2 M10 17h10 M16 7m-2 0a2 2 0 104 0a2 2 0 10-4 0 M8 17m-2 0a2 2 0 104 0a2 2 0 10-4 0"/></svg></button>
-    <button id="top-tutorial" type="button" aria-haspopup="dialog" title="Start the guided tour of the editor">Tutorial</button>
-    <button id="theme-toggle" type="button" aria-pressed="false" aria-label="Switch between dark and light theme">Light theme</button>
-  </div>
-</header>
-<main class="door">
-  <h1>Build a 3D world in your browser</h1>
-  <p class="pitch">Start from one of eighteen templates, click an object to move or delete it, then save the project in this browser or export it as a .glb file. Typing or saying a change, such as &ldquo;add a lighthouse&rdquo;, needs a signed-in Syok account; without one, every other editor function still works.</p>
-  <section id="front-door" class="front-door" aria-labelledby="door-title" hidden></section>
-  <button id="door-again" class="linklike" type="button" hidden>About this page</button>
-  <section id="editor" class="shell" aria-label="World editor" hidden>
-    <div id="viewport" class="viewport" role="img" aria-label="3D view of the world. Drag to look around, scroll to zoom, click an object to select it."></div>
-    <div class="bar help-wrap"><button id="tour-help" type="button" aria-haspopup="dialog">Help: guided tour</button></div>
-    <div id="menu-project" class="shell-menu" role="group" aria-label="Project">
-      <div class="bar">
-        <label for="template">Template</label>
-        <select id="template"></select>
-        <button id="start-template" type="button">Start from template</button>
+      <button id="act-export" class="export-btn" type="button" data-menu="menu-export" aria-haspopup="true" aria-expanded="false" aria-controls="menu-export"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><span>Export</span></button>
+      <div class="pair pair-left fl" role="group" aria-label="Left panels">
+        <button id="toggle-rail" class="fb" type="button" aria-pressed="true" aria-label="Show the tool rail" title="Show or hide the tool rail"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3zM9 5v14"/></svg></button>
+        <button id="toggle-outline" class="fb" type="button" aria-pressed="false" aria-controls="outline" aria-label="Outline" title="Outline: every item in the world"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5h14M9 12h10M13 19h6"/></svg></button>
       </div>
-      <div class="bar">
-        <button id="save" type="button">Save</button>
-        <button id="load" type="button">Load</button>
-        <button id="export" type="button">Export GLB</button>
-        <button id="export-level" type="button" title="A small file for game engines: where characters start, camera views, solid boxes and the walkable area">Export level</button>
-        <button id="export-godot" type="button" title="A second GLB for Godot: solid shapes get the -col name ending and a -navmesh shape is added, so Godot builds collisions and a navigation mesh on import. The normal Export GLB is not changed">Export for Godot</button>
+      <div class="pair pair-right fl" role="group" aria-label="Right panels">
+        <button id="toggle-side" class="fb" type="button" aria-pressed="false" aria-controls="side-panel" aria-label="Section panel" title="Section panel"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3zM15 5v14"/></svg></button>
+        <button id="toggle-inspector" class="fb" type="button" aria-pressed="false" aria-controls="inspector" aria-label="Inspector" title="Inspector: the selected item"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M7 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/></svg></button>
       </div>
-    </div>
-    <div id="menu-history" class="shell-menu" role="group" aria-label="History">
-      <div class="bar">
-        <button id="undo" type="button" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo</button>
-        <button id="redo" type="button" aria-keyshortcuts="Control+Shift+Z Control+Y" disabled>Redo</button>
-      </div>
-    </div>
-    <div id="menu-share" class="shell-menu" role="group" aria-label="Share">
-      <div id="share-panel" class="panels"></div>
-    </div>
-    <div id="menu-settings" class="shell-menu" role="group" aria-label="Settings">
-      <p id="account-note" class="note"></p>
-      <details id="settings-wrap" class="panels"><summary>Settings</summary><div id="settings-panel"></div></details>
-      <p class="note shell-source"><a href="https://github.com/syok-labs/syok-open-world">Source on GitHub</a> &middot; Licensed under Apache-2.0</p>
-    </div>
-    <div id="menu-more" class="shell-menu shell-only" role="group" aria-label="More panels"></div>
-    <nav id="rail" class="rail shell-only" aria-label="Tools"></nav>
-    <aside id="side-panel" class="side-panel" aria-labelledby="side-title">
+      <aside id="outline" class="float-panel outline" aria-labelledby="outline-title" hidden>
+        <h2 id="outline-title">Outline</h2>
+        <ul id="outline-list"></ul>
+        <p id="outline-note" class="note"></p>
+      </aside>
+      <aside id="inspector" class="float-panel inspector" aria-labelledby="inspector-title" hidden>
+        <h2 id="inspector-title">Inspector</h2>
+        <p id="inspector-sub" class="note">Nothing selected. Click an object.</p>
+        <div id="inspector-body" hidden>
+          <fieldset class="irow"><legend>Position</legend>
+            <label>X <input id="pos-x" data-axis="0" type="number" step="0.5" inputmode="decimal"></label>
+            <label>Y <input id="pos-y" data-axis="1" type="number" step="0.5" inputmode="decimal"></label>
+            <label>Z <input id="pos-z" data-axis="2" type="number" step="0.5" inputmode="decimal"></label>
+          </fieldset>
+          <dl>
+            <div class="irow"><dt>Rotation</dt><dd id="insp-rotation"></dd></div>
+            <div class="irow"><dt>Scale</dt><dd id="insp-scale"></dd></div>
+            <div class="irow"><dt>Kind</dt><dd id="insp-kind"></dd></div>
+          </dl>
+          <div class="bar">
+            <button id="insp-duplicate" type="button" disabled title="Not built yet">Duplicate</button>
+            <button id="insp-delete" type="button">Delete</button>
+          </div>
+          <p class="note">Duplicate: not built yet.</p>
+        </div>
+      </aside>
+      <aside id="side-panel" class="side-panel float-panel" aria-labelledby="side-title">
       <div class="side-head">
         <h2 id="side-title" class="side-title" tabindex="-1">Build</h2>
-        <button id="side-close" class="icon-btn" type="button" aria-label="Close panel" title="Close panel (Escape)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <button id="side-close" class="icon-btn" type="button" aria-label="Close panel" title="Close panel (Escape)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
+      <div id="side-chips" class="chips" role="group" aria-label="Sections"></div>
       <div class="side-body">
         <div id="group-build" class="group" data-group="build">
           <section id="guide" class="guide" aria-labelledby="guide-title" tabindex="-1" hidden>
@@ -123,7 +158,6 @@
             </div>
           </div>
           <div id="edit-export" class="panels"></div>
-          <div id="versions-panel" class="panels"></div>
         </div>
         <div id="group-shoot" class="group" data-group="shoot">
           <div id="record-bar" class="bar" role="group" aria-label="Record a clip of the shoot">
@@ -138,7 +172,6 @@
         <div id="group-film" class="group" data-group="film">
           <div id="film-panel" class="panels"></div>
           <div id="sound-panel" class="panels"></div>
-          <div id="library-panel" class="panels"></div>
         </div>
       </div>
     </aside>
@@ -159,9 +192,92 @@
         <button id="nl-mic" type="button" hidden aria-label="Speak instead of typing">Mic</button>
       </form>
     </div>
+    </section>
+    <noscript><p class="note">The editor needs JavaScript.</p></noscript>
   </section>
-  <noscript><p class="note">The editor needs JavaScript.</p></noscript>
+  <section id="route-view-maker" class="route" data-route="view-maker" hidden></section>
+  <section id="route-layout-builder" class="route" data-route="layout-builder" hidden></section>
+  <section id="route-picture-maker" class="route" data-route="picture-maker" hidden></section>
+  <section id="route-lighting" class="route" data-route="lighting" hidden></section>
+  <section id="route-mesh-maker" class="route" data-route="mesh-maker" hidden></section>
+  <section id="route-splat-viewer" class="route" data-route="splat-viewer" hidden></section>
+  <section id="route-library" class="route" data-route="library" hidden><div id="library-panel" class="panels"></div></section>
+  <section id="route-activity" class="route" data-route="activity" hidden><div id="versions-panel" class="panels"></div></section>
+  <section id="route-settings" class="route" data-route="settings" hidden>
+    <p id="account-note" class="note"></p>
+    <details id="settings-wrap" class="panels"><summary>Settings</summary><div id="settings-panel"></div></details>
+    <p class="note shell-source"><a href="https://github.com/syok-labs/syok-open-world">Source on GitHub</a> &middot; Licensed under Apache-2.0</p>
+  </section>
+  <section id="route-developer" class="route" data-route="developer" hidden></section>
 </main>
+</div>
+</div>
+<div id="menus">
+  <div id="menu-tools" class="shell-menu" role="group" aria-label="Tools"></div>
+  <div id="menu-world" class="shell-menu" role="group" aria-label="World">
+    <button id="menu-world-new" class="mi" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span>New world</span></button>
+    <button id="world-template-toggle" class="mi" type="button" data-stays aria-expanded="false" aria-controls="world-template"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 19l6-10 4 6 3-4 5 8z"/></svg><span>Start from a template</span></button>
+    <div id="world-template" class="menu-sub" data-sub hidden>
+      <label for="template">Template</label>
+      <select id="template"></select>
+      <button id="start-template" type="button">Start from template</button>
+    </div>
+    <a class="mi" href="#/settings/worlds"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4v16M9 4v16M13 5h6v14h-6z"/></svg><span>Browse all worlds</span></a>
+    <button id="load" class="mi" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Open saved world</button>
+    <h3>Current world</h3>
+    <div class="menu-card">
+      <b id="menu-world-name">Untitled world</b>
+      <p id="menu-world-note" class="note"></p>
+      <button id="save" class="mi" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>Save world</button>
+      <a class="mi" href="#/activity"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0M12 8v4l3 2"/></svg><span>Versions</span></a>
+      <button id="menu-world-share" class="mi" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M15.5 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M15.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M8 11l8-4M8 13l8 4"/></svg><span>Share</span></button>
+    </div>
+    <h3>Recent worlds</h3>
+    <div id="menu-recent"></div>
+  </div>
+  <div id="menu-export" class="shell-menu" role="group" aria-label="Export">
+    <button id="export" class="mi" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/></svg>3D model (GLB)</button>
+    <button id="export-level" class="mi" type="button" title="A small file for game engines: where characters start, camera views, solid boxes and the walkable area"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></svg><span>Level file</span></button>
+    <button id="export-godot" class="mi" type="button" title="A second GLB for Godot: solid shapes get the -col name ending and a -navmesh shape is added, so Godot builds collisions and a navigation mesh on import. The normal GLB is not changed"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><span>Godot project</span></button>
+    <button id="export-fcpxml" class="mi" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4"/></svg><span>Film timeline (FCPXML)</span></button>
+    <p id="export-fcpxml-note" class="note" hidden></p>
+  </div>
+  <div id="menu-share" class="shell-menu" role="group" aria-label="Share" data-stays>
+    <div id="share-panel" class="panels"></div>
+  </div>
+  <div id="menu-help" class="shell-menu" role="group" aria-label="Help">
+    <button id="door-again" class="linklike" type="button" hidden>About this page</button>
+    <button id="tour-help" type="button" aria-haspopup="dialog">Help: guided tour</button>
+  </div>
+  <div id="menu-account" class="shell-menu" role="group" aria-label="Account">
+    <p id="acct-who" class="note">Not signed in</p>
+    <p class="mi static"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M4 21c0-5 4-7 8-7s8 2 8 7"/></svg><span>Personal workspace</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12l5 5 9-10"/></svg></p>
+    <a class="mi" href="#/settings/usage"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>Usage</span></a>
+    <a class="mi" href="#/settings/billing"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18v12H3zM3 10h18M7 15h4"/></svg><span>Billing</span></a>
+    <a class="mi" href="#/settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0M12 2v2M12 20v2M2 12h2M20 12h2"/></svg><span>Settings</span></a>
+    <button id="acct-motion" class="mi" type="button" data-stays aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5v14M16 5v14"/></svg><span>Pause motion</span></button>
+    <button class="mi" type="button" disabled title="Not built yet"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span>System status</span><small>Not built yet</small></button>
+    <a id="acct-signin" class="mi" href="#" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg><span>Sign in</span></a>
+  </div>
+  <div id="menu-more" class="shell-menu" role="group" aria-label="More panels"></div>
+  <div id="menu-viewport" class="shell-menu" role="group" aria-label="Viewport settings" data-stays>
+    <label class="check"><input id="view-grid" type="checkbox"> Show grid</label>
+    <label for="view-fov">Field of view <output id="view-fov-out">50</output></label>
+    <input id="view-fov" type="range" min="25" max="90" step="1" value="50">
+  </div>
+  <div id="menu-nav" class="shell-menu" role="radiogroup" aria-label="Navigation" data-stays>
+    <label class="check"><input type="radio" name="nav-mode" id="nav-orbit" value="orbit" checked> Orbit</label>
+    <p class="note">Drag to turn, scroll to zoom.</p>
+    <label class="check"><input type="radio" name="nav-mode" id="nav-fly" value="fly"> Fly</label>
+    <p class="note">W A S D move, Q and E down and up, right-drag to look.</p>
+  </div>
+</div>
+<div id="about" class="about" role="dialog" aria-labelledby="about-title" hidden>
+  <div class="about-head"><h2 id="about-title">About this page</h2><button id="about-close" class="icon-btn" type="button" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="about-body"></div>
+  <button id="about-start" type="button">Show the start screen</button>
+</div>
+<p id="frame-live" class="sr-only" role="status" aria-live="polite"></p>
 <footer class="foot">
   <a href="https://github.com/syok-labs/syok-open-world">Source on GitHub</a>
   <span>Licensed under Apache-2.0</span>

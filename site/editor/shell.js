@@ -1,38 +1,20 @@
-// Editor shell (browser layer): Cinemap-style chrome around the full-window 3D view. DOM only. The panels themselves are not touched: they were placed
-// into groups by the markup in index.html, and this file only decides which group is showing, wires the rail, the four steps and the top-right menus,
-// keeps the world name, and sends the Escape key to the right place. All names, groups and rules come from ./src/editor/shell.mjs.
-// No network, no timers, no storage. While the entry screen is open the page keeps its old single-column layout (every panel showing); this file
-// switches to the shell when the entry screen is closed, by setting data-shell="on" on the page element.
-import { STEPS, RAIL, MORE, ICONS, worldTitle, shellMode, closedPanel, openPanel, closePanel, togglePanel, railExpanded, stepExpanded, escapeAction, stepOf } from './src/editor/shell.mjs';
+// Editor shell (browser layer): the tools around the 3D view of the Scene Builder. DOM only. The panels themselves are not touched: they were
+// placed into groups by the markup in index.html, and this file only decides which group is showing, wires the rail, the section chips and the four
+// steps, keeps the world name, and sends the Escape key to the right place. All names, groups and rules come from ./src/editor/shell.mjs.
+// No network, no timers, no storage. The popover menus belong to the app frame (frame.js).
+import { STEPS, RAIL, MORE, ICONS, worldTitle, closedPanel, openPanel, closePanel, togglePanel, railExpanded, stepExpanded, escapeAction, stepOf } from './src/editor/shell.mjs';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const icon = (d) => { const w = document.createElement('span'); w.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`; return w.firstChild; };
 
-export function mountShell({ app }) {
+export function mountShell({ app, menus }) {
   const root = document.documentElement;
-  const editor = $('editor'), side = $('side-panel'), sideTitle = $('side-title'), rail = $('rail'), more = $('menu-more'), nameEl = $('world-name');
+  const editor = $('editor'), side = $('side-panel'), sideTitle = $('side-title'), rail = $('rail'), more = $('menu-more'), nameEl = $('world-name'), chips = $('side-chips');
   if (!editor || !side || !rail) return;
   let panel = closedPanel();
-  let openMenuId = null, menuOpener = null, panelOpener = null;
-  const menus = [...document.querySelectorAll('.shell-menu')];
-  const triggers = new Map(); // menu id -> its button
-
-  const on = () => root.dataset.shell === 'on';
-  function applyMode() {
-    const next = shellMode({ doorReady: root.dataset.doorReady === 'true', doorOpen: root.dataset.doorOpen === 'true' });
-    if (next === on()) return next;
-    if (next) root.dataset.shell = 'on'; else delete root.dataset.shell;
-    placeDoorAgain(next);
-    if (!next) { closeMenu(false); panel = closedPanel(); draw(); } else draw();
-    return next;
-  }
-  // "About this page" (the entry screen's own button) sits under the world name while the shell is on, and back in the page flow otherwise.
-  const again = $('door-again'), doorBox = $('front-door'), title = document.querySelector('.shell-title');
-  function placeDoorAgain(shell) {
-    if (!again || !title || !doorBox) return;
-    if (shell) title.append(again); else doorBox.after(again);
-  }
+  let panelOpener = null, revealed = false;
+  const items = RAIL.flatMap((g) => g.items);
 
   // ---- rail and the more menu ----
   const railButtons = [];
@@ -51,45 +33,63 @@ export function mountShell({ app }) {
     rail.append(box);
   }
   const moreBtn = el('button', { type: 'button', className: 'rail-btn rail-more', id: 'rail-more', title: 'More panels' });
+  moreBtn.setAttribute('data-menu', 'menu-more');
   moreBtn.setAttribute('aria-label', 'More panels'); moreBtn.setAttribute('aria-haspopup', 'true'); moreBtn.setAttribute('aria-expanded', 'false'); moreBtn.setAttribute('aria-controls', 'menu-more');
   moreBtn.append(icon(ICONS.more), el('span', { className: 'rail-lbl', textContent: 'More' }));
   rail.append(el('div', { className: 'rail-group', role: 'group' }, moreBtn));
   rail.lastChild.setAttribute('aria-label', 'More');
-  triggers.set('menu-more', moreBtn);
   for (const m of MORE) {
-    const b = el('button', { type: 'button', id: m.id, textContent: m.label });
-    b.addEventListener('click', (e) => { closeMenu(false); setPanel(openPanel(panel, m.group, m.target), moreBtn, e); });
+    const b = el('button', { type: 'button', className: 'mi', id: m.id, textContent: m.label });
+    b.addEventListener('click', (e) => { menus.close(false); setPanel(openPanel(panel, m.group, m.target), moreBtn, e); });
     more.append(b);
   }
+
+  // ---- the section chips inside the panel: the same targets as the rail ----
+  const chipButtons = items.map((it) => {
+    const b = el('button', { type: 'button', id: `chip-${it.id}`, className: 'chip', textContent: it.label, title: it.name });
+    b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', (e) => setPanel(openPanel(panel, it.group, it.target), panelOpener, e));
+    chips?.append(b);
+    return [b, it];
+  });
 
   // ---- the four steps ----
   const stepButtons = [...document.querySelectorAll('#steps .step')];
   for (const b of stepButtons) b.addEventListener('click', (e) => togglePanelFor(b.dataset.step, null, b, e));
 
   // ---- the right-hand column ----
-  function togglePanelFor(group, target, opener, e) { closeMenu(false); setPanel(togglePanel(panel, group, target), opener, e); }
+  function togglePanelFor(group, target, opener, e) { menus.close(false); setPanel(togglePanel(panel, group, target), opener, e); }
   function setPanel(next, opener, e) {
+    const wasOpen = panel.open;
     panel = next;
-    if (next.open) panelOpener = opener || panelOpener;
+    revealed = false;
+    if (next.open) {
+      panelOpener = opener || panelOpener;
+      if (!wasOpen) document.dispatchEvent(new CustomEvent('syok:panel-open'));
+      document.dispatchEvent(new CustomEvent('syok:close-start'));
+    }
     draw();
     if (next.open) {
       const t = next.target && $(next.target);
-      if (t) t.scrollIntoView({ block: 'start' }); else side.querySelector('.side-body').scrollTop = 0;
+      if (t) t.scrollIntoView({ block: 'nearest' }); else side.querySelector('.side-body').scrollTop = 0;
       if (e && e.detail === 0 && e.type === 'click') sideTitle.focus(); // opened from the keyboard: the column is next to be read
     }
   }
   function draw() {
-    const shell = on();
-    side.dataset.open = String(shell && panel.open);
-    editor.dataset.panel = shell && panel.open ? 'open' : 'closed';
+    side.dataset.open = String(panel.open);
+    editor.dataset.panel = panel.open ? 'open' : 'closed';
     for (const g of document.querySelectorAll('[data-group]')) { if (g.classList.contains('group')) g.dataset.active = String(panel.open && g.dataset.group === panel.group); }
-    sideTitle.textContent = stepOf(panel.group)?.label ?? 'Build';
+    const here = items.find((it) => it.group === panel.group && it.target === panel.target);
+    sideTitle.textContent = here?.name ?? stepOf(panel.group)?.label ?? 'Build';
     for (const [b, it] of railButtons) b.setAttribute('aria-expanded', String(railExpanded(panel, it)));
+    for (const [b, it] of chipButtons) b.setAttribute('aria-pressed', String(railExpanded(panel, it)));
     for (const b of stepButtons) {
       const s = STEPS.find((x) => x.id === b.dataset.step);
       b.setAttribute('aria-expanded', String(stepExpanded(panel, s)));
-      if (stepExpanded(panel, s)) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+      // with the column closed the first step still reads as "where you are", as the pill always shows one
+      if (stepExpanded(panel, s) || (!panel.open && s.id === panel.group)) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
     }
+    $('toggle-side')?.setAttribute('aria-pressed', String(panel.open));
   }
   $('side-close').addEventListener('click', () => closeSide(true));
   function closeSide(refocus) {
@@ -97,69 +97,55 @@ export function mountShell({ app }) {
     panel = closePanel(panel); draw();
     if (was && refocus && panelOpener && document.contains(panelOpener)) panelOpener.focus();
   }
+  $('toggle-side').addEventListener('click', (e) => setPanel(panel.open ? closePanel(panel) : openPanel(panel, panel.group, panel.target), e.currentTarget, e));
+  $('toggle-rail').addEventListener('click', (e) => {
+    const off = editor.dataset.rail !== 'off';
+    editor.dataset.rail = off ? 'off' : 'on';
+    e.currentTarget.setAttribute('aria-pressed', String(!off));
+    menus.close(false);
+  });
+  document.addEventListener('syok:inspector-open', () => closeSide(false));
 
-  // ---- top-right menus ----
-  function closeMenu(refocus) {
-    if (!openMenuId) return;
-    const m = $(openMenuId), t = triggers.get(openMenuId);
-    m.dataset.open = 'false'; if (t) t.setAttribute('aria-expanded', 'false');
-    openMenuId = null;
-    if (refocus && menuOpener && document.contains(menuOpener)) menuOpener.focus();
-    menuOpener = null;
-  }
-  function openMenu(id, trigger, focusIn) {
-    if (openMenuId === id) return;
-    closeMenu(false);
-    const m = $(id); if (!m) return;
-    m.dataset.open = 'true'; openMenuId = id; menuOpener = trigger;
-    if (trigger) { trigger.setAttribute('aria-expanded', 'true'); triggers.set(id, trigger); }
-    if (focusIn) { const f = m.querySelector('button:not([disabled]),select,input,summary,a[href]'); if (f) f.focus(); }
-  }
-  for (const b of document.querySelectorAll('[data-menu]')) {
-    triggers.set(b.dataset.menu, b);
-    b.addEventListener('click', (e) => { if (openMenuId === b.dataset.menu) closeMenu(false); else openMenu(b.dataset.menu, b, e.detail === 0); });
-  }
-  moreBtn.addEventListener('click', (e) => { if (openMenuId === 'menu-more') closeMenu(false); else openMenu('menu-more', moreBtn, e.detail === 0); });
-  // choosing something in the Project or More menu closes it; History and Share stay open for repeated use
-  for (const id of ['menu-project', 'menu-more']) $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) closeMenu(false); });
-  document.addEventListener('pointerdown', (e) => {
-    if (!openMenuId || !on()) return;
-    const m = $(openMenuId), t = triggers.get(openMenuId);
-    if (m.contains(e.target) || (t && t.contains(e.target))) return;
-    closeMenu(false);
-  }, true);
-
-  // ---- Escape: a menu first, then the column; never while the tour owns the key or an open list wants it ----
+  // ---- Escape closes the column (the frame closes menus first); never while the tour owns the key or an open list wants it ----
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || e.defaultPrevented || !on()) return;
+    if (e.key !== 'Escape' || e.defaultPrevented || root.dataset.route !== 'scene-builder') return;
     const t = e.target, listOpen = !!(t && t.getAttribute && t.getAttribute('role') === 'combobox' && t.getAttribute('aria-expanded') === 'true');
-    const act = escapeAction({ menuOpen: !!openMenuId, panelOpen: panel.open, busy: root.dataset.tourOpen === 'true' || listOpen });
-    if (act === 'menu') { e.preventDefault(); closeMenu(true); } else if (act === 'panel') { e.preventDefault(); closeSide(true); }
+    const act = escapeAction({ menuOpen: menus.isOpen(), panelOpen: panel.open, busy: root.dataset.tourOpen === 'true' || listOpen });
+    if (act === 'panel') { e.preventDefault(); closeSide(true); }
   });
 
-  // ---- a control inside a closed menu or column is opened when something moves focus to it (the entry screen's ways in, the tour) ----
+  // ---- the guided tour points at controls that sit in a closed column: open it for that step, and close it again after ----
+  document.addEventListener('syok:reveal', (e) => {
+    const g = e.detail?.closest?.('.group');
+    if (g) {
+      if (!(panel.open && panel.group === g.dataset.group)) { const was = panel.open; panel = openPanel(panel, g.dataset.group, null); revealed = revealed || !was; draw(); }
+    } else if (revealed) { revealed = false; closeSide(false); }
+  });
+  document.addEventListener('syok:reveal-end', () => { if (revealed) { revealed = false; closeSide(false); } });
+
+  // ---- a control on another page, in a closed menu or in a closed column is opened when something moves focus to it (the start card, the tour) ----
   const nativeFocus = HTMLElement.prototype.focus;
   HTMLElement.prototype.focus = function focusRevealing(...args) {
-    if (applyMode() && this instanceof HTMLElement) {
+    if (this instanceof HTMLElement) {
+      const route = this.closest('.route');
+      if (route && route.hidden) document.dispatchEvent(new CustomEvent('syok:navigate', { detail: route.dataset.route }));
       const m = this.closest('.shell-menu');
-      if (m && m.dataset.open !== 'true') { openMenu(m.id, triggers.get(m.id) || null, false); }
+      if (m) { if (m.dataset.open !== 'true') menus.show(m.id); const sub = this.closest('[data-sub]'); if (sub) sub.hidden = false; }
       const g = this.closest('.group');
-      if (g && !(panel.open && panel.group === g.dataset.group)) { panel = openPanel(panel, g.dataset.group, null); panelOpener = panelOpener || null; draw(); }
+      if (g && !(panel.open && panel.group === g.dataset.group)) { panel = openPanel(panel, g.dataset.group, null); draw(); }
     }
     return nativeFocus.apply(this, args);
   };
 
   // ---- world name ----
   const showName = () => { const t = worldTitle(app.worldName()); nameEl.textContent = t; nameEl.title = t; };
-  app.subscribe(showName); showName();
+  app.subscribe((ev) => { showName(); if (ev?.reframe) document.dispatchEvent(new CustomEvent('syok:close-start')); });
+  showName();
 
-  // ---- the page follows the entry screen ----
-  new MutationObserver(applyMode).observe(root, { attributes: true, attributeFilter: ['data-door-ready', 'data-door-open'] });
-  // the 3D view changes size when the shell switches on or off; the editor listens for a window resize
+  // the 3D view changes size when the sidebar or a page change; the editor listens for a window resize
   if (typeof ResizeObserver === 'function') {
     let queued = 0;
     new ResizeObserver(() => { cancelAnimationFrame(queued); queued = requestAnimationFrame(() => window.dispatchEvent(new Event('resize'))); }).observe($('viewport'));
   }
-  for (const m of menus) m.dataset.open = 'false';
-  draw(); applyMode();
+  draw();
 }

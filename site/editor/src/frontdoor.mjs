@@ -26,11 +26,21 @@ export const LINKS = Object.freeze([
   Object.freeze({ id: 'plan', label: 'Plan list with the evidence for each item', href: REPO + '/blob/main/PLAN.md', file: 'PLAN.md' }),
 ]);
 
+// The start card of the Scene Builder.
+export const START = Object.freeze({
+  title: 'Scene Builder',
+  line: 'Build a world from a template, a real place or a sentence, then shoot it and film it.',
+  from: 'Start from',
+  chip: 'Free to build. Film uses your key',
+  walk: Object.freeze({ title: 'Take the quick tour', text: 'The page, one part at a time' }),
+  hints: Object.freeze([['Orbit', 'Drag'], ['Zoom', 'Scroll'], ['Select', 'Click'], ['Move selected', 'Arrow keys']].map((h) => Object.freeze(h))),
+});
+
 // The three ways in. `goes` names the existing control the way leads to; the page focuses it and does nothing else of its own.
 export const WAYS = Object.freeze([
-  Object.freeze({ id: 'sentence', title: 'Type a sentence', text: 'Describe a change, such as "add a lighthouse on the left". Needs a signed-in Syok account whose plan allows it; the rest of the editor does not.', action: 'Go to the words box', goes: 'nl-input' }),
-  Object.freeze({ id: 'template', title: 'Pick a template or a city', text: `Start from one of ${TEMPLATE_NAMES.length} templates, or jump to a city and load the buildings, roads and terrain around it.`, action: 'Pick a template', goes: 'template', second: Object.freeze({ action: 'Jump to a city', goes: 'city-input' }) }),
-  Object.freeze({ id: 'saved', title: 'Open a saved world or a share link', text: 'Load the project you saved in this browser, or paste a share link. A shared world opens as your own copy; your saved project stays as it is until you press Save.', action: 'Load my saved world', goes: 'load' }),
+  Object.freeze({ id: 'template', icon: 'scene', title: 'Template or city', text: `${TEMPLATE_NAMES.length} templates, or a real area`, action: 'Pick a template', goes: 'template', second: Object.freeze({ action: 'Jump to a city', goes: 'city-input' }) }),
+  Object.freeze({ id: 'saved', icon: 'folder', title: 'Open a world', text: 'Your saved world, or a share link', action: 'Load my saved world', goes: 'load' }),
+  Object.freeze({ id: 'sentence', icon: 'text', title: 'Describe it', text: 'Type a change. Needs a signed-in Syok account.', action: 'Go to the words box', goes: 'nl-input' }),
 ]);
 
 // What works today and what does not yet. `evidence` lists repository files that back the sentence; the test fails if one is missing.
