@@ -5,6 +5,7 @@
 // frames inside the file (start = cut.start*fps) and whose RECORD range is packed one after another on a single video track, starting at
 // 01:00:00:00 (the usual timeline start). Cuts marked not kept are left out and the later ones move up, so the record side has no gaps.
 // Takes: optional [{ cut: index into shoot.cuts, name?: string, kept?: boolean (default true) }]. Frame rate: the shoot's integer fps, non-drop.
+import { upscaleNotes, upscaleFromData } from './upscale.mjs';
 export const MAX_EDIT_NAME = 80;
 export const START_HOURS = 1;
 
@@ -78,6 +79,17 @@ export function timecode(frame, fps) {
 export const SOUND_KINDS = Object.freeze(['spoken', 'music', 'ambience']);
 const oneLine = (v) => String(v).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/ {2,}/g, ' ').trim();
 const r2 = (x) => Math.round(x * 100) / 100;
+// Upscale notes (optional): opts.upscale = a plan from planUpscale (src/upscale.mjs). Only comment lines are written: no clip, size or timing in the file changes.
+// Without it the files are byte for byte what they were before.
+function upscaleLines(opts) {
+  if (opts.upscale === undefined) return [];
+  if (!opts.upscale || opts.upscale.ok !== true) throw new Error('upscale must be a plan that worked (ok: true)');
+  return upscaleNotes(opts.upscale);
+}
+// An XML comment must not hold two hyphens in a row, so command flags written with two hyphens get a space between them.
+const upscaleComment = (opts) => { const l = upscaleLines(opts); return l.length ? ['  <!--', '    Where a command below shows a hyphen, a space and another hyphen, type two hyphens together with no space (an XML comment cannot hold two in a row).', ...l.map((x) => '    ' + String(x).replace(/-{2,}/g, (d) => d.split('').join(' '))), '  -->'] : []; };
+// For the page: the plan text kept in the Film panel's data attribute -> { plan, problem }.
+export { upscaleFromData };
 function checkSound(sound) {
   if (sound === undefined) return;
   if (!Array.isArray(sound)) throw new Error('sound must be a list');
@@ -111,6 +123,8 @@ export function toEDL(shoot, opts = {}) {
   const snd = soundByCut(shoot, clips, opts.sound);
   const title = opts.title || 'Syok Open World cut', media = opts.media || 'Whitebox clip.mp4';
   const lines = [`TITLE: ${title}`, 'FCM: NON-DROP FRAME', ''];
+  const up = upscaleLines(opts);
+  if (up.length) lines.push(...up.map((l) => `* ${l}`), '');
   for (const c of clips) {
     const tc = [c.srcIn, c.srcOut, c.recIn, c.recOut].map((f) => timecode(f, shoot.fps)).join(' ');
     lines.push(`${String(c.index).padStart(3, '0')}  AX       V     C        ${tc}`, `* FROM CLIP NAME: ${c.name}`, `* SOURCE FILE: ${media}`, `* CAMERA: ${c.camera}`);
@@ -138,7 +152,7 @@ export function toOTIO(shoot, opts = {}) {
     active_media_reference_key: 'DEFAULT_MEDIA'
   }));
   return {
-    OTIO_SCHEMA: 'Timeline.1', metadata: {}, name: title, global_start_time: rt(START_HOURS * 3600 * r, r),
+    OTIO_SCHEMA: 'Timeline.1', metadata: upscaleLines(opts).length ? { syok_upscale_plan: upscaleLines(opts) } : {}, name: title, global_start_time: rt(START_HOURS * 3600 * r, r),
     tracks: { OTIO_SCHEMA: 'Stack.1', metadata: {}, name: 'tracks', source_range: null, effects: [], markers: [], enabled: true, color: null,
       children: [{ OTIO_SCHEMA: 'Track.1', metadata: {}, name: 'V1', source_range: null, effects: [], markers: [], enabled: true, color: null, children, kind: 'Video' }] }
   };
@@ -159,7 +173,7 @@ export function toFCPXML(shoot, opts = {}) {
   const r = shoot.fps, t = (f) => `${f}/${r}s`, startFrame = START_HOURS * 3600 * r;
   const total = clips[clips.length - 1].recOut - startFrame;
   const L = [
-    '<?xml version="1.0" encoding="UTF-8"?>', '<!DOCTYPE fcpxml>', '<fcpxml version="1.10">', '  <resources>',
+    '<?xml version="1.0" encoding="UTF-8"?>', '<!DOCTYPE fcpxml>', '<fcpxml version="1.10">', ...upscaleComment(opts), '  <resources>',
     `    <format id="r1" frameDuration="${t(1)}" width="${width}" height="${height}"/>`,
     `    <asset id="r2" name="${xml(media)}" start="0s" duration="${t(shoot.frames)}" hasVideo="1" format="r1">`,
     `      <media-rep kind="original-media" src="${xml(encodeURIComponent(media))}"/>`, '    </asset>', '  </resources>',
@@ -196,10 +210,10 @@ export function keptTakes(shoot, droppedCameras = []) {
 }
 export function keptCutCount(shoot, droppedCameras = []) { return keptTakes(shoot, droppedCameras).filter((t) => t.kept).length; }
 // media: the real clip file name when the caller knows it; left out, the usual "Whitebox clip.mp4" is used.
-export function buildEditFile(shoot, formatId, { droppedCameras = [], title = 'Syok Open World cut', sound, media } = {}) {
+export function buildEditFile(shoot, formatId, { droppedCameras = [], title = 'Syok Open World cut', sound, media, upscale } = {}) {
   const f = EDIT_FORMATS.find((x) => x.id === formatId);
   if (!f) throw new Error('unknown edit format');
-  const opts = { takes: keptTakes(shoot, droppedCameras), title, ...(sound ? { sound } : {}), ...(media ? { media } : {}) };
+  const opts = { takes: keptTakes(shoot, droppedCameras), title, ...(sound ? { sound } : {}), ...(media ? { media } : {}), ...(upscale ? { upscale } : {}) };
   const text = formatId === 'edl' ? toEDL(shoot, opts) : formatId === 'otio' ? toOTIOString(shoot, opts) : toFCPXML(shoot, opts);
   return { filename: editFileName(title, f.ext), mime: f.mime, text };
 }
