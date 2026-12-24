@@ -27,9 +27,11 @@ export function dateText(iso) {
 /* ---- Library ---- */
 export const LIBRARY_TABS = Object.freeze(['outputs', 'uploads']);
 export const SORT_LABELS = Object.freeze({ newest: 'Newest first', oldest: 'Oldest first', stars: 'Starred', title: 'Name' });
-/* Uploads are what the person added from outside (references); everything else was made here. */
+/* Uploads are what the person added from outside (references); everything else was made here, including a picture sent over from Picture Maker (tagged
+   'picture'), although the library stores it as a reference. */
 export const libraryTab = (type) => (type === 'reference' ? 'uploads' : 'outputs');
-export const inTab = (rows, tab) => rows.filter((r) => libraryTab(r.type) === tab);
+export const isPicture = (r) => Array.isArray(r.tags) && r.tags.includes('picture');
+export const inTab = (rows, tab) => rows.filter((r) => (isPicture(r) ? 'outputs' : libraryTab(r.type)) === tab);
 
 /* ---- Settings ---- */
 export const SETTINGS_GROUPS = Object.freeze([

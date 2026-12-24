@@ -2,7 +2,7 @@
 // All logic is in ./src/library.mjs. Records are saved through the same browser store the project uses (the adapter passed in).
 // Mounts into <div id="library-panel">. No network. Records the world itself holds in its events layer are listed too (read only).
 import { createLibrary, addItem, saveVersion, restoreVersion, removeItem, setStars, combinedItems, loadLibrary, saveLibrary, ITEM_TYPES, TYPE_LABELS, SORTS, MAX_TITLE, MAX_NOTE } from './src/library.mjs';
-import { ageText, libraryTab, inTab, LIBRARY_TABS, SORT_LABELS } from './src/workspace.mjs';
+import { ageText, libraryTab, inTab, isPicture, LIBRARY_TABS, SORT_LABELS } from './src/workspace.mjs';
 import { logRow } from './log-row.js';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -17,6 +17,14 @@ const ICONS = {
   version: 'M12 4l8 4-8 4-8-4z M4 12l8 4 8-4 M4 16l8 4 8-4',
 };
 const icon = (type) => { const w = document.createElement('span'); w.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${ICONS[type]}"/></svg>`; return w.firstChild; };
+
+/* A picture from Picture Maker keeps its link: show it while the link still works, and the kind's icon after that. */
+const thumb = (r) => {
+  if (!isPicture(r) || !r.source?.startsWith('https:')) return icon(r.type);
+  const img = el('img', { src: r.source, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' });
+  img.addEventListener('error', () => img.replaceWith(icon(r.type)));
+  return img;
+};
 
 export function mountLibraryPanel({ app, say, adapter }) {
   const root = document.getElementById('library-panel');
@@ -70,7 +78,7 @@ export function mountLibraryPanel({ app, say, adapter }) {
       }
       if (r.from === 'library' && r.type === 'version') { const rb = el('button', { type: 'button', textContent: 'Restore' }); rb.dataset.act = 'restore'; rb.dataset.id = r.id; rb.id = `library-restore-${r.id}`; rb.setAttribute('aria-label', `Restore ${r.title}`); acts.append(rb); }
       if (r.from === 'library') { const d = el('button', { type: 'button', textContent: 'Delete' }); d.dataset.act = 'delete'; d.dataset.id = r.id; d.id = `library-delete-${r.id}`; d.setAttribute('aria-label', `Delete ${r.title}`); acts.append(d); }
-      li.append(el('div', { className: 'lib-thumb' }, icon(r.type), acts), name, el('div', { className: 'lib-age', textContent: ageText(r.createdAt) }), ...(r.note ? [el('div', { className: 'lib-note', textContent: r.note })] : []));
+      li.append(el('div', { className: 'lib-thumb' }, thumb(r), acts), name, el('div', { className: 'lib-age', textContent: ageText(r.createdAt) }), ...(r.note ? [el('div', { className: 'lib-note', textContent: r.note })] : []));
       list.append(li);
     }
     root.dataset.count = String(rows.length);
@@ -112,7 +120,10 @@ export function mountLibraryPanel({ app, say, adapter }) {
       else await change(removeItem(lib, b.dataset.id), `Deleted ${b.dataset.id}.`);
     } catch (err) { tell(false, err.message); }
   });
-  filterType.addEventListener('change', () => { if (filterType.value) showTab(libraryTab(filterType.value)); render(); });
+  filterType.addEventListener('change', () => { // stay on this tab when it has that kind (pictures made here are stored as references); otherwise go to the kind's own tab
+    if (filterType.value && !inTab(combinedItems(lib, app.nlStore().getWorld(), { type: filterType.value }), tab).length) showTab(libraryTab(filterType.value));
+    render();
+  });
   for (const c of [filterStars, sortSel]) c.addEventListener('change', render);
   search.addEventListener('input', render);
   app.subscribe(() => render());

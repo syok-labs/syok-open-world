@@ -60,3 +60,8 @@ test('the docs list is exactly the docs folder, and the prompt holds only the al
   assert.deepEqual(AGENT_PROMPT.match(/https?:\/\/[^\s"')<>]+/g), [REPO_URL]);
   assert.ok(readFileSync(new URL('../docs/agent-api.md', import.meta.url), 'utf8').includes('SyokOpenWorldAgent'));
 });
+test('a picture from Picture Maker is an output although it is stored as a reference', () => {
+  const rows = [{ id: 'reference-1', type: 'reference', tags: ['picture'] }, { id: 'reference-2', type: 'reference' }];
+  assert.deepEqual(inTab(rows, 'outputs').map((r) => r.id), ['reference-1']);
+  assert.deepEqual(inTab(rows, 'uploads').map((r) => r.id), ['reference-2']);
+});
