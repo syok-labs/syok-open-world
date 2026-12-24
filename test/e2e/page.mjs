@@ -13,7 +13,7 @@ export const OUT = path.join(here, "out");
 // once, only matching messages are let through, and every other problem is still a failure. An entry may also be { re, browser: "chromium" | "firefox", optional: true }: the
 // wording of a console message belongs to one engine, so an entry for the other engine is not expected to appear (nothing else about it changes, and Chrome, the CI
 // browser, still needs every one of its own entries to appear). optional: true lets the message pass but does not require it (Firefox does not always deliver one message of this kind; the step that provokes it still checks the behaviour itself).
-export async function runPage(steps = [], { path: pagePath = "", screenshot = "page.png", root, initScript, timeout, beforeGoto, expectedFailures = [] } = {}) {
+export async function runPage(steps = [], { path: pagePath = "", screenshot = "page.png", root, initScript, timeout, beforeGoto, expectedFailures = [], gate = false } = {}) {
   fs.mkdirSync(OUT, { recursive: true });
   const srv = await startServer(root);
   const failures = [], responses = [];
@@ -27,6 +27,9 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
       : await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true, args: ["--no-sandbox"] });
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     if (timeout) page.setDefaultTimeout(timeout);
+    /* updated: the entry gate (site/editor/entrygate.js) shows once to a first visitor and is remembered under this key. Every older test
+       starts as a returning visitor (the key is set before the page runs), so none of their assertions changed. test/e2e/gate.mjs passes gate: true. */
+    if (!gate) await page.addInitScript(() => { try { localStorage.setItem("syok-open-world:entered", "1"); } catch (e) { /* no storage */ } });
     // updated: every test that acts on a control by selector (click, fill, check ...) first opens the shell menu or panel group that holds it when the page shows the editor shell (see reveal below). Nothing a test asserts is changed.
     const ACT = ["click", "dblclick", "fill", "check", "uncheck", "selectOption", "setInputFiles", "focus", "hover", "press", "type"];
     for (const m of ACT) { const orig = page[m].bind(page); page[m] = async (sel, ...rest) => { if (typeof sel === "string") await reveal(page, sel); return orig(sel, ...rest); }; }
