@@ -45,6 +45,7 @@ test('the start template is used only when it is a real one', () => {
 test('usage and agent rows', () => {
   const rows = ['Film: send to engine', 'Picture made', 'Mesh made', 'Export 3D model', 'Export mesh', 'Version saved'].map((task) => ({ task, route: '' }));
   assert.deepEqual(usageRows(rows).map((r) => r.task), ['Film: send to engine', 'Picture made', 'Mesh made']);
+  assert.deepEqual(usageRows([{ task: 'Picture' }, { task: 'Send to Library' }]).map((r) => r.task), ['Picture'], 'keeping a picture in this browser is not a send');
   assert.deepEqual(agentRows([{ task: 'Agent: apply', route: 'developer' }, { task: 'Version saved', route: 'activity' }]).map((r) => r.task), ['Agent: apply']);
 });
 test('playground requests and replies', () => {

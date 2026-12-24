@@ -51,7 +51,7 @@ export function subRoute(hash, route, known) {
 export const startTemplate = (stored, names, fallback) => (names.includes(stored) ? stored : fallback);
 
 /* Activity rows that used (or could have used) the person's own provider: film sends and picture or mesh jobs. */
-export const usageRows = (rows) => rows.filter((r) => /\bfilm\b|\bsend\b|\bpicture\b|\bmesh\b/i.test(r.task) && !/^export\b/i.test(r.task));
+export const usageRows = (rows) => rows.filter((r) => /\bfilm\b|\bsend\b|\bpicture\b|\bmesh\b/i.test(r.task) && !/^(export\b|send to library)/i.test(r.task));   // neither of those sends anything out
 
 /* ---- Developer ---- */
 export const DEVELOPER_PAGES = Object.freeze(['quickstart', 'docs', 'api-keys', 'operations', 'playground']);
