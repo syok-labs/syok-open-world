@@ -280,6 +280,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node clarify.mjs
+      - name: Run View Maker e2e (open a tiny splat, place cameras, download PNG views, photo checks with sending off, hand-over to Scene Builder, 390 px wide, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node viewmaker.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
