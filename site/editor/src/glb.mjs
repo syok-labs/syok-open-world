@@ -14,6 +14,8 @@
 //   metallic?: number, roughness?: number       // 0..1, defaults 0 and 0.8
 // }
 // Cylinder/cone are centred on their origin with the axis along Y. Plane lies in XZ, normal +Y.
+// Optional scene.extras (a plain JSON object, for example the level manifest of levelexport.mjs) is written as the glTF scene's `extras`.
+//   Without it the output is byte-identical to before. It must survive a JSON round trip unchanged (no NaN, no undefined, no functions).
 // worldToParts(world) maps the build/cast/ground layers of a world file (src/world.mjs) to parts.
 import { collectCredits } from './geo.mjs';
 
@@ -145,6 +147,18 @@ function buildGeometry(part, idx) {
   } catch (e) { throw new Error(e.message.startsWith('part ') ? e.message : `${where}: ${e.message}`); }
 }
 
+// glTF says extras SHOULD be a JSON object. Refuse anything that would not come back identical from JSON.
+function checkExtras(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) throw new Error('scene.extras must be a plain object');
+  let text;
+  try { text = JSON.stringify(x); } catch { throw new Error('scene.extras cannot be written as JSON'); }
+  if (typeof text !== 'string') throw new Error('scene.extras cannot be written as JSON');
+  const back = JSON.parse(text);
+  const same = (a, b) => (a === b) || (a && b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => same(a[k], b[k])));
+  if (!same(x, back)) throw new Error('scene.extras must hold only plain JSON values (no NaN, undefined or functions)');
+  return back;
+}
+
 const pad4 = (n) => (n + 3) & ~3;
 
 export function sceneToGlb(scene) {
@@ -210,6 +224,7 @@ export function sceneToGlb(scene) {
     asset: { version: '2.0', generator: 'syok-open-world glb.mjs' },
     scene: 0, scenes: [nodes.length ? { name, nodes: nodes.map((_, i) => i) } : { name }],
   };
+  if (!Array.isArray(scene) && scene.extras !== undefined) json.scenes[0].extras = checkExtras(scene.extras);
   if (nodes.length) json.nodes = nodes; // glTF forbids empty arrays
   if (meshes.length) Object.assign(json, { meshes, materials, accessors, bufferViews, buffers: [{ byteLength: bin.length }] });
   // Credits (map data licences, attributions) travel with the file: asset.extras.credits (list) and asset.copyright (one line).
