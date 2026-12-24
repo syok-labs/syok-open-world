@@ -7,11 +7,15 @@
 // The page checks the chosen file's size and name locally (that file is never read or sent) and the link's shape.
 import { ENGINES, estimateCost, ESTIMATE_LABEL } from './film.mjs';
 import { buildStartCall, buildPollCall, parseStart, parsePoll } from './filmsend-alibaba.mjs';
-import { SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, DEFAULT_SEND_ENGINE, VIDEOEDIT, checkSendEngine, checkResolution, controlDisabledReason, videoeditSecondsProblem, videoeditClipProblem, videoeditRefProblem, videoeditEstimate, RATE_NOTE } from './videoedit.mjs';
+import { SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, DEFAULT_SEND_ENGINE, VIDEOEDIT, checkSendEngine, checkResolution, checkResolutionFor, defaultResolutionFor, controlDisabledReason, videoeditSecondsProblem, videoeditClipProblem, videoeditRefProblem, videoeditEstimate, RATE_NOTE } from './videoedit.mjs';
+import { SUCCESSOR_ID, SUCCESSOR_MODEL, SUCCESSOR_SEND, SUCCESSOR_PRICE_PER_SECOND, successorEstimate, successorSecondsProblem, getSuccessorRuntime } from './successor.mjs';
 
 export { buildStartCall, buildPollCall, parseStart, parsePoll };
-export { SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, DEFAULT_SEND_ENGINE, VIDEOEDIT, controlDisabledReason, videoeditEstimate, RATE_NOTE };
-export { SEND_ENGINES, SEND_ENGINE_NAMES, maxSecondsFor } from './videoedit.mjs';
+export { SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, DEFAULT_SEND_ENGINE, VIDEOEDIT, SUCCESSOR_SEND, controlDisabledReason, videoeditEstimate, RATE_NOTE };
+export { SEND_ENGINES, SEND_ENGINE_NAMES, maxSecondsFor, minSecondsFor, resolutionsFor, defaultResolutionFor } from './videoedit.mjs';
+export { SUCCESSOR_ID, successorEstimate };
+// The shot engine a route needs: vace and videoedit send from the Alibaba vace shot engine, wan30 from the successor test entry.
+export const shotEngineFor = (sendEngine) => (sendEngine === SEND_ENGINE_WAN30 ? SUCCESSOR_ID : SEND_ENGINE);
 export const SEND_ENGINE = 'alibaba-wan21-vace-plus';
 export const MAX_CLIP_SECONDS = 5;
 export const MAX_CLIP_BYTES = 50 * 1024 * 1024;
@@ -53,7 +57,7 @@ export function checkClipLink(link, what = 'The clip link') {
 
 // ---------- the clip (name, type and size only: the page never reads or sends the file) ----------
 export function checkClip(clip, sendEngine = DEFAULT_SEND_ENGINE) {
-  if (sendEngine === SEND_ENGINE_VIDEOEDIT) return videoeditClipProblem(clip, MAX_CLIP_BYTES);
+  if (sendEngine === SEND_ENGINE_VIDEOEDIT || sendEngine === SEND_ENGINE_WAN30) return videoeditClipProblem(clip, MAX_CLIP_BYTES);
   if (!clip || typeof clip.name !== 'string') return 'Choose the clip file so its name and size can be checked (it is not uploaded).';
   if (!/\.mp4$/i.test(clip.name) || (clip.type && clip.type !== 'video/mp4')) return 'The clip must be an MP4 file.';
   if (!Number.isFinite(clip.bytes) || clip.bytes <= 0) return 'The clip file looks empty.';
@@ -65,9 +69,13 @@ export function checkClip(clip, sendEngine = DEFAULT_SEND_ENGINE) {
 export function sendProblems({ shot, clip, link, used = 0, sendEngine = DEFAULT_SEND_ENGINE } = {}) {
   const p = [];
   if (!shot) return ['There is no shot selected.'];
-  if (shot.engine !== SEND_ENGINE) p.push(`Sending is built for one engine only: ${ENGINES[SEND_ENGINE].name}. Pick it under Engine.`);
+  if (sendEngine === SEND_ENGINE_WAN30) {
+    if (getSuccessorRuntime() === 'off') p.push('The successor test entry is switched off. Turn it on in Settings > Advanced first (tick the risk box, then Apply).');
+    if (shot.engine !== SUCCESSOR_ID) p.push('Sending with wan3.0-video needs the successor test entry. Pick it under Engine.');
+  } else if (shot.engine !== SEND_ENGINE) p.push(`Sending is built for one engine only: ${ENGINES[SEND_ENGINE].name}. Pick it under Engine.`);
   if (shot.status !== 'draft' || shot.takes.length === 0) p.push('Make a draft first: the package is what gets sent.');
   if (sendEngine === SEND_ENGINE_VIDEOEDIT) { const t = videoeditSecondsProblem(shot.seconds); if (t) p.push(t); }
+  else if (sendEngine === SEND_ENGINE_WAN30) { const t = successorSecondsProblem(shot.seconds); if (t) p.push(t); }
   else if (!(shot.seconds > 0) || shot.seconds > MAX_CLIP_SECONDS) p.push(`This shot is ${shot.seconds} s; the engine takes ${MAX_CLIP_SECONDS} s or less. Cut it shorter.`);
   const c = checkClip(clip, sendEngine); if (c) p.push(c);
   const l = checkClipLink(link); if (l) p.push(l);
@@ -78,20 +86,21 @@ export function sendProblems({ shot, clip, link, used = 0, sendEngine = DEFAULT_
 // ---------- the request (what is sent, built from the draft package) ----------
 // pkg = buildJobPackage(shot). Returns a plain object; nothing in it is a key or a token.
 // sendEngine 'videoedit': the request has sendEngine + resolution and NO control or strength; an optional videoeditRef (the plain refImageUrl argument is still ignored here; https .png/.jpg/.webp, the router's reference_image) is added only when given; 'vace' (default) is exactly as before.
-export function buildSendRequest({ shot, pkg, clipLink, strength = DEFAULT_STRENGTH, refImageUrl, control = CONTROL, sendEngine = DEFAULT_SEND_ENGINE, resolution = VIDEOEDIT.defaultResolution, videoeditRef } = {}) {
+export function buildSendRequest({ shot, pkg, clipLink, strength = DEFAULT_STRENGTH, refImageUrl, control = CONTROL, sendEngine = DEFAULT_SEND_ENGINE, resolution, videoeditRef } = {}) {
   checkSendEngine(sendEngine);
+  if (resolution === undefined) resolution = defaultResolutionFor(sendEngine);   // vace: ignored; videoedit 720P (unchanged); wan30 480P, the cheapest, for the first test
   const bad = sendProblems({ shot, clip: { name: 'x.mp4', type: 'video/mp4', bytes: 1 }, link: clipLink, sendEngine });
   if (bad.length) throw new Error(bad[0]);
-  if (!pkg || pkg.shotId !== shot.id || pkg.engine !== SEND_ENGINE) throw new Error('The draft package does not match this shot.');
+  if (!pkg || pkg.shotId !== shot.id || pkg.engine !== shotEngineFor(sendEngine)) throw new Error('The draft package does not match this shot.');
   if (sendEngine === SEND_ENGINE_VACE) {
     if (typeof strength !== 'number' || !(strength >= 0 && strength <= 1)) throw new Error('strength must be a number from 0 to 1');
     if (!CONTROLS.includes(control)) throw new Error(`control must be one of ${CONTROLS.join(', ')}`);
-  } else checkResolution(resolution);
+  } else checkResolutionFor(sendEngine, resolution);
   const prompt = String(pkg.prompt ?? '').trim();
   if (!prompt) throw new Error('The prompt is empty.');
   if (prompt.length > MAX_PROMPT) throw new Error(`The prompt is ${prompt.length} characters; the limit for sending is ${MAX_PROMPT}.`);
-  if (sendEngine === SEND_ENGINE_VIDEOEDIT) {
-    const out = { engine: SEND_ENGINE, sendEngine, shotId: shot.id, take: shot.takes.length, videoUrl: clipLink.trim(), prompt, seconds: shot.seconds, resolution };
+  if (sendEngine === SEND_ENGINE_VIDEOEDIT || sendEngine === SEND_ENGINE_WAN30) {
+    const out = { engine: shotEngineFor(sendEngine), sendEngine, shotId: shot.id, take: shot.takes.length, videoUrl: clipLink.trim(), prompt, seconds: shot.seconds, resolution };
     const bad = videoeditRefProblem(videoeditRef); if (bad) throw new Error(bad);
     if (typeof videoeditRef === 'string' && videoeditRef.trim()) out.refImageUrl = videoeditRef.trim();   // optional; blank leaves the body exactly as before
     return out;
@@ -105,8 +114,13 @@ export function buildSendRequest({ shot, pkg, clipLink, strength = DEFAULT_STREN
 // Plain words for a beginner: what the number on screen is. Shown next to the estimate in the Film panel and in the confirm step. No number or rule depends on them.
 export const ESTIMATE_EXPLAIN = 'This is an estimate, not a price. The provider measures the real usage and charges for that. Nothing is spent until you press Send to engine and confirm.';
 export const ESTIMATE_EXPLAIN_CONFIRM = 'This is an estimate, not a price. Alibaba measures the real usage and charges your own Alibaba account for that. Nothing is spent until you tick the box and press Send to engine.';
+export const SUCCESSOR_RATE_NOTE = `wan3.0-video costs about US$${SUCCESSOR_PRICE_PER_SECOND['480P'].toFixed(2)} per billed second at 480P, US$${SUCCESSOR_PRICE_PER_SECOND['720P'].toFixed(2)} at 720P and US$${SUCCESSOR_PRICE_PER_SECOND['1080P'].toFixed(2)} at 1080P, and the billed time is the clip you send plus the clip you get back, with no free part counted here.`;
 const usd = (v) => `US$${v.toFixed(2)}`;
 export function sendEstimate(request, freeSecondsLeft) {
+  if (request.sendEngine === SEND_ENGINE_WAN30) {
+    const v = successorEstimate({ seconds: request.seconds, resolution: request.resolution });
+    return { ...v, text: `${usd(v.lowUsd)} for ${v.billedSeconds} billed s at ${v.resolution} (${v.seconds} s of clip in plus ${v.seconds} s out, at US$${v.perSecond.toFixed(2)} a second). ${SUCCESSOR_RATE_NOTE} This route has never been run, so the real charge is unknown (${ESTIMATE_LABEL}).` };
+  }
   if (request.sendEngine === SEND_ENGINE_VIDEOEDIT) {
     const v = videoeditEstimate({ seconds: request.seconds, resolution: request.resolution });
     return { ...v, text: `${usd(v.lowUsd)} for ${v.billedSeconds} s at ${v.resolution}. ${RATE_NOTE} (${ESTIMATE_LABEL}).` };
@@ -120,7 +134,7 @@ export function confirmSummary(request, used = 0) {
   return {
     estimate: e,
     lines: [
-      `Send one ${request.seconds} s shot to Alibaba (${request.sendEngine === SEND_ENGINE_VIDEOEDIT ? `${VIDEOEDIT.model}, ${request.resolution}, no depth or pose control` : 'wan2.1-vace-plus'}) through your own Syok router and your own Alibaba key.`,
+      `Send one ${request.seconds} s shot to Alibaba (${request.sendEngine === SEND_ENGINE_VIDEOEDIT ? `${VIDEOEDIT.model}, ${request.resolution}, no depth or pose control` : request.sendEngine === SEND_ENGINE_WAN30 ? `${SUCCESSOR_MODEL}, ${request.resolution}, no depth or pose control, a test route that has never been run` : 'wan2.1-vace-plus'}) through your own Syok router and your own Alibaba key.`,
       isOssLink(request.videoUrl)
         ? `The clip is saved in Alibaba's temporary storage for 48 hours under your own Alibaba key, and Alibaba reads it from there: ${request.videoUrl}`
         : `Alibaba will download this link, so anyone with it can see the clip: ${request.videoUrl}`,

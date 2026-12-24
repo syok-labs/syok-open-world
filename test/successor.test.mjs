@@ -37,7 +37,7 @@ test('status: on only when successorOn is exactly true', () => {
 test('the entry is data only and says honestly that it has never been run', () => {
   const e = S.SUCCESSOR_ENGINE;
   assert.equal(e.neverRun, true); assert.equal(e.isDefault, false); assert.equal(e.optional, true);
-  assert.match(e.name, /never run/); assert.match(e.uiNote, /never been tried|Test entry, never run/); assert.match(e.uiNote, /cannot lock the layout with depth/); assert.match(e.uiNote, /Sending is not built/);
+  assert.match(e.name, /never run/); assert.match(e.uiNote, /never been tried|Test entry, never run/); assert.match(e.uiNote, /cannot lock the layout with depth/); assert.match(e.uiNote, /Send to engine is built for it/); assert.doesNotMatch(e.uiNote, /not built/);   // updated: sending is now built (router engine wan30), so the old claim is gone; the never-run wording stays
   assert.deepEqual(e.modelNames, { standard: 'wan3.0-video', prime: 'wan3.0-video-prime' });
   assert.equal(e.maxClipSeconds.value, 15);
   assert.equal(e.usdPerClipSecond.unverified, true); assert.equal(e.freeAllowance.value, null); assert.equal(e.freeAllowance.unverified, true);
@@ -61,7 +61,7 @@ test('the job package: send is off, the reason is in words, no key or link, and 
   S.setSuccessorRuntime('on');
   const pkg = buildJobPackage(setEngine(shot(), S.SUCCESSOR_ID));
   assert.equal(pkg.engine, S.SUCCESSOR_ID); assert.equal(pkg.sent, false); assert.equal(pkg.send.enabled, false);
-  assert.match(pkg.send.missing.join(' '), /not built in this version.*never been run/); assert.match(pkg.warnings.join(' '), /no depth, pose or layout control/);
+  assert.match(pkg.send.missing.join(' '), /Make draft sends nothing.*never been run/); assert.doesNotMatch(pkg.send.missing.join(' '), /not built/);   // updated: sending is built; the package still never sends and the never-run wording stays assert.match(pkg.warnings.join(' '), /no depth, pose or layout control/);
   assert.ok(!/key|token|https?:/i.test(JSON.stringify({ ...pkg, needs: undefined, prompt: undefined })));
   assert.ok(pkg.needs.some((n) => /Settings > Advanced/.test(n)) && pkg.needs.some((n) => /router/.test(n)));
   assert.deepEqual(pkg.size, { width: 1280, height: 720 });
@@ -89,7 +89,7 @@ test('Advanced settings: successorOn is written only when true, validated, shown
   assert.deepEqual(normaliseConfig({ connectionsOff: false, endpoints: [], ltxOn: true, successorOn: true }).config, { connectionsOff: false, endpoints: [], ltxOn: true, successorOn: true });
   assert.throws(() => normaliseConfig({ connectionsOff: false, endpoints: [], successorOn: 'yes' }), /must be on or off/);
   assert.throws(() => applyConfig({ connectionsOff: false, endpoints: [], successorOn: true }, { acknowledged: false }), /Tick the box/);
-  const on = describeChanges(defaults(), { connectionsOff: false, endpoints: [], successorOn: true }); assert.equal(on.length, 1); assert.match(on[0], /Turn ON the test entry.*wan3\.0-video, never run/); assert.match(on[0], /sending is not built/);
+  const on = describeChanges(defaults(), { connectionsOff: false, endpoints: [], successorOn: true }); assert.equal(on.length, 1); assert.match(on[0], /Turn ON the test entry.*wan3\.0-video, never run/); assert.match(on[0], /only after you review the estimate and tick the confirm box; it has never been run/);   // updated: sending is built
   assert.match(describeChanges({ connectionsOff: false, endpoints: [], successorOn: true }, defaults())[0], /Turn OFF the successor test entry/);
   assert.deepEqual(describeChanges(defaults(), defaults()), []);
   const st = memory(); assert.equal(saveConfig(st, { connectionsOff: false, endpoints: [], successorOn: true }), true);

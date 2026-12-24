@@ -18,7 +18,7 @@ const drafted = (o = {}) => { let s = createShot({ id: 's1', cameraId: 'c1', cam
 const vreq = (o = {}, so = {}) => { const s = drafted(so); return S.buildSendRequest({ shot: s, pkg: buildJobPackage(s), clipLink: LINK, sendEngine: 'videoedit', ...o }); };
 
 test('constants: default route stays vace; videoedit is 2 to 10 s, 720P or 1080P, US$0.10 and 0.15 per second', () => {
-  assert.equal(V.DEFAULT_SEND_ENGINE, 'vace'); assert.deepEqual([...V.SEND_ENGINES], ['vace', 'videoedit']);
+  assert.equal(V.DEFAULT_SEND_ENGINE, 'vace'); assert.deepEqual([...V.SEND_ENGINES], ['vace', 'videoedit', 'wan30']);   // updated: the third route wan30 (successor test entry) was added; vace stays the default
   assert.equal(V.VIDEOEDIT.model, 'wan2.7-videoedit'); assert.equal(V.VIDEOEDIT.minSeconds, 2); assert.equal(V.VIDEOEDIT.maxSeconds, 10);
   assert.deepEqual([...V.VIDEOEDIT.resolutions], ['720P', '1080P']); assert.deepEqual({ ...V.VIDEOEDIT.usdPerSecond }, { '720P': 0.10, '1080P': 0.15 });
   assert.equal(S.MAX_CLIP_SECONDS, 5);   // the vace cap is untouched
