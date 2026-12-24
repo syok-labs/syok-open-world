@@ -238,9 +238,14 @@ const steps = [
     assert.ok(png.bytes.readUInt32BE(16) > 300);
     await page.click("#lb-pic-send");
     await page.waitForFunction(() => location.hash.startsWith("#/picture-maker"));
-    const prefill = await page.evaluate(() => localStorage.getItem("syok-open-world:picture-maker:prefill") ?? "(taken by Picture Maker)");
-    const shown = await page.evaluate(() => [...document.querySelectorAll("#route-picture-maker textarea, #route-picture-maker input")].map((e) => e.value).join(" "));
-    assert.match(prefill + " " + shown, /seen from above/);
+    await page.waitForFunction(() => /seen from above/.test(document.getElementById("pm-prompt")?.value ?? ""));
+    assert.equal(await page.evaluate(() => localStorage.getItem("syok-open-world:picture-maker:prefill")), null, "taken once");
+    // again, now that Picture Maker is already open in this visit: from the scene menu
+    await page.fill("#pm-prompt", "something else");
+    await open(page);
+    await menu(page, "#lb-m-send", "#lb-send-picture");
+    await page.waitForFunction(() => /seen from above/.test(document.getElementById("pm-prompt").value) && location.hash.startsWith("#/picture-maker"));
+    assert.equal(await page.locator("#pm-confirm").isHidden(), true, "nothing is sent or staged");
     await open(page);
     await menu(page, "#lb-m-send", "#lb-send-lighting");
     await page.waitForFunction(() => location.hash.startsWith("#/lighting"));

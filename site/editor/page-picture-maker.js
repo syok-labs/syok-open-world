@@ -206,8 +206,21 @@ export function mountPage({ root, frame }) {
   window.addEventListener('focus', back);
   window.addEventListener('hashchange', back);
 
+  // Layout Builder's "Send to Picture Maker" leaves a description of the plan behind: put it in the input once, then forget it. Nothing is sent.
+  async function takePrefill() {
+    if (location.hash.split('/')[1] !== 'picture-maker' || state.busy) return;
+    let text = null;
+    try { text = await frame.keep.get('picture-maker:prefill'); } catch { /* storage blocked: nothing to take */ }
+    if (!text) return;
+    try { await frame.keep.remove?.('picture-maker:prefill'); } catch { /* it will be offered again */ }
+    prompt.value = String(text).slice(0, P.promptLimit(state.filmLight));
+    changed();
+  }
+  window.addEventListener('hashchange', takePrefill);
+
   frame.setCrumb({ session: 'Untitled session', saved: 'Saved in this browser' });
   draw();
+  takePrefill();
   Promise.resolve(frame.keep.get(P.RESULTS_KEY)).then((t) => { state.results = [...state.results, ...P.parseResults(t)]; drawGrid(); draw(); }, () => {});
   checkKey();
 }
