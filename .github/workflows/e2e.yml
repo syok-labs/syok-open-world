@@ -280,6 +280,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node clarify.mjs
+      - name: Run Lighting page e2e (relight a generated GLB, lights and gizmo, show original, PNG, lit GLB and preset export, a generated splat, 390 px, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node lighting.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

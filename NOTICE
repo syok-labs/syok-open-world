@@ -312,3 +312,6 @@ Lora 5.3.1 (packaging) by The Lora Project Authors (https://github.com/cyrealtyp
 The latin 400, 500 and 600 woff2 files of the npm package @fontsource/lora@5.3.1, unchanged. The page's headings.
 
 Three.js 0.188.0 addon TransformControls (MIT, three.js authors, site/vendor/three/LICENSE), unmodified from the npm package (site/vendor/three/addons/controls/TransformControls.js). The move gizmo of the Scene Builder.
+
+Three.js 0.188.0 addons (MIT, three.js authors, site/vendor/three/LICENSE), unmodified from the npm package: GLTFLoader, BufferGeometryUtils, SkeletonUtils,
+RectAreaLightUniformsLib and RectAreaLightTexturesLib (site/vendor/three/addons/). Used by the Lighting page.
