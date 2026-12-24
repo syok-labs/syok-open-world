@@ -207,6 +207,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node clarify.mjs
+      - name: Run Captured panel e2e (synthetic splat, .ply and .splat load, point count, captured label, scale from two clicks and a typed distance, Undo steps, Save and reload keeps label and scale but not the splat, zero outside requests, software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node captured.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

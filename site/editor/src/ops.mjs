@@ -12,6 +12,7 @@ import { checkBible, normalizeBible } from './bible.mjs';
 import { checkExtrusion, checkRibbon, EXTRUSION_KIND, RIBBON_KIND } from './mapitems.mjs';
 import { CREDIT_SOURCES, checkCreditCovers } from './mapplan.mjs';
 import { checkRoom, roomItems, PREFIX_RE } from './interiors.mjs';
+import { checkSetCaptured, SPLAT_KIND } from './splatlayer.mjs';
 import { validateMaterial, MATERIAL_LAYERS, MATERIAL_NAMES } from './materials.mjs';
 
 // Each check returns true (ok), false (generic "bad fields") or a string (specific reason, fed back to the model).
@@ -85,7 +86,8 @@ const checkSetMaterial = (o) => {
 };
 // set_bible (bible.mjs): INTERNAL like set_sound. Replaces the whole Bible (characters, locations, style) of the world file; one op = one Undo step.
 const checkSetBible = (o) => unknownMsg(o, ['bible']) || checkBible(o.bible) || true;
-const INTERNAL_OPS = { load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_bible: checkSetBible, furnish_room: checkFurnishRoom };
+// set_captured (splatlayer.mjs): INTERNAL like set_bible. Puts the one captured splat item (file name, scale, credit; never the splat itself) in the ground layer, or removes it with item null. One op = one Undo step.
+const INTERNAL_OPS = { set_captured: (o) => checkSetCaptured(o) || true, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_bible: checkSetBible, furnish_room: checkFurnishRoom };
 // Cast and shoot operations (cast.mjs, shoot.mjs). Fields are whitelisted; values are validated by those modules when applied.
 const CAST_FIELDS = ['kind', 'label', 'position', 'heading', 'scale', 'name', 'count'];
 const CAMERA_FIELDS = ['name', 'focalLength', 'sensorWidth', 'aspect', 'aperture', 'near', 'far', 'interpolation'];
@@ -260,6 +262,11 @@ export function applyOperations(world, ops, opts = {}) {
       if (!it) throw new Error(`operation ${i}: no item "${o.id}"`);
       if (!kindOf(it.kind)) throw new Error(`operation ${i}: "${o.id}" (kind "${it.kind}") cannot take a material; only objects made from the object kinds can`);
       if (o.material === null) delete it.material; else it.material = o.material;
+      continue;
+    }
+    if (o.op === 'set_captured') {
+      w.layers.ground.items = w.layers.ground.items.filter((x) => x.kind !== SPLAT_KIND);
+      if (o.item) w.layers.ground.items.push(structuredClone(o.item));
       continue;
     }
     if (o.op === 'set_bible') { w.bible = normalizeBible(o.bible); continue; }

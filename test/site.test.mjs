@@ -21,8 +21,8 @@ const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;
 test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['agent-panel.js', 'area-panel.js', 'bible-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'docread.js', 'edit-export.js', 'editor.js', 'faces.js', 'film-panel.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'mapload.js', 'ocr.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shoot-panel.js', 'sound-panel.js', 'src', 'tour.js', 'versions-panel.js']);
-  assert.deepEqual(vendorFiles, ['vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mammoth/LICENSE', 'vendor/mammoth/mammoth.browser.min.js', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/pdfjs/LICENSE', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/tesseract/LICENSE', 'vendor/tesseract/LICENSE-CORE', 'vendor/tesseract/LICENSE-TESSDATA', 'vendor/tesseract/chi_sim.traineddata', 'vendor/tesseract/eng.traineddata', 'vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['agent-panel.js', 'area-panel.js', 'bible-panel.js', 'captured-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'docread.js', 'edit-export.js', 'editor.js', 'faces.js', 'film-panel.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'mapload.js', 'ocr.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shoot-panel.js', 'sound-panel.js', 'src', 'tour.js', 'versions-panel.js']);
+  assert.deepEqual(vendorFiles, ['vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mammoth/LICENSE', 'vendor/mammoth/mammoth.browser.min.js', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/pdfjs/LICENSE', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/spark/LICENSE', 'vendor/spark/spark.module.min.js', 'vendor/tesseract/LICENSE', 'vendor/tesseract/LICENSE-CORE', 'vendor/tesseract/LICENSE-TESSDATA', 'vendor/tesseract/chi_sim.traineddata', 'vendor/tesseract/eng.traineddata', 'vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/addons/postprocessing/Pass.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
   const router = 'https://syok-ai-router.hosehmanagement.workers.dev';
@@ -37,7 +37,7 @@ test('no external urls in any shipped file we wrote (strict); vendored files are
   assert.ok(read('index.html').includes('href="https://github.com/syok-labs/syok-open-world"'));
 });
 test('the editor code makes no network calls of its own', () => {
-  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/bible-panel.js' || x === 'editor/interiors-panel.js' || x === 'editor/clarify-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'editor/agent-panel.js' || x === 'editor/clip-reader.js' || x === 'editor/docread.js' || x === 'editor/ocr.js' || x === 'editor/tour.js' || x === 'site.js')) {
+  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/bible-panel.js' || x === 'editor/captured-panel.js' || x === 'editor/interiors-panel.js' || x === 'editor/clarify-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'editor/agent-panel.js' || x === 'editor/clip-reader.js' || x === 'editor/docread.js' || x === 'editor/ocr.js' || x === 'editor/tour.js' || x === 'site.js')) {
     let text = read(f);
     // The recorder may load exactly one thing dynamically: the pinned, vendored Mediabunny file, by a constant path.
     if (f === 'editor/recorder.js') {
@@ -67,6 +67,12 @@ test('the editor code makes no network calls of its own', () => {
       assert.equal(text.match(/import\s*\(/g).length, 1, 'ocr.js: exactly one dynamic import');
       assert.ok(text.includes("const TESSERACT = '../vendor/tesseract/tesseract.esm.min.js';") && text.includes('(await import(TESSERACT)).default'));
       text = text.replace('(await import(TESSERACT)).default', '');
+    }
+    // The Captured panel may load exactly one thing dynamically, only when a splat file is picked: our own pinned Spark file, by a constant relative path.
+    if (f === 'editor/captured-panel.js') {
+      assert.equal(text.match(/import\s*\(/g).length, 1, 'captured-panel.js: exactly one dynamic import');
+      assert.ok(text.includes("const SPARK = '../vendor/spark/spark.module.min.js';") && text.includes('await import(SPARK)'));
+      text = text.replace('await import(SPARK)', '');
     }
     assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/.test(text), f);
   }
@@ -142,7 +148,7 @@ test('browser code imports pure modules from site files only', () => {
   const src = read('editor/editor.js');
   const specs = [...src.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
   assert.ok(specs.length >= 3);
-  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s === './shoot-panel.js' || s === './film-panel.js' || s === './edit-export.js' || s === './sound-panel.js' || s === './bible-panel.js' || s === './interiors-panel.js' || s === './clarify-panel.js' || s === './settings-panel.js' || s === './faces.js' || s === './area-panel.js' || s === './library-panel.js' || s === './versions-panel.js' || s === './share-panel.js' || s.startsWith('three/addons/') || s === './agent-panel.js' || s === './tour.js' || s.startsWith('./src/'), s);
+  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s === './shoot-panel.js' || s === './film-panel.js' || s === './edit-export.js' || s === './sound-panel.js' || s === './bible-panel.js' || s === './captured-panel.js' || s === './interiors-panel.js' || s === './clarify-panel.js' || s === './settings-panel.js' || s === './faces.js' || s === './area-panel.js' || s === './library-panel.js' || s === './versions-panel.js' || s === './share-panel.js' || s.startsWith('three/addons/') || s === './agent-panel.js' || s === './tour.js' || s.startsWith('./src/'), s);
   for (const f of copies) for (const m of read(f).matchAll(/from\s+'(\.[^']+)'/g)) {
     const target = new URL(m[1], new URL(f, dir)).pathname;
     assert.ok(target.includes('/site/editor/src/') && existsSync(target), `${f} imports ${m[1]}`);
@@ -270,7 +276,7 @@ test('mapload.js is the only file that fetches map data, and it follows the fetc
     const re = f === 'editor/faces.js' ? /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b/ : FORBIDDEN_API;
     // docread.js has exactly two pinned same-origin dynamic imports (pdf.js, mammoth; checked by 'the editor code makes no network calls of its own'); the rest of it is held to the full rule
     // ocr.js has exactly one pinned same-origin dynamic import (tesseract.js; checked by the same test) and is otherwise held to the full rule
-    const body = f === 'editor/docread.js' ? read(f).replace('await import(PDFJS)', '').replace('await import(MAMMOTH)', '') : f === 'editor/ocr.js' ? read(f).replace('(await import(TESSERACT)).default', '') : read(f);
+    const body = f === 'editor/docread.js' ? read(f).replace('await import(PDFJS)', '').replace('await import(MAMMOTH)', '') : f === 'editor/ocr.js' ? read(f).replace('(await import(TESSERACT)).default', '') : f === 'editor/captured-panel.js' ? read(f).replace('await import(SPARK)', '') : read(f);
     assert.ok(!re.test(body), f + ' must not call the network');
   }
   const t = read('editor/mapload.js');
@@ -581,4 +587,28 @@ test('later fixes: top-bar Tutorial button starts the guided tour (never by itse
   assert.equal((ed.match(/mountSettingsPanel\(\{ say \}\)/g) ?? []).length, 2, 'once in the no-WebGL branch, once in the WebGL branch');
   const noGl = ed.slice(ed.indexOf('if (!renderer) {'), ed.indexOf('} else {', ed.indexOf('if (!renderer) {')));
   assert.match(noGl, /mountSettingsPanel\(\{ say \}\)/);
+});
+
+test('Captured panel: Spark is our own pinned MIT copy, loaded only when a file is picked, and the page rules and Content-Security-Policy do not change', () => {
+  const { entries } = JSON.parse(readFileSync(new URL('policy/vendor.json', repo)));
+  const sp = entries.filter((e) => e.component === 'spark');
+  assert.deepEqual(sp.map((e) => e.path).sort(), ['site/vendor/spark/LICENSE', 'site/vendor/spark/spark.module.min.js']);
+  assert.ok(sp.every((e) => e.licence === 'MIT' && e.version === '2.4.0'));
+  assert.match(read('vendor/spark/LICENSE'), /The MIT License/); assert.match(read('vendor/spark/LICENSE'), /WORLD LABS TECHNOLOGIES/);
+  assert.match(sp.find((e) => e.path.endsWith('.js')).source, /tarball sha256 1d566126a4cd13400d3f2f4bc0dd79fca75224b25d1dbb4b465d2c16bc7798e7/);
+  const notice = readFileSync(new URL('NOTICE', repo), 'utf8');
+  assert.match(notice, /Spark 2\.4\.0 by World Labs Technologies/); assert.match(notice, /fflate/); assert.match(notice, /zlib-rs/); assert.match(notice, /tiny-keccak/);
+  // the importmap already maps three and three/addons/ (Spark imports three/addons/postprocessing/Pass.js): it is unchanged, and that file is vendored
+  assert.ok(existsSync(new URL('vendor/three/addons/postprocessing/Pass.js', dir)));
+  const panel = read('editor/captured-panel.js'), ed = read('editor/editor.js');
+  assert.equal((panel.match(/await import\(SPARK\)/g) || []).length, 1);
+  assert.equal((panel.match(/ensureSpark\(\)/g) || []).length, 2, 'defined once, called once (inside the file-picked handler)');
+  assert.ok(panel.indexOf("await ensureSpark();") > panel.indexOf("file.addEventListener('change'"));
+  for (const f of ['editor/editor.js', 'site.js', 'index.html']) assert.ok(!/vendor\/spark/.test(read(f)), f + ': only captured-panel.js names the Spark path');
+  assert.match(ed, /mountCapturedPanel\(\{ app, scene, camera, controls, renderer, host, say \}\)/);
+  assert.match(read('index.html'), /<div id="captured-panel" class="panels"><\/div>/);
+  const content = /content="([^"]*)"/.exec(CSP_META.exec(read('index.html'))[0])[1];
+  assert.ok(!/script-src|worker-src|default-src|child-src|unsafe-eval|wasm-unsafe-eval/.test(content));
+  assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b/.test(panel.replace(/\/\/.*$/gm, '')), 'no network API in the panel');
+  assert.match(panel, /NOT the splat itself/); assert.match(panel, /Untested on real phone captures/);
 });

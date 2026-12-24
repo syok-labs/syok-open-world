@@ -11,6 +11,7 @@ import { godotLevel } from '../godotexport.mjs';
 import { collectCredits } from '../geo.mjs';
 import { GNM_CREDIT } from '../face.mjs';
 import { DEFAULT_SKY } from '../sky.mjs';
+import { findSplatItem } from '../splatlayer.mjs';
 import { TERRAIN_ID, TERRAIN_KIND, heightRange, validateTerrain } from '../terrain.mjs';
 
 export const SAVE_NAME = 'syok-open-world-project';
@@ -142,6 +143,13 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       try { store.apply([op], { internal: true }); } catch (e) { return fail(e); }
       emit(true);
       return { ok: true, message: `Added a ${op.room.style} room: ${store.getWorld().layers.build.items.length - before} items. Undo takes it back.` };
+    },
+    // ---- captured ground layer (src/splatlayer.mjs; site/editor/captured-panel.js draws it with Spark). ONE undo step. The splat file itself is never stored. ----
+    captured: () => findSplatItem(store.getWorld()),
+    setCaptured(op) {
+      if (!op || op.op !== 'set_captured') return { ok: false, message: 'Could not do that: this is not a captured-layer change.' };
+      try { store.apply([op], { internal: true }); } catch (e) { return fail(e); }
+      return { ok: true, message: op.item ? 'Captured layer saved in the world (the file itself is not). Undo takes it back.' : 'Removed the captured layer. Undo brings it back.' };
     },
     // ---- project Bible (src/bible.mjs; site/editor/bible-panel.js edits). ONE undo step. ----
     bible: () => store.getWorld().bible ?? { characters: [], locations: [], style: '' },

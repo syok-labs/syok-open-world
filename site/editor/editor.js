@@ -15,6 +15,7 @@ import { mountFilmPanel } from './film-panel.js';
 import { mountSoundPanel } from './sound-panel.js';
 import { mountInteriorsPanel } from './interiors-panel.js';
 import { mountBiblePanel } from './bible-panel.js';
+import { mountCapturedPanel } from './captured-panel.js';
 import { mountEditExport } from './edit-export.js';
 import { mountSettingsPanel } from './settings-panel.js';
 import { mountAgentPanel } from './agent-panel.js';
@@ -213,6 +214,7 @@ if (!renderer) {
   mountFilmPanel({ app, say });
   mountSoundPanel({ app, say });
   mountBiblePanel({ app, say });
+  mountCapturedPanel({ app, scene, camera, controls, renderer, host, say });
   mountEditExport({ app, say });
   mountSettingsPanel({ say });
   mountAgentPanel({ app, say });

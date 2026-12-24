@@ -56,3 +56,4 @@ select{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--li
 .tour-box[hidden],.tour-spot[hidden]{display:none}
 @media (prefers-reduced-motion:no-preference){.tour-spot{transition:top .15s,left .15s,width .15s,height .15s}}
 #top-tutorial{margin-left:auto}
+.captured-badge{position:absolute;top:8px;left:8px;background:#3a86ff;color:#fff;font-size:.8rem;font-weight:600;padding:2px 8px;border-radius:10px;pointer-events:none}
