@@ -285,6 +285,18 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node viewmaker.mjs
+      - name: Run Splat Viewer e2e (synthetic splat, .ply and .spz load, point count, orbit, undo and redo, reset view, backgrounds, crop box, Picture mode, Save picture downloads a PNG, Open in Scene Builder, 390x844, zero outside requests, software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node splatviewer.mjs
+      - name: Install the repository dev deps for the glTF validator (pinned)
+        run: npm ci
+      - name: Run Mesh Maker e2e (synthetic cube splat, Create mesh makes the expected faces, Download GLB passes gltf-validator, settings, box, refusals, 390x844, zero outside requests, software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node meshmaker.mjs
       - name: Run Lighting page e2e (relight a generated GLB, lights and gizmo, show original, PNG, lit GLB and preset export, a generated splat, 390 px, zero outside requests; software GL)
         working-directory: test/e2e
         env:

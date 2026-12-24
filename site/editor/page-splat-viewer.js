@@ -1,5 +1,240 @@
-// Splat Viewer page (placeholder for now): a plain title only. Its own build replaces this file and page-splat-viewer.css.
-export function mountPage({ root }) {
-  const title = Object.assign(document.createElement('h1'), { className: 'page-title', textContent: 'Splat Viewer' });
-  root.prepend(title);
+// Splat Viewer: look at a splat file from your own device, frame a picture of it and save it as a PNG. Nothing is uploaded.
+import { el, icon, iconButton, download, openSplatFile, createStage } from './splat-stage.js';
+import { boxFromShares } from './src/meshmaker.mjs';
+import { makeHistory, BACKGROUNDS, ASPECTS, frameRect, pictureName, sizeText } from './src/splatview.mjs';
+
+const ACCEPT = '.ply,.splat,.spz';
+const WHOLE = { x: [0, 1], y: [0, 1], z: [0, 1] };
+
+export function mountPage({ root, frame }) {
+  let stage = null, stageNote = '', file = null, picked = null, loadRun = 0;
+  let view = { bg: 'white', gizmo: false, flip: false, crop: null }, mode = 'view';
+
+  const canvasBox = el('div', { className: 'sv-stage' });
+  const input = el('input', { id: 'sv-file', type: 'file', accept: ACCEPT, hidden: true });
+  const drop = el('button', { id: 'sv-drop', type: 'button', className: 'sv-card' }, icon('up', 26), el('strong', { textContent: 'Drop or click a splat' }), el('small', { textContent: 'SPZ · PLY · SPLAT' }));
+  const status = el('p', { id: 'sv-status', className: 'sv-status' });
+  status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+  const guide = el('div', { id: 'sv-guide', className: 'sv-guide', hidden: true });
+
+  const undo = iconButton('sv-undo', 'undo', 'Undo the last view change', () => step(history.undo()));
+  const redo = iconButton('sv-redo', 'redo', 'Redo the view change', () => step(history.redo()));
+  const modeBtn = (id, name, label, key, value) => {
+    const b = el('button', { id, type: 'button' }, icon(name, 15), el('span', { textContent: label }), el('i', { textContent: key }));
+    b.addEventListener('click', () => setMode(value));
+    return b;
+  };
+  const viewBtn = modeBtn('sv-mode-view', 'eye', 'View', '1', 'view'), picBtn = modeBtn('sv-mode-picture', 'camera', 'Picture', '2', 'picture');
+
+  const bgMenu = el('div', { id: 'sv-bg-menu', className: 'sv-menu sv-bg-menu', hidden: true }, ...Object.entries(BACKGROUNDS).map(([key, b]) => {
+    const item = el('button', { id: `sv-bg-${key}`, type: 'button' }, el('span', { className: `sv-swatch sv-sw-${key}` }), el('span', { textContent: b.text }));
+    item.addEventListener('click', () => { change({ bg: key }); closeMenus(); });
+    return item;
+  }));
+  const bgBtn = iconButton('sv-bg', 'palette', 'Background colour', () => toggleMenu(bgMenu, bgBtn));
+  const gizmoBtn = iconButton('sv-gizmo', 'gizmo', 'Axes marker: x red, y green, z blue', () => change({ gizmo: !view.gizmo }));
+  const cropBtn = iconButton('sv-crop', 'lasso', 'Crop box: hide points outside a box', () => { change({ crop: view.crop ? null : structuredClone(WHOLE) }); });
+  const shotBtn = iconButton('sv-shot', 'video', 'Save picture', () => savePicture());
+  const resetBtn = iconButton('sv-reset', 'target', 'Reset the view to fit the splat', () => { stage.fit(); commit(); tell('View reset.'); });
+  const fullBtn = iconButton('sv-full', 'expand', 'Full screen', () => {
+    if (document.fullscreenElement) return document.exitFullscreen();
+    wrap.requestFullscreen?.().catch(() => tell('This browser did not allow full screen.'));
+  });
+  if (!document.fullscreenEnabled) { fullBtn.disabled = true; fullBtn.title = 'This browser has no full screen'; }
+
+  const cropPanel = el('div', { id: 'sv-crop-panel', className: 'sv-panel sv-crop-panel', hidden: true }, el('strong', { textContent: 'Crop box' }));
+  const sliders = {};
+  for (const axis of ['x', 'y', 'z']) {
+    sliders[axis] = [0, 1].map((end) => {
+      const s = el('input', { id: `sv-crop-${axis}${end}`, type: 'range', min: 0, max: 100, step: 1, value: end * 100 });
+      s.setAttribute('aria-label', `Crop ${axis} ${end ? 'to' : 'from'}`);
+      s.addEventListener('input', () => {
+        const next = structuredClone(view.crop ?? WHOLE); next[axis][end] = Number(s.value) / 100; view = { ...view, crop: next }; apply();
+      });
+      s.addEventListener('change', commit);
+      return s;
+    });
+    cropPanel.append(el('label', {}, el('span', { textContent: axis }), ...sliders[axis]));
+  }
+  const flip = el('input', { id: 'sv-flip', type: 'checkbox' });
+  flip.addEventListener('change', () => { change({ flip: flip.checked }); stage.fit(); commit(); });
+
+  const info = el('span', { id: 'sv-info' });
+  const chip = el('div', { id: 'sv-chip', className: 'sv-panel sv-chip', hidden: true }, info, el('label', {}, flip, el('span', { textContent: ' Upside down' })));
+
+  const aspect = el('select', { id: 'sv-aspect' }, ...[['whole', 'Whole view'], ['wide', '16 : 9'], ['square', 'Square'], ['tall', '9 : 16']].map(([value, textContent]) => el('option', { value, textContent })));
+  aspect.setAttribute('aria-label', 'Picture shape');
+  aspect.addEventListener('change', () => drawGuide());
+  const save = el('button', { id: 'sv-save', type: 'button', className: 'sv-primary', textContent: 'Save picture' });
+  save.addEventListener('click', () => savePicture());
+  const picBar = el('div', { id: 'sv-picture-bar', className: 'sv-panel sv-picture-bar', hidden: true }, el('label', {}, el('span', { textContent: 'Shape ' }), aspect), save);
+
+  const openScene = el('button', { id: 'sv-open-scene', type: 'button', textContent: 'Open in Scene Builder' });
+  const another = el('button', { id: 'sv-another', type: 'button', textContent: 'Load another file' });
+  const closeFile = el('button', { id: 'sv-close', type: 'button', textContent: 'Close this file' });
+  const moreMenu = el('div', { id: 'sv-more-menu', className: 'sv-menu sv-more-menu', hidden: true }, openScene, another, closeFile);
+  const moreBtn = iconButton('sv-more', 'dots', 'File menu', () => toggleMenu(moreMenu, moreBtn));
+  const more = el('div', { className: 'sv-float sv-more', hidden: true }, moreBtn);
+
+  const wrap = el('div', { className: 'sv-canvas' }, canvasBox, guide,
+    el('div', { className: 'sv-float sv-left' }, undo, redo),
+    el('div', { className: 'sv-pill' }, viewBtn, picBtn),
+    el('div', { className: 'sv-right' }, el('div', { className: 'sv-float' }, bgBtn), el('div', { className: 'sv-float' }, gizmoBtn, cropBtn, shotBtn, resetBtn), el('div', { className: 'sv-float' }, fullBtn)),
+    bgMenu, cropPanel, drop, chip, picBar, more, moreMenu, status, input);
+  root.append(wrap);
+
+  const history = makeHistory(snapshot());
+  function snapshot() {
+    return { ...view, position: stage ? stage.camera.position.toArray().map((v) => +v.toFixed(5)) : null, target: stage ? stage.controls.target.toArray().map((v) => +v.toFixed(5)) : null };
+  }
+  let fade = 0;
+  const tell = (message) => {
+    status.textContent = message; status.classList.remove('sv-quiet'); frame.say?.(message);
+    clearTimeout(fade); fade = setTimeout(() => status.classList.add('sv-quiet'), 6000);   /* so it does not sit on top of the splat */
+  };
+  const mark = () => { wrap.dataset.view = JSON.stringify(snapshot()); };
+  function commit() { history.push(snapshot()); mark(); buttons(); }
+  function change(patch) { view = { ...view, ...patch }; apply(); commit(); }
+  function step(state) {
+    if (!state) return;
+    const { position, target, ...rest } = state;
+    view = rest; apply();
+    if (position && stage) { stage.camera.position.set(...position); stage.controls.target.set(...target); stage.controls.update(); }
+    mark(); buttons();
+  }
+  function apply() {
+    wrap.dataset.bg = view.bg;
+    if (stage) {
+      stage.setFlip(view.flip);
+      stage.setAxes(view.gizmo);
+      stage.setCrop(file && view.crop ? boxFromShares(stage.bounds(0), view.crop) : null);
+    }
+    flip.checked = view.flip;
+    gizmoBtn.setAttribute('aria-pressed', String(view.gizmo));
+    cropBtn.setAttribute('aria-pressed', String(!!view.crop));
+    cropPanel.hidden = !(file && view.crop);
+    if (view.crop) for (const axis of ['x', 'y', 'z']) sliders[axis].forEach((s, end) => { s.value = String(Math.round(view.crop[axis][end] * 100)); });
+    for (const key of Object.keys(BACKGROUNDS)) bgMenu.querySelector(`#sv-bg-${key}`).setAttribute('aria-pressed', String(key === view.bg));
+  }
+  function buttons() {
+    undo.disabled = !history.canUndo; redo.disabled = !history.canRedo;
+    for (const b of [gizmoBtn, cropBtn, shotBtn, resetBtn]) { b.disabled = !file; }
+  }
+  function toggleMenu(menu, button) {
+    const open = menu.hidden;
+    closeMenus();
+    menu.hidden = !open; button.setAttribute('aria-expanded', String(open));
+  }
+  function closeMenus() { bgMenu.hidden = true; moreMenu.hidden = true; bgBtn.setAttribute('aria-expanded', 'false'); moreBtn.setAttribute('aria-expanded', 'false'); }
+
+  function setMode(next) {
+    mode = next;
+    viewBtn.setAttribute('aria-pressed', String(mode === 'view')); picBtn.setAttribute('aria-pressed', String(mode === 'picture'));
+    picBar.hidden = !(mode === 'picture' && file);
+    if (mode === 'picture' && !file) tell('Load a splat first, then frame your picture.');
+    drawGuide();
+  }
+  const rectNow = () => frameRect(canvasBox.clientWidth, canvasBox.clientHeight, mode === 'picture' ? ASPECTS[aspect.value] : null, 24);
+  function drawGuide() {
+    const on = mode === 'picture' && !!file;
+    guide.hidden = !on;
+    if (!on) return;
+    const r = rectNow();
+    Object.assign(guide.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px` });
+  }
+  new ResizeObserver(drawGuide).observe(canvasBox);
+
+  function savePicture() {
+    if (!file || !stage) return;
+    const task = 'Save splat picture';
+    try {
+      stage.render();
+      const r = rectNow(), k = stage.canvas.width / canvasBox.clientWidth;
+      const out = el('canvas', { width: Math.max(1, Math.round(r.width * k)), height: Math.max(1, Math.round(r.height * k)) }), g = out.getContext('2d');
+      const bg = BACKGROUNDS[view.bg];
+      if (bg.stops) { const fill = g.createLinearGradient(0, 0, 0, out.height); bg.stops.forEach((c, i) => fill.addColorStop(i, c)); g.fillStyle = fill; } else g.fillStyle = bg.color;
+      g.fillRect(0, 0, out.width, out.height);
+      g.drawImage(stage.canvas, Math.round(r.x * k), Math.round(r.y * k), out.width, out.height, 0, 0, out.width, out.height);
+      const name = pictureName(file.fileName);
+      out.toBlob((blob) => {
+        if (!blob) { frame.log({ task, status: 'Failed', detail: name }); return tell('The browser could not make the picture.'); }
+        download(blob, name);
+        frame.log({ task, status: 'Succeeded', detail: `${name}, ${out.width} x ${out.height} px` });
+        tell(`Saved ${name} (${out.width} x ${out.height} px).`);
+      }, 'image/png');
+    } catch (e) { frame.log({ task, status: 'Failed', detail: String(e?.message ?? e) }); tell(`Could not save the picture: ${e?.message ?? e}`); }
+  }
+
+  function ensureStage() {
+    if (stage || stageNote) return stage;
+    try {
+      stage = createStage(canvasBox);
+      let wheel = 0;
+      stage.controls.addEventListener('end', () => { clearTimeout(wheel); wheel = setTimeout(commit, 250); });
+    } catch (e) { stageNote = `This browser cannot draw 3D here (WebGL is off or not supported): ${e?.message ?? e}`; }
+    return stage;
+  }
+  const crumb = () => frame.setCrumb({ session: file ? file.fileName : 'Untitled session', saved: null }, 'splat-viewer');
+
+  async function load(f) {
+    const mine = ++loadRun;
+    closeMenus();
+    if (!ensureStage()) return tell(stageNote);
+    root.dataset.state = 'reading';
+    tell(`Reading ${f.name}. The first time also loads the splat renderer (about 2.8 MB, from this site).`);
+    const opened = await openSplatFile(f);
+    if (mine !== loadRun) return;
+    if (!opened.ok) { root.dataset.state = file ? 'ready' : 'empty'; return tell(opened.message); }
+    try {
+      if (!(await stage.show(opened))) return;
+    } catch (e) { root.dataset.state = file ? 'ready' : 'empty'; return tell(`Could not draw that file: ${e?.message ?? e}`); }
+    file = opened; picked = f;
+    view = { ...view, flip: false, crop: null };
+    apply(); stage.fit();
+    history.reset(snapshot()); mark();
+    drop.hidden = true; chip.hidden = false; more.hidden = false;
+    info.textContent = `${file.fileName} · ${file.count.toLocaleString('en-US')} points · ${sizeText(file.size)}`;
+    root.dataset.state = 'ready'; root.dataset.count = String(file.count);
+    crumb(); buttons(); setMode(mode);
+    tell(`Loaded ${file.fileName}. Drag to look around, scroll to zoom, right-drag to slide.`);
+  }
+  function unload() {
+    loadRun++; stage?.remove();
+    file = null; picked = null; view = { ...view, flip: false, crop: null };
+    apply(); history.reset(snapshot()); closeMenus();
+    drop.hidden = false; chip.hidden = true; more.hidden = true; info.textContent = '';
+    root.dataset.state = 'empty'; delete root.dataset.count;
+    crumb(); buttons(); setMode('view'); tell('Closed the file.');
+  }
+
+  drop.addEventListener('click', () => input.click());
+  another.addEventListener('click', () => { closeMenus(); input.click(); });
+  closeFile.addEventListener('click', unload);
+  input.addEventListener('change', () => { const f = input.files?.[0]; input.value = ''; if (f) load(f); });
+  wrap.addEventListener('dragover', (e) => { e.preventDefault(); wrap.classList.add('sv-over'); });
+  wrap.addEventListener('dragleave', () => wrap.classList.remove('sv-over'));
+  wrap.addEventListener('drop', (e) => { e.preventDefault(); wrap.classList.remove('sv-over'); const f = e.dataTransfer?.files?.[0]; if (f) load(f); });
+  canvasBox.addEventListener('pointerdown', closeMenus);
+  document.addEventListener('keydown', (e) => {
+    if (root.hidden || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)) return;
+    if (e.key === '1') setMode('view'); else if (e.key === '2') setMode('picture'); else if (e.key === 'Escape') closeMenus();
+  });
+
+  /* The Scene Builder's Captured panel takes the same file object through its own file box, so it checks and loads it as if picked there. */
+  openScene.addEventListener('click', async () => {
+    closeMenus();
+    if (!picked) return;
+    await frame.whenApp();
+    const box = document.getElementById('captured-file');
+    if (!box) return tell('The Scene Builder is not ready for this file.');
+    const dt = new DataTransfer(); dt.items.add(picked);
+    box.files = dt.files;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    frame.log({ task: 'Open splat in Scene Builder', status: 'Started', detail: picked.name });
+    frame.navigate('scene-builder');
+    frame.say?.(`Sent ${picked.name} to the Captured place panel in Scene Builder.`);
+  });
+
+  root.dataset.state = 'empty';
+  setMode('view'); apply(); buttons(); crumb();
 }
