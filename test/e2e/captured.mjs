@@ -8,7 +8,7 @@
 // the page made no request outside its own server.
 import zlib from "node:zlib";
 import fs from "node:fs";
-import { runPage } from "./page.mjs";
+import { runPage, reveal } from "./page.mjs";
 import { ply, splat, planePoints } from "../helpers/synthetic-splat.mjs";
 
 const outside = [];
@@ -282,6 +282,7 @@ const steps = [
     assert.equal(await page.getAttribute("#captured-panel", "data-proxy"), "current");
   } },
   { name: "a share link and a saved Version say the splat file is not in them and keep the captured metadata", async run({ page, assert }) {
+    await reveal(page, "#share-notice");   // updated: the entry screen is closed here (saved project), so the shell is on and the notice sits in the Share menu, which has to be opened first
     assert.equal(await page.isVisible("#share-notice"), true);
     assert.match(await text(page, "#share-notice-text"), /NOT the splat file/);
     await page.click("#share-make");

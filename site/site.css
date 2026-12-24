@@ -158,7 +158,6 @@ html[data-shell="on"] .shell-menu[data-open="false"]{display:none}
 html[data-shell="on"] #menu-more{top:auto;left:84px;right:auto;bottom:100px;width:max-content;max-width:calc(100vw - 100px);flex-direction:column;align-items:stretch;gap:4px}
 html[data-shell="on"] #menu-more[data-open="true"]{display:flex}
 html[data-shell="on"] #menu-more button{text-align:left}
-html[data-shell="on"] #settings-wrap > summary{display:none}
 html[data-shell="on"] .shell-source{margin-top:10px}
 
 /* prompt box and the small status card above it */

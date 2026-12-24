@@ -27,6 +27,11 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
       : await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true, args: ["--no-sandbox"] });
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     if (timeout) page.setDefaultTimeout(timeout);
+    // updated: every test that acts on a control by selector (click, fill, check ...) first opens the shell menu or panel group that holds it when the page shows the editor shell (see reveal below). Nothing a test asserts is changed.
+    const ACT = ["click", "dblclick", "fill", "check", "uncheck", "selectOption", "setInputFiles", "focus", "hover", "press", "type"];
+    for (const m of ACT) { const orig = page[m].bind(page); page[m] = async (sel, ...rest) => { if (typeof sel === "string") await reveal(page, sel); return orig(sel, ...rest); }; }
+    const loc0 = page.locator.bind(page);
+    page.locator = (sel, ...rest) => { const l = loc0(sel, ...rest); if (typeof sel === "string") for (const m of ACT) if (typeof l[m] === "function") { const o = l[m].bind(l); l[m] = async (...a) => { await reveal(page, sel); return o(...a); }; } return l; };
     if (initScript) await page.addInitScript(initScript);
     const seen = new Set();
     const engine = process.env.BROWSER === "firefox" ? "firefox" : "chromium";
@@ -51,3 +56,23 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
 }
 
 export async function main(steps, opts) { const r = await runPage(steps, opts); process.exit(r.ok ? 0 : 1); }
+
+// Editor shell helper (updated): once the entry screen is closed (a returning visitor, or after a save and reload) the page shows the editor shell, where Project, History,
+// Share and Settings are menus and the panels sit in a column that shows one group at a time. reveal() does the one click that opens whatever holds `selector`; it
+// does nothing when the page still shows the single-column layout or the control is already showing. It never changes what a test asserts.
+export async function reveal(page, selector) {
+  const where = await page.evaluate((s) => {
+    if (document.documentElement.dataset.shell !== "on") return null;
+    let n; try { n = document.querySelector(s); } catch { return null; }
+    if (!n) return null;
+    const m = n.closest(".shell-menu"), open = document.querySelector('.shell-menu[data-open="true"]');
+    if (m) return getComputedStyle(m).display === "none" ? { menu: m.id } : null;
+    const g = n.closest(".group"), out = { close: !!open };   // a menu left open would sit over the panel: close it first, as a click elsewhere does
+    if (g && (getComputedStyle(g).display === "none" || document.getElementById("side-panel").dataset.open !== "true")) out.group = g.dataset.group;
+    return out.close || out.group ? out : null;
+  }, selector);
+  if (!where) return;
+  if (where.close) await page.keyboard.press("Escape");
+  if (where.menu) await page.locator(where.menu === "menu-more" ? "#rail-more" : `[data-menu="${where.menu}"]`).click();
+  else if (where.group) await page.locator(`#steps .step[data-step="${where.group}"]`).click();
+}

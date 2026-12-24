@@ -111,6 +111,7 @@ async function checkSize(page, assert, size, tag) {
     await page.click(`.shell-actions button[aria-label="${name}"]`);
     assert.equal(await page.locator("#" + id).isVisible(), true, `${tag}: ${name} menu opens`);
     assert.equal(await page.getAttribute(`.shell-actions button[aria-label="${name}"]`, "aria-expanded"), "true");
+    if (name === "Settings") { assert.equal(await page.locator("#settings-wrap > summary").isVisible(), true); await page.click("#settings-wrap > summary"); } // the existing Settings disclosure: one more click, as before
     for (const x of ids) assert.equal(await page.locator("#" + x).isVisible(), true, `${tag}: #${x} in ${name}`);
     const r = await rect(page, "#" + id); assert.ok(r.x >= 0 && r.r <= W && r.y >= 0 && r.b <= H, `${tag}: ${name} menu inside the window`);
     await shot(page, `shell-${tag}-${name.toLowerCase()}.png`);

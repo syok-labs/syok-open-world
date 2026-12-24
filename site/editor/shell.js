@@ -113,7 +113,6 @@ export function mountShell({ app }) {
     const m = $(id); if (!m) return;
     m.dataset.open = 'true'; openMenuId = id; menuOpener = trigger;
     if (trigger) { trigger.setAttribute('aria-expanded', 'true'); triggers.set(id, trigger); }
-    if (id === 'menu-settings') { const d = $('settings-wrap'); if (d) d.open = true; }
     if (focusIn) { const f = m.querySelector('button:not([disabled]),select,input,summary,a[href]'); if (f) f.focus(); }
   }
   for (const b of document.querySelectorAll('[data-menu]')) {
