@@ -50,9 +50,9 @@ Simplified Chinese language data: the official Tesseract "fast" model chi_sim.tr
 loaded only when the person picks Simplified Chinese.
 All of it is used only to read the text of a scanned PDF or a picture attached to the Bible when the person presses Read text from picture (OCR); it is loaded only then.
 
-Notices for the image libraries compiled into site/vendor/tesseract/tesseract-core-simd-lstm.wasm.js. Each licence was read at its source on 24 Dec 2026. Two versions come from
-version strings inside the binary (libpng 1.6.38, zlib 1.2.12); the versions of Leptonica, libtiff and the IJG library could not be read from it. The Leptonica, libtiff and IJG licences say a
-notice must accompany copies that are distributed only as compiled code, and libpng asks for an acknowledgment, so the notices are given here (the licence text in this file is copied from the sources named).
+Notices for the image libraries compiled into site/vendor/tesseract/tesseract-core-simd-lstm.wasm.js. Each licence was read at its source on 24 Dec 2026 (libwebp, giflib and openlibm were added in a later change the same day). Two versions come from
+version strings inside the binary (libpng 1.6.38, zlib 1.2.12); the versions of Leptonica, libtiff, the IJG library, libwebp, giflib and openlibm could not be read from it. The Leptonica, libtiff, IJG, libwebp (BSD-3-Clause) and openlibm (BSD-2-Clause part) licences say a
+notice must accompany copies that are distributed only as compiled code, giflib and the other MIT and ISC parts say the copyright and permission notice must be included in copies, and libpng asks for an acknowledgment, so the notices are given here (the licence text in this file is copied from the sources named).
 
 This software is based in part on the work of the Independent JPEG Group. (libjpeg: the binary holds the line "Copyright (C) 2014, Thomas G. Lane, Guido Vollbeding". IJG's terms are in
 the README of its source release, jpegsrc, at https://www.ijg.org/ : for executable-only distribution the accompanying documentation must state the sentence above.)
@@ -161,6 +161,139 @@ libpng 1.6.38 (https://github.com/pnggroup/libpng), its LICENSE (PNG Reference L
 
    3. This Copyright notice may not be removed or altered from any
       source or altered source distribution.
+
+libwebp (https://github.com/webmproject/libwebp), its COPYING (BSD-3-Clause), read at the default branch on 24 Dec 2026; the version in the binary could not be read:
+  Copyright (c) 2010, Google Inc. All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are
+  met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in
+      the documentation and/or other materials provided with the
+      distribution.
+
+    * Neither the name of Google nor the names of its contributors may
+      be used to endorse or promote products derived from this software
+      without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+  "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+  LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+  A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+  HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+  SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+  LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+  THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+giflib (https://github.com/mirrorer/giflib, the repository tesseract.js-core v7.0.0 lists as its giflib submodule), its COPYING (MIT), read on 24 Dec 2026; the version in the binary could not be read:
+  The GIFLIB distribution is Copyright (c) 1997  Eric S. Raymond
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+  THE SOFTWARE.
+
+openlibm (https://github.com/JuliaMath/openlibm), its LICENSE.md, read at the default branch on 24 Dec 2026; the version in the binary could not be read. That file says the code is covered by
+various licences: the parts below are the ones whose terms ask for the notice to be kept (the Julia project's MIT, the ISC of Stephen L. Moshier, the FreeBSD msun 2-clause BSD, and the FDLIBM notice of Sun Microsystems).
+The same file puts the library's test files (test-double.c and test-float.c, LGPL) outside the library; they are not part of the compiled code. Individual source files may carry their own
+copyright lines that LICENSE.md does not repeat; those were not read file by file.
+
+  Parts copyrighted by the Julia project (MIT License):
+    Copyright (c) 2011-14 The Julia Project.
+    https://github.com/JuliaMath/openlibm/graphs/contributors
+
+    Permission is hereby granted, free of charge, to any person obtaining
+    a copy of this software and associated documentation files (the
+    "Software"), to deal in the Software without restriction, including
+    without limitation the rights to use, copy, modify, merge, publish,
+    distribute, sublicense, and/or sell copies of the Software, and to
+    permit persons to whom the Software is furnished to do so, subject to
+    the following conditions:
+
+    The above copyright notice and this permission notice shall be
+    included in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+    EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+    NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+    LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+    WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+  Parts copyrighted by Stephen L. Moshier (ISC License):
+    Copyright (c) 2008 Stephen L. Moshier <steve@moshier.net>
+
+    Permission to use, copy, modify, and distribute this software for any
+    purpose with or without fee is hereby granted, provided that the above
+    copyright notice and this permission notice appear in all copies.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+    WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+    MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+    ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+    WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+    ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+    OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+  FreeBSD msun (2-clause BSD):
+    Copyright 1992-2011 The FreeBSD Project. All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are
+    met:
+
+    1. Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+    THIS SOFTWARE IS PROVIDED BY THE FREEBSD PROJECT ``AS IS'' AND ANY
+    EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+    IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+    PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE FREEBSD PROJECT OR
+    CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+    EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+    PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+    PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+    LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+    NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+    The views and conclusions contained in the software and documentation
+    are those of the authors and should not be interpreted as representing
+    official policies, either expressed or implied, of the FreeBSD
+    Project.
+
+  FDLIBM:
+    Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+    Developed at SunPro, a Sun Microsystems, Inc. business.
+    Permission to use, copy, modify, and distribute this
+    software is freely granted, provided that this notice
+    is preserved.
 
 Spark 2.4.0 by World Labs Technologies, Inc., MIT (site/vendor/spark/LICENSE). Gaussian-splat renderer for three.js; site/vendor/spark/spark.module.min.js is the unmodified
 file from the npm package @sparkjsdev/spark@2.4.0. It is loaded only when a person picks a captured-place file (.ply, .splat or .spz) in the Captured panel, from this site's own
