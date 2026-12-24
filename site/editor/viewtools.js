@@ -1,6 +1,7 @@
-// View tools of the Scene Builder (browser layer): the view menu (viewport settings, navigation, gizmo, show original, hide light icons), the Outline
+// View tools of the Scene Builder (browser layer): the view menu (viewport settings, navigation, move gizmo, show original, hide light icons), the Outline
 // and Inspector panels, and the Film timeline entry of the Export menu. No network, no timers, no storage. Pure rules in ./src/editor/viewtools.mjs.
 import * as THREE from 'three';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { outlineItems, itemName, kindName, typedNumber, shortNumber, flyStep, lookStep, FLY_KEYS } from './src/editor/viewtools.mjs';
 import { isTypingTarget } from './src/editor/keys.mjs';
 
@@ -91,10 +92,31 @@ export function mountViewTools({ app, say }) {
   pressed('view-original', 'original');
   pressed('view-icons', 'icons');
 
-  function attach({ scene, camera, controls, renderer, invalidate }) {
+  function attach({ scene, camera, controls, renderer, invalidate, groups }) {
     const grid = new THREE.GridHelper(200, 100, 0x8a8a85, 0xbdbcb5); grid.position.y = 0.02; grid.visible = false;
-    const axes = new THREE.AxesHelper(4); axes.visible = false; axes.renderOrder = 10; axes.material.depthTest = false;
-    for (const o of [grid, axes]) { o.userData.helper = true; o.userData.viewTool = true; scene.add(o); } // helpers are left out of recordings
+    // The move gizmo drags a stand-in point; the world changes once, when the drag ends, so one drag is one Undo step.
+    const proxy = new THREE.Object3D();
+    const mover = new TransformControls(camera, renderer.domElement); mover.setMode('translate'); mover.setSize(0.9);
+    const handles = mover.getHelper();
+    scene.add(proxy);
+    for (const o of [grid, handles]) { o.userData.helper = true; o.userData.viewTool = true; scene.add(o); } // helpers are left out of recordings
+    let drag = null; // { from, meshes: [mesh, its place at the start] } while a handle is held
+    mover.addEventListener('change', () => invalidate());
+    mover.addEventListener('mouseDown', () => {
+      const sel = app.selectedItem();
+      if (!sel) return;
+      const meshes = (groups?.().children ?? []).filter((m) => m.userData.layer === sel.layer && m.userData.id === sel.id);
+      drag = { from: proxy.position.clone(), meshes: meshes.map((m) => [m, m.position.clone()]) };
+      controls.enabled = false;
+    });
+    mover.addEventListener('objectChange', () => { if (drag) for (const [m, at] of drag.meshes) m.position.copy(at).add(proxy.position).sub(drag.from); });
+    mover.addEventListener('mouseUp', () => {
+      const d = drag; drag = null; controls.enabled = mode === 'orbit';
+      if (!d || proxy.position.equals(d.from)) return;
+      const r = app.moveSelectedTo(proxy.position.toArray().map((v) => Math.round(v * 100) / 100));
+      if (!r.ok) for (const [m, at] of d.meshes) m.position.copy(at);
+      say(r); invalidate();
+    });
     const plain = new THREE.MeshLambertMaterial({ color: 0xdedcd5 });
     const keys = new Set();
     let mode = 'orbit', last = 0, look = null;
@@ -128,6 +150,7 @@ export function mountViewTools({ app, say }) {
 
     view = {
       invalidate,
+      onGizmo: () => !!mover.object && (!!drag || !!mover.axis),
       step(now) {
         const seconds = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
         if (mode !== 'fly' || !keys.size || !onScreen()) return;
@@ -136,7 +159,10 @@ export function mountViewTools({ app, say }) {
       },
       render(draw) {
         const sel = toggles.gizmo ? app.selectedItem() : null;
-        axes.visible = !!sel; if (sel) axes.position.set(...sel.position);
+        if (!drag) {
+          if (sel) { proxy.position.set(...sel.position); if (mover.object !== proxy) mover.attach(proxy); }
+          else if (mover.object) mover.detach();
+        }
         const hidden = toggles.icons ? scene.children.filter((o) => o.userData.helper && !o.userData.viewTool && o.visible) : [];
         for (const o of hidden) o.visible = false;
         if (toggles.original) scene.overrideMaterial = plain;
@@ -144,7 +170,9 @@ export function mountViewTools({ app, say }) {
         const data = renderer.domElement.dataset;
         data.draws = String((Number(data.draws) || 0) + 1);
         data.camera = camera.position.toArray().map((v) => Math.round(v * 100) / 100).join(',');
-        data.view = [grid.visible ? 'grid' : '', axes.visible ? 'gizmo' : '', toggles.original ? 'original' : '', toggles.icons ? 'noicons' : ''].filter(Boolean).join(' ');
+        // where the gizmo sits on the canvas, in CSS pixels
+        if (mover.object) { const v = proxy.position.clone().project(camera), c = renderer.domElement; data.gizmoAt = `${Math.round((v.x + 1) / 2 * c.clientWidth)},${Math.round((1 - v.y) / 2 * c.clientHeight)}`; } else delete data.gizmoAt;
+        data.view = [grid.visible ? 'grid' : '', mover.object ? 'gizmo' : '', toggles.original ? 'original' : '', toggles.icons ? 'noicons' : ''].filter(Boolean).join(' ');
       },
     };
   }
@@ -152,6 +180,7 @@ export function mountViewTools({ app, say }) {
   return {
     attach,
     step: (now) => view?.step(now),
+    onGizmo: () => !!view?.onGizmo(), // a press on a gizmo handle must not also pick another object
     render: (draw) => (view ? view.render(draw) : draw()),
     noView() { for (const id of ['view-settings', 'view-nav', 'view-gizmo', 'view-original', 'view-icons']) { $(id).disabled = true; $(id).title = 'Needs 3D drawing (WebGL), which is off here.'; } },
   };

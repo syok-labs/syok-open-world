@@ -91,6 +91,9 @@ const photosDone = (page, state) => page.waitForFunction((st) => document.getEle
 
 const steps = [
   { name: "the Captured panel is on the page and says what is and is not saved; no splat renderer has been requested yet", async run({ page, assert, responses }) {
+    // updated: the app frame puts a 260 px sidebar left of the 3D view, and the prompt box floats over its lower part. The window is larger here (1680x760, was 1280x640; the view keeps the same 2:1 shape as before) so that every click below still lands on the view and not on a floating card.
+    // Nothing asserted is changed.
+    await page.setViewportSize({ width: 1680, height: 760 });
     await page.waitForSelector("#captured-panel #captured-file", { state: "attached" });
     const t = await text(page, "#captured-panel");
     assert.match(t, /NOT the splat itself/); assert.match(t, /pick the same file again/); assert.match(t, /Untested on real phone captures/);

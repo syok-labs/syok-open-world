@@ -74,6 +74,8 @@ html[data-sidebar="collapsed"] .maincol{padding-left:0}
 header.top{height:54px;flex:none;display:flex;align-items:center;gap:10px;padding-left:2px;min-width:0}
 .top-btn{display:inline-flex;gap:7px;align-items:center;border:0;background:transparent;padding:6px 8px;border-radius:8px;color:var(--fg-2);font-weight:400;white-space:nowrap}
 .top-btn[aria-expanded="true"][data-menu]{background:var(--hover)}
+a.agent-pill{text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:5px 12px;background:var(--panel);color:var(--fg)}
+a.agent-pill[hidden]{display:none}
 .crumbs{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
 .crumb{display:inline-flex;gap:7px;align-items:center;min-width:0;border:0;background:transparent;border-radius:8px;padding:5px 8px;font-weight:500;white-space:nowrap}
 .crumb:disabled{opacity:1;cursor:default}
@@ -357,6 +359,12 @@ html[data-reduce-motion="true"] *,html[data-reduce-motion="true"] *::before,html
   .captured-badge{left:52px;top:112px}
 }
 @media (max-width:520px){#nl-form{flex-wrap:wrap}#nl-form #nl-input{flex:1 1 100%}}
+/* phone with a bottom sheet open: the prompt box becomes one row under the sheet, so the sheet never covers it. The status card stays readable for screen readers. */
+@media (max-width:700px){
+  #editor[data-panel="open"] #nl-form,#editor[data-inspector="open"] #nl-form,#editor[data-outline="open"] #nl-form{flex-wrap:nowrap}
+  #editor[data-panel="open"] #nl-form #nl-input,#editor[data-inspector="open"] #nl-form #nl-input,#editor[data-outline="open"] #nl-form #nl-input{flex:1 1 0;width:0;min-width:0}
+  #editor[data-panel="open"] .status-card,#editor[data-inspector="open"] .status-card,#editor[data-outline="open"] .status-card{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0)}
+}
 
 /* ===== Entry gate (own drawing: a black first screen with one ring), then the page ===== */
 html:not([data-gate-ready]) body>*{visibility:hidden}

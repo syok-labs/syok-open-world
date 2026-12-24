@@ -310,3 +310,5 @@ the npm package @fontsource/inter@5.3.2, unchanged, served from this site's own 
 
 Lora 5.3.1 (packaging) by The Lora Project Authors (https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name "Lora", SIL Open Font License 1.1 (site/vendor/fonts/LICENSE-LORA).
 The latin 400, 500 and 600 woff2 files of the npm package @fontsource/lora@5.3.1, unchanged. The page's headings.
+
+Three.js 0.188.0 addon TransformControls (MIT, three.js authors, site/vendor/three/LICENSE), unmodified from the npm package (site/vendor/three/addons/controls/TransformControls.js). The move gizmo of the Scene Builder.

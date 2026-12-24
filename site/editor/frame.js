@@ -191,6 +191,7 @@ export function mountFrame({ adapter, bridge = null }) {
     const note = scene ? (savedText ?? 'Not saved yet') : own.saved ?? null;
     savedNote.hidden = !note || !tool; savedNote.textContent = note ?? '';
     $('top-tutorial').hidden = !tool; $('act-share').hidden = !tool;
+    $('topbar-agent').hidden = route !== 'layout-builder';
   }
   function apply(hash) {
     const next = parseRoute(hash);
@@ -217,7 +218,10 @@ export function mountFrame({ adapter, bridge = null }) {
     }
     document.dispatchEvent(new CustomEvent('syok:route', { detail: { ...next } }));
     if (next.route === 'scene-builder') window.dispatchEvent(new Event('resize'));
-    if (next.route === 'settings' && next.sub) $(`settings-${next.sub}`)?.scrollIntoView({ block: 'start' });
+    if (next.route === 'settings' && next.sub === 'advanced') { // the agent settings sit folded inside Settings > Advanced: unfold them
+      const wrap = $('settings-wrap'), box = $('adv-box');
+      wrap.open = true; if (box) box.open = true; (box ?? wrap).scrollIntoView({ block: 'start' });
+    } else if (next.route === 'settings' && next.sub) $(`settings-${next.sub}`)?.scrollIntoView({ block: 'start' });
   }
 
   const api = Object.freeze({

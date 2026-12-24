@@ -41,8 +41,16 @@ const steps = [
       assert.equal(await shown(page, "#top-tutorial"), tool, `${id}: Tutorial only on tool pages`);
       assert.equal(await shown(page, "#act-share"), tool, `${id}: Share only on tool pages`);
       assert.equal(await shown(page, "#act-help"), true, `${id}: Help everywhere`);
+      assert.equal(await shown(page, "#topbar-agent"), id === "layout-builder", `${id}: Connect your agent only on Layout Builder`);
       if (id === "layout-builder") assert.equal(await text(page, "#crumb-session-text"), "Unsaved scene");
       else if (tool && id !== "scene-builder") assert.equal(await text(page, "#crumb-session-text"), "Untitled session");
+      if (id === "layout-builder") {
+        assert.equal(await attr(page, "#topbar-agent", "href"), "#/settings/advanced");
+        const x = (s) => page.$eval(s, (n) => n.getBoundingClientRect().x);
+        assert.ok(await x("#topbar-agent") < await x("#top-tutorial"), "left of Tutorial");
+        await page.locator("#topbar-agent").click();
+        await page.waitForFunction(() => document.documentElement.dataset.route === "settings" && document.getElementById("adv-box").open);
+      }
     }
     await page.locator("#side-account").click();
     await page.locator('#menu-account a[href="#/settings"]').click();
@@ -180,6 +188,26 @@ const steps = [
     assert.equal(await page.locator("#outline-list button").count(), count - 1);
     await page.locator("#undo").click();
     assert.equal(await page.locator("#outline-list button").count(), count);
+  } },
+  { name: "the Gizmo moves the selected object by dragging, as one undo step", async run({ page, assert }) {
+    await fresh(page);
+    await page.locator("#toggle-outline").click();
+    await page.locator("#outline-list button").first().click();
+    await page.locator("#view-gizmo").click();
+    await page.waitForFunction(() => !!document.querySelector("#viewport canvas").dataset.gizmoAt);
+    await page.locator("#toggle-outline").click();
+    await page.locator("#toggle-inspector").click();
+    const before = [await page.inputValue("#pos-x"), await page.inputValue("#pos-z")];
+    await frames(page);
+    const at = (await page.getAttribute("#viewport canvas", "data-gizmo-at")).split(",").map(Number), box = await page.locator("#viewport canvas").boundingBox();
+    const cam = await camera(page), x = box.x + at[0], y = box.y + at[1];
+    await page.mouse.move(x, y); await frames(page); await page.mouse.down(); await page.mouse.move(x + 70, y + 30, { steps: 4 }); await page.mouse.up();
+    await page.waitForFunction(() => !document.getElementById("undo").disabled);
+    assert.notDeepEqual([await page.inputValue("#pos-x"), await page.inputValue("#pos-z")], before, "the object moved");
+    assert.deepEqual(await camera(page), cam, "the drag did not also turn the view");
+    await page.locator("#undo").click();
+    assert.deepEqual([await page.inputValue("#pos-x"), await page.inputValue("#pos-z")], before);
+    assert.equal(await page.isEnabled("#undo"), false, "one drag, one step");
   } },
   { name: "Fly mode moves the camera with W, and not while typing", async run({ page, assert }) {
     await fresh(page);
