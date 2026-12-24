@@ -28,6 +28,7 @@ const steps = [
     assert.match(await info().innerText(), /33 x 33 points, 64 m across\. Highest 0\.00 m, lowest 0\.00 m/);
     // Synthetic drag across the middle of the 3D view (the camera looks at the terrain centre).
     await page.selectOption("#terrain-tool", "raise");
+    await page.locator("#viewport canvas").scrollIntoViewIfNeeded();
     const box = await page.locator("#viewport canvas").boundingBox();
     const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
     await page.mouse.move(cx - 60, cy); await page.mouse.down();

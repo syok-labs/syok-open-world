@@ -7,7 +7,7 @@
 // page's own signed-in bridge to the owner's router: the panel never sees or stores a key or token), at most 2 times per session.
 // Shot states (state, engine, prompt text, number of drafts) are kept on this device through the same storage as Save (app.keepGet / keepPut / keepRemove), checked on read by ./src/film.mjs, and cleared when the world is replaced by a different one. Clip links, keys and tokens are never kept.
 // Mounts into <div id="film-panel">.
-import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, takeRows, setPick, KEEP_NAME, worldKey, serializeShots, applyKept, keptIsFor, ENGINES, ENGINE_IDS, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL } from './src/film.mjs';
+import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, takeRows, setPick, KEEP_NAME, worldKey, serializeShots, applyKept, keptIsFor, ENGINES, ENGINE_IDS, engineInfo, availableEngineIds, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL } from './src/film.mjs';
 import { ESTIMATE_EXPLAIN, STOPPED_NOTE, taskLine, SEND_ENGINE, MAX_SENDS_PER_SESSION, POLL_MS, sendProblems, buildSendRequest, confirmSummary, createGate, createTask, applyPoll, applyPollError, cancelTask, isTerminal, addResult, resultKey, buildStartCall, buildPollCall, parseStart, parsePoll, SEND_ENGINES, SEND_ENGINE_NAMES, SEND_ENGINE_VIDEOEDIT, DEFAULT_SEND_ENGINE, VIDEOEDIT, CONTROLS, CONTROL, maxSecondsFor, controlDisabledReason, videoeditEstimate, RATE_NOTE } from './src/filmsend.mjs';
 import { runShotChecks, blockers, summariseChecks } from './src/shotchecks.mjs';
 import { checkClip, expectedFromShot, summariseClip } from './src/clipcheck.mjs';
@@ -44,7 +44,14 @@ export function mountFilmPanel({ app, say }) {
 
   const list = el('ul', { id: 'film-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Shots');
   const engine = el('select', { id: 'film-engine' }); engine.setAttribute('aria-label', 'Engine');
-  for (const id of ENGINE_IDS) engine.append(el('option', { value: id, textContent: ENGINES[id].name }));
+  // The engine list: the built-in engines always; the optional LTX engine only while it is switched on in Settings > Advanced (and a shot that already uses it keeps showing it).
+  function fillEngines(keep) {
+    const ids = availableEngineIds(); if (keep && !ids.includes(keep) && engineInfo(keep)) ids.push(keep);
+    if (engine.dataset.ids === ids.join('|')) return;
+    engine.dataset.ids = ids.join('|');
+    engine.replaceChildren(...ids.map((id) => el('option', { value: id, textContent: engineInfo(id).name })));
+  }
+  fillEngines(null);
   const retakeCount = el('input', { id: 'film-retakes', type: 'number', min: 0, max: 20, step: 1, value: 0 });
   const prompt = el('textarea', { id: 'film-prompt', rows: 3, maxLength: 2000, placeholder: 'Describe the shot (optional). Left empty, a plain prompt is made from the camera name and length.' }); prompt.setAttribute('aria-label', 'Prompt text');
   const estimate = el('p', { id: 'film-estimate', className: 'note' });
@@ -171,14 +178,14 @@ export function mountFilmPanel({ app, say }) {
     detail.hidden = !s;
     root.dataset.selected = s?.id ?? ''; root.dataset.status = s?.status ?? '';
     if (!s) return;
-    engine.value = s.engine; engine.disabled = !(s.status === 'draft' || s.status === 'retaken');
+    fillEngines(s.engine); engine.value = s.engine; engine.disabled = !(s.status === 'draft' || s.status === 'retaken');
     if (document.activeElement !== prompt) prompt.value = s.prompt;
     for (const [b, a] of [[make, 'make_draft'], [approve, 'approve'], [retake, 'retake'], [drop, 'drop']]) b.disabled = !canDo(s, a);
     try {
       if (videoedit(s)) { const v = videoeditEstimate({ seconds: s.seconds, resolution: resolutionPick.value, retakes }); estimate.textContent = `US$${v.lowUsd.toFixed(2)} for ${v.billedSeconds} s of drafts at ${v.resolution} (${ESTIMATE_LABEL}). ${RATE_NOTE} ${ESTIMATE_EXPLAIN}`; estimate.dataset.label = v.label; }
       else {
       const e = estimateCost({ seconds: s.seconds, engine: s.engine, retakes });
-      estimate.textContent = `${e.allowed ? `${usd(e.lowUsd)} to ${usd(e.highUsd)}` : 'Not possible with this engine'} for ${e.billedSeconds} s of drafts (${ESTIMATE_LABEL}). ${e.notes.slice(1).join(' ')} ${ESTIMATE_EXPLAIN}`;
+      estimate.textContent = `${e.allowed ? (e.lowUsd === null ? 'unknown' : `${usd(e.lowUsd)} to ${usd(e.highUsd)}`) : 'Not possible with this engine'} for ${e.billedSeconds} s of drafts (${ESTIMATE_LABEL}). ${e.notes.slice(1).join(' ')} ${ESTIMATE_EXPLAIN}`;
       estimate.dataset.label = e.label;
       }
     } catch (err) { estimate.textContent = err.message; }
@@ -194,7 +201,7 @@ export function mountFilmPanel({ app, say }) {
     const rows = takeRows(s);
     takesList.replaceChildren(...rows.map((t) => {
       const b = btn(`film-pick-${t.n}`, t.picked ? 'Picked (press to clear)' : 'Mark as pick'); b.dataset.n = String(t.n); b.setAttribute('aria-pressed', String(t.picked));
-      const li = el('li', { className: 'bar' }, el('span', { textContent: `Take ${t.n}: ${ENGINES[t.engine]?.name ?? t.engine}, ${t.status}${t.prompt ? `, "${t.prompt.slice(0, 60)}"` : ''}${t.picked ? ' (pick)' : ''}` }), b);
+      const li = el('li', { className: 'bar' }, el('span', { textContent: `Take ${t.n}: ${engineInfo(t.engine)?.name ?? t.engine}, ${t.status}${t.prompt ? `, "${t.prompt.slice(0, 60)}"` : ''}${t.picked ? ' (pick)' : ''}` }), b);
       li.dataset.n = String(t.n); li.dataset.picked = String(t.picked); return li;
     }));
     if (!rows.length) takesList.append(el('li', { className: 'note', textContent: 'No takes yet.' }));
@@ -337,6 +344,12 @@ export function mountFilmPanel({ app, say }) {
   list.addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (!b) return; selected = b.dataset.id; pkg = null; unstage(); draw(); });
   send.addEventListener('click', doSend);
   upload.addEventListener('click', doUpload);
+  // The optional LTX engine was switched on or off in Settings > Advanced: a shot that was waiting on it goes back to the default engine when it is off; the list is rebuilt either way.
+  document.addEventListener('syok-ltx-changed', () => {
+    const on = availableEngineIds().includes('ltx');
+    if (!on) { shots = shots.map((x) => (x.engine === 'ltx' && (x.status === 'draft' || x.status === 'retaken') ? setEngine(x, ENGINE_IDS[0]) : x)); pkg = null; unstage(); }
+    draw();
+  });
   document.addEventListener('syok-clip-ready', (e) => { const d = e.detail; if (d && d.blob && typeof d.blob.size === 'number') { lastClip = { blob: d.blob, name: typeof d.name === 'string' ? d.name : DEFAULT_NAME }; draw(); } });
   const refresh = () => { try { sync(); draw(); } catch (e) { tell(false, e.message); } };
   // A different world (Start from template, Load, a share link) clears the kept states; the same cameras coming back keeps them.

@@ -33,6 +33,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node guide.mjs
+      - name: Run front door e2e (first-view entry screen, three ways in, facts and privacy lists, 1280x720 and 390x844, no network beyond this site)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node frontdoor.mjs
       - name: Run recorder e2e (Starter shoot, Record, MP4 checks with ffprobe; software GL, no network)
         working-directory: test/e2e
         env:
@@ -138,6 +143,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node settings.mjs
+      - name: Run LTX optional engine e2e (absent from the Film list while off, listed but Send stays off when on with and without an endpoint, risk box needed, request shown not sent, zero requests, fake bridge; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node ltx.mjs
       - name: Run Settings without WebGL e2e (a saved OFF is still enforced when the 3D view cannot start, fake bridge, no network)
         working-directory: test/e2e
         env:

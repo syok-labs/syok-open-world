@@ -3,10 +3,11 @@
 // (so words, voice, clip upload and film sending stop) and map tile and area downloads are blocked too (site/editor/mapload.js reads the same switch). The owner's endpoints (AI provider, cloud GPU such as Modal / RunPod / Beam, API, MCP) are
 // saved on this device only and are NOT called by the page yet; the panel says so. No key, token or password is asked for, held or sent here.
 // Nothing changes until Apply, and Apply stays disabled until the risk box is ticked. Mounts into <div id="settings-panel">.
+import { setLtxRuntime, ltxStatus, LTX_ENDPOINT_NAME, LTX_LICENCE } from './src/ltx.mjs';
 import { KINDS, GPU_PRESETS, CONSENT_TEXT, MAX_ENDPOINTS, loadConfigState, saveConfig, setConnectionsOffRuntime, normaliseConfig, applyConfig, describeChanges, checkEndpoint, OFF_NOTE, UNREADABLE_MESSAGE } from './src/advsettings.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const copy = (c) => ({ connectionsOff: c.connectionsOff, endpoints: c.endpoints.map((e) => ({ ...e })) });
+const copy = (c) => ({ connectionsOff: c.connectionsOff, endpoints: c.endpoints.map((e) => ({ ...e })), ...(c.ltxOn === true ? { ltxOn: true } : {}) });
 const OFF_MESSAGE = 'The page\'s own calls to Syok are turned off in Settings > Advanced. Turn the connection back on there to use this.';
 
 // Replace (or restore) the bridge's two network functions. The originals are kept on the bridge object so turning it back on restores exactly them.
@@ -19,6 +20,12 @@ export function enforceConnections(bridge, off) {
     bridge[name] = off ? async () => { throw Object.assign(new Error(OFF_MESSAGE), { code: 'connections_off' }); } : bridge['__orig_' + name];
   }
   return true;
+}
+
+// Tells the rest of the page whether the optional LTX engine is listed in Film (off unless switched on and saved here). The Film panel redraws on the event.
+export function enforceLtx(config) {
+  setLtxRuntime(ltxStatus(config));
+  document.dispatchEvent(new CustomEvent('syok-ltx-changed'));
 }
 
 export function mountSettingsPanel({ say } = {}) {
@@ -38,6 +45,8 @@ export function mountSettingsPanel({ say } = {}) {
   const url = el('input', { id: 'adv-url', type: 'text', maxLength: 200, size: 36, autocomplete: 'off', spellcheck: false, placeholder: 'Address, starting with https; add :port if needed' }); url.setAttribute('aria-label', 'Endpoint address');
   const add = el('button', { id: 'adv-add', type: 'button', textContent: 'Add endpoint' });
   const presets = GPU_PRESETS.map((g) => el('button', { id: `adv-preset-${g.toLowerCase()}`, type: 'button', textContent: `Add ${g}`, onclick: () => { consent.checked = false; name.value = g; kind.value = 'gpu'; url.focus(); msg(`Fill in your own ${g} address, then press Add endpoint. Keys are not entered here.`); } }));
+  const ltxOn = el('input', { id: 'adv-ltx-on', type: 'checkbox' });
+  const ltxAdd = el('button', { id: 'adv-preset-ltx', type: 'button', textContent: `Add ${LTX_ENDPOINT_NAME} endpoint`, onclick: () => { consent.checked = false; name.value = LTX_ENDPOINT_NAME; kind.value = 'gpu'; url.focus(); msg(`Fill in your own address for ${LTX_ENDPOINT_NAME}, then press Add endpoint. Keys are not entered here.`); } });
   const changes = el('ul', { id: 'adv-changes' }); changes.setAttribute('aria-label', 'What Apply will change');
   const consent = el('input', { id: 'adv-consent', type: 'checkbox' });
   const apply = el('button', { id: 'adv-apply', type: 'button', textContent: 'Apply', disabled: true });
@@ -52,6 +61,8 @@ export function mountSettingsPanel({ say } = {}) {
     list,
     el('div', { className: 'bar' }, name, kind, url, add),
     el('div', { className: 'bar', role: 'group', 'aria-label': 'Cloud GPU shortcuts' }, ...presets),
+    el('p', { className: 'note', textContent: `Optional LTX video engine (off by default). ${LTX_LICENCE.commercialLimit} ${LTX_LICENCE.notBundled} ${LTX_LICENCE.notVerified} Switching it on only lists it under Film > Engine; this page does not send anything to your endpoint, and you deploy that endpoint yourself.` }),
+    el('div', { className: 'bar' }, el('label', {}, ltxOn, ' Turn on the optional LTX video engine'), ltxAdd),
     el('p', { className: 'note', textContent: 'What Apply will change:' }), changes,
     el('div', { className: 'bar' }, el('label', {}, consent, ' ' + CONSENT_TEXT)),
     el('div', { className: 'bar' }, apply, discard), status);
@@ -60,7 +71,7 @@ export function mountSettingsPanel({ say } = {}) {
   const sameAs = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function draw() {
     if (consent.checked && consentSnap !== JSON.stringify(draft)) consent.checked = false;   // any change after a tick needs a fresh tick
-    off.checked = draft.connectionsOff;
+    off.checked = draft.connectionsOff; ltxOn.checked = draft.ltxOn === true;
     list.replaceChildren(...draft.endpoints.map((e, i) => el('li', {}, `${e.name} (${KINDS[e.kind]}): ${e.url} `, el('button', { type: 'button', textContent: 'Remove', onclick: () => { draft.endpoints.splice(i, 1); consent.checked = false; draw(); } }))));
     let plain = [];
     try { plain = describeChanges(applied, normaliseConfig(draft).config); } catch (e) { plain = [String(e.message)]; }
@@ -68,9 +79,11 @@ export function mountSettingsPanel({ say } = {}) {
     apply.disabled = !consent.checked || (sameAs(applied, draft) && !unreadable);
     apply.setAttribute('aria-disabled', String(apply.disabled));
     state.textContent = `Connection to Syok: ${applied.connectionsOff ? 'OFF' : 'on'}. Saved endpoints: ${applied.endpoints.length}.`;
+    root.dataset.ltx = ltxStatus(applied);
     root.dataset.connectionsOff = String(applied.connectionsOff);
   }
   off.addEventListener('change', () => { draft.connectionsOff = off.checked; consent.checked = false; draw(); });
+  ltxOn.addEventListener('change', () => { if (ltxOn.checked) draft.ltxOn = true; else delete draft.ltxOn; consent.checked = false; draw(); });
   consent.addEventListener('change', () => { consentSnap = JSON.stringify(draft); draw(); });
   add.addEventListener('click', () => {
     if (draft.endpoints.length >= MAX_ENDPOINTS) return msg(`At most ${MAX_ENDPOINTS} endpoints.`, false);
@@ -85,7 +98,7 @@ export function mountSettingsPanel({ say } = {}) {
       const { config, warnings } = applyConfig(draft, { acknowledged: consent.checked });
       const saved = saveConfig(store, config);
       applied = config; unreadable = !saved && unreadable; draft = copy(config); consent.checked = false;
-      enforceConnections(bridge(), applied.connectionsOff);
+      enforceConnections(bridge(), applied.connectionsOff); enforceLtx(applied);
       if (saved) unreadable = false;
       if (!saved) msg(['This browser blocked saving. The change is applied for this visit only.', applied.connectionsOff ? 'The connection to Syok is OFF.' : '', ...warnings].filter(Boolean).join(' '), false);
       else msg(['Applied.', applied.connectionsOff ? 'The connection to Syok is OFF (' + OFF_NOTE + ').' : '', ...warnings].filter(Boolean).join(' '));
@@ -93,6 +106,7 @@ export function mountSettingsPanel({ say } = {}) {
     draw();
   });
   enforceConnections(bridge(), applied.connectionsOff);   // a saved "off" holds after a reload
+  enforceLtx(applied);
   draw();
   if (unreadable) msg(UNREADABLE_MESSAGE + '.', false);
 }
