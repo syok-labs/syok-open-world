@@ -95,9 +95,13 @@ export async function reveal(page, selector, { query = false } = {}) {
   // the start card covers the middle of an empty view and the prompt box waits behind it: close it with its own button, as a person would
   if (!query && await page.evaluate((s) => { try { return document.documentElement.dataset.doorOpen === "true" && !!document.querySelector(s)?.closest("#prompt-dock, #viewport"); } catch { return false; } }, selector)) await page.locator("#door-skip").click();
   let where = await look();
+  // going to Advanced settings unfolds its panels; a test that opens them by clicking expects them folded as they were, so put them back after the harness's own navigation
+  const folds = () => page.evaluate(() => ["settings-wrap", "adv-box"].map((id) => !!document.getElementById(id)?.open));
+  const before = where?.direct === "advanced" || where?.section === "advanced" ? await folds() : null;
   if (where?.direct) { await page.evaluate((s) => { location.hash = "#/settings/" + s; }, where.direct); await page.waitForSelector("#route-settings:not([hidden])"); where = await look(); }
   else if (where?.route) { await goRoute(page, where.route); where = await look(); }
   if (where?.section) { await page.evaluate((s) => { location.hash = "#/settings/" + s; }, where.section); await page.waitForSelector(`[data-settings-section="${where.section}"]:not([hidden])`); where = await look(); }
+  if (before) { await page.evaluate((was) => ["settings-wrap", "adv-box"].forEach((id, i) => { const n = document.getElementById(id); if (n) n.open = was[i]; }), before); where = await look(); }
   if (!where) return;
   if (where.close && !query) await page.keyboard.press("Escape");
   if (where.menu) await openMenu(page, where.menu, where.sub);
