@@ -15,7 +15,8 @@ const steps = [
     assert.ok(m.colliders.length >= 10 && m.colliders.every((c) => c.shape === "box" && c.size.every((v) => v > 0)));
     assert.equal(m.walkable.length, 1);
     assert.equal(m.walkable[0].polygon.length, 4);
-    assert.ok(m.walkable[0].holes.length >= m.colliders.length, "every solid box and the pond are cut out of the walkable area");
+    assert.ok(m.walkable[0].holes.length >= new Set(m.colliders.map((c) => c.source)).size, "every object (several boxes make one object) and the pond are cut out of the walkable area");
+    assert.deepEqual(m.walkable[0].agent, { height: 1.8, radius: 0.3, stepUp: 0.5, maxSlopeDegrees: 45 });
     assert.match(await page.locator("#status").innerText(), /Exported level: 0 spawns, 0 cameras, \d+ colliders/);
   } },
   { name: "with the Starter 3-camera shoot the level has cameras", async run({ page, assert }) {

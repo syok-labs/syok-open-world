@@ -140,3 +140,31 @@ test('official gltf-validator reports no errors and no warnings', async () => {
     assert.equal(r.issues.numWarnings, 0, JSON.stringify(r.issues.messages));
   }
 });
+
+test('scene.extras rides on the glTF scene; without it the bytes are identical to before', async () => {
+  const base = { name: 'X', parts: [{ id: 'a', kind: 'box' }], credits: ['c1'] };
+  const plain = sceneToGlb(base);
+  assert.deepEqual(sceneToGlb({ ...base, extras: undefined }), plain, 'extras: undefined changes nothing');
+  const extras = { syokLevel: { format: 'syok-level', list: [1, 2.5, 'x', null, true], nested: { a: { b: [] } } } };
+  const out = sceneToGlb({ ...base, extras });
+  const { json } = checkGlb(out);
+  assert.deepEqual(json.scenes[0].extras, extras);
+  assert.deepEqual(json.asset.extras, { credits: ['c1'] }, 'asset extras (credits) are untouched');
+  assert.deepEqual(sceneToGlb({ ...base, extras }), out, 'deterministic');
+  const noExtras = checkGlb(plain).json;
+  assert.equal('extras' in noExtras.scenes[0], false);
+  // an empty scene and an empty extras object are still valid
+  assert.doesNotThrow(() => sceneToGlb({ parts: [], extras: {} }));
+  const validator = await import('gltf-validator');
+  for (const s of [{ ...base, extras }, { parts: [], extras: {} }]) {
+    const r = await validator.validateBytes(sceneToGlb(s));
+    assert.equal(r.issues.numErrors, 0, JSON.stringify(r.issues.messages));
+    assert.equal(r.issues.numWarnings, 0, JSON.stringify(r.issues.messages));
+  }
+});
+test('scene.extras that JSON cannot carry back unchanged is refused', () => {
+  const p = [{ kind: 'box' }];
+  for (const bad of [null, 5, 'x', [1], { a: NaN }, { a: Infinity }, { a: undefined }, { f() {} }, { a: 1n }, { a: new Date(0) }]) assert.throws(() => sceneToGlb({ parts: p, extras: bad }), /extras/, String(bad));
+  const cyc = {}; cyc.me = cyc;
+  assert.throws(() => sceneToGlb({ parts: p, extras: cyc }), /extras/);
+});
