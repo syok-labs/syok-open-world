@@ -6,7 +6,8 @@ import { buildScene, sceneToGlbParts, sceneHasHeads } from './scene.mjs';
 import { TEMPLATE_NAMES, buildTemplate } from '../templates.mjs';
 import { saveToStorage, loadFromStorage, StorageError } from '../storage.mjs';
 import { sceneToGlb } from '../glb.mjs';
-import { levelFile } from '../levelexport.mjs';
+import { levelFile, levelManifest } from '../levelexport.mjs';
+import { godotLevel } from '../godotexport.mjs';
 import { collectCredits } from '../geo.mjs';
 import { GNM_CREDIT } from '../face.mjs';
 import { DEFAULT_SKY } from '../sky.mjs';
@@ -170,16 +171,26 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     // Returns the .glb bytes for what is on screen. Throws nothing the page cannot show: errors come back as { ok: false }.
     // headPieces(face) -> pieces from face.mjs buildHeadMesh, or null while the head model is not loaded (those heads export as plain boxes).
     // Credits: every layer credit in the world, plus the Google GNM line when at least one real head is in the file.
-    exportGlb({ headPieces = null } = {}) {
+    exportGlb({ headPieces = null, godot = false } = {}) {
       try {
         const scene = this.getScene();
         let heads = 0;
         const wrapped = headPieces ? (face) => { const p = headPieces(face); if (p) heads++; return p; } : null;
         const parts = sceneToGlbParts(scene, wrapped);
         const credits = [...collectCredits(store.getWorld()), ...(heads ? [GNM_CREDIT] : [])];
-        const bytes = sceneToGlb({ name: scene.name, parts, credits });
+        let bytes, extra = '', filename = `${fileSlug(scene.name)}.glb`;
+        if (godot) {
+          // Opt-in Godot names (src/godotexport.mjs): -col on solid shapes, a -navmesh mesh, the level manifest in the scene extras. The default export below is unchanged.
+          const lm = levelManifest(store.getWorld());
+          if (!lm.ok) return { ok: false, message: lm.errors.join(' ') };
+          const g = godotLevel({ parts, manifest: lm.manifest, name: scene.name });
+          if (!g.ok) return { ok: false, message: g.errors.join(' ') };
+          bytes = sceneToGlb({ name: scene.name, parts: g.parts, credits, extras: g.extras });
+          filename = `${fileSlug(scene.name)}.godot.glb`;
+          extra = ` Godot names: ${g.counts.collisionMeshes} shape${g.counts.collisionMeshes === 1 ? '' : 's'} with -col, ${g.counts.navmeshes} -navmesh.${g.warnings.length ? ' ' + g.warnings.join(' ') : ''}`;
+        } else bytes = sceneToGlb({ name: scene.name, parts, credits });
         const boxed = scene.meshes.filter((m) => m.type === 'head').length - heads;
-        return { ok: true, bytes, filename: `${fileSlug(scene.name)}.glb`, message: `Exported ${scene.meshes.length} shapes (${bytes.length} bytes).${heads ? ` ${heads} with a human head.` : ''}${boxed > 0 ? ` ${boxed} head${boxed === 1 ? '' : 's'} left as plain boxes because the head model was not loaded.` : ''}` };
+        return { ok: true, bytes, filename, message: `Exported ${scene.meshes.length} shapes (${bytes.length} bytes).${extra}${heads ? ` ${heads} with a human head.` : ''}${boxed > 0 ? ` ${boxed} head${boxed === 1 ? '' : 's'} left as plain boxes because the head model was not loaded.` : ''}` };
       } catch (e) { return fail(e); }
     },
     // Game level manifest (src/levelexport.mjs): spawns, cameras, colliders, walkable area, events, as one .level.json text. Never throws.

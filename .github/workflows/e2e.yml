@@ -123,6 +123,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node level.mjs
+      - name: Run Export for Godot e2e (button downloads a .godot.glb with -col and -navmesh names and the level manifest; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node godot.mjs
       - name: Run Edit export e2e (EDL, OTIO and Final Cut XML downloads, dropped shot left out, zero outside requests; software GL)
         working-directory: test/e2e
         env:
