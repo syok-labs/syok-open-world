@@ -7,7 +7,7 @@
 #route-picture-maker .pm button { cursor: pointer; }
 #route-picture-maker .pm button:disabled { cursor: default; }
 #route-picture-maker .pm :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#route-picture-maker .pm-head { padding: 20px 120px 16px; border-bottom: 1px solid var(--line); }
+#route-picture-maker .pm-head { padding: 16px 120px 16px; border-bottom: 1px solid var(--line); }
 #route-picture-maker .pm-row { display: flex; gap: 10px; align-items: center; }
 #route-picture-maker #pm-ref-add { flex: none; width: 52px; height: 52px; display: grid; place-items: center; padding: 0; background: var(--surface); color: var(--fg-2); border: 1px solid var(--line-2); border-radius: 10px; }
 #route-picture-maker #pm-prompt { flex: 1; min-width: 0; width: auto; height: 52px; padding: 0 16px; font-size: 16px; background: var(--surface); color: var(--fg); border: 1px solid var(--line-2); border-radius: 10px; }
@@ -52,7 +52,7 @@
 #route-picture-maker .pm-card { display: block; width: 100%; height: auto; padding: 14px 16px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; color: var(--fg); }
 #route-picture-maker .pm-card:hover:enabled { border-color: var(--line-2); background: var(--bg); }
 #route-picture-maker .pm-card b { display: block; font-size: 16px; font-weight: 600; }
-#route-picture-maker .pm-card span { display: block; margin-top: 5px; font-size: 13px; font-weight: 400; color: var(--muted); }
+#route-picture-maker .pm-card span { display: block; margin-top: 7px; font-size: 13px; line-height: 1.45; font-weight: 400; color: var(--muted); }
 #route-picture-maker .pm-made { padding: 8px 32px 32px; }
 #route-picture-maker .pm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 16px; list-style: none; margin: 14px 0 0; padding: 0; }
 #route-picture-maker .pm-result { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; min-width: 0; }
