@@ -35,7 +35,7 @@ test('manifest has the stated shape and units', () => {
   const m = r.manifest;
   assert.equal(m.format, FORMAT); assert.equal(m.version, VERSION); assert.equal(m.units, 'metres'); assert.equal(m.up, 'y'); assert.equal(m.name, 'Test level');
   assert.deepEqual(Object.keys(m), ['format', 'version', 'name', 'units', 'up', 'spawns', 'cameras', 'colliders', 'walkable', 'events', 'credits', 'counts', 'truncated']);
-  assert.deepEqual(m.counts, { spawns: 1, cameras: 1, colliders: 3, walkable: 1, holes: 4, events: 1 });
+  assert.deepEqual(m.counts, { spawns: 1, cameras: 1, colliders: 7, walkable: 1, holes: 4, events: 1 });
 });
 
 test('spawns come from the cast, with heading wrapped and the route attached', () => {
@@ -50,12 +50,14 @@ test('cameras use the first keyframe and keep lens data', () => {
   assert.ok(c.hfov > 70 && c.hfov < 80, `24 mm on 36 mm sensor is about 74 degrees, got ${c.hfov}`);
 });
 
-test('house colliders are boxes: size from the parts, rotation swaps the footprint, roads and ponds are not solid', () => {
+test('house colliders are three boxes (walls, two roof boxes), rotation swaps the footprint, roads and ponds are not solid', () => {
   const { colliders } = levelManifest(sample()).manifest;
-  assert.deepEqual(colliders.map((c) => c.source), ['build/h1', 'build/h2', 'build/wl']);
-  const [a, b] = colliders;
+  assert.deepEqual(colliders.map((c) => c.source), ['build/h1', 'build/h1', 'build/h1', 'build/h2', 'build/h2', 'build/h2', 'build/wl']);
+  assert.deepEqual(colliders.map((c) => c.id), ['col-build/h1#0', 'col-build/h1#1', 'col-build/h1#2', 'col-build/h2#0', 'col-build/h2#1', 'col-build/h2#2', 'col-build/wl']);
+  assert.deepEqual(colliders.map((c) => c.approximate === true), [false, true, true, false, true, true, false], 'only the roof boxes are approximate');
+  const [a, , , b] = colliders;
   assert.equal(a.shape, 'box'); assert.equal(a.rotationY, 0);
-  assert.ok(a.size[0] >= 8 && a.size[2] >= 4, 'at least the house walls');
+  assert.deepEqual(a.size, [8, 3, 4], 'the walls box is exactly the walls');
   assert.deepEqual([a.center[0], a.center[2]], [10, 20]);
   assert.equal(b.rotationY, 90); assert.deepEqual(b.size, a.size, 'the box is in the house own frame; rotationY turns it');
   assert.equal(a.center[1], a.size[1] / 2, 'box sits on the ground');
