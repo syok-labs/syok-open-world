@@ -105,3 +105,10 @@ session storage, a count only).
 Not built (the next step, needs a decision): uploading the clip from the page. It needs the recorder to keep the clip bytes (today it only
 downloads them) and one more bridge call to `PUT /v1/store/files`. The page would then ask for the link itself. The router call is a draft and lives
 only in `src/filmsend-alibaba.mjs` (`POST /v1/qwen/repaint`, poll `GET /v1/qwen/video/:id`; both spellings of the poll answer are read).
+
+## Update 24 Dec 2026: what changed since this research
+
+- `wan2.1-vace-plus` and `wan2.7-videoedit` both retire 1 March 2027 and stop taking new purchases on 30 December 2026 (`docs/film-successor.md`, sections 1 and 8). The recommendation above holds only until then.
+- The successor `wan3.0-video` has a **data-only test entry** in the Film engine list, behind its own switch in Settings > Advanced, never run, sending not built (`docs/film-successor.md`, section 8).
+- LTX sending: design and recommendation in `docs/ltx-send-design.md` (relay through the owner's Worker; needs a router change first).
+- Upscaling: the draft is made small and enlarged later; the plan and the commands (nothing run) are in `docs/film-upscale.md`.
