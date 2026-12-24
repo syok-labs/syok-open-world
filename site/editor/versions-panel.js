@@ -1,7 +1,7 @@
 // Versions panel (browser layer): named snapshots of the whole world, kept on this device only (up to 20).
 // All logic is in ./src/versions.mjs. Stored through the same storage the editor uses for Save (app.keepGet / keepPut / keepRemove).
 // Restore replaces the world as ONE undo step (app.restoreWorld). No network. Mounts into <div id="versions-panel">.
-import { parseVersions, serializeVersions, saveVersion, deleteVersion, restoreVersion, listVersions, diffWorlds, VERSIONS_NAME, MAX_VERSIONS, MAX_NAME } from './src/versions.mjs';
+import { parseVersions, serializeVersions, saveVersion, deleteVersion, restoreVersion, listVersions, capturedText, diffWorlds, VERSIONS_NAME, MAX_VERSIONS, MAX_NAME } from './src/versions.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
@@ -17,7 +17,7 @@ export function mountVersionsPanel({ app, say }) {
   const list = el('ul', { id: 'versions-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Saved versions');
   const diff = el('p', { id: 'versions-diff', className: 'note', role: 'status', tabIndex: 0 }); diff.setAttribute('aria-live', 'polite');
   root.append(el('details', { id: 'versions-box', className: 'panel' }, el('summary', { textContent: 'Versions of this world' }),
-    el('p', { className: 'note', textContent: `Save the world as it is now under a name (up to ${MAX_VERSIONS}). Kept on this device only; nothing is uploaded. Restore puts a version back as one step, and Undo brings your world back.` }),
+    el('p', { className: 'note', textContent: `Save the world as it is now under a name (up to ${MAX_VERSIONS}). Kept on this device only; nothing is uploaded. Restore puts a version back as one step, and Undo brings your world back. A captured place (a splat) is kept as its label, file name, scale, levelling and credit only: the splat file is never kept in a version, so after a restore pick the same file again in the Captured panel.` }),
     el('div', { className: 'bar' }, el('label', { textContent: 'Name ' }, name), save), list, diff, status));
 
   const write = async (next) => {
@@ -32,7 +32,7 @@ export function mountVersionsPanel({ app, say }) {
     if (!rows.length) list.append(el('li', { className: 'note', textContent: ready ? 'No saved versions yet.' : 'Loading...' }));
     for (const r of rows) {
       const li = el('li', { className: 'bar' }); li.dataset.id = r.id;
-      li.append(el('span', { textContent: `${r.name} (${r.items} item${r.items === 1 ? '' : 's'}, ${r.savedAt.slice(0, 16).replace('T', ' ')})` }));
+      li.append(el('span', { textContent: `${r.name} (${r.items} item${r.items === 1 ? '' : 's'}, ${r.savedAt.slice(0, 16).replace('T', ' ')})${capturedText(r.captured)}` }));
       for (const [act, text] of [['compare', 'Changes since'], ['restore', 'Restore'], ['delete', 'Delete']]) {
         const b = el('button', { type: 'button', textContent: text, id: `versions-${act}-${r.id}` }); b.dataset.act = act; b.dataset.id = r.id; b.setAttribute('aria-label', `${text} ${r.name}`); li.append(b);
       }
@@ -50,7 +50,7 @@ export function mountVersionsPanel({ app, say }) {
     try {
       const id = b.dataset.id;
       if (b.dataset.act === 'compare') { const d = diffWorlds(restoreVersion(store, id), world()); diff.textContent = `Since ${id}: ${d.summary}`; diff.dataset.summary = d.summary; return; }
-      if (b.dataset.act === 'restore') { const r = app.restoreWorld(restoreVersion(store, id)); tell(r.ok, r.ok ? `Restored ${id}. Your earlier world is one Undo away.` : r.message); return; }
+      if (b.dataset.act === 'restore') { const w = restoreVersion(store, id), r = app.restoreWorld(w); const cap = (w.layers.ground?.items ?? []).find((x) => x && x.kind === 'splat'); tell(r.ok, r.ok ? `Restored ${id}. Your earlier world is one Undo away.${cap ? ` It has a captured place, but the splat file is not in a version: pick "${cap.fileName}" again to draw it.` : ''}` : r.message); return; }
       await write(deleteVersion(store, id)); render(); tell(true, `Deleted ${id}.`);
     } catch (err) { tell(false, err.message); }
   });

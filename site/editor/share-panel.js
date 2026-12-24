@@ -1,7 +1,7 @@
 // Share panel (browser layer): "Make share link" packs the whole world into the part of the address after "#", and opening such an
 // address restores it as a remix. The fragment is never sent to any server by the browser, so nothing is uploaded.
 // All logic is in ./src/share.mjs. Mounts into <div id="share-panel">. No network.
-import { worldToFragment, fragmentToWorld, hasShare, hasMapData, MAP_NOTICE, MAX_FRAGMENT_CHARS } from './src/share.mjs';
+import { worldToFragment, fragmentToWorld, hasShare, noticeFor, hasCaptured, MAP_NOTICE, MAX_FRAGMENT_CHARS } from './src/share.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
@@ -13,10 +13,11 @@ export function mountSharePanel({ app, say }) {
   const make = el('button', { id: 'share-make', type: 'button', textContent: 'Make share link' });
   const copy = el('button', { id: 'share-copy', type: 'button', textContent: 'Copy link', disabled: true });
   const out = el('input', { id: 'share-link', type: 'text', readOnly: true, size: 50 }); out.setAttribute('aria-label', 'Share link');
-  const notice = el('p', { id: 'share-notice', className: 'note', hidden: true }, el('span', { id: 'share-notice-text', textContent: MAP_NOTICE }), el('span', { textContent: ' (A reminder, not legal advice.)' }));
-  const showNotice = () => { notice.hidden = !hasMapData(app.nlStore().getWorld()); };
+  const noticeText = el('span', { id: 'share-notice-text', textContent: MAP_NOTICE });
+  const notice = el('p', { id: 'share-notice', className: 'note', hidden: true }, noticeText, el('span', { textContent: ' (A reminder, not legal advice.)' }));
+  const showNotice = () => { const t = noticeFor(app.nlStore().getWorld()); notice.hidden = !t; if (t) noticeText.textContent = t; };
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Share and remix' }),
-    el('p', { className: 'note', textContent: `Packs this whole world into a link (up to ${MAX_FRAGMENT_CHARS / 1024} KB). The world travels inside the link, after the "#", which your browser never sends to any server. Whoever opens it gets their own copy, named "(remix)".` }),
+    el('p', { className: 'note', textContent: `Packs this whole world into a link (up to ${MAX_FRAGMENT_CHARS / 1024} KB). The world travels inside the link, after the "#", which your browser never sends to any server. Whoever opens it gets their own copy, named "(remix)". A captured place (a splat) travels as its label, file name, scale, levelling and credit only: the splat file is never in a link, so the person who opens it must have the same file.` }),
     el('div', { className: 'bar' }, make, out, copy), notice, status));
   app.subscribe(showNotice); showNotice();
 
@@ -40,7 +41,7 @@ export function mountSharePanel({ app, say }) {
       const r = app.openWorld(world);
       history.replaceState(null, '', location.pathname + location.search); // the fragment is used once; a later reload does not undo your edits
       root.dataset.opened = world.name;
-      tell(r.ok, r.ok ? `Opened a shared world as a remix: "${world.name}". Your own saved project is untouched until you press Save.` : r.message);
+      tell(r.ok, r.ok ? `Opened a shared world as a remix: "${world.name}". Your own saved project is untouched until you press Save.${hasCaptured(world) ? ' It has a captured place, but the splat file is not in the link: pick the same file in the Captured panel to see it.' : ''}` : r.message);
     } catch (e) { history.replaceState(null, '', location.pathname + location.search); tell(false, e.message); }
   }
   window.addEventListener('hashchange', openFromAddress);

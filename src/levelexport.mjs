@@ -9,7 +9,7 @@
 //   spawns:    [{ id, kind: 'person'|'vehicle'|'crowd', name?, position:[x,y,z], heading, scale, count?, route?: { points:[[x,z]...], speed } }],
 //   cameras:   [{ id, name, position:[x,y,z], target:[x,y,z], focalLength, hfov, vfov, aspect, near, far }],   // first keyframe, or a default view
 //   colliders: [{ id, source: 'layer/itemId', shape: 'box', center:[x,y,z], size:[w,h,d], rotationY, approximate? }
-//              | { id, source, shape: 'heightfield', origin:[x,y,z], size:[n,n], cell, minHeight, maxHeight }],  // terrain: heights stay in the GLB mesh
+//              | { id, source, shape: 'heightfield', origin:[x,y,z], size:[n,n], cell, minHeight, maxHeight, label?: 'captured', approximate?: true }],  // terrain: heights stay in the GLB mesh; label captured = a coarse proxy from a splat's points (src/splatproxy.mjs)
 //   walkable:  [{ id, y, polygon:[[x,z]...] (counter-clockwise seen from above, open), holes:[[[x,z]...]...], flat: boolean,
 //                 agent: { height, radius, stepUp, maxSlopeDegrees },                 // the walker the holes and the slope limit assume (src/colliderkinds.mjs AGENT)
 //                 slope?: { maxDegrees, origin:[x,z], cell, cells:[n,n], rows:[string], triangles:{...} } }],   // only with a height grid; see src/walkgrid.mjs
@@ -178,9 +178,15 @@ export function levelManifest(world) {
       colliders.push({ id: `col-${source}`, source, shape: 'box', center: b.center, size: b.size, rotationY: b.rotationY });
       obstacles.push({ source, polygon: rectPoly(b.center[0], b.center[2], b.size[0], b.size[2], b.rotationY) });
     }
+    const splat = items(world, 'ground').find((x) => x && x.kind === 'splat');
     if (terrain) {
       const o = baseOf(terrain), { min, max } = heightRange(terrain);
-      colliders.unshift({ id: `col-ground/${terrain.id}`, source: `ground/${terrain.id}`, shape: 'heightfield', origin: o.map(r4), size: [terrain.size, terrain.size], cell: r4(terrain.cell), minHeight: r4(min), maxHeight: r4(max) });
+      const field = { id: `col-ground/${terrain.id}`, source: `ground/${terrain.id}`, shape: 'heightfield', origin: o.map(r4), size: [terrain.size, terrain.size], cell: r4(terrain.cell), minHeight: r4(min), maxHeight: r4(max) };
+      if (terrain.label === 'captured') {   // a coarse proxy from a captured splat's points (src/splatproxy.mjs): say so in the file
+        field.label = 'captured'; field.approximate = true;
+        warnings.push(`ground/${terrain.id}: this ground is a coarse proxy made from the centre points of a captured splat (cell ${r4(terrain.cell)} m, one height per cell). It has no walls, ceilings or overhangs and was not measured against the real place.`);
+      }
+      colliders.unshift(field);
       if (max - min > 0.05) hill = true;
     }
     colliders = capList(colliders, CAPS.colliders, 'colliders', truncated, warnings);
@@ -218,6 +224,8 @@ export function levelManifest(world) {
     events = capList(events, CAPS.events, 'events', truncated, warnings);
 
     if (skippedList.length) warnings.push(`Left out (not understood): ${skippedList.slice(0, 10).join(', ')}${skippedList.length > 10 ? ` and ${skippedList.length - 10} more` : ''}.`);
+    if (splat && !(terrain && terrain.label === 'captured')) warnings.push('The world has a captured place (a splat), but it has no collision proxy, so nothing in the level can stand on it or hide behind it. Make one in the Captured panel.');
+    if (splat) warnings.push('The captured splat file itself is not in this level file; only the proxy, if there is one, is.');
     if (!spawns.length) warnings.push('There is no cast, so the level has no spawn points.');
     let credits = []; try { credits = collectCredits(world).filter((c) => typeof c === 'string'); } catch { credits = []; }
     const manifest = { format: FORMAT, version: VERSION, name, units: 'metres', up: 'y', spawns, cameras, colliders, walkable, events, credits,

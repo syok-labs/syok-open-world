@@ -146,10 +146,12 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     },
     // ---- captured ground layer (src/splatlayer.mjs; site/editor/captured-panel.js draws it with Spark). ONE undo step. The splat file itself is never stored. ----
     captured: () => findSplatItem(store.getWorld()),
+    // the collision proxy (a height grid labelled captured, src/splatproxy.mjs), or null
+    capturedProxy() { const t = store.getWorld().layers.ground.items.find((i) => i.id === TERRAIN_ID && i.kind === TERRAIN_KIND && i.label === 'captured'); return t ?? null; },
     setCaptured(op) {
       if (!op || op.op !== 'set_captured') return { ok: false, message: 'Could not do that: this is not a captured-layer change.' };
       try { store.apply([op], { internal: true }); } catch (e) { return fail(e); }
-      return { ok: true, message: op.item ? 'Captured layer saved in the world (the file itself is not). Undo takes it back.' : 'Removed the captured layer. Undo brings it back.' };
+      return { ok: true, message: op.item ? 'Captured layer saved in the world (the file itself is not). Undo takes it back.' : 'Removed the captured layer (and its collision proxy, if it had one). Undo brings it back.' };
     },
     // ---- project Bible (src/bible.mjs; site/editor/bible-panel.js edits). ONE undo step. ----
     bible: () => store.getWorld().bible ?? { characters: [], locations: [], style: '' },

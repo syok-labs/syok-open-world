@@ -89,9 +89,12 @@ export function restoreVersion(store, id) {
 
 const count = (w) => LAYERS.reduce((n, l) => n + (w.layers[l]?.items?.length ?? 0), 0);
 // Newest first, for a list.
+// captured: the metadata of the captured place kept in that version (file name, scale, whether the scale was set and the ground levelled), or null. The splat file itself is never kept.
+const capturedOf = (w) => { const it = (w.layers.ground?.items ?? []).find((x) => x && x.kind === 'splat'); return it ? { fileName: it.fileName, scale: it.scale, scaleSet: !!it.scaleSet, levelled: !!it.levelled } : null; };
 export function listVersions(store) {
-  return [...store.versions].reverse().map((v) => ({ id: v.id, name: v.name, savedAt: v.savedAt, items: count(v.world) }));
+  return [...store.versions].reverse().map((v) => ({ id: v.id, name: v.name, savedAt: v.savedAt, items: count(v.world), captured: capturedOf(v.world) }));
 }
+export const capturedText = (c) => (c ? ` Captured place "${c.fileName}": scale ${c.scale}${c.scaleSet ? '' : ' (not checked)'}, ${c.levelled ? 'levelled' : 'not levelled'}. The splat file is not kept in a version.` : '');
 
 // ---- what changed between two worlds ----
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

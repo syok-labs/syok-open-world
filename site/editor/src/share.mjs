@@ -24,6 +24,13 @@ export function hasMapData(world) {
   return false;
 }
 
+// Captured place notice: a world with a captured splat item (src/splatlayer.mjs) carries ONLY the item's metadata: label, file name, point count, scale, levelling and credit
+// (and the collision proxy grid if one was made). The splat file itself is never in a link, a saved file or a version, so the person who opens the link must have the same file.
+export const CAPTURED_NOTICE = 'This world has a captured place: the link carries its label, file name, scale, levelling and credit only, NOT the splat file. To see it, whoever opens the link needs the same file';
+export const hasCaptured = (world) => (world?.layers?.ground?.items ?? []).some((it) => it && it.kind === 'splat');
+// The one notice text for a world (map reminder and/or captured note), or null when neither applies. Map-only worlds get exactly MAP_NOTICE, as before.
+export const noticeFor = (world) => [hasMapData(world) ? MAP_NOTICE : null, hasCaptured(world) ? CAPTURED_NOTICE : null].filter(Boolean).join('. ') || null;
+
 export class ShareError extends Error { constructor(code, message) { super(message); this.name = 'ShareError'; this.code = code; } }
 
 // ---------- base64url ----------
@@ -197,8 +204,9 @@ export function inflate(input, maxBytes = MAX_UNPACKED_BYTES) {
 export function worldToFragment(world) {
   const errors = validateWorld(world);
   if (errors.length) throw new ShareError('bad_world', `This world cannot be shared because it is not valid: ${errors[0]}`);
-  const { [NOTICE_KEY]: _old, ...rest } = world;           // an old notice never lingers once the map data is gone
-  const packed = hasMapData(world) ? { ...rest, [NOTICE_KEY]: MAP_NOTICE } : rest;
+  const { [NOTICE_KEY]: _old, ...rest } = world;           // an old notice never lingers once the map data (or captured place) is gone
+  const notice = noticeFor(world);
+  const packed = notice ? { ...rest, [NOTICE_KEY]: notice } : rest;
   const bytes = new TextEncoder().encode(JSON.stringify(packed));
   const text = `${FORMAT_NUMBER}.${toBase64Url(deflate(bytes))}`;
   if (text.length > MAX_FRAGMENT_CHARS) throw new ShareError('too_big', `This world is too big for a link: it packs to ${Math.ceil(text.length / 1024)} KB and the limit is ${MAX_FRAGMENT_CHARS / 1024} KB. Save it as a file instead, or remove some objects.`);

@@ -13,6 +13,8 @@ import { checkExtrusion, checkRibbon, EXTRUSION_KIND, RIBBON_KIND } from './mapi
 import { CREDIT_SOURCES, checkCreditCovers } from './mapplan.mjs';
 import { checkRoom, roomItems, PREFIX_RE } from './interiors.mjs';
 import { checkSetCaptured, SPLAT_KIND } from './splatlayer.mjs';
+import { checkProxyTerrain } from './splatproxy.mjs';
+import { checkLevelFields } from './splatlevel.mjs';
 import { validateMaterial, MATERIAL_LAYERS, MATERIAL_NAMES } from './materials.mjs';
 
 // Each check returns true (ok), false (generic "bad fields") or a string (specific reason, fed back to the model).
@@ -87,7 +89,8 @@ const checkSetMaterial = (o) => {
 // set_bible (bible.mjs): INTERNAL like set_sound. Replaces the whole Bible (characters, locations, style) of the world file; one op = one Undo step.
 const checkSetBible = (o) => unknownMsg(o, ['bible']) || checkBible(o.bible) || true;
 // set_captured (splatlayer.mjs): INTERNAL like set_bible. Puts the one captured splat item (file name, scale, credit; never the splat itself) in the ground layer, or removes it with item null. One op = one Undo step.
-const INTERNAL_OPS = { set_captured: (o) => checkSetCaptured(o) || true, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_bible: checkSetBible, furnish_room: checkFurnishRoom };
+const checkSetCapturedFull = (o) => checkSetCaptured(o) || (o.item ? checkLevelFields(o.item) : null) || (o.terrain ? checkProxyTerrain(o.terrain) : null) || true;   // terrain: the collision proxy (src/splatproxy.mjs), a height grid labelled captured
+const INTERNAL_OPS = { set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_bible: checkSetBible, furnish_room: checkFurnishRoom };
 // Cast and shoot operations (cast.mjs, shoot.mjs). Fields are whitelisted; values are validated by those modules when applied.
 const CAST_FIELDS = ['kind', 'label', 'position', 'heading', 'scale', 'name', 'count'];
 const CAMERA_FIELDS = ['name', 'focalLength', 'sensorWidth', 'aspect', 'aperture', 'near', 'far', 'interpolation'];
@@ -267,6 +270,13 @@ export function applyOperations(world, ops, opts = {}) {
     if (o.op === 'set_captured') {
       w.layers.ground.items = w.layers.ground.items.filter((x) => x.kind !== SPLAT_KIND);
       if (o.item) w.layers.ground.items.push(structuredClone(o.item));
+      // the collision proxy: replaced or removed only when the op says so, and always removed with the captured layer; a height grid that is not a captured proxy is never touched
+      if (o.terrain !== undefined || !o.item) {
+        const other = w.layers.ground.items.find((x) => x.id === TERRAIN_ID && (x.label ?? w.layers.ground.label) !== 'captured');
+        if (o.terrain && other) throw new Error(`operation ${i}: the world already has its own ground height grid (${other.label ?? 'not captured'}); remove it before making a collision proxy`);
+        w.layers.ground.items = w.layers.ground.items.filter((x) => !(x.id === TERRAIN_ID && x.label === 'captured'));
+        if (o.terrain) w.layers.ground.items.push(structuredClone(o.terrain));
+      }
       continue;
     }
     if (o.op === 'set_bible') { w.bible = normalizeBible(o.bible); continue; }
