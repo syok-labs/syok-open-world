@@ -74,6 +74,21 @@ let clickLevel;
 let withSplat = 0, firstScale = 0, A, B, m1;
 const sparkSeen = (responses) => responses.filter((r) => /vendor\/spark\//.test(r.url));
 
+// ---- "From photos" section (src/splatjob.mjs): FAKE photos drawn in the page; nothing about real phone photos ----
+const openAdv = async (page) => { if (!(await page.isVisible("#adv-box > p"))) { if (!(await page.evaluate(() => document.getElementById("settings-wrap").open))) await page.click("#settings-wrap > summary"); await page.evaluate(() => { document.getElementById("adv-box").open = true; }); } };
+// Gives the photo input n PNG pictures (1000 x 800): "sharp" ones are random coloured tiles (many edges), "soft" ones are one smooth gradient (no edges).
+const givePhotos = (page, sharp, soft) => page.evaluate(async ({ sharp, soft }) => {
+  const dt = new DataTransfer(); let seed = 12345; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < sharp + soft; i++) {
+    const c = document.createElement("canvas"); c.width = 1000; c.height = 800; const g = c.getContext("2d");
+    if (i < sharp) { for (let y = 0; y < 800; y += 20) for (let x = 0; x < 1000; x += 20) { g.fillStyle = `rgb(${rnd() * 255 | 0},${rnd() * 255 | 0},${rnd() * 255 | 0})`; g.fillRect(x, y, 20, 20); } }
+    else { const gr = g.createLinearGradient(0, 0, 1000, 0); gr.addColorStop(0, "#335"); gr.addColorStop(1, "#ccd"); g.fillStyle = gr; g.fillRect(0, 0, 1000, 800); }
+    dt.items.add(new File([await new Promise((r) => c.toBlob(r, "image/png"))], `p${i}.png`, { type: "image/png" }));
+  }
+  const inp = document.getElementById("photos-files"); inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles: true }));
+}, { sharp, soft });
+const photosDone = (page, state) => page.waitForFunction((st) => document.getElementById("captured-panel").dataset.photosState === st, state, { timeout: 25000 });
+
 const steps = [
   { name: "the Captured panel is on the page and says what is and is not saved; no splat renderer has been requested yet", async run({ page, assert, responses }) {
     await page.waitForSelector("#captured-panel #captured-file", { state: "attached" });
@@ -291,6 +306,72 @@ const steps = [
   } },
   { name: "a different file replaces the captured place and takes the old collision proxy with it", async run({ page, assert }) {
     assert.equal(await page.getAttribute("#captured-panel", "data-proxy"), "none");
+  } },
+  { name: "photos to splat: hidden by default, and the panel has no send button", async run({ page, assert }) {
+    assert.equal(await page.getAttribute("#captured-panel", "data-splat"), "off");
+    assert.equal(await page.isVisible("#photos-box"), false);
+    assert.equal(await page.locator("#photos-box button").count(), 0, "no button at all: sending is not built");
+  } },
+  { name: "switched on without an endpoint named SPLAT the section stays hidden; with one (risk box, Apply) it shows", async run({ page, assert }) {
+    await openAdv(page);
+    assert.equal(await page.isChecked("#adv-splat-on"), false);
+    await page.check("#adv-splat-on");
+    assert.match(await text(page, "#adv-changes"), /Turn ON the optional "photos to splat"/);
+    assert.equal(await page.isDisabled("#adv-apply"), true, "Apply needs the risk box");
+    await page.check("#adv-consent"); await page.click("#adv-apply");
+    assert.equal(await page.getAttribute("#settings-panel", "data-splat"), "no_endpoint");
+    assert.equal(await page.getAttribute("#captured-panel", "data-splat"), "no_endpoint");
+    assert.equal(await page.isVisible("#photos-box"), false, "no endpoint: still hidden");
+    await page.click("#adv-preset-splat");
+    assert.equal(await page.inputValue("#adv-name"), "SPLAT"); assert.equal(await page.inputValue("#adv-kind"), "gpu");
+    await page.fill("#adv-url", "https://me--syok-splat-example-web.modal.run"); await page.click("#adv-add");
+    await page.check("#adv-consent"); await page.click("#adv-apply");
+    assert.equal(await page.getAttribute("#captured-panel", "data-splat"), "ready");
+    await page.locator("#captured-panel").scrollIntoViewIfNeeded();
+    assert.equal(await page.isVisible("#photos-box"), true);
+    assert.match(await text(page, "#photos-box"), /From photos \(needs your own GPU endpoint\)/);
+    assert.match(await text(page, "#photos-box"), /Sending is not built: nothing leaves this page and nothing is spent/);
+    assert.equal(await page.locator("#photos-box button").count(), 0);
+    const saved = JSON.parse(await page.evaluate(() => localStorage.getItem("syok_open_world_advanced")));
+    assert.equal(saved.splatOn, true); assert.ok(!/token|secret|password|key=/i.test(JSON.stringify(saved)));
+  } },
+  { name: "40 sharp fake photos pass the check on this device: the request is shown, the cost says unknown, and nothing is sent", async run({ page, assert }) {
+    await givePhotos(page, 40, 0); await photosDone(page, "ready");
+    assert.equal(await page.getAttribute("#captured-panel", "data-photos-count"), "40");
+    assert.equal(await page.getAttribute("#captured-panel", "data-photos-cost"), "unknown");
+    const req = JSON.parse(await text(page, "#photos-request"));
+    assert.equal(req.contract, "syok-splat-job/1"); assert.equal(req.photos.count, 40); assert.equal(req.photos.min_short_side, 800);
+    assert.deepEqual(req.params, { sfm: "colmap", matcher: "exhaustive", trainer: "gsplat", iterations: 7000, max_long_side: 1600, output: "ply" });
+    assert.deepEqual(req.scale, { method: "typed_by_person", estimator: null });
+    assert.deepEqual(req.gate.unmeasured, ["people", "overlap"]);
+    assert.ok(!/p\d+\.png|https?:|key|token/i.test(JSON.stringify(req)), "no file name, address or key in the request");
+    assert.match(await text(page, "#photos-lines"), /Scale: not estimated/); assert.match(await text(page, "#photos-lines"), /Cost: unknown/);
+    assert.match(await text(page, "#photos-lines"), /Sending to your endpoint is not built/);
+    assert.match(await text(page, "#photos-progress"), /Nothing was sent/);
+    await page.setViewportSize({ width: 390, height: 800 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 390), "no sideways scroll at 390 px with the section open");
+    await page.setViewportSize({ width: 1280, height: 800 });
+  } },
+  { name: "too few photos, and half blurry photos, are refused with a reason and give no request", async run({ page, assert }) {
+    await givePhotos(page, 5, 0); await photosDone(page, "refused");
+    assert.match(await text(page, "#photos-gate"), /STOP: Only 5 usable pictures; at least 30/);
+    assert.match(await text(page, "#photos-request"), /No request/);
+    await givePhotos(page, 20, 20); await photosDone(page, "refused");
+    assert.match(await text(page, "#photos-gate"), /STOP: 20 of 40 pictures \(50%\) are blurry/);
+    assert.match(await text(page, "#photos-request"), /No request/);
+    const blurs = await page.evaluate(async () => { const m = await import("./editor/src/splatjob.mjs"); return [m.laplacianVariance(new Float32Array(25).fill(1), 5, 5)]; });
+    assert.deepEqual(blurs, [0]);
+  } },
+  { name: "switching it off hides the section and clears what it showed; no photo or request left the page", async run({ page, assert }) {
+    await openAdv(page);
+    await page.uncheck("#adv-splat-on"); await page.check("#adv-consent");
+    assert.match(await text(page, "#adv-changes"), /Turn OFF the optional "photos to splat"/);
+    await page.click("#adv-apply");
+    assert.equal(await page.getAttribute("#captured-panel", "data-splat"), "off");
+    assert.equal(await page.isVisible("#photos-box"), false);
+    assert.equal(await text(page, "#photos-request").catch(() => ""), "");
+    assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem("syok_open_world_advanced"))).splatOn, undefined);
+    assert.deepEqual(outside, []);
   } },
   { name: "the page made no request outside its own server while doing all of this", async run({ assert }) {
     assert.deepEqual(outside, []);
