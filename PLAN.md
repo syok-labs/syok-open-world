@@ -58,11 +58,11 @@ Phases 1 to 9 follow the masterplan; items are added here when their phase start
 
 | Item | Status | Evidence |
 |---|---|---|
-| Furnish a rectangular room by fixed rules (walls with door gaps, door, window, furniture; no AI, no network) | built on branch interiors, not merged | src/interiors.mjs, internal `furnish_room` op in src/ops.mjs (one undo step; not in OP_NAMES so words never offer it), 7 hidden furniture kinds (bed, sofa, table, chair, desk, shelf, counter; plain boxes) in src/kinds.mjs, Interiors panel site/editor/interiors-panel.js. Tests: test/interiors.test.mjs (84 layout cases: inside walls, no overlap with 0.04 m gap, door keep-out clear, tall pieces not in front of windows, determinism, bad input), test/e2e/interiors.mjs (headless Chrome, software GL). NOT verified: by-eye look of a furnished room (screenshot taken after reload, room off-frame), real browsers other than headless Chrome, touch. Layout is simple rules: styles living, bedroom, kitchen, office; a piece that does not fit is skipped and named in the status; only axis-aligned rooms, one door/window placement in the panel (door south, window north). |
+| Furnish a rectangular room by fixed rules (walls with door gaps, door, window, furniture; no AI, no network) | merged to main (#76) | src/interiors.mjs, internal `furnish_room` op in src/ops.mjs (one undo step; not in OP_NAMES so words never offer it), 7 hidden furniture kinds (bed, sofa, table, chair, desk, shelf, counter; plain boxes) in src/kinds.mjs, Interiors panel site/editor/interiors-panel.js. Tests: test/interiors.test.mjs (84 layout cases: inside walls, no overlap with 0.04 m gap, door keep-out clear, tall pieces not in front of windows, determinism, bad input), test/e2e/interiors.mjs (headless Chrome, software GL). NOT verified: by-eye look of a furnished room (screenshot taken after reload, room off-frame), real browsers other than headless Chrome, touch. Layout is simple rules: styles living, bedroom, kitchen, office; a piece that does not fit is skipped and named in the status; only axis-aligned rooms, one door/window placement in the panel (door south, window north). |
 
 ## Phase 5 summary: what shipped
 
-Status words below mean "merged to main" (public PR numbers), taken from the git log. "Live" evidence for each item sits in the item's own PR and in the private mirror; this section does not repeat it. The Phase 5 Interiors row above was written before its merge: the branch is now merged (#76).
+Status words below mean "merged to main" (public PR numbers), taken from the git log. "Live" evidence for each item sits in the item's own PR and in the private mirror; this section does not repeat it.
 
 | Area | What shipped | Where |
 |---|---|---|
