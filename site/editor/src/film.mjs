@@ -7,6 +7,8 @@
 import { CLIP_NAME, DEPTH_NAME, PATH_NAME } from './recorder-ui.mjs';
 import { buildPrompt } from './package.mjs';
 import { LTX_ENGINE, LTX_ID, getLtxRuntime, ltxMissing, buildLtxJob, ltxEstimate } from './ltx.mjs';
+import { SUCCESSOR_ENGINE, SUCCESSOR_ID, SUCCESSOR_WARNING, getSuccessorRuntime, successorMissing, successorEstimate } from './successor.mjs';
+export { UPSCALE_TARGETS, UPSCALE_METHODS, UPSCALE_LABEL, DEFAULT_UPSCALE_TARGET, DEFAULT_UPSCALE_METHOD, planUpscale, upscaleNotes, upscaleDataText, upscaleFromData, defaultFpsFor } from './upscale.mjs';
 
 // Sizes. The draft is 544 pixels high and NOT 540 because 960 by 544 is the size LTX's own first stage works at, and video models work in
 // blocks of 16 pixels (544 = 34 x 16; 540 is not a multiple of 16). The enlarged size is exactly double in both directions: 1920 by 1088
@@ -70,14 +72,22 @@ export const ENGINES = Object.freeze({
 export const ENGINE_IDS = Object.keys(ENGINES);
 // The optional LTX engine is kept out of ENGINES and ENGINE_IDS on purpose: it is off by default and is listed only while the owner has switched it on
 // (availableEngineIds). Every lookup below goes through engineOf / known so a shot that already uses it still reads correctly.
-export const OPTIONAL_ENGINES = Object.freeze({ [LTX_ID]: LTX_ENGINE });
+// The successor test entry (Alibaba wan3.0-video, never run) is kept out the same way and is listed only while its test switch is on.
+export const OPTIONAL_ENGINES = Object.freeze({ [LTX_ID]: LTX_ENGINE, [SUCCESSOR_ID]: SUCCESSOR_ENGINE });
+// True while an optional engine is switched off (it is then not listed, not given to a shot and not restored from a saved state).
+const optionalOff = (id) => (id === LTX_ID ? getLtxRuntime() === 'off' : id === SUCCESSOR_ID ? getSuccessorRuntime() === 'off' : false);
 const known = (id) => (typeof id === 'string' && Object.hasOwn(ENGINES, id) ? ENGINES[id] : typeof id === 'string' && Object.hasOwn(OPTIONAL_ENGINES, id) ? OPTIONAL_ENGINES[id] : null);
 export const engineInfo = (id) => known(id);
 const engineOf = (id) => { const e = known(id); if (!e) throw new Error(`unknown engine "${id}" (allowed: ${[...ENGINE_IDS, ...Object.keys(OPTIONAL_ENGINES)].join(', ')})`); return e; };
-// The engines the Film panel may list: always the built-in ones; LTX only while it is switched on in Settings > Advanced.
-export const availableEngineIds = () => (getLtxRuntime() === 'off' ? [...ENGINE_IDS] : [...ENGINE_IDS, LTX_ID]);
-// An engine id the shot may be given now: the optional engine is refused while it is off.
-const allowedNow = (id) => { engineOf(id); if (id === LTX_ID && getLtxRuntime() === 'off') throw new Error('The LTX engine is switched off. Turn it on in Settings > Advanced first.'); return id; };
+// The engines the Film panel may list: always the built-in ones; LTX and the successor test entry only while switched on in Settings > Advanced.
+export const availableEngineIds = () => [...ENGINE_IDS, ...Object.keys(OPTIONAL_ENGINES).filter((id) => !optionalOff(id))];
+// An engine id the shot may be given now: an optional engine is refused while it is off.
+const allowedNow = (id) => {
+  engineOf(id);
+  if (id === LTX_ID && optionalOff(id)) throw new Error('The LTX engine is switched off. Turn it on in Settings > Advanced first.');
+  if (id === SUCCESSOR_ID && optionalOff(id)) throw new Error('The successor test entry is switched off. Turn it on in Settings > Advanced first.');
+  return id;
+};
 
 // ---------- cost estimate ----------
 // estimateCost({ seconds, engine, retakes, freeSecondsLeft }) -> { label, engine, billedSeconds, lowUsd, highUsd, allowed, notes }
@@ -102,6 +112,9 @@ export function estimateCost({ seconds, engine = DEFAULT_ENGINE, retakes = 0, fr
     notes.push(`The first ${Math.min(free, billedSeconds)} s fall inside the free part, once; only if your account is still inside its 90 days (not checked).`);
   } else if (e.id === 'wan21-vace-modal') {
     notes.push('Covered by Modal\'s US$30 monthly free credit until that is used up.');
+  } else if (e.id === SUCCESSOR_ID) {
+    paid = billedSeconds;   // the price is already per shot second, input plus output (see successor.mjs)
+    notes.push(successorEstimate({ seconds: Math.min(seconds, e.maxClipSeconds.value) }).note, 'Test entry, never run: the real charge is unknown.');
   }
   const r4 = (v) => Math.round(v * 10000) / 10000;
   out.lowUsd = r4(paid * price.low); out.highUsd = r4(paid * price.high);
@@ -209,9 +222,9 @@ export function buildJobPackage(shot) {
     size, enlargedLater: { ...ENLARGED_SIZE },
     files: { whiteboxClip: CLIP_NAME, depthPass: DEPTH_NAME, cameraPath: PATH_NAME, lookPicture: shot.lookPicture },
     range: { start: shot.start, end: shot.end, seconds: shot.seconds },
-    prompt: prompt.text, warnings: [...prompt.warnings, ...(est.allowed ? [] : est.notes.slice(1)), ...(shot.lookPicture ? [] : ['No look picture chosen: the first frame is left to the engine.']), ...(e.id === LTX_ID ? ['The LTX request is text only: the whitebox clip, depth pass and look picture are not part of it, so this engine does not hold the layout of your shot.'] : [])],
+    prompt: prompt.text, warnings: [...prompt.warnings, ...(est.allowed ? [] : est.notes.slice(1)), ...(shot.lookPicture ? [] : ['No look picture chosen: the first frame is left to the engine.']), ...(e.id === LTX_ID ? ['The LTX request is text only: the whitebox clip, depth pass and look picture are not part of it, so this engine does not hold the layout of your shot.'] : []), ...(e.id === SUCCESSOR_ID ? [SUCCESSOR_WARNING] : [])],
     needs: [...e.needs],
-    send: { enabled: false, missing: e.id === LTX_ID ? ltxMissing() : [...e.missing] },
+    send: { enabled: false, missing: e.id === LTX_ID ? ltxMissing() : e.id === SUCCESSOR_ID ? successorMissing() : [...e.missing] },
     estimate: est,
     sent: false,
     ...(e.id === LTX_ID ? { ltx: ltxPart(shot, prompt.text) } : {}),
@@ -264,7 +277,7 @@ const isInt = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
 // One stored row checked against its shot; the cleaned row, or null to ignore it.
 function checkRow(r, shot) {
   if (!r || typeof r !== 'object' || Array.isArray(r) || r.cameraId !== shot.cameraId) return null;
-  if (!STATUSES.includes(r.status) || !known(r.engine) || (r.engine === LTX_ID && getLtxRuntime() === 'off') || typeof r.prompt !== 'string' || r.prompt.length > MAX_KEEP_PROMPT || !isInt(r.takes, MAX_KEEP_TAKES)) return null;
+  if (!STATUSES.includes(r.status) || !known(r.engine) || optionalOff(r.engine) || typeof r.prompt !== 'string' || r.prompt.length > MAX_KEEP_PROMPT || !isInt(r.takes, MAX_KEEP_TAKES)) return null;
   if (r.status !== 'draft' && r.status !== 'dropped' && r.takes < 1) return null;   // approved / retaken / enlarged need a draft behind them
   return r;
 }

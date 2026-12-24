@@ -165,3 +165,30 @@ How this fits the project's rules:
 - Frames: `8 x k + 1` (`snap_frames_to_grid`; model card `num_frames % 8 == 1`). Our cap is **121 frames, 5 s at 24 fps**, because 121 is the only length the documents show; **no maximum is stated** in the files I read, so this is our own conservative cap.
 - Frame rate 24 (the documented examples); prompt at most 200 words (README: "Keep within 200 words"; the 2000-character cap is ours); seed 0 to 2147483647 (ours).
 - Weights: about 66 GiB for the five files the README Quick Start downloads; no VRAM figure is stated anywhere I read.
+
+## 8. The successor route entry (built 24 Dec 2026): data only, never run
+
+**What was built.** `src/successor.mjs` holds a test entry for `wan3.0-video` (the page also records the name `wan3.0-video-prime`, the faster tier, as data). `src/film.mjs` lists it in `OPTIONAL_ENGINES` beside LTX, never in `ENGINES` or `ENGINE_IDS`. It is absent from the Film engine list until Settings > Advanced has "Turn on the successor test entry" ticked, the risk box ticked and Apply pressed (saved as `successorOn: true`, written only when on, so an old saved text is unchanged). While it is off a shot cannot be given it and a saved shot that used it is not restored. Turning it off puts a waiting shot back on the default engine. LTX and this entry are independent switches.
+
+**What it does not do.** It sends nothing. "Send to engine" stays off with the reason in words ("not built in this version ... never been run"), the Film panel shows a note under the engine box ("has not been tried ... cannot lock the layout with depth ... Sending is not built"), the package carries the same warning, and the estimate is labelled "estimate, not measured ... never run: the real charge is unknown". Tests: `test/successor.test.mjs`, `test/e2e/filmnext.mjs` (fake bridge, zero requests).
+
+**Names and parameters re-read at the primary pages on 23 and 24 Dec 2026** (through a page reader, so wording is paraphrased; exact model strings were checked):
+
+| Fact | Value | Page |
+|---|---|---|
+| Model strings | `wan3.0-video`, `wan3.0-video-prime` (prime "may run at the standard rate" and is then billed as standard). No other string is used or invented. | Wan 3.0 API reference; model pages |
+| Not on the retirement list | The 1 March 2027 row lists `wan2.1-vace-plus`, `wan2.7-videoedit` and the happyhorse models; no row for wan3.0; no replacement is named for any of them. New purchases of the listed models stop on 30 December 2026. Dates are "subject to the actual change time". | Decommissioning page |
+| Editing request | `input.prompt` (up to 20,000 characters; "Video 1", "Image 1" refer to media in order) and `input.media`: list of `{ type, url }`, type `reference_video` (up to 5 clips, 15 s in total or less), `reference_image` (up to 10), `first_frame`, `last_frame`, `reference_audio`, `file`, `link`. The page's editing example sends one `reference_video`. | API reference |
+| Parameters | `resolution` 480P, 720P or 1080P, **default 1080P**; `ratio` default `adaptive`; `duration` integer, **default 5**, with a video input input plus output must be 30 s or less, `-1` lets the model choose; `seed`; `prompt_extend` default true (must be true with `file` or `link`); `watermark` default false; `audio` default true. | API reference |
+| Video input | mp4 or mov, 1 to 15 s per clip, at least 16 fps, 240 to 4096 px a side, ratio up to 8:1, up to 100 MB. | API reference |
+| Price (Singapore, International), US$ a second | `wan3.0-video` 0.05 (480P), 0.10 (720P), 0.20 (1080P); prime 0.068, 0.14, 0.28. Billed seconds = input + output. | Model pages |
+| Free quota | **Neither model page mentions one.** Section 2 above recorded 30 s from a price page; the two readings disagree, so the entry promises nothing (`freeAllowance` is unverified, null). | Model pages vs earlier reading |
+| Control | No depth, pose or layout field. The model can only follow the clip and the words. | API reference |
+
+**Corrections to section 4a and 5 above, found on re-reading:**
+
+1. **Send `resolution` and `duration` explicitly.** The page's defaults are 1080P (twice the price of 720P) and 5 s. Section 4a proposed 720P as the router's default; that is only true if the router sets it. A router that sent neither would bill 1080P and could return a 5 second clip for a longer shot. The page does not state the length of an edit's output, so the entry's price (input plus output, counted as twice the shot length at the 720P price) rests on an assumption that is marked unverified.
+2. **The host is different.** The Singapore create-task address on the page is `https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis` (query: `.../api/v1/tasks/{task_id}`), a per-workspace host. The router's `QWEN_NATIVE` today is `https://dashscope-intl.aliyuncs.com/api/v1`. The page does not say whether the older host also takes `wan3.0-video`. The router change must settle this against the owner's real account before anything is written; I did not test either host.
+3. **Header and answer shape** match section 4a: `X-DashScope-Async: enable`, a bearer key, task states PENDING, RUNNING, SUCCEEDED, FAILED, CANCELED, UNKNOWN, a result link valid 24 hours, polling about every 15 seconds.
+
+**Still not done (needs the owner or a separate change):** the router call (a pull request in the private router repository), one real test clip (US$0.50 at 480P by the section 5 arithmetic, or inside a free quota if one exists), the decision whether the layout survives without depth control, and the owner's check that the Singapore free quota (if any) is still available before 30 December 2026.
