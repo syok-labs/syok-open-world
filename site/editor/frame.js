@@ -34,8 +34,9 @@ function createMenus() {
     let left = t.left;
     if (left + w > W - 8) left = t.right - w;
     Object.assign(menu.style, { left: `${Math.max(8, Math.min(left, W - w - 8))}px`, top: '', bottom: '', maxHeight: '' });
+    // the style sheet gives every menu a top: the side that is not used must say "auto", or an upward menu would stretch down the whole window
     const up = t.bottom > H * 0.66;
-    if (up) Object.assign(menu.style, { bottom: `${Math.max(8, H - t.top + 6)}px`, maxHeight: `${Math.max(160, t.top - 16)}px` });
+    if (up) Object.assign(menu.style, { top: 'auto', bottom: `${Math.max(8, H - t.top + 6)}px`, maxHeight: `${Math.max(160, t.top - 16)}px` });
     else Object.assign(menu.style, { top: `${t.bottom + 6}px`, maxHeight: `${Math.max(160, H - t.bottom - 16)}px` });
   }
   function close(refocus) {

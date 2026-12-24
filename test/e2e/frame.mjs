@@ -102,6 +102,8 @@ const steps = [
   { name: "the account menu: not signed in, links, motion switch remembered, no theme switch", async run({ page, assert }) {
     await fresh(page);
     await page.locator("#side-account").click();
+    const m = await page.$eval("#menu-account", (n) => { const r = n.getBoundingClientRect(); return { h: r.height, need: n.scrollHeight, top: r.top, bottom: r.bottom }; });
+    assert.ok(m.h <= m.need + 3 && m.top >= 0 && m.bottom <= (await page.evaluate(() => innerHeight)), "the menu is only as tall as its items: " + JSON.stringify(m));
     assert.equal(await text(page, "#acct-who"), "Not signed in");
     assert.equal(await text(page, "#key-state"), "Not signed in");
     for (const want of ["Personal workspace", "Usage", "Billing", "Settings", "Pause motion", "System status", "Not built yet"]) assert.ok((await text(page, "#menu-account")).includes(want), want);
@@ -282,6 +284,11 @@ const steps = [
       }
     }
     await page.evaluate(() => { location.hash = "#/scene-builder"; });
+    if (await page.evaluate(() => document.documentElement.dataset.doorOpen === "true")) await page.locator("#door-skip").click();
+    await page.locator('#steps .step[data-step="build"]').click();
+    const covered = await page.$$eval("#view-menu button, #toggle-rail, #toggle-inspector", (n) => n.filter((b) => { const r = b.getBoundingClientRect(), p = document.getElementById("side-panel").getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return x > p.left && x < p.right && y > p.top && y < p.bottom && b.contains(document.elementFromPoint(x, y)); }).map((b) => b.id));
+    assert.deepEqual(covered, [], "no floating button lies on top of the bottom sheet");
+    await page.locator("#side-close").click();
     const left = () => page.$eval("#sidebar", (n) => n.getBoundingClientRect().right);
     assert.ok(await left() <= 0 || !(await shown(page, "#sidebar")), "the sidebar is off screen on a phone");
     await page.locator("#side-toggle").click();

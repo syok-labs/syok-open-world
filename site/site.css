@@ -193,6 +193,8 @@ fieldset.irow{min-width:0}
 /* ===== popover menus ===== */
 .shell-menu{position:fixed;top:60px;left:8px;z-index:40;width:290px;max-width:calc(100vw - 16px);overflow:auto;padding:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-menu)}
 .shell-menu:not([data-open="true"]){display:none}
+#menu-account{width:min(398px,calc(100vw - 16px))}
+#menu-account .static,#acct-motion{border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0;margin:4px 0}
 .mi{display:flex;gap:10px;align-items:center;width:100%;margin:0;padding:7px 12px;border:0;border-radius:8px;background:transparent;color:var(--fg);text-align:left;text-decoration:none;font-weight:400}
 a.mi:hover,button.mi:hover:not(:disabled){background:var(--hover)}
 .mi[aria-current="page"]{background:var(--hover)}
@@ -347,6 +349,7 @@ html[data-reduce-motion="true"] *,html[data-reduce-motion="true"] *::before,html
   .rail-btn{width:52px}
   .prompt-dock,#editor[data-panel="open"] .prompt-dock,#editor[data-inspector="open"] .prompt-dock{left:8px;right:8px;bottom:calc(var(--rail-h) + 8px);max-width:none}
   .side-panel,.outline,.inspector,#editor[data-rail="off"] .outline{top:auto;left:8px;right:8px;width:auto;max-width:none;bottom:calc(var(--rail-h) + 8px + 56px + 8px);max-height:min(70dvh,calc(100dvh - 320px));border-radius:16px}
+  .side-panel,.outline,.inspector{z-index:20} /* a bottom sheet lies over the floating buttons, never under them */
   .shell-menu{max-height:calc(100dvh - 140px)}
   #menu-more,html[data-sidebar="collapsed"] #menu-more{left:14px;bottom:calc(var(--rail-h) + 16px)}
   .about{top:58px;right:8px;width:calc(100vw - 16px)}
