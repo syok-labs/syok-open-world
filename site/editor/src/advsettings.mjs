@@ -5,8 +5,10 @@
 // (3) ltxOn: the optional LTX video engine, OFF by default. It is written to the saved settings only when it is on (so an old saved text stays exactly as it was).
 // Turning it on lists the engine in Film; it still needs an endpoint saved under the name "LTX" (see ./ltx.mjs). Nothing here calls that endpoint.
 // (4) successorOn: the TEST ENTRY for Alibaba's wan3.0-video (see ./successor.mjs), also OFF by default and written only when on. It never has been run.
+// (5) splatOn: the optional "photos to splat" section of the Captured panel, OFF by default, written only when on, same rule as ltxOn. It needs an endpoint saved under the name "SPLAT" (see ./splatjob.mjs). Nothing here calls it.
 // Nothing changes until Apply, and Apply refuses unless the owner has ticked the risk box (applyConfig). Stored on this device only.
 import { ltxStatus, LTX_ENDPOINT_NAME } from './ltx.mjs';
+import { splatStatus, SPLAT_ENDPOINT_NAME } from './splatjob.mjs';
 export const STORE_KEY = 'syok_open_world_advanced';
 export const KINDS = Object.freeze({ ai: 'AI provider', gpu: 'Cloud GPU', api: 'API', mcp: 'MCP server' });
 export const GPU_PRESETS = Object.freeze(['Modal', 'RunPod', 'Beam']);   // names only, listed in this order (Modal first)
@@ -63,6 +65,7 @@ export function normaliseConfig(raw) {
   if (!Array.isArray(raw.endpoints)) throw new Error('The endpoint list is missing.');
   if (raw.ltxOn !== undefined && typeof raw.ltxOn !== 'boolean') throw new Error('"Turn on LTX" must be on or off.');
   if (raw.successorOn !== undefined && typeof raw.successorOn !== 'boolean') throw new Error('"Turn on the successor test entry" must be on or off.');
+  if (raw.splatOn !== undefined && typeof raw.splatOn !== 'boolean') throw new Error('"Turn on photos to splat" must be on or off.');
   if (raw.endpoints.length > MAX_ENDPOINTS) throw new Error(`At most ${MAX_ENDPOINTS} endpoints.`);
   const seen = new Set(), endpoints = [], warnings = [];
   for (const e of raw.endpoints) {
@@ -72,8 +75,9 @@ export function normaliseConfig(raw) {
     if (seen.has(k)) throw new Error(`Two endpoints are called "${r.value.name}". Names must differ.`);
     seen.add(k); endpoints.push(r.value); warnings.push(...r.warnings);
   }
-  const config = { connectionsOff: raw.connectionsOff, endpoints, ...(raw.ltxOn === true ? { ltxOn: true } : {}), ...(raw.successorOn === true ? { successorOn: true } : {}) };
+  const config = { connectionsOff: raw.connectionsOff, endpoints, ...(raw.ltxOn === true ? { ltxOn: true } : {}), ...(raw.successorOn === true ? { successorOn: true } : {}), ...(raw.splatOn === true ? { splatOn: true } : {}) };
   if (raw.ltxOn === true && ltxStatus(config) === 'no_endpoint') warnings.push(`LTX is on but there is no Cloud GPU endpoint named "${LTX_ENDPOINT_NAME}" yet, so it stays unusable in Film until you add one.`);
+  if (raw.splatOn === true && splatStatus(config) === 'no_endpoint') warnings.push(`Photos to splat is on but there is no Cloud GPU endpoint named "${SPLAT_ENDPOINT_NAME}" yet, so its section in the Captured panel stays hidden until you add one.`);
   return { config, warnings };
 }
 
@@ -89,6 +93,7 @@ export function describeChanges(before, after) {
   if (before.connectionsOff !== after.connectionsOff) out.push(after.connectionsOff ? 'Turn OFF the connection to Syok (words, voice and film sending stop working and map downloads are blocked until you turn it on again): ' + OFF_NOTE + '.' : 'Turn the connection to Syok back ON.');
   if ((before.ltxOn === true) !== (after.ltxOn === true)) out.push(after.ltxOn === true ? 'Turn ON the optional LTX video engine: it is then listed under Film > Engine (it still needs your own endpoint named "LTX"; nothing is sent from this page).' : 'Turn OFF the optional LTX video engine: it disappears from the Film engine list.');
   if ((before.successorOn === true) !== (after.successorOn === true)) out.push(after.successorOn === true ? 'Turn ON the test entry for the planned VACE successor (Alibaba wan3.0-video, never run): it is then listed under Film > Engine; nothing is sent from this page and sending is not built.' : 'Turn OFF the successor test entry: it disappears from the Film engine list.');
+  if ((before.splatOn === true) !== (after.splatOn === true)) out.push(after.splatOn === true ? 'Turn ON the optional "photos to splat" section of the Captured panel: it checks photos on this device and shows the job it would send (it still needs your own endpoint named "SPLAT"; nothing is sent from this page and nothing is spent).' : 'Turn OFF the optional "photos to splat" section of the Captured panel: it disappears.');
   const b = new Map(before.endpoints.map((e) => [e.name.toLowerCase(), e])), a = new Map(after.endpoints.map((e) => [e.name.toLowerCase(), e]));
   for (const [k, e] of a) {
     if (!b.has(k)) out.push(`Add ${KINDS[e.kind]} "${e.name}" at ${e.url}.`);
