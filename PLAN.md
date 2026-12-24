@@ -87,6 +87,15 @@ Later fixes (branch later-fixes-1):
 
 Known and not done: the Film panel does not yet hand its chosen clip file name to Edit export (the recorder's own file name is still used by default); and no phase beyond 5 has live evidence in this section.
 
+Later list (branch laterlist, 24 Dec 2026; details in the docs named):
+
+- Street search (Phase 3): **not built.** The Nominatim policy (read in full) and the Photon demo's README were checked; none is clearly allowed for a keyless in-browser search box, so no code, no CSP entry and no map-host entry were added (`docs/phase3-map-loading.md`, section (d2)).
+- "Check this clip" no longer calls a Firefox-recorded WebM frozen: when a WebM's seeks give identical neighbouring pictures, the clip is played through and sampled instead (`site/editor/clip-reader.js`, `sampleByPlaying`). Measured in Firefox 162.0.1 before and after (`docs/browser-support.md`, re-check section). Real Firefox on a real GPU and other Firefox versions were not tried.
+- Tiny or faint mover reads frozen: re-measured on 140 synthetic held clips and the mover table; **no limit changed** (`docs/threshold-measurements.md`, last section).
+- Test wording per browser: `test/e2e/page.mjs` accepts `{ re, browser, optional }` entries so Chrome's and Firefox's console wording for the same blocked request can each be listed; Chrome still needs every one of its own entries. The scroll step in `current-page` was already there and that test passes in Firefox.
+- Router, not this repo: the film clip link may be an `oss://` link (`checkClipLink` in `src/filmsend.mjs`, from Upload clip); the reference picture and finished-clip links stay https-only. The router routes the page calls (`/v1/qwen/repaint`, `/v1/qwen/stage`, see `src/filmsend-alibaba.mjs` and `src/clipupload.mjs`) must therefore accept an `oss://` clip link; a route that checks for https only would refuse it. No router code is in this repo, so this was **not** checked, and no `charswap` route exists in this repo. The router change is the router's owner's.
+- `NOTICE` now carries the Leptonica, libtiff (with its Berkeley LZW notice), libpng and IJG notices for the OCR engine; `docs/licence-notes.md` has the ODbL and image-library fact notes and the questions for a lawyer (not legal advice).
+
 ## Phase 9: Front door
 
 | Item | Status | Evidence |

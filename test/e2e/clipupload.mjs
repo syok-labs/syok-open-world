@@ -124,6 +124,6 @@ const steps = [
   } },
 ];
 
-const r = await runPage(steps, { beforeGoto, initScript: fakeBridge, screenshot: "clipupload.png", timeout: 290000, expectedFailures: [/HTTP 413: .*\/v1\/qwen\/stage/, /console error: Failed to load resource.*413/] });
+const r = await runPage(steps, { beforeGoto, initScript: fakeBridge, screenshot: "clipupload.png", timeout: 290000, expectedFailures: [/HTTP 413: .*\/v1\/qwen\/stage/, { browser: "chromium", re: /console error: Failed to load resource.*413/ }] });
 mock.close();
 process.exit(r.ok ? 0 : 1);
