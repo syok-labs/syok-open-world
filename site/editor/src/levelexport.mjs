@@ -10,22 +10,28 @@
 //   cameras:   [{ id, name, position:[x,y,z], target:[x,y,z], focalLength, hfov, vfov, aspect, near, far }],   // first keyframe, or a default view
 //   colliders: [{ id, source: 'layer/itemId', shape: 'box', center:[x,y,z], size:[w,h,d], rotationY, approximate? }
 //              | { id, source, shape: 'heightfield', origin:[x,y,z], size:[n,n], cell, minHeight, maxHeight }],  // terrain: heights stay in the GLB mesh
-//   walkable:  [{ id, y, polygon:[[x,z]...] (counter-clockwise seen from above, open), holes:[[[x,z]...]...], flat: boolean }],
+//   walkable:  [{ id, y, polygon:[[x,z]...] (counter-clockwise seen from above, open), holes:[[[x,z]...]...], flat: boolean,
+//                 agent: { height, radius, stepUp, maxSlopeDegrees },                 // the walker the holes and the slope limit assume (src/colliderkinds.mjs AGENT)
+//                 slope?: { maxDegrees, origin:[x,z], cell, cells:[n,n], rows:[string], triangles:{...} } }],   // only with a height grid; see src/walkgrid.mjs
 //   events:    [{ id, kind, position?, params? }],
 //   credits:   string[], counts: {...}, truncated: string[]
 // }
 // "walkable" is navmesh-READY input (one outline and the footprints to cut out of it), not a finished navmesh: the engine or
-// recast-navigation-js turns it into one. Slopes are not modelled: flat is false when the ground is a height grid with any hill.
+// recast-navigation-js turns it into one. With a height grid, walkable[].slope says per ground triangle whether its slope is at most 45 degrees and no hole touches it.
+// Version stays 1: every addition (agent, slope, several boxes per object, ids like col-build/h1#0) is a new field or a finer list, so a version-1 reader that ignores unknown fields still works.
+// Several boxes per object: arch, stairs, bridge, pier, gazebo, bus_stop, swing_set and house (src/colliderkinds.mjs). A box with approximate: true is a rough stand-in (house roof peak, loaded buildings).
 // Stated caps: see CAPS. When a cap is hit the list is cut at the cap, `truncated` names it and a warning says so.
 import { buildKind } from './kinds.mjs';
 import { TERRAIN_KIND, validateTerrain, heightRange } from './terrain.mjs';
 import { CAST_KINDS } from './cast.mjs';
 import { collectCredits } from './geo.mjs';
+import { localBoxes, blocksWalker, AGENT } from './colliderkinds.mjs';
+import { slopeData } from './walkgrid.mjs';
 
 export const FORMAT = 'syok-level';
 export const VERSION = 1;
 export const CAPS = Object.freeze({ spawns: 500, cameras: 100, colliders: 2000, walkable: 50, holes: 500, events: 1000, polygonPoints: 200 });
-const FLAT_KINDS = new Set(['road', 'bridge', 'pond', 'hill_marker']);   // never solid blocks (a pond is a hole, a road or bridge is walking surface)
+const FLAT_KINDS = new Set(['road', 'pond', 'hill_marker']);   // never solid blocks (a pond is a hole, a road is walking surface); a bridge is deck, rails and end piers (src/colliderkinds.mjs)
 const POND_SIDES = 16;
 const DEFAULT_PAD = 5;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -58,6 +64,20 @@ function kindBox(it) {
   const [cx, cz] = rotXZ((min[0] + max[0]) / 2, (min[2] + max[2]) / 2, rotY);
   return { center: [r4(b[0] + cx), r4(b[1] + (min[1] + max[1]) / 2), r4(b[2] + cz)], size: [r4(max[0] - min[0]), r4(max[1] - min[1]), r4(max[2] - min[2])], rotationY: r4(rotY) };
 }
+
+// The several boxes of a multi-box kind (src/colliderkinds.mjs) as world boxes, each with whether it blocks a walker on the ground; null for other kinds.
+function kindBoxes(it) {
+  const local = localBoxes(it.kind, it.params); if (!local) return null;
+  const rotY = isNum(it.rotationY) ? it.rotationY : 0, b = baseOf(it);
+  return local.map((l) => {
+    const [cx, cz] = rotXZ((l.min[0] + l.max[0]) / 2, (l.min[2] + l.max[2]) / 2, rotY);
+    const box = { center: [r4(b[0] + cx), r4(b[1] + (l.min[1] + l.max[1]) / 2), r4(b[2] + cz)], size: [r4(l.max[0] - l.min[0]), r4(l.max[1] - l.min[1]), r4(l.max[2] - l.min[2])], rotationY: r4(rotY), blocks: blocksWalker(l, it.kind), local: l };
+    if (l.approximate) box.approximate = true;
+    return box;
+  });
+}
+// A box whose footprint lies inside another blocking box of the same object needs no hole of its own (pier posts under the deck).
+const insideLocal = (a, b) => a !== b && a.min[0] >= b.min[0] - 1e-9 && a.max[0] <= b.max[0] + 1e-9 && a.min[2] >= b.min[2] - 1e-9 && a.max[2] <= b.max[2] + 1e-9;
 
 // Box from a loaded building (kind 'extrusion'): the box around its footprint, flagged approximate; footprint ring in world metres.
 function extrusionBox(it) {
@@ -143,6 +163,17 @@ export function levelManifest(world) {
       }
       if (it.kind === 'ribbon') continue;   // flat road from map data: walking surface, not an obstacle
       if (FLAT_KINDS.has(it.kind)) continue;
+      const multi = kindBoxes(it);
+      if (multi) {
+        const blockers = multi.filter((m) => m.blocks);
+        multi.forEach((m, n) => {
+          const c = { id: `col-${source}${multi.length > 1 ? `#${n}` : ''}`, source, shape: 'box', center: m.center, size: m.size, rotationY: m.rotationY };
+          if (m.approximate) c.approximate = true;
+          colliders.push(c);
+          if (m.blocks && !blockers.some((o) => insideLocal(m.local, o.local))) obstacles.push({ source, polygon: rectPoly(m.center[0], m.center[2], m.size[0], m.size[2], m.rotationY) });
+        });
+        continue;
+      }
       const b = kindBox(it); if (!b) { skippedList.push(source); continue; }
       colliders.push({ id: `col-${source}`, source, shape: 'box', center: b.center, size: b.size, rotationY: b.rotationY });
       obstacles.push({ source, polygon: rectPoly(b.center[0], b.center[2], b.size[0], b.size[2], b.rotationY) });
@@ -166,9 +197,13 @@ export function levelManifest(world) {
       outline = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]; source = 'bounds';
       warnings.push('There is no height grid, so the walkable area is a flat box around everything, with a 5 m margin.');
     }
-    if (hill) warnings.push('The ground has hills or a hill marker. The walkable area is written flat; a real navmesh must be built from the ground mesh in the GLB.');
     const holes = capList(obstacles.map((o) => cw(o.polygon.map((p) => [r4(p[0]), r4(p[1])]))).filter((h) => h.length >= 3), CAPS.holes, 'holes', truncated, warnings);
-    const walkable = [{ id: 'walk-1', source, y, polygon: ccw(outline.map((p) => [r4(p[0]), r4(p[1])])), holes, flat: !hill }];
+    const walkable = [{ id: 'walk-1', source, y, polygon: ccw(outline.map((p) => [r4(p[0]), r4(p[1])])), holes, flat: !hill, agent: { ...AGENT } }];
+    if (terrain) {
+      const o = baseOf(terrain), slope = slopeData(terrain, [o[0], o[2]], holes);
+      if (slope) walkable[0].slope = slope;
+    }
+    if (hill) warnings.push(walkable[0].slope ? `The ground has hills or a hill marker. Walkable triangles are in walkable[0].slope (at most ${walkable[0].slope.maxDegrees} degrees); heights stay in the GLB mesh.` : 'The ground has hills or a hill marker. The walkable area is written flat; a real navmesh must be built from the ground mesh in the GLB.');
 
     // ---- events (route points are already part of their spawn) ----
     let events = [];
