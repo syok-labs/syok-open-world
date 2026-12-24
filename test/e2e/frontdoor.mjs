@@ -84,6 +84,7 @@ const steps = [
     await page.reload({ waitUntil: "load" }); await page.waitForSelector("html[data-door-ready=true]");
     assert.equal(await doorShown(page), false, "stays closed after reload");
     assert.equal(await page.locator("#door-again").isVisible(), true);
+    await page.click('.shell-actions button[aria-label="Project"]');   // updated: with the entry screen closed the editor shell is on and the template button lives in the Project menu, which has to be opened first
     await page.click("#start-template");   // the editor is usable at once
     await page.waitForFunction(() => /./.test(document.getElementById("status").textContent));
     await page.click("#door-again");

@@ -38,6 +38,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node frontdoor.mjs
+      - name: Run editor shell e2e (full-window 3D view, four steps, tool rail, one panel group at a time, prompt box, Project History Share Settings menus, Escape, light theme, 1280x800 and 390x844, no sideways scroll; software GL, no network beyond this site)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node shell.mjs
       - name: Run recorder e2e (Starter shoot, Record, MP4 checks with ffprobe; software GL, no network)
         working-directory: test/e2e
         env:

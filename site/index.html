@@ -12,96 +12,146 @@
 </head>
 <body>
 <header class="top">
-  <span class="brand">Syok Open World</span>
-  <button id="top-tutorial" type="button" aria-haspopup="dialog" title="Start the guided tour of the editor">Tutorial</button>
-  <button id="theme-toggle" type="button" aria-pressed="false" aria-label="Switch between dark and light theme">Light theme</button>
+  <div class="shell-title">
+    <span class="brand">Syok Open World</span>
+    <span id="world-name" class="world-name">Untitled world</span>
+  </div>
+  <nav id="steps" class="steps" aria-label="Editing steps">
+    <button type="button" class="step" data-step="build" aria-controls="side-panel" aria-expanded="false"><span class="step-n" aria-hidden="true">1</span> Build</button>
+    <button type="button" class="step" data-step="edit" aria-controls="side-panel" aria-expanded="false"><span class="step-n" aria-hidden="true">2</span> Edit details</button>
+    <button type="button" class="step" data-step="shoot" aria-controls="side-panel" aria-expanded="false"><span class="step-n" aria-hidden="true">3</span> Shoot</button>
+    <button type="button" class="step" data-step="film" aria-controls="side-panel" aria-expanded="false"><span class="step-n" aria-hidden="true">4</span> Film</button>
+  </nav>
+  <div class="shell-actions" id="shell-actions">
+    <button id="act-project" class="icon-btn" type="button" data-menu="menu-project" aria-haspopup="true" aria-expanded="false" aria-controls="menu-project" aria-label="Project" title="Project: save, load, export, templates"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h6l2 2h10v11H3z"/></svg></button>
+    <button id="act-history" class="icon-btn" type="button" data-menu="menu-history" aria-haspopup="true" aria-expanded="false" aria-controls="menu-history" aria-label="History" title="History: undo and redo"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12a8 8 0 108-8 M4 4v5h5 M12 8v4l3 2"/></svg></button>
+    <button id="act-share" class="icon-btn" type="button" data-menu="menu-share" aria-haspopup="true" aria-expanded="false" aria-controls="menu-share" aria-label="Share" title="Share a link to this world"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V3 M8 7l4-4 4 4 M5 12v8h14v-8"/></svg></button>
+    <button id="act-settings" class="icon-btn" type="button" data-menu="menu-settings" aria-haspopup="true" aria-expanded="false" aria-controls="menu-settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h10 M18 7h2 M4 17h2 M10 17h10 M16 7m-2 0a2 2 0 104 0a2 2 0 10-4 0 M8 17m-2 0a2 2 0 104 0a2 2 0 10-4 0"/></svg></button>
+    <button id="top-tutorial" type="button" aria-haspopup="dialog" title="Start the guided tour of the editor">Tutorial</button>
+    <button id="theme-toggle" type="button" aria-pressed="false" aria-label="Switch between dark and light theme">Light theme</button>
+  </div>
 </header>
 <main class="door">
   <h1>Build a 3D world in your browser</h1>
   <p class="pitch">Start from one of eighteen templates, click an object to move or delete it, then save the project in this browser or export it as a .glb file. Typing or saying a change, such as &ldquo;add a lighthouse&rdquo;, needs a signed-in Syok account; without one, every other editor function still works.</p>
   <section id="front-door" class="front-door" aria-labelledby="door-title" hidden></section>
   <button id="door-again" class="linklike" type="button" hidden>About this page</button>
-  <section id="editor" aria-label="World editor" hidden>
-    <section id="guide" class="guide" aria-labelledby="guide-title" tabindex="-1" hidden>
-      <h2 id="guide-title">Quick tour</h2>
-      <p class="note">The Seaside town is already loaded. These steps tick off by themselves as you do them. No account or key is needed.</p>
-      <ol id="guide-steps"></ol>
-      <p id="guide-summary" class="note"></p>
-      <p class="note">Keys: Ctrl+Z or Cmd+Z undo, Ctrl+Shift+Z or Ctrl+Y redo, Delete removes the selected object, arrow keys move it (hold Shift for bigger steps).</p>
-      <button id="tour-start" type="button" hidden>Take the guided tour</button>
-      <button id="guide-skip" type="button">Skip tour</button>
-    </section>
-    <button id="guide-again" class="linklike" type="button" hidden>Show tour again</button>
-    <p id="guide-live" class="sr-only" role="status" aria-live="polite"></p>
-    <div class="bar"><button id="tour-help" type="button" aria-haspopup="dialog">Help: guided tour</button></div>
-    <div class="bar">
-      <label for="template">Template</label>
-      <select id="template"></select>
-      <button id="start-template" type="button">Start from template</button>
-    </div>
-    <div class="bar">
-      <button id="undo" type="button" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo</button>
-      <button id="redo" type="button" aria-keyshortcuts="Control+Shift+Z Control+Y" disabled>Redo</button>
-      <button id="save" type="button">Save</button>
-      <button id="load" type="button">Load</button>
-      <button id="export" type="button">Export GLB</button>
-      <button id="export-level" type="button" title="A small file for game engines: where characters start, camera views, solid boxes and the walkable area">Export level</button>
-      <button id="export-godot" type="button" title="A second GLB for Godot: solid shapes get the -col name ending and a -navmesh shape is added, so Godot builds collisions and a navigation mesh on import. The normal Export GLB is not changed">Export for Godot</button>
-    </div>
-    <div class="bar" role="group" aria-label="Record a clip of the shoot">
-      <button id="starter-shoot" type="button">Starter 3-camera shoot</button>
-      <button id="record" type="button">Record</button>
-      <button id="record-frames" type="button" hidden>Download PNG frames</button>
-      <progress id="record-progress" max="100" value="0" hidden></progress>
-      <span id="record-status" class="note" role="status" aria-live="polite"></span>
-    </div>
-    <form id="nl-form" class="bar" role="group" aria-label="Change the world with words" autocomplete="off">
-      <label for="nl-input">Say what to change</label>
-      <input id="nl-input" type="text" maxlength="500" placeholder="For example: add a lighthouse on the left">
-      <button id="nl-build" type="submit">Build</button>
-      <button id="nl-mic" type="button" hidden aria-label="Speak instead of typing">Mic</button>
-    </form>
-    <div id="nl-clarify" class="bar" role="group" aria-label="One quick question" hidden>
-      <span id="nl-clarify-question" class="note" role="status" aria-live="polite"></span>
-      <span id="nl-clarify-choices" class="bar"></span>
-      <button id="nl-clarify-skip" type="button">Skip, send as typed</button>
-    </div>
-    <p id="nl-status" class="note" role="status" aria-live="polite"></p>
+  <section id="editor" class="shell" aria-label="World editor" hidden>
     <div id="viewport" class="viewport" role="img" aria-label="3D view of the world. Drag to look around, scroll to zoom, click an object to select it."></div>
-    <div class="bar">
-      <span id="selection" class="note">Nothing selected. Click an object.</span>
+    <div class="bar help-wrap"><button id="tour-help" type="button" aria-haspopup="dialog">Help: guided tour</button></div>
+    <div id="menu-project" class="shell-menu" role="group" aria-label="Project">
+      <div class="bar">
+        <label for="template">Template</label>
+        <select id="template"></select>
+        <button id="start-template" type="button">Start from template</button>
+      </div>
+      <div class="bar">
+        <button id="save" type="button">Save</button>
+        <button id="load" type="button">Load</button>
+        <button id="export" type="button">Export GLB</button>
+        <button id="export-level" type="button" title="A small file for game engines: where characters start, camera views, solid boxes and the walkable area">Export level</button>
+        <button id="export-godot" type="button" title="A second GLB for Godot: solid shapes get the -col name ending and a -navmesh shape is added, so Godot builds collisions and a navigation mesh on import. The normal Export GLB is not changed">Export for Godot</button>
+      </div>
     </div>
-    <div class="bar" role="group" aria-label="Move the selected object">
-      <button type="button" data-move="-1,0" disabled>Move left</button>
-      <button type="button" data-move="1,0" disabled>Move right</button>
-      <button type="button" data-move="0,-1" disabled>Move back</button>
-      <button type="button" data-move="0,1" disabled>Move forward</button>
-      <button id="delete" type="button" aria-keyshortcuts="Delete" disabled>Delete selected</button>
+    <div id="menu-history" class="shell-menu" role="group" aria-label="History">
+      <div class="bar">
+        <button id="undo" type="button" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo</button>
+        <button id="redo" type="button" aria-keyshortcuts="Control+Shift+Z Control+Y" disabled>Redo</button>
+      </div>
     </div>
-    <div id="panels" class="panels"></div>
-    <div id="shoot-panel" class="panels"></div>
-    <div id="film-panel" class="panels"></div>
-    <div id="sound-panel" class="panels"></div>
-    <div id="interiors-panel" class="panels"></div>
-    <div id="captured-panel" class="panels"></div>
-    <div id="bible-panel" class="panels"></div>
-    <div id="edit-export" class="panels"></div>
-    <div id="share-panel" class="panels"></div>
-    <div id="area-panel" class="panels"></div>
-    <div id="versions-panel" class="panels"></div>
-    <div id="library-panel" class="panels"></div>
-    <details id="settings-wrap" class="panels"><summary>Settings</summary><div id="settings-panel"></div></details>
-    <p id="status" class="note" role="status" aria-live="polite"></p>
-    <div id="city-box" class="city-box">
-      <label for="city-input">Jump to a city</label>
-      <input id="city-input" type="text" role="combobox" aria-expanded="false" aria-controls="city-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a city name">
-      <ul id="city-list" role="listbox" aria-label="Matching cities" hidden></ul>
-      <p id="city-status" class="note" role="status" aria-live="polite"></p>
-      <p class="note city-credit">City data: GeoNames, CC BY 4.0</p>
+    <div id="menu-share" class="shell-menu" role="group" aria-label="Share">
+      <div id="share-panel" class="panels"></div>
+    </div>
+    <div id="menu-settings" class="shell-menu" role="group" aria-label="Settings">
+      <p id="account-note" class="note"></p>
+      <details id="settings-wrap" class="panels"><summary>Settings</summary><div id="settings-panel"></div></details>
+      <p class="note shell-source"><a href="https://github.com/syok-labs/syok-open-world">Source on GitHub</a> &middot; Licensed under Apache-2.0</p>
+    </div>
+    <div id="menu-more" class="shell-menu shell-only" role="group" aria-label="More panels"></div>
+    <nav id="rail" class="rail shell-only" aria-label="Tools"></nav>
+    <aside id="side-panel" class="side-panel" aria-labelledby="side-title">
+      <div class="side-head">
+        <h2 id="side-title" class="side-title" tabindex="-1">Build</h2>
+        <button id="side-close" class="icon-btn" type="button" aria-label="Close panel" title="Close panel (Escape)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div class="side-body">
+        <div id="group-build" class="group" data-group="build">
+          <section id="guide" class="guide" aria-labelledby="guide-title" tabindex="-1" hidden>
+            <h2 id="guide-title">Quick tour</h2>
+            <p class="note">The Seaside town is already loaded. These steps tick off by themselves as you do them. No account or key is needed.</p>
+            <ol id="guide-steps"></ol>
+            <p id="guide-summary" class="note"></p>
+            <p class="note">Keys: Ctrl+Z or Cmd+Z undo, Ctrl+Shift+Z or Ctrl+Y redo, Delete removes the selected object, arrow keys move it (hold Shift for bigger steps).</p>
+            <button id="tour-start" type="button" hidden>Take the guided tour</button>
+            <button id="guide-skip" type="button">Skip tour</button>
+          </section>
+          <button id="guide-again" class="linklike" type="button" hidden>Show tour again</button>
+          <p id="guide-live" class="sr-only" role="status" aria-live="polite"></p>
+          <div id="panels" class="panels"></div>
+          <div id="area-panel" class="panels"></div>
+          <div id="city-box" class="city-box">
+            <label for="city-input">Jump to a city</label>
+            <input id="city-input" type="text" role="combobox" aria-expanded="false" aria-controls="city-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a city name">
+            <ul id="city-list" role="listbox" aria-label="Matching cities" hidden></ul>
+            <p id="city-status" class="note" role="status" aria-live="polite"></p>
+            <p class="note city-credit">City data: GeoNames, CC BY 4.0</p>
+          </div>
+          <div id="interiors-panel" class="panels"></div>
+          <div id="captured-panel" class="panels"></div>
+          <div id="bible-panel" class="panels"></div>
+        </div>
+        <div id="group-edit" class="group" data-group="edit">
+          <div id="edit-tools">
+            <div class="bar">
+              <span id="selection" class="note">Nothing selected. Click an object.</span>
+            </div>
+            <div class="bar" role="group" aria-label="Move the selected object">
+              <button type="button" data-move="-1,0" disabled>Move left</button>
+              <button type="button" data-move="1,0" disabled>Move right</button>
+              <button type="button" data-move="0,-1" disabled>Move back</button>
+              <button type="button" data-move="0,1" disabled>Move forward</button>
+              <button id="delete" type="button" aria-keyshortcuts="Delete" disabled>Delete selected</button>
+            </div>
+          </div>
+          <div id="edit-export" class="panels"></div>
+          <div id="versions-panel" class="panels"></div>
+        </div>
+        <div id="group-shoot" class="group" data-group="shoot">
+          <div id="record-bar" class="bar" role="group" aria-label="Record a clip of the shoot">
+            <button id="starter-shoot" type="button">Starter 3-camera shoot</button>
+            <button id="record" type="button">Record</button>
+            <button id="record-frames" type="button" hidden>Download PNG frames</button>
+            <progress id="record-progress" max="100" value="0" hidden></progress>
+            <span id="record-status" class="note" role="status" aria-live="polite"></span>
+          </div>
+          <div id="shoot-panel" class="panels"></div>
+        </div>
+        <div id="group-film" class="group" data-group="film">
+          <div id="film-panel" class="panels"></div>
+          <div id="sound-panel" class="panels"></div>
+          <div id="library-panel" class="panels"></div>
+        </div>
+      </div>
+    </aside>
+    <div id="prompt-dock" class="prompt-dock">
+      <div id="status-card" class="status-card">
+        <div id="nl-clarify" class="bar" role="group" aria-label="One quick question" hidden>
+          <span id="nl-clarify-question" class="note" role="status" aria-live="polite"></span>
+          <span id="nl-clarify-choices" class="bar"></span>
+          <button id="nl-clarify-skip" type="button">Skip, send as typed</button>
+        </div>
+        <p id="nl-status" class="note" role="status" aria-live="polite"></p>
+        <p id="status" class="note" role="status" aria-live="polite"></p>
+      </div>
+      <form id="nl-form" class="bar" role="group" aria-label="Change the world with words" autocomplete="off">
+        <label for="nl-input">Say what to change</label>
+        <input id="nl-input" type="text" maxlength="500" placeholder="For example: add a lighthouse on the left">
+        <button id="nl-build" type="submit">Build</button>
+        <button id="nl-mic" type="button" hidden aria-label="Speak instead of typing">Mic</button>
+      </form>
     </div>
   </section>
   <noscript><p class="note">The editor needs JavaScript.</p></noscript>
-  <p id="account-note" class="note"></p>
 </main>
 <footer class="foot">
   <a href="https://github.com/syok-labs/syok-open-world">Source on GitHub</a>
