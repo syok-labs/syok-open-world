@@ -25,6 +25,7 @@ const steps = [
     await page.click('#sidebar a[data-route="library"]');
     await page.waitForSelector("#route-library:not([hidden])");
     assert.equal(await text(page, "#route-library h1"), "Library");
+    assert.equal(await page.evaluate(() => { const s = document.querySelector("#crumb-tool span"); return s.scrollWidth <= s.clientWidth; }), true, "the page name in the top bar is not cut");
     assert.equal(await page.getAttribute("#library-tab-outputs", "aria-pressed"), "true");
     await page.waitForFunction(() => /Nothing here yet/.test(document.getElementById("library-list").textContent));
     assert.equal(await page.isVisible("#library-title"), false, "the Add form is closed at first");
