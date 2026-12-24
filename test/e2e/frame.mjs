@@ -56,6 +56,10 @@ const steps = [
     await page.locator('#menu-account a[href="#/settings"]').click();
     await page.waitForFunction(() => document.documentElement.dataset.route === "settings");
     assert.match(await text(page, ".crumbs"), /Personal workspace ?\/ ?Settings/);
+    /* updated: the Settings page is now split into sections (#/settings/<section>, Profile first), so the settings panel shows under Advanced settings and not on the first view */
+    assert.equal(await shown(page, "#settings-wrap"), false);
+    await page.locator('#route-settings a[data-section="advanced"]').click();
+    await page.waitForSelector("#settings-wrap", { state: "visible" });
     assert.equal(await shown(page, "#settings-wrap"), true);
     assert.equal(await shown(page, "#library-panel"), false);
     await page.evaluate(() => { location.hash = "#/no-such-page"; });
