@@ -107,3 +107,61 @@ One call, 5-second white-box clip at 480P with `wan3.0-video`: billed 10 s (5 in
 
 - 30 Dec 2026: VACE and the other models stop taking **new purchases** (READ). Existing users of the free 50 s quota should check whether it still works after this date.
 - 1 Mar 2027 (UTC+8): VACE, HappyHorse, Wan 2.7 edit go offline (READ; date can move).
+
+## 7. LTX, the optional engine (Phase 8): licence verdict and what is built
+
+Written 24 Dec 2026. **Nothing was run on a GPU, and no key or account was used.** Everything marked READ was read in the primary files below on that day. Quotes are short on purpose; the licence text itself is the only thing that binds anyone.
+
+### 7a. Licence verdict
+
+**Verdict: LTX does not block commercial use for a small owner, and does not block this repository, because the weights are never bundled or redistributed here. It is NOT open source in the weights, so it stays outside `policy/approved.json` and optional. Whether it is free for the owner depends on a revenue test that nobody has checked.**
+
+| Part | Licence | Evidence (READ) |
+|---|---|---|
+| LTX-2 code (the repository, including the inference pipelines) | **Apache-2.0** | Repository file `LICENSE` is the Apache 2.0 text. README: "The code in this repository is open source under the Apache License 2.0". Licence 1.12 and 2.3 name this "Apache Code" and say the agreement does not govern it. |
+| LTX-2.5 weights (transformer, VAEs, text encoder, upscalers) | **LTX-2.x Community License Agreement**, dated 11 Aug 2026, "As amended: November 11, 2026" | Repository file `LICENSE-2_x`; the Hugging Face model card for `Lightricks/LTX-2.5` names it and links to that file. The README table lists LTX-2.5 under it and LTX-2.3 under the older "LTX-2 Community License" (`LICENSE-2`, dated 5 Jan 2026, same US$10M test). |
+| Older LTX-Video v0.9.x | code Apache-2.0 (file `LICENSE` of that repository) | **Weights licence NOT verified.** The README's news line says only "New license for commercial use (OpenRail-M)". This builder does not target v0.9.x. |
+
+What the weights licence says (LTX-2.x Community License, READ in full):
+
+1. **Grant, section 2.1:** a royalty-free licence to use, copy, host and modify "for any purpose, subject to the restrictions set forth in Attachment A". **The revenue threshold:** entities "with annual revenues of at least $10,000,000" must obtain a paid Commercial Use Agreement for any use that is not solely non-commercial. Section 1.6 counts "subsidiaries, affiliates, and other companies under common Control" together when testing the threshold. Contact in the text: licensing@ltx.io. The model card says the same in its own words: no cost under US$10M, a paid agreement over it.
+2. **Non-commercial carve-out, section 2.2:** a company over the threshold may still test, evaluate or research in a non-production setting, as long as it receives no payment from the use. Anything revenue-generating or facing end users is not covered.
+3. **Hosting and redistribution, section 3:** you "may host for third parties remote access purposes" and may copy and distribute the weights, but only with a complete copy of the agreement, Attachment A passed down in your own terms, and notices kept; derivatives must stay under this same agreement. So the weights cannot be redistributed under Apache-2.0 or any more open licence. **This repository does not distribute them**: the deploy example downloads them from Hugging Face into the owner's own cloud account, after the owner accepts the terms there (the weights are gated).
+4. **Output, section 5:** the licensor "claims no rights in the Output you generate"; the owner is accountable for inputs and for what is made and how it is used.
+5. **Section 6 (new in 2026):** the owner must keep any safety, watermark, provenance or "latent disclosure" feature in place and is responsible for AI-labelling laws that apply to them (the text names the EU AI Act and the California AI Transparency Act). Removing such a feature lets the licensor revoke the licence. **The example script adds no flag that turns anything off; do not add one.**
+6. **Attachment A (use list):** includes no impersonation without consent (deepfakes), saying content is machine generated where it is shown, no military use, and item 20: no use in a product "that directly competes with Licensor's commercial products". Item 18 (not training other models) applies to commercial use. A video tool that sells LTX output as a rival to Lightricks' own video products could fall under item 20: **not assessed.**
+7. Termination: automatic on material breach, including unauthorised commercial use by an entity over the threshold; governing law New York, ICC arbitration (sections 12 to 14).
+
+How this fits the project's rules:
+
+- Decision 6 (LTX optional, never bundled) is kept: the repository has no weights, the engine is off by default, and `policy/approved.json` still does not list the LTX-2.x licence. The licence gate is unchanged and still passes.
+- Commercial use by Syok's owner: allowed **if** the owner and everything under common control have annual revenue under US$10M. **Not verified**, and not for this document to decide. If the owner is at or over the line, they need Lightricks' paid agreement before using the output commercially.
+
+### 7b. Not verified (so nobody relies on it)
+
+- The owner's revenue position against the US$10M test, and whether affiliates change it.
+- Whether the Gemma 4 text encoder inside the LTX-2.5 files has its own terms. The README says for LTX-2.3 that the Gemma encoder "stays under Google's license"; for 2.5 it says only that it is bundled.
+- The weights licence of old LTX-Video v0.9.x (not used).
+- Whether item 20 of Attachment A affects a Syok feature that offers LTX output to other people. As built, the engine is for the owner's own endpoint and this page sends nothing.
+- That Hugging Face's gate text matches the licence file word for word (the card was read through a summariser, the licence files were read directly).
+- Every number below that is not READ in a file: GPU seconds per clip, cold start, the smallest GPU that works, whether the Modal example installs or runs.
+
+### 7c. What was built (no GPU, no key)
+
+| Piece | Where | Notes |
+|---|---|---|
+| Engine entry `ltx` | `src/ltx.mjs` (`LTX_ENGINE`), reached through `src/film.mjs` | Not in `ENGINES` or `ENGINE_IDS` (those are unchanged). `availableEngineIds()` adds it only while the owner has switched it on. A shot cannot be given the engine while it is off; a stored shot that used it is not restored while it is off. |
+| On / off | Settings > Advanced: tick "Turn on the optional LTX video engine", tick the existing risk box, Apply | Saved as `ltxOn: true` next to the existing settings; written only when on, so a saved text from before is unchanged. Needs a Cloud GPU endpoint named `LTX` (a shortcut button fills the name); the existing address checks apply (https, no login, no `?` part). No key is asked for or held. |
+| States | `ltxStatus` | `off` (not in the Film list) / `no_endpoint` (listed, send off, says what is missing) / `ready` (listed, request shown, **send still off**). |
+| Sending | **not built** | The page's content rules (connect-src) allow only the Syok router, `workers.dev` and the map hosts, not an owner's Modal address, and nothing was added. "Send to engine" for LTX is always off, with the reason in words. Zero network requests are made by any LTX code. |
+| Request builder | `buildLtxJob` in `src/ltx.mjs` | Pure. Body: `pipeline`, `prompt`, `width`, `height`, `num_frames`, `frame_rate`, `seed`. Refuses anything outside the limits below with a plain sentence. Text only: the whitebox clip, depth pass and look picture are not part of it, so this engine does not keep the layout of a shot. |
+| Cost | `ltxEstimate`, and the Film estimate line | Always labelled "estimate, not measured", and the number is **unknown**: GPU seconds per clip second were never measured. The only price READ is the GPU's own (Modal pricing page, 23 Dec 2026: H100 US$0.001192 a second, A100 80 GB US$0.000747, L40S US$0.000553; Starter plan US$30 of monthly credit). |
+| Deploy example | `deploy/modal-ltx/app.py`, `README.md` | **Untested, marked so in both files.** Uses Modal's proxy auth tokens and a Modal Secret for the Hugging Face token; no key in the repository. A test compares its limits with `src/ltx.mjs`. |
+
+**Limits and where each was READ** (all in `src/ltx.mjs`, constants named `LTX_*`):
+
+- Size must be a multiple of **64** for the distilled pipeline (LTX-2 `ltx_pipelines/utils/helpers.py`, `assert_resolution`: two-stage needs 64, one-stage 32; `distilled.py` asserts the two-stage rule). The command-line help and the model card say 32: that is the one-stage rule, and the stricter code rule is used. Our own caps: 256 to 1920 wide, 256 to 1088 high.
+- **540p default is 960 by 512, not 960 by 544.** 540 is not a multiple of 64 and neither is 544. Film's existing draft size 960 by 544 is valid only for a one-stage run, which this builder does not offer (the README's one-stage advice is unproven here). The enlarged size 1920 by 1088 is valid.
+- Frames: `8 x k + 1` (`snap_frames_to_grid`; model card `num_frames % 8 == 1`). Our cap is **121 frames, 5 s at 24 fps**, because 121 is the only length the documents show; **no maximum is stated** in the files I read, so this is our own conservative cap.
+- Frame rate 24 (the documented examples); prompt at most 200 words (README: "Keep within 200 words"; the 2000-character cap is ours); seed 0 to 2147483647 (ours).
+- Weights: about 66 GiB for the five files the README Quick Start downloads; no VRAM figure is stated anywhere I read.

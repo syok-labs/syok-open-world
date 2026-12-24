@@ -6,7 +6,7 @@
 // VALUES from common camera practice: tighten them, never loosen them to make a shot pass. They were measured on shoots built from all 14 templates, with sensible and with deliberately
 // bad shots (docs/threshold-measurements.md, pinned by test/threshold-measurements.test.mjs): every number was kept; only HOW the subject is tested for being in frame changed (see BODY_POINTS).
 import { sampleCamera } from './shoot.mjs';
-import { ENGINES, DEFAULT_ENGINE } from './film.mjs';
+import { ENGINES, DEFAULT_ENGINE, engineInfo } from './film.mjs';
 import { buildingsOf, pointInBuilding, segmentCrossesWall, project, SUBJECT_HEIGHT, BODY_POINTS } from './shotcheck.mjs';
 import { buildKind } from './kinds.mjs';
 import { FURNITURE_KINDS } from './interiors.mjs';
@@ -77,7 +77,7 @@ export function runShotChecks({ world, shot, engine, limits = {}, maxClipSeconds
   const cam = shot && cameraOf(world, shot.cameraId);
   if (!cam) return [res('camera_inside_solid', false, 'This shot has no camera in the world any more, so it cannot be checked. Pick another shot.', 'block')];
   if (!Number.isFinite(shot.start) || !Number.isFinite(shot.end) || !(shot.end > shot.start)) return [res('shot_length', false, 'This shot has no usable start and end time, so it cannot be checked.', 'block')];
-  const eng = ENGINES[engine ?? shot.engine ?? DEFAULT_ENGINE] ?? ENGINES[DEFAULT_ENGINE];
+  const eng = engineInfo(engine ?? shot.engine ?? DEFAULT_ENGINE) ?? ENGINES[DEFAULT_ENGINE];
   let S;
   try {
     S = timesOf(shot.start, shot.end).map((t) => ({ t, cam, sensorHeight: cam.sensorWidth / cam.aspect, ...sampleCamera(cam, t) }));
