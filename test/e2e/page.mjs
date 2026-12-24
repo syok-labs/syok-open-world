@@ -10,7 +10,9 @@ export const OUT = path.join(here, "out");
 // steps: [{name, run: async ({page, url, assert, responses}) => void}]
 // beforeGoto(page, srv): runs before the page is opened (to set up request interception).
 // expectedFailures: [regex] for problems a test provokes on purpose (a console error, a failed or non-2xx request). Each must appear at least
-// once, only matching messages are let through, and every other problem is still a failure.
+// once, only matching messages are let through, and every other problem is still a failure. An entry may also be { re, browser: "chromium" | "firefox", optional: true }: the
+// wording of a console message belongs to one engine, so an entry for the other engine is not expected to appear (nothing else about it changes, and Chrome, the CI
+// browser, still needs every one of its own entries to appear). optional: true lets the message pass but does not require it (Firefox does not always deliver one message of this kind; the step that provokes it still checks the behaviour itself).
 export async function runPage(steps = [], { path: pagePath = "", screenshot = "page.png", root, initScript, timeout, beforeGoto, expectedFailures = [] } = {}) {
   fs.mkdirSync(OUT, { recursive: true });
   const srv = await startServer(root);
@@ -27,7 +29,9 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
     if (timeout) page.setDefaultTimeout(timeout);
     if (initScript) await page.addInitScript(initScript);
     const seen = new Set();
-    const problem = (msg) => { const k = expectedFailures.findIndex(re => re.test(msg)); if (k >= 0) seen.add(k); else failures.push(msg); };
+    const engine = process.env.BROWSER === "firefox" ? "firefox" : "chromium";
+    const expectedRe = expectedFailures.map(e => e instanceof RegExp ? e : e.re), expectedHere = expectedFailures.map(e => e instanceof RegExp || !e.browser || e.browser === engine), expectedNeeded = expectedFailures.map((e, i) => expectedHere[i] && (e instanceof RegExp || e.optional !== true));
+    const problem = (msg) => { const k = expectedRe.findIndex((re, i) => expectedHere[i] && re.test(msg)); if (k >= 0) seen.add(k); else failures.push(msg); };
     page.on("console", m => { if (m.type() === "error") problem(`console error: ${m.text()}`); });
     page.on("pageerror", e => failures.push(`page error: ${e.message}`));
     page.on("requestfailed", r => problem(`request failed: ${r.url()} (${r.failure()?.errorText})`));
@@ -38,7 +42,7 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
       try { await s.run({ page, url: srv.url, assert, responses, root: srv.root }); console.log(`ok   ${s.name}`); }
       catch (e) { failures.push(`step "${s.name}": ${e.message}`); console.log(`FAIL ${s.name}`); }
     }
-    expectedFailures.forEach((re, k) => { if (!seen.has(k)) failures.push(`expected problem never appeared: ${re}`); });
+    expectedRe.forEach((re, k) => { if (expectedNeeded[k] && !seen.has(k)) failures.push(`expected problem never appeared: ${re}`); });
     await page.screenshot({ path: path.join(OUT, screenshot), fullPage: true });
   } catch (e) { failures.push(`harness: ${e.message}`); }
   finally { if (browser) await browser.close(); await srv.close(); }

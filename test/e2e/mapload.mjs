@@ -245,10 +245,12 @@ const steps = [
 await main(steps, {
   screenshot: "mapload.png", beforeGoto, timeout: 60000,
   expectedFailures: [
-    /HTTP 404: https:\/\/tiles\.mapterhorn\.com\/12\/3204\/2012\.webp/, /console error: Failed to load resource: the server responded with a status of 404/,
-    /HTTP 500: https:\/\/elevation-tiles-prod\.s3\.amazonaws\.com\//, /HTTP 500: https:\/\/tiles\.openfreemap\.org\//, /console error: Failed to load resource: the server responded with a status of 500/,
-    /console error: Connecting to 'https:\/\/example\.com\/' violates the following Content Security Policy directive: "connect-src 'self' /, /console error: Fetch API cannot load https:\/\/example\.com\/\. Refused to connect because it violates/,
-    /request failed: https:\/\/(tiles\.openfreemap\.org|tiles\.mapterhorn\.com|elevation-tiles-prod\.s3\.amazonaws\.com)\/.*net::ERR_ABORTED/, // the loader stops reading an answer it has refused
-    /request failed: https:\/\/tiles\.openfreemap\.org\/.*net::ERR_FAILED/, /console error: Failed to load resource: net::ERR_FAILED/,                                                                  // the redirect it will not follow
+    // Wording of console messages differs by engine: the entries marked chromium are Chrome's words and are not expected in Firefox; the firefox entry is Firefox's words for the same blocked request.
+    /HTTP 404: https:\/\/tiles\.mapterhorn\.com\/12\/3204\/2012\.webp/, { browser: "chromium", re: /console error: Failed to load resource: the server responded with a status of 404/ },
+    /HTTP 500: https:\/\/elevation-tiles-prod\.s3\.amazonaws\.com\//, /HTTP 500: https:\/\/tiles\.openfreemap\.org\//, { browser: "chromium", re: /console error: Failed to load resource: the server responded with a status of 500/ },
+    { browser: "chromium", re: /console error: Connecting to 'https:\/\/example\.com\/' violates the following Content Security Policy directive: "connect-src 'self' / }, { browser: "chromium", re: /console error: Fetch API cannot load https:\/\/example\.com\/\. Refused to connect because it violates/ },
+    { browser: "firefox", optional: true, re: /console error: .*Content-Security-Policy: The page.s settings blocked the loading of a resource \(connect-src\) at https:\/\/example\.com\/ because it violates the following directive: .connect-src 'self' / },
+    { browser: "chromium", re: /request failed: https:\/\/(tiles\.openfreemap\.org|tiles\.mapterhorn\.com|elevation-tiles-prod\.s3\.amazonaws\.com)\/.*net::ERR_ABORTED/ }, // the loader stops reading an answer it has refused
+    { browser: "chromium", re: /request failed: https:\/\/tiles\.openfreemap\.org\/.*net::ERR_FAILED/ }, { browser: "chromium", re: /console error: Failed to load resource: net::ERR_FAILED/ },                                  // the redirect it will not follow
   ],
 });

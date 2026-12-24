@@ -394,3 +394,24 @@ Limits now: the loudest point (peak) at or under -60 dBFS, or the average level 
 | room tone only, white noise at -65 dB | -58.9 | -70.9 | warns: silent |
 | room tone only, white noise at -80 dB | -74.3 | -85.3 | warns: silent |
 | silent AAC track (anullsrc) | -120.0 | -120.0 | warns: silent |
+
+### Frozen: tiny or faint mover, re-measured 24 Dec 2026 (no code changed)
+
+Why again: the "later" list asked whether the candidate in the section above (16 by 16 blocks at limit 3.0) is justified. The decision rule written there was: change it only if a real video model's clip shows a thing this small being missed, and only after the candidate is re-checked on held clips with noise 5 to 10 at crf 23 to 35. No real model clip exists here, so the trigger is **not met** and `FROZEN_LOCAL_DIFF` (1.5) and `FROZEN_GRID` (8) stay. What was done is the second half: a wider held-clip check, and a repeat of the mover table to see that the numbers reproduce.
+
+Method (the same as above, on this branch's `src/clipcheck.mjs` and `test/helpers/clips.mjs`; the helper scripts were throwaway and are not committed): the four held scenes (textured, flat, bright, dark) at 480 by 272, 24 fps, 3 s, H.264, with ffmpeg temporal noise of 0, 2, 4, 6, 8, 10 and 14 levels and crf 18, 23, 28, 33 and 38 (140 clips). Only clips whose every pair has a mean change of 0.5 or less can be changed by the block rule, and 103 of the 140 are such clips; those 103 are the held set. "Loses Fix first" = one or more of its 7 pairs is over the limit (it would warn instead of block); "slips through" = 4 or more pairs over (the check would say not frozen).
+
+| grid and limit | held clips losing Fix first (of 103) | slipping through as moving (of 103) | most pairs over in one clip |
+|---|---|---|---|
+| 8 by 8 at 1.5 (the current method) | 2 | 0 | 2 |
+| 16 by 16 at 1.5 | 7 | 0 | 3 |
+| 16 by 16 at 2.0 | 3 | 0 | 2 |
+| 16 by 16 at 2.5 | 3 | 0 | 2 |
+| **16 by 16 at 3.0 (the candidate)** | **1** | 0 | 1 |
+| 16 by 16 at 3.5 | 0 | 0 | 0 |
+| 32 by 32 at 3.0 | 8 | 0 | 3 |
+
+Mover table repeated (fast 30 px/s and slow 10 px/s movers, 0.03% to 0.5% of the picture, +10 to +80 levels, 72 frames, crf 23): every cell I compared with the table above came out the same (for example 8 by 8 at 1.5: 0.1% at +20 is 4/7, 0.05% at +30 is 4/7, 0.03% at +80 is 5/7; 16 by 16 at 3.0: 0.1% at +20 is 7/7, 0.05% at +30 is 7/7, 0.03% at +30 is 4/7). The gain of the candidate over the current method is still about one step in contrast and about two in area, and still needs more than +10 levels for anything under 0.5% of the picture.
+
+What this adds: on a wider held set the candidate loses Fix first in 1 of 103 clips and the current method in 2 of 103, and neither lets any held clip through. So the candidate is not worse on synthetic held clips. That is still too little to move a pinned limit: one clip decides the difference, all clips are synthetic textured scenes, and nothing here tests a real model's slow shimmer or lighting drift. **Decision: no change.** If a real model clip with a small mover is missed, start from 16 by 16 at 3.0 and repeat this table with that clip in it.
+
