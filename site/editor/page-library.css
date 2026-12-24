@@ -1,1 +1,56 @@
-/* Styles of the Library page. Every rule is scoped under #route-library. */
+/* library page, scoped to its own route section */
+#route-library .ws-head{margin:0 0 20px}
+#route-library h1{font:600 30px/1.3 var(--font-head);margin:0 0 8px;color:var(--fg)}
+#route-library h2{font:600 21px/1.35 var(--font-head);margin:28px 0 12px;color:var(--fg)}
+#route-library .ws-sub{color:var(--muted);font-size:15px;margin:0}
+#route-library a{color:var(--accent-text);font-weight:500}
+#route-library .ws-bar,#route-library .lib-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#route-library .ws-space,#route-library .lib-space{flex:1}
+#route-library select,#route-library input[type="text"],#route-library input[type="search"],#route-library textarea{font:inherit;font-size:14px;color:var(--fg);background:var(--surface);border:1px solid var(--line-2);border-radius:9px;padding:6px 11px;max-width:100%}
+#route-library button,#route-library .ws-btn{font:inherit;font-size:14px;color:var(--fg);background:var(--surface);border:1px solid var(--line-2);border-radius:10px;padding:7px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+#route-library button:disabled{color:var(--faint);cursor:default}
+#route-library :is(button,a,select,input,textarea,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#route-library .ws-seg{display:inline-flex;background:var(--hover);border-radius:10px;padding:3px}
+#route-library .ws-seg button{border:0;background:transparent;color:var(--muted);font-weight:500;border-radius:8px;padding:6px 14px}
+#route-library .ws-seg button[aria-pressed="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(20,20,19,.13)}
+#route-library .ws-table{border:1px solid var(--line);border-radius:12px;overflow-x:auto;margin-top:18px}
+#route-library table{width:100%;border-collapse:collapse;font-size:14px}
+#route-library th{text-align:left;color:var(--muted);font-weight:500;background:var(--bg);padding:10px 16px}
+#route-library td{padding:11px 16px;border-top:1px solid var(--line);color:var(--fg)}
+#route-library .ws-task{font-weight:600}
+#route-library .ws-mono{font-family:var(--font-mono);font-size:13px;color:var(--muted)}
+#route-library .ws-pill{display:inline-block;background:var(--tile-2);color:var(--muted);border-radius:6px;padding:2px 8px;font-size:12px}
+#route-library .ws-pill.ok{background:var(--ok-bg);color:var(--ok)}
+#route-library .ws-pill.bad{background:var(--bad-bg);color:var(--bad)}
+#route-library .ws-pill.wait{background:var(--warn-bg);color:var(--warn)}
+#route-library .ws-empty,#route-library .ws-note{color:var(--muted);margin:10px 0}
+#route-library [hidden]{display:none!important}
+#route-library .lib-bar{margin-bottom:18px}
+#route-library .lib-bar input[type="search"]{width:130px}
+#route-library .lib-add{position:relative}
+#route-library .lib-add>summary{list-style:none;cursor:pointer;border:1px solid var(--line-2);border-radius:10px;padding:6px 16px;background:var(--surface)}
+#route-library .lib-add>summary::-webkit-details-marker{display:none}
+#route-library .lib-add[open]{order:9;flex-basis:100%}
+#route-library .lib-add[open]>summary{display:inline-block;margin-bottom:8px}
+#route-library .lib-pop{max-width:900px;border:1px solid var(--line);border-radius:14px;padding:14px}
+#route-library .lib-pop label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+#route-library .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:8px 0;justify-content:flex-start}
+#route-library .note{color:var(--muted);font-size:13px;margin:0 0 8px}
+#route-library #library-status:empty{display:none}
+#route-library #library-restore-confirm{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border:1px solid var(--warn);background:var(--warn-bg);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+#route-library .lib-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;list-style:none;padding:0;margin:0}
+#route-library .lib-empty{grid-column:1/-1;color:var(--muted)}
+#route-library .lib-tile{min-width:0;overflow-wrap:anywhere}
+#route-library .lib-thumb{position:relative;height:180px;border-radius:12px;background:var(--tile);display:grid;place-items:center;color:var(--faint);margin-bottom:8px}
+#route-library .lib-thumb>svg{width:40px;height:40px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#route-library .lib-acts{position:absolute;left:8px;right:8px;bottom:8px;display:flex;flex-wrap:wrap;gap:2px;justify-content:center;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px;box-shadow:0 2px 10px rgba(20,20,19,.10);opacity:0}
+#route-library .lib-tile:hover .lib-acts,#route-library .lib-tile:focus-within .lib-acts{opacity:1}
+#route-library .lib-acts button{border:0;background:transparent;border-radius:8px;padding:3px 6px;font-size:13px}
+#route-library .lib-acts .lib-star{font-size:16px;padding:2px 3px}
+#route-library .lib-star[aria-pressed="true"]{color:var(--accent)}
+#route-library .lib-name{font-weight:600}
+#route-library .lib-kind{font-size:0}
+#route-library .lib-where,#route-library .lib-age,#route-library .lib-note{color:var(--muted);font-weight:400;font-size:12px}
+@media (hover:none){#route-library .lib-acts{opacity:1}}
+@media (max-width:1100px){#route-library .lib-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:820px){#route-library .lib-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

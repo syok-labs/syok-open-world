@@ -30,6 +30,7 @@ import { createVoice } from './src/voice.mjs';
 import { createNlController } from './src/editor/ui-nl.mjs';
 import { mountClarify } from './clarify-panel.js';
 import { localStorageAdapter, memoryAdapter } from './src/storage.mjs';
+import { startTemplate } from './src/workspace.mjs';
 import { mountSharePanel } from './share-panel.js';
 import { mountShell } from './shell.js';
 import { mountFrame } from './frame.js';
@@ -43,7 +44,10 @@ let adapter, storageNote = '';
 try { adapter = localStorageAdapter(window.localStorage); window.localStorage.getItem('syok-open-world:probe'); }
 catch (e) { adapter = memoryAdapter(); storageNote = ' Saving to this browser is blocked here, so saves last only until you close the page.'; }
 
-const app = createEditorApp({ adapter, template: DEFAULT_TEMPLATE });
+/* Settings > General can name the template this page starts from; an unknown or unreadable value means the usual one. */
+let chosen = null;
+try { chosen = adapter.get('settings:template'); } catch (e) { chosen = null; }
+const app = createEditorApp({ adapter, template: startTemplate(chosen, templateChoices().map((t) => t.id), DEFAULT_TEMPLATE) });
 mountGuide({ app, adapter, say }); // first-run tour + keyboard shortcuts; wraps app actions before any button is wired
 const appFrame = mountFrame({ adapter, bridge: window.SyokOpenWorldBridge ?? null }); // sidebar, top bar, routes and menus
 appFrame.setApp(app);
