@@ -58,7 +58,7 @@ test('facts are backed by the repository: Godot 4.3 only, two sends a tab, the t
   for (const h of Object.values(HOSTS)) assert.ok(map.includes(h), h);
   const csp = /content="connect-src ([^"]*)"/.exec(html)[1].split(/\s+/);
   for (const h of Object.values(HOSTS)) assert.ok(csp.includes('https://' + h), h);
-  assert.match(read('site/editor/sound-panel.js'), /Audio is not made yet/);
+  assert.match(read('site/editor/sound-panel.js'), /Audio is made only when you press Make sound/);
   assert.match(read('site/editor/mapload.js'), /credentials:\s*'omit'/); assert.match(read('site/editor/mapload.js'), /referrerPolicy:\s*'no-referrer'/);
 });
 test('privacy list matches the code: network calls exist only in bridge.js and mapload.js, background renewal only with a token, one storage pattern', () => {
