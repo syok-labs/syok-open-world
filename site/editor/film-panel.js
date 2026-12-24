@@ -6,8 +6,9 @@
 // file, pasted a public link to it, reviewed the estimate and ticked the confirm box. It sends only through window.SyokOpenWorldBridge.api (the
 // page's own signed-in bridge to the owner's router: the panel never sees or stores a key or token), at most 2 times per session.
 // Shot states (state, engine, prompt text, number of drafts) are kept on this device through the same storage as Save (app.keepGet / keepPut / keepRemove), checked on read by ./src/film.mjs, and cleared when the world is replaced by a different one. Clip links, keys and tokens are never kept.
+// "Write an upscale recipe into the edit files" (a tick box, off by default) only keeps the owner's choice in this panel's data-upscale attribute; the Edit export then writes the plan as comment lines (./src/upscale.mjs). No upscaler is run, nothing is sent, no file is read.
 // Mounts into <div id="film-panel">.
-import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, takeRows, setPick, KEEP_NAME, worldKey, serializeShots, applyKept, keptIsFor, ENGINES, ENGINE_IDS, engineInfo, availableEngineIds, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL } from './src/film.mjs';
+import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, takeRows, setPick, KEEP_NAME, worldKey, serializeShots, applyKept, keptIsFor, ENGINES, ENGINE_IDS, engineInfo, availableEngineIds, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL, OPTIONAL_ENGINES, UPSCALE_TARGETS, UPSCALE_METHODS, UPSCALE_LABEL, DEFAULT_UPSCALE_TARGET, DEFAULT_UPSCALE_METHOD, planUpscale, upscaleDataText, defaultFpsFor } from './src/film.mjs';
 import { ESTIMATE_EXPLAIN, STOPPED_NOTE, taskLine, SEND_ENGINE, MAX_SENDS_PER_SESSION, POLL_MS, sendProblems, buildSendRequest, confirmSummary, createGate, createTask, applyPoll, applyPollError, cancelTask, isTerminal, addResult, resultKey, buildStartCall, buildPollCall, parseStart, parsePoll, SEND_ENGINES, SEND_ENGINE_NAMES, SEND_ENGINE_VIDEOEDIT, DEFAULT_SEND_ENGINE, VIDEOEDIT, CONTROLS, CONTROL, maxSecondsFor, controlDisabledReason, videoeditEstimate, RATE_NOTE } from './src/filmsend.mjs';
 import { runShotChecks, blockers, summariseChecks } from './src/shotchecks.mjs';
 import { checkClip, expectedFromShot, summariseClip } from './src/clipcheck.mjs';
@@ -56,6 +57,24 @@ export function mountFilmPanel({ app, say }) {
   const prompt = el('textarea', { id: 'film-prompt', rows: 3, maxLength: 2000, placeholder: 'Describe the shot (optional). Left empty, a plain prompt is made from the camera name and length.' }); prompt.setAttribute('aria-label', 'Prompt text');
   const estimate = el('p', { id: 'film-estimate', className: 'note' });
   const sizes = el('p', { id: 'film-sizes', className: 'note', textContent: `Drafts are ${DRAFT_SIZE.width} by ${DRAFT_SIZE.height} and approved shots are enlarged to ${ENLARGED_SIZE.width} by ${ENLARGED_SIZE.height}. The height is 544, not 540, because 960 by 544 is the size the video model's first stage works at.` });
+  const engineNote = el('p', { id: 'film-engine-note', className: 'note', hidden: true });
+  // Upscale option (export side). Plan and recipe only: nothing is run, nothing is read from a clip, nothing is sent.
+  const upOn = el('input', { id: 'film-upscale-on', type: 'checkbox' });
+  const upTarget = el('select', { id: 'film-upscale-target' }); upTarget.setAttribute('aria-label', 'Upscale target size');
+  for (const t of Object.values(UPSCALE_TARGETS)) upTarget.append(el('option', { value: t.id, textContent: t.label }));
+  upTarget.value = DEFAULT_UPSCALE_TARGET;
+  const upMethod = el('select', { id: 'film-upscale-method' }); upMethod.setAttribute('aria-label', 'Upscale method');
+  for (const m of Object.values(UPSCALE_METHODS)) upMethod.append(el('option', { value: m.id, textContent: `${m.name} (${m.licence})` }));
+  upMethod.value = DEFAULT_UPSCALE_METHOD;
+  const upModel = el('select', { id: 'film-upscale-model' }); upModel.setAttribute('aria-label', 'Upscale model');
+  const upFps = el('input', { id: 'film-upscale-fps', type: 'number', min: 1, max: 120, step: 'any', value: 30, size: 5 }); upFps.setAttribute('aria-label', 'Frame rate of the finished clip');
+  const upNote = el('p', { id: 'film-upscale-note', className: 'note', role: 'status' }); upNote.setAttribute('aria-live', 'polite');
+  const upRecipe = el('pre', { id: 'film-upscale-recipe', className: 'note', hidden: true, tabIndex: 0 });
+  const upBox = el('div', { id: 'film-upscale-box', className: 'panel' },
+    el('p', { className: 'note', textContent: `Upscale before export (a plan, not an upscaler). Shots are made small first and enlarged later. Tick the box to write a recipe into the Edit export files (EDL, OTIO, Final Cut XML) as notes. ${UPSCALE_LABEL}. The commands are for you to run on your own computer; only Apache-2.0, MIT and BSD tools are offered.` }),
+    el('div', { className: 'bar' }, el('label', {}, upOn, ' Write an upscale recipe into the edit files')),
+    el('div', { className: 'bar' }, el('label', { textContent: 'Target size ' }, upTarget), el('label', { textContent: 'Method ' }, upMethod), el('label', { textContent: 'Model ' }, upModel), el('label', { textContent: 'Frame rate ' }, upFps)),
+    upNote, upRecipe);
   const make = btn('film-make-draft', 'Make draft'), approve = btn('film-approve', 'Approve'), retake = btn('film-retake', 'Retake'), drop = btn('film-drop', 'Drop');
   const send = btn('film-send', 'Send to engine', { disabled: true }); send.setAttribute('aria-disabled', 'true'); send.setAttribute('aria-describedby', 'film-send-missing');
   const missing = el('p', { id: 'film-send-missing', className: 'note' });
@@ -145,12 +164,12 @@ export function mountFilmPanel({ app, say }) {
   const out = el('pre', { id: 'film-package', className: 'note', hidden: true, tabIndex: 0 });
   const detail = el('div', { id: 'film-detail' },
     el('div', { className: 'bar' }, el('label', { textContent: 'Engine ' }, engine), el('label', { textContent: 'Retakes you expect ' }, retakeCount)),
-    el('label', { textContent: 'Prompt text ' }, prompt), estimate,
+    el('label', { textContent: 'Prompt text ' }, prompt), engineNote, estimate,
     checksNote, checksList, overrideBox, clipBox,
     el('div', { className: 'bar' }, make, approve, retake, drop, send), missing, takesList, sendBox, out);
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Film: shots to finished video' }),
     el('p', { className: 'note', textContent: 'One shot per camera. Make draft only builds the package that would be sent. Sending is built for the Alibaba route only, needs your confirmation first, and is limited to 2 sends per session.' }),
-    list, detail, sizes, status));
+    list, detail, sizes, upBox, status));
 
   const cur = () => shots.find((s) => s.id === selected) ?? null;
   const replace = (s) => { shots = shots.map((x) => (x.id === s.id ? s : x)); };
@@ -175,10 +194,12 @@ export function mountFilmPanel({ app, say }) {
     root.dataset.dropped = JSON.stringify(shots.filter((x) => x.status === 'dropped').map((x) => x.cameraId));
     document.dispatchEvent(new CustomEvent('syok-film-changed'));
     const s = cur();
-    detail.hidden = !s;
+    detail.hidden = !s; upBox.hidden = !s;
+    if (!s) { root.dataset.upscale = ''; root.dataset.upscaleOk = ''; }
     root.dataset.selected = s?.id ?? ''; root.dataset.status = s?.status ?? '';
     if (!s) return;
     fillEngines(s.engine); engine.value = s.engine; engine.disabled = !(s.status === 'draft' || s.status === 'retaken');
+    const info = engineInfo(s.engine); engineNote.textContent = info && info.uiNote ? info.uiNote : ''; engineNote.hidden = !engineNote.textContent;
     if (document.activeElement !== prompt) prompt.value = s.prompt;
     for (const [b, a] of [[make, 'make_draft'], [approve, 'approve'], [retake, 'retake'], [drop, 'drop']]) b.disabled = !canDo(s, a);
     try {
@@ -189,6 +210,7 @@ export function mountFilmPanel({ app, say }) {
       estimate.dataset.label = e.label;
       }
     } catch (err) { estimate.textContent = err.message; }
+    drawUpscale(s);
     drawChecks(s);
     drawClipChecks(s);
     drawTakes(s);
@@ -196,6 +218,27 @@ export function mountFilmPanel({ app, say }) {
     out.hidden = !pkg || pkg.shotId !== s.id;
     if (!out.hidden) out.textContent = JSON.stringify(pkg, null, 2);
   }
+  // ---- upscale option: the plan for the selected shot's engine output, kept in data-upscale for the Edit export (nothing is run) ----
+  let upFpsFor = '';
+  function drawUpscale(s) {
+    const info = engineInfo(s.engine), size = info ? info.draftSize : null;
+    const f = defaultFpsFor(s.engine);
+    if (upFpsFor !== s.engine) { upFpsFor = s.engine; upFps.value = String(f.fps); }
+    const m = UPSCALE_METHODS[upMethod.value] ?? UPSCALE_METHODS[DEFAULT_UPSCALE_METHOD];
+    const want = upModel.value, models = m.models;
+    if (upModel.dataset.method !== m.id) { upModel.dataset.method = m.id; upModel.replaceChildren(...models.map((x) => el('option', { value: x, textContent: x }))); upModel.value = m.defaultModel; }
+    else if (!models.includes(want)) upModel.value = m.defaultModel;
+    const choice = { target: upTarget.value, method: m.id, model: upModel.value, fps: Number(upFps.value), width: size ? size.width : 0, height: size ? size.height : 0, seconds: s.seconds };
+    const plan = planUpscale({ source: { width: choice.width, height: choice.height }, target: choice.target, method: choice.method, model: choice.model, fps: choice.fps, seconds: choice.seconds });
+    upRecipe.hidden = !plan.ok; upRecipe.textContent = plan.ok ? plan.recipe : '';
+    upNote.textContent = plan.ok
+      ? `Plan for ${s.cameraName} (${choice.width} by ${choice.height} from ${info.name}): ${plan.notes.join(' ')} ${f.known ? '' : 'The frame rate of this engine\'s clips is not known: check your clip and set it above. '}${upOn.checked ? 'This recipe will be written into the edit files you download.' : 'Not written into the edit files until you tick the box.'}`
+      : `No plan: ${plan.problems[0]}`;
+    root.dataset.upscale = upOn.checked && plan.ok ? upscaleDataText(choice) : '';
+    root.dataset.upscaleOk = String(plan.ok);
+  }
+  for (const c of [upOn, upTarget, upMethod, upModel, upFps]) c.addEventListener('change', draw);
+  upFps.addEventListener('input', draw);
   // ---- earlier takes: draft number, engine, prompt, status, and the owner's pick (kept with the shot states on this device) ----
   function drawTakes(s) {
     const rows = takeRows(s);
@@ -344,10 +387,10 @@ export function mountFilmPanel({ app, say }) {
   list.addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (!b) return; selected = b.dataset.id; pkg = null; unstage(); draw(); });
   send.addEventListener('click', doSend);
   upload.addEventListener('click', doUpload);
-  // The optional LTX engine was switched on or off in Settings > Advanced: a shot that was waiting on it goes back to the default engine when it is off; the list is rebuilt either way.
+  // An optional engine (LTX, the successor test entry) was switched on or off in Settings > Advanced: a shot that was waiting on one that is now off goes back to the default engine; the list is rebuilt either way.
   document.addEventListener('syok-ltx-changed', () => {
-    const on = availableEngineIds().includes('ltx');
-    if (!on) { shots = shots.map((x) => (x.engine === 'ltx' && (x.status === 'draft' || x.status === 'retaken') ? setEngine(x, ENGINE_IDS[0]) : x)); pkg = null; unstage(); }
+    const avail = availableEngineIds(), gone = (x) => { const i = engineInfo(x.engine); return !!(i && i.optional) && !avail.includes(x.engine); };
+    if (Object.keys(OPTIONAL_ENGINES).some((id) => !avail.includes(id))) { shots = shots.map((x) => (gone(x) && (x.status === 'draft' || x.status === 'retaken') ? setEngine(x, ENGINE_IDS[0]) : x)); pkg = null; unstage(); }
     draw();
   });
   document.addEventListener('syok-clip-ready', (e) => { const d = e.detail; if (d && d.blob && typeof d.blob.size === 'number') { lastClip = { blob: d.blob, name: typeof d.name === 'string' ? d.name : DEFAULT_NAME }; draw(); } });

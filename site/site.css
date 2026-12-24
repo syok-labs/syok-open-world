@@ -41,7 +41,7 @@ select{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--li
 .city-box li{padding:6px 10px;border-radius:6px;cursor:pointer}
 .city-box li[aria-selected="true"],.city-box li:hover{background:var(--accent);color:var(--bg)}
 #city-status[data-ok="false"]{color:#d64545}
-#film-package{max-height:260px;overflow:auto;white-space:pre-wrap;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px}#film-prompt{width:100%}
+#film-package,#film-upscale-recipe{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px}#film-prompt{width:100%}
 /* Phones: nothing may be wider than the screen (the share link box is size=50). */
 .panel{min-width:0}
 #share-link{width:100%;max-width:100%;min-width:0;flex:1 1 12rem}

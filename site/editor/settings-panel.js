@@ -4,10 +4,11 @@
 // saved on this device only and are NOT called by the page yet; the panel says so. No key, token or password is asked for, held or sent here.
 // Nothing changes until Apply, and Apply stays disabled until the risk box is ticked. Mounts into <div id="settings-panel">.
 import { setLtxRuntime, ltxStatus, LTX_ENDPOINT_NAME, LTX_LICENCE } from './src/ltx.mjs';
+import { setSuccessorRuntime, successorStatus, SUCCESSOR_NOTE } from './src/successor.mjs';
 import { KINDS, GPU_PRESETS, CONSENT_TEXT, MAX_ENDPOINTS, loadConfigState, saveConfig, setConnectionsOffRuntime, normaliseConfig, applyConfig, describeChanges, checkEndpoint, OFF_NOTE, UNREADABLE_MESSAGE } from './src/advsettings.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const copy = (c) => ({ connectionsOff: c.connectionsOff, endpoints: c.endpoints.map((e) => ({ ...e })), ...(c.ltxOn === true ? { ltxOn: true } : {}) });
+const copy = (c) => ({ connectionsOff: c.connectionsOff, endpoints: c.endpoints.map((e) => ({ ...e })), ...(c.ltxOn === true ? { ltxOn: true } : {}), ...(c.successorOn === true ? { successorOn: true } : {}) });
 const OFF_MESSAGE = 'The page\'s own calls to Syok are turned off in Settings > Advanced. Turn the connection back on there to use this.';
 
 // Replace (or restore) the bridge's two network functions. The originals are kept on the bridge object so turning it back on restores exactly them.
@@ -25,6 +26,7 @@ export function enforceConnections(bridge, off) {
 // Tells the rest of the page whether the optional LTX engine is listed in Film (off unless switched on and saved here). The Film panel redraws on the event.
 export function enforceLtx(config) {
   setLtxRuntime(ltxStatus(config));
+  setSuccessorRuntime(successorStatus(config));   // the successor test entry is listed the same way, by its own switch
   document.dispatchEvent(new CustomEvent('syok-ltx-changed'));
 }
 
@@ -47,6 +49,7 @@ export function mountSettingsPanel({ say } = {}) {
   const presets = GPU_PRESETS.map((g) => el('button', { id: `adv-preset-${g.toLowerCase()}`, type: 'button', textContent: `Add ${g}`, onclick: () => { consent.checked = false; name.value = g; kind.value = 'gpu'; url.focus(); msg(`Fill in your own ${g} address, then press Add endpoint. Keys are not entered here.`); } }));
   const ltxOn = el('input', { id: 'adv-ltx-on', type: 'checkbox' });
   const ltxAdd = el('button', { id: 'adv-preset-ltx', type: 'button', textContent: `Add ${LTX_ENDPOINT_NAME} endpoint`, onclick: () => { consent.checked = false; name.value = LTX_ENDPOINT_NAME; kind.value = 'gpu'; url.focus(); msg(`Fill in your own address for ${LTX_ENDPOINT_NAME}, then press Add endpoint. Keys are not entered here.`); } });
+  const successorOn = el('input', { id: 'adv-successor-on', type: 'checkbox' });
   const changes = el('ul', { id: 'adv-changes' }); changes.setAttribute('aria-label', 'What Apply will change');
   const consent = el('input', { id: 'adv-consent', type: 'checkbox' });
   const apply = el('button', { id: 'adv-apply', type: 'button', textContent: 'Apply', disabled: true });
@@ -63,6 +66,8 @@ export function mountSettingsPanel({ say } = {}) {
     el('div', { className: 'bar', role: 'group', 'aria-label': 'Cloud GPU shortcuts' }, ...presets),
     el('p', { className: 'note', textContent: `Optional LTX video engine (off by default). ${LTX_LICENCE.commercialLimit} ${LTX_LICENCE.notBundled} ${LTX_LICENCE.notVerified} Switching it on only lists it under Film > Engine; this page does not send anything to your endpoint, and you deploy that endpoint yourself.` }),
     el('div', { className: 'bar' }, el('label', {}, ltxOn, ' Turn on the optional LTX video engine'), ltxAdd),
+    el('p', { className: 'note', textContent: `Test entry for the planned successor to the VACE repaint route (off by default). ${SUCCESSOR_NOTE} Switching it on only lists it under Film > Engine.` }),
+    el('div', { className: 'bar' }, el('label', {}, successorOn, ' Turn on the successor test entry (wan3.0-video, never run)')),
     el('p', { className: 'note', textContent: 'What Apply will change:' }), changes,
     el('div', { className: 'bar' }, el('label', {}, consent, ' ' + CONSENT_TEXT)),
     el('div', { className: 'bar' }, apply, discard), status);
@@ -71,7 +76,7 @@ export function mountSettingsPanel({ say } = {}) {
   const sameAs = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function draw() {
     if (consent.checked && consentSnap !== JSON.stringify(draft)) consent.checked = false;   // any change after a tick needs a fresh tick
-    off.checked = draft.connectionsOff; ltxOn.checked = draft.ltxOn === true;
+    off.checked = draft.connectionsOff; ltxOn.checked = draft.ltxOn === true; successorOn.checked = draft.successorOn === true;
     list.replaceChildren(...draft.endpoints.map((e, i) => el('li', {}, `${e.name} (${KINDS[e.kind]}): ${e.url} `, el('button', { type: 'button', textContent: 'Remove', onclick: () => { draft.endpoints.splice(i, 1); consent.checked = false; draw(); } }))));
     let plain = [];
     try { plain = describeChanges(applied, normaliseConfig(draft).config); } catch (e) { plain = [String(e.message)]; }
@@ -80,10 +85,12 @@ export function mountSettingsPanel({ say } = {}) {
     apply.setAttribute('aria-disabled', String(apply.disabled));
     state.textContent = `Connection to Syok: ${applied.connectionsOff ? 'OFF' : 'on'}. Saved endpoints: ${applied.endpoints.length}.`;
     root.dataset.ltx = ltxStatus(applied);
+    root.dataset.successor = successorStatus(applied);
     root.dataset.connectionsOff = String(applied.connectionsOff);
   }
   off.addEventListener('change', () => { draft.connectionsOff = off.checked; consent.checked = false; draw(); });
   ltxOn.addEventListener('change', () => { if (ltxOn.checked) draft.ltxOn = true; else delete draft.ltxOn; consent.checked = false; draw(); });
+  successorOn.addEventListener('change', () => { if (successorOn.checked) draft.successorOn = true; else delete draft.successorOn; consent.checked = false; draw(); });
   consent.addEventListener('change', () => { consentSnap = JSON.stringify(draft); draw(); });
   add.addEventListener('click', () => {
     if (draft.endpoints.length >= MAX_ENDPOINTS) return msg(`At most ${MAX_ENDPOINTS} endpoints.`, false);
