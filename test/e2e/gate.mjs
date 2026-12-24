@@ -43,11 +43,10 @@ const checkSize = (size) => ({ name: `${size.width}x${size.height}: the gate fil
   assert.equal(await page.evaluate(() => localStorage.getItem("syok-open-world:entered")), "1");
   assert.equal(await page.evaluate(() => document.querySelector("main.door").inert), false);
   assert.equal(await page.locator("#front-door").isVisible(), true, "the front door is the card");
-  const card = await page.$eval("#front-door", (n) => { const c = getComputedStyle(n); return { bf: c.backdropFilter || c.webkitBackdropFilter, bg: c.backgroundColor, radius: c.borderTopLeftRadius }; });
-  assert.match(card.bf, /blur/, "frosted glass");
-  assert.ok(/rgba?\(/.test(card.bg));
-  const backdrop = await page.evaluate(() => getComputedStyle(document.body, "::before").backgroundImage);
-  assert.match(backdrop, /gradient/, "the backdrop is drawn with gradients");
+  // updated: the owner's new layout shows the start card as a solid white card on the Scene Builder's canvas (no frosted glass, no backdrop).
+  const card = await page.$eval("#front-door", (n) => { const c = getComputedStyle(n); return { bg: c.backgroundColor, radius: c.borderTopLeftRadius }; });
+  assert.equal(card.bg, "rgb(255, 255, 255)");
+  assert.equal(card.radius, "18px");
   assert.deepEqual(await page.$$eval("#door-ways > li > h3", (n) => n.map((x) => x.textContent)), WAYS.map((w) => w.title), "the three ways are in the card");
   for (const w of WAYS) assert.equal(await page.locator("#door-way-" + w.id).isVisible(), true, w.id);
   assert.equal(await page.locator("#door-skip").isVisible(), true);
@@ -86,14 +85,13 @@ const steps = [
     await fresh(page);
     assert.notEqual(await page.$eval(".gate-orbit", (n) => getComputedStyle(n).animationName), "none", "animated when motion is allowed");
   } },
-  { name: "light theme: the card still reads over the light backdrop", async run({ page, assert }) {
+  // updated: light only
+  { name: "light only: the card reads on the light canvas and there is no theme switch", async run({ page, assert }) {
     await page.evaluate(() => localStorage.clear());
     await fresh(page, { width: 1280, height: 800 }, "?gate=off");
-    await page.click("#theme-toggle");
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
+    assert.equal(await page.locator("#theme-toggle").count(), 0);
     assert.equal(await page.locator("#front-door").isVisible(), true);
     await shot(page, "gate-1280x800-3-light.png");
-    await page.click("#theme-toggle");
   } },
   { name: "?gate=off and a stored key skip the gate; blocked storage shows it every visit and Enter still works", async run({ page, assert }) {
     await fresh(page, { width: 1280, height: 800 }, "?gate=off");
@@ -113,4 +111,4 @@ const steps = [
     assert.equal(await page.locator("#gate").count(), 1, "no storage: shown again on the next visit");
   } },
 ];
-await main(steps, { screenshot: "gate.png", gate: true });
+await main(steps, { screenshot: "gate.png", gate: true, revealQueries: false });

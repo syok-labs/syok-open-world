@@ -13,11 +13,11 @@ const steps = [
   } },
   { name: "heading text", async run({ page, assert }) { assert.equal((await page.locator("h1").innerText()).trim(), "Build a 3D world in your browser"); } },
   { name: "footer licence text", async run({ page, assert }) { assert.match(await page.locator("footer").innerText(), /Licensed under Apache-2\.0/); } },
-  { name: "theme toggle works", async run({ page, assert }) {
-    const theme = () => page.locator("html").getAttribute("data-theme");
-    assert.equal(await theme(), "dark");
-    await page.click("#theme-toggle"); assert.equal(await theme(), "light");
-    await page.click("#theme-toggle"); assert.equal(await theme(), "dark");
+  // updated: the owner decided light only. No dark theme and no theme switch anywhere.
+  { name: "light only, no theme switch", async run({ page, assert }) {
+    assert.equal(await page.locator("#theme-toggle").count(), 0);
+    assert.equal(await page.locator("html").getAttribute("data-theme"), null);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(250, 249, 245)");
   } },
   { name: "terrain: make, raise with a drag, undo is one step; sky: hour slider changes the background", async run({ page, assert }) {
     const info = () => page.locator("#terrain-info");

@@ -1,8 +1,9 @@
 // e2e for the front door (first-view entry screen): no account, no network beyond this site. Headless Chrome, software GL.
-// Screenshots of the first view at 1280x720 and 390x844 (and the light theme) go to test/e2e/out/ and are looked at by a person.
+// updated: the entry screen is now the start card in the middle of the Scene Builder; the facts and the privacy list sit in "About this page" under Help.
+// Screenshots of the first view at 1280x720 and 390x844 go to test/e2e/out/ and are looked at by a person.
 import path from "node:path";
 import { main, OUT } from "./page.mjs";
-import { FACTS, PRIVACY, WAYS, PRODUCT, LINKS, MAP_HOSTS } from "../../src/frontdoor.mjs";
+import { FACTS, PRIVACY, WAYS, START, LINKS, MAP_HOSTS } from "../../src/frontdoor.mjs";
 
 const KEY = "syok-open-world:door";
 const fresh = async (page, size) => { // a first-time visitor: empty storage, address without a fragment
@@ -16,6 +17,8 @@ const doorShown = (page) => page.locator("#front-door").isVisible();
 const storedDoor = (page) => page.evaluate((k) => localStorage.getItem(k), KEY);
 const focusedId = (page) => page.evaluate(() => document.activeElement && document.activeElement.id);
 const shot = (page, name, full = false) => page.screenshot({ path: path.join(OUT, name), fullPage: full });
+const aboutToStart = async (page) => { await page.click("#door-again"); await page.locator("#about").waitFor({ state: "visible" }); await page.click("#about-start"); await page.locator("#front-door").waitFor({ state: "visible" }); };
+const offersAbout = (page) => page.evaluate(() => !document.getElementById("door-again").hidden);
 const noSideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 const offSite = [];
 
@@ -24,8 +27,8 @@ const steps = [
     page.on("request", (r) => { if (!r.url().startsWith(new URL(url).origin) && !r.url().startsWith("data:")) offSite.push(r.url()); });
     await fresh(page, { width: 1280, height: 720 });
     assert.equal(await doorShown(page), true);
-    assert.equal(await page.locator("#door-title").innerText(), PRODUCT.name);
-    assert.equal(await page.locator("#door-line").innerText(), PRODUCT.line);
+    assert.equal((await page.locator("#door-title").innerText()).trim(), START.title);   // updated: the card is headed by the tool's name
+    assert.equal(await page.locator("#door-line").innerText(), START.line);
     assert.deepEqual(await page.$$eval("#door-ways > li > h3", (n) => n.map((x) => x.textContent)), WAYS.map((w) => w.title));
     assert.deepEqual(await page.$$eval("#door-works li", (n) => n.map((x) => x.textContent)), FACTS.works.map((f) => f.text));
     assert.deepEqual(await page.$$eval("#door-notyet li", (n) => n.map((x) => x.textContent)), FACTS.notYet.map((f) => f.text));
@@ -46,48 +49,60 @@ const steps = [
     assert.equal(await page.locator("#door-way-saved").isDisabled(), true, "no saved project yet");
     assert.match(await page.locator("#door-saved-note").innerText(), /No saved project/);
     await shot(page, "frontdoor-1280x720.png"); await shot(page, "frontdoor-1280-full.png", true);
-    // not blocking: an editor button works while the door is open
+    // not blocking: an editor button works while the door is open. updated: the card sits in the middle of the view, so loading
+    // a template (which puts a world under it) now closes it; an action that changes nothing in the view leaves it open.
+    await page.click("#save");
+    await page.waitForFunction(() => /^Saved/.test(document.getElementById("status").textContent));
+    assert.equal(await doorShown(page), true, "saving does not close the card");
+    await page.keyboard.press("Escape");
     await page.click("#start-template");
     await page.waitForFunction(() => /./.test(document.getElementById("status").textContent));
-    assert.equal(await doorShown(page), true, "using the editor does not close the door by itself");
+    assert.equal(await doorShown(page), false, "a loaded template is shown, not covered");
   } },
   { name: "keyboard: Tab walks the door in reading order; every control has a name; Enter opens a way", async run({ page, assert }) {
     await fresh(page);
     await page.focus("#door-skip");
     const order = [];
     for (let i = 0; i < 6; i++) { await page.keyboard.press("Tab"); order.push(await focusedId(page)); }
-    assert.deepEqual(order.slice(0, 5), ["door-way-sentence", "door-way-template", "door-way-template-2", "door-share", "door-share-open"]);
-    assert.equal(await page.evaluate(() => document.activeElement.tagName), "SUMMARY", "then the privacy summary, which opens with Enter");
-    const unnamed = await page.$$eval("#front-door button, #front-door input, #front-door summary, #front-door a", (n) => n.filter((x) => !(x.innerText || x.getAttribute("aria-label") || (x.labels && x.labels.length) || "").toString().trim()).map((x) => x.id || x.tagName));
+    // updated: the order of the three ways follows the approved picture (template or city, open a world, describe it); the saved
+    // world button is off until there is a save; the quick tour button comes after the share link box.
+    assert.deepEqual(order, ["door-way-template", "door-way-template-2", "door-way-sentence", "door-share", "door-share-open", "door-walk"]);
+    const unnamed = await page.$$eval("#front-door button, #front-door input, #front-door a, #about button, #about summary, #about a", (n) => n.filter((x) => !(x.textContent || x.getAttribute("aria-label") || (x.labels && x.labels.length) || "").toString().trim()).map((x) => x.id || x.tagName));
     assert.deepEqual(unnamed, [], "every control has an accessible name");
     assert.equal(await page.locator("#door-share").evaluate((i) => i.labels[0].textContent), "Paste a share link");
-    const heads = await page.$$eval("#front-door h2, #front-door h3, #front-door h4", (n) => n.map((x) => x.tagName));
-    assert.equal(heads[0], "H2"); assert.ok(heads.every((h, i) => i === 0 || +h[1] - +heads[i - 1][1] <= 1), "heading levels do not skip: " + heads.join(" "));
+    for (const box of ["#front-door", "#about"]) {
+      const heads = await page.$$eval(`${box} h2, ${box} h3, ${box} h4`, (n) => n.map((x) => x.tagName));
+      assert.equal(heads[0], "H2"); assert.ok(heads.every((h, i) => i === 0 || +h[1] - +heads[i - 1][1] <= 1), `heading levels do not skip in ${box}: ` + heads.join(" "));
+    }
+    // the privacy list is in the About box and opens from the keyboard
+    await page.click("#door-again"); await page.focus("#door-privacy summary"); await page.keyboard.press("Enter");
+    assert.equal(await page.locator("#door-privacy").evaluate((d) => d.open), true);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#about").isVisible(), false, "Escape closes the About box");
     assert.equal(await page.locator("#door-ways").getAttribute("aria-label"), "Three ways in");
     const snap = await page.locator("#front-door").ariaSnapshot();
     console.log("aria snapshot (first lines):\n" + snap.split("\n").slice(0, 14).join("\n"));
     await page.focus("#door-way-sentence"); await page.keyboard.press("Enter");
     assert.equal(await focusedId(page), "nl-input", "focus lands in the words box");
     assert.equal(await doorShown(page), false);
-    assert.equal(await page.locator("#door-again").isVisible(), true);
+    assert.equal(await offersAbout(page), true);
   } },
   { name: "closing is remembered through the existing storage pattern only; a returning visitor goes straight to the editor", async run({ page, assert }) {
     await fresh(page);
     await page.click("#door-skip");
     assert.equal(await doorShown(page), false);
-    assert.equal(await focusedId(page), "door-again");
+    assert.equal(await focusedId(page), "act-help");   // updated: About this page is under Help, so focus lands on Help
     assert.deepEqual(JSON.parse(await storedDoor(page)), { v: 1, dismissed: true });
     const keys = await page.evaluate(() => Object.keys(localStorage).sort());
     assert.ok(keys.includes(KEY));
-    assert.ok(keys.every((k) => /^(syok-open-world:|syok-ow-theme$|myok_|syok_)/.test(k)), "no new kind of key: " + keys.join(", "));
+    assert.ok(keys.every((k) => /^(syok-open-world:|myok_|syok_)/.test(k)), "no new kind of key: " + keys.join(", "));
     assert.equal(await page.evaluate(() => document.cookie), "", "no cookie");
     await page.reload({ waitUntil: "load" }); await page.waitForSelector("html[data-door-ready=true]");
     assert.equal(await doorShown(page), false, "stays closed after reload");
-    assert.equal(await page.locator("#door-again").isVisible(), true);
-    await page.click('.shell-actions button[aria-label="Project"]');   // updated: with the entry screen closed the editor shell is on and the template button lives in the Project menu, which has to be opened first
+    assert.equal(await offersAbout(page), true);
     await page.click("#start-template");   // the editor is usable at once
     await page.waitForFunction(() => /./.test(document.getElementById("status").textContent));
-    await page.click("#door-again");
+    await aboutToStart(page);
     assert.equal(await doorShown(page), true, "About this page brings it back");
     assert.equal(await focusedId(page), "door-skip");
     await page.reload({ waitUntil: "load" }); await page.waitForSelector("html[data-door-ready=true]");
@@ -111,7 +126,7 @@ const steps = [
     await page.evaluate(() => localStorage.removeItem("syok-open-world:door"));
     await page.reload({ waitUntil: "load" }); await page.waitForSelector("html[data-door-ready=true]");
     assert.equal(await doorShown(page), false, "a saved project means no door");
-    await page.click("#door-again");
+    await aboutToStart(page);
     assert.equal(await page.locator("#door-way-saved").isDisabled(), false);
     assert.match(await page.locator("#door-saved-note").innerText(), /saved project was found/);
     await page.click("#door-way-saved");
@@ -136,38 +151,38 @@ const steps = [
     await page.goto(link, { waitUntil: "load" }); await page.waitForSelector("html[data-door-ready=true]");
     await page.waitForFunction(() => document.getElementById("share-panel").dataset.opened, null, { timeout: 5000 });
     assert.equal(await doorShown(page), false, "someone who arrives by a share link goes straight to the world");
-    assert.equal(await page.locator("#door-again").isVisible(), true);
+    assert.equal(await offersAbout(page), true);
   } },
-  { name: "phone 390x844: the door fits the width, the three ways and Skip are reachable, nothing overlaps the editor", async run({ page, assert }) {
+  { name: "phone 390x844: the door fits the width, the three ways and Skip are reachable, the card stays inside the view", async run({ page, assert }) {
     await fresh(page, { width: 390, height: 844 });
     assert.equal(await doorShown(page), true);
     assert.equal(await noSideScroll(page), true, "no sideways scroll");
     const over = await page.$$eval("#front-door *", (n) => n.filter((x) => x.getBoundingClientRect().right > document.documentElement.clientWidth + 1).map((x) => x.id || x.tagName));
     assert.deepEqual(over, [], "nothing wider than the screen");
     const sk = await page.locator("#door-skip").boundingBox(); assert.ok(sk.y + sk.height <= 844 && sk.x >= 0 && sk.x + sk.width <= 390);
-    const first = await page.locator("#door-way-sentence").boundingBox(); assert.ok(first.y + first.height <= 844, "first way in is on the first screen");
+    const first = await page.locator("#door-way-template").boundingBox(); assert.ok(first.y + first.height <= 844, "first way in is on the first screen");
     const cols = await page.$eval("#door-ways", (n) => getComputedStyle(n).gridTemplateColumns.split(" ").length); assert.equal(cols, 1, "one column on a phone");
     const door = await page.locator("#front-door").boundingBox(), ed = await page.locator("#editor").boundingBox();
-    assert.ok(ed.y >= door.y + door.height - 1, "the editor starts below the door");
+    assert.ok(door.y >= ed.y - 1 && door.y + door.height <= ed.y + ed.height + 1, "the card stays inside the view");
     const targets = await page.$$eval("#front-door button", (n) => n.map((x) => { const r = x.getBoundingClientRect(); return [x.id, Math.round(r.height)]; }));
     for (const [id, h] of targets) assert.ok(h >= 36, `${id} is ${h}px tall`);
     await shot(page, "frontdoor-390x844.png"); await shot(page, "frontdoor-390-full.png", true);
-    await page.click("#door-privacy summary");
+    await page.click("#door-again"); await page.click("#door-privacy summary");
     assert.equal(await page.locator("#door-privacy").evaluate((d) => d.open), true);
     for (const h of MAP_HOSTS) assert.ok((await page.locator("#door-privacy").innerText()).includes(h), h);
     assert.equal(await noSideScroll(page), true, "no sideways scroll with the privacy list open");
     await shot(page, "frontdoor-390-privacy.png", true);
   } },
-  { name: "light theme at 1280x720 still reads", async run({ page, assert }) {
+  // updated: light only
+  { name: "light only at 1280x720: a white card and no theme switch", async run({ page, assert }) {
     await fresh(page, { width: 1280, height: 720 });
-    await page.click("#theme-toggle");
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
+    assert.equal(await page.locator("#theme-toggle").count(), 0);
+    assert.equal(await page.$eval("#front-door", (n) => getComputedStyle(n).backgroundColor), "rgb(255, 255, 255)");
     await shot(page, "frontdoor-1280x720-light.png");
-    await page.click("#theme-toggle");
   } },
   { name: "no request left this site and none went to a map host while the door was used", async run({ assert, responses }) {
     assert.deepEqual(offSite, [], "off-site requests: " + offSite.join(", "));
     for (const r of responses) for (const h of MAP_HOSTS) assert.ok(!r.url.includes(h), r.url);
   } },
 ];
-await main(steps, { screenshot: "frontdoor.png" });
+await main(steps, { screenshot: "frontdoor.png", revealQueries: false });

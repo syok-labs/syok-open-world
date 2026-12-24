@@ -1,5 +1,5 @@
 // e2e for the first-run tour and the keyboard: no account, no network, synthetic events only.
-import { main } from "./page.mjs";
+import { main, reveal } from "./page.mjs";
 
 const doneIds = (page) => page.$$eval('#guide-steps li[data-done="true"]', (l) => l.map((x) => x.dataset.step));
 const shapes = (page) => page.locator("#viewport").getAttribute("data-shapes").then(Number);
@@ -20,6 +20,7 @@ const steps = [
     await page.waitForSelector("html[data-guide-ready=true]");
     assert.equal(await page.inputValue("#template"), "seaside_town");
     assert.ok(await shapes(page) > 0, "first screen is not empty");
+    await reveal(page, "#guide");   // updated: the tour checklist lives in the Build panel of the new layout, which is opened first
     assert.equal(await page.locator("#guide").isVisible(), true);
     assert.equal(await page.locator("#guide-steps li").count(), 5);
     assert.deepEqual(await doneIds(page), []);
@@ -70,6 +71,7 @@ const steps = [
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("syok-open-world:guide")).dismissed), true);
     await page.reload({ waitUntil: "load" });
     await page.waitForSelector("html[data-guide-ready=true]");
+    await reveal(page, "#guide");
     assert.equal(await page.locator("#guide").isVisible(), false, "stays hidden after reload");
     assert.equal(await page.locator("#guide-again").isVisible(), true);
     await page.click("#guide-again");

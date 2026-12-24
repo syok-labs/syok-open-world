@@ -74,11 +74,16 @@ html[data-sidebar="collapsed"] .maincol{padding-left:0}
 header.top{height:54px;flex:none;display:flex;align-items:center;gap:10px;padding-left:2px;min-width:0}
 .top-btn{display:inline-flex;gap:7px;align-items:center;border:0;background:transparent;padding:6px 8px;border-radius:8px;color:var(--fg-2);font-weight:400;white-space:nowrap}
 .top-btn[aria-expanded="true"][data-menu]{background:var(--hover)}
-.crumbs{display:flex;align-items:center;gap:6px;min-width:0}
+.crumbs{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
 .crumb{display:inline-flex;gap:7px;align-items:center;min-width:0;border:0;background:transparent;border-radius:8px;padding:5px 8px;font-weight:500;white-space:nowrap}
 .crumb:disabled{opacity:1;cursor:default}
 .crumb[aria-expanded="true"]{background:var(--hover)}
-.crumb span{overflow:hidden;text-overflow:ellipsis}
+.crumb span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.crumb .ic,.crumb-sep{flex:none}
+/* a long session or file name gives way first; the tool name shrinks only after it, and never below its icon and a few letters */
+#crumb-parent,#crumb-tool{flex:0 0 auto;min-width:64px;max-width:calc(100% - 80px)}
+.crumb-session,#crumb-session-text{flex:0 1 auto;min-width:56px;overflow:hidden}
+#crumb-session-text:not([hidden]){display:block;text-overflow:ellipsis}
 .crumb-sep{color:var(--faint);margin:0 4px}
 .crumb-saved{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;margin-left:6px}
 .top-links{margin-left:auto;display:flex;gap:6px;align-items:center;flex:none}
@@ -304,7 +309,6 @@ html[data-reduce-motion="true"] *,html[data-reduce-motion="true"] *::before,html
 
 /* ===== narrower windows ===== */
 @media (max-width:1100px){
-  .top-btn span{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0)}
   .crumb-saved{display:none}
   .step{padding:6px 9px;gap:6px}
   .start-wrap{padding-left:92px;padding-right:14px}
@@ -318,10 +322,13 @@ html[data-reduce-motion="true"] *,html[data-reduce-motion="true"] *::before,html
   .side-scrim:hover:not(:disabled){background:rgba(20,20,19,.3)}
   header.top{gap:2px}
   .crumb{padding:5px 4px;gap:4px}
-  .crumb .ic:first-child{display:none}
+  .crumbs{flex:1 1 0}
+  #crumb-tool .ic:not(:first-child){display:none}
   .crumb-sep{margin:0}
-  .crumb-session{max-width:38vw}
   .top-links{gap:0}
+  /* icons only: the words stay in the button for screen readers and tooltips */
+  .top-links .top-btn{font-size:0;gap:0;justify-content:center;min-width:34px;min-height:36px;padding:6px 8px}
+  .top-links .top-btn .ic{width:18px;height:18px}
   .route:not([data-route="scene-builder"]){padding:18px 14px}
   .steps{left:8px;right:8px;top:8px;transform:none;justify-content:stretch}
   .step{flex:1 1 0;min-width:0;justify-content:center;gap:4px;padding:6px 2px;font-size:12px;white-space:normal;line-height:1.15;text-align:center}
@@ -344,6 +351,8 @@ html[data-reduce-motion="true"] *,html[data-reduce-motion="true"] *::before,html
   .start-wrap{padding:60px 6px calc(var(--rail-h) + 6px)}
   html[data-door-open="true"] .view-menu,html[data-door-open="true"] .pair,html[data-door-open="true"] .histbar,html[data-door-open="true"] .export-btn{display:none}
   .front-door{padding:14px 12px}
+  .front-door button{min-height:40px}
+  .front-door .icon-btn{width:40px;height:40px}
   .viewport.nogl{padding:120px 16px 160px}
   .captured-badge{left:52px;top:112px}
 }

@@ -7,7 +7,9 @@ on:
 permissions:
   contents: read
 jobs:
-  e2e:
+# Two jobs side by side so each stays well inside its limit: e2e-editor holds the files that draw the 3D view for a long time,
+# e2e-pages holds everything else, including the tests of the app frame and of each tool page.
+  e2e-editor:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -18,31 +20,6 @@ jobs:
       - name: Install e2e deps (pinned)
         working-directory: test/e2e
         run: npm ci
-      - name: Run page e2e (headless system Chrome; fails on any missing file, console error or failed request)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node current-page.mjs
-      - name: Run typed-command e2e (fake bridge, no network)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node nl-words.mjs
-      - name: Run first-run tour e2e (no account, no network)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node guide.mjs
-      - name: Run front door e2e (first-view entry screen, three ways in, facts and privacy lists, 1280x720 and 390x844, no network beyond this site)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node frontdoor.mjs
-      - name: Run editor shell e2e (full-window 3D view, four steps, tool rail, one panel group at a time, prompt box, Project History Share Settings menus, Escape, light theme, 1280x800 and 390x844, no sideways scroll; software GL, no network beyond this site)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node shell.mjs
       - name: Run recorder e2e (Starter shoot, Record, MP4 checks with ffprobe; software GL, no network)
         working-directory: test/e2e
         env:
@@ -118,21 +95,6 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node clipupload.mjs
-      - name: Run Share and remix e2e (link round trip; proxy proves the fragment is never sent; no network)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node share.mjs
-      - name: Run Library tab e2e (add, star, filter, reload, delete; no network)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node library.mjs
-      - name: Run Versions and takes e2e (save a version, change the world, restore, reload; no network)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node versions.mjs
       - name: Run Check shots e2e (camera inside a building is flagged; software GL, no network)
         working-directory: test/e2e
         env:
@@ -153,6 +115,77 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node editexport.mjs
+      - name: Run Materials and animated cast e2e (material picker, Undo, GLB values, pose numbers equal the pure function; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node materials.mjs
+      - name: Run Captured panel e2e (synthetic splat, .ply and .splat load, point count, captured label, scale from two clicks and a typed distance, levelling from clicked points and from a typed up direction that survives a scale change, coarse collision proxy that shows in Export level as a captured heightfield and goes stale and away correctly, share link and Versions say the splat file is not kept, Undo steps, Save and reload keeps label and scale but not the splat, zero outside requests, software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node captured.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-editor-screenshots
+          path: test/e2e/out/*.png
+  e2e-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        run: npm ci
+      - name: Run page e2e (headless system Chrome; fails on any missing file, console error or failed request)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node current-page.mjs
+      - name: Run typed-command e2e (fake bridge, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node nl-words.mjs
+      - name: Run first-run tour e2e (no account, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node guide.mjs
+      - name: Run front door e2e (first-view entry screen, three ways in, facts and privacy lists, 1280x720 and 390x844, no network beyond this site)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node frontdoor.mjs
+      - name: Run editor shell e2e (3D view inside the app frame, four steps, tool rail, one panel group at a time, prompt box, world, Share and Help menus, Escape, light only, 1280x800 and 390x844, no sideways scroll; software GL, no network beyond this site)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node shell.mjs
+      - name: Run app frame e2e (sidebar, breadcrumb, routes, world and Export menus, view menu, Outline, Inspector, Fly mode, share link, 1536x864 and 390x844, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node frame.mjs
+      - name: Run Share and remix e2e (link round trip; proxy proves the fragment is never sent; no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node share.mjs
+      - name: Run Library tab e2e (add, star, filter, reload, delete; no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node library.mjs
+      - name: Run Versions and takes e2e (save a version, change the world, restore, reload; no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node versions.mjs
       - name: Run Settings > Advanced e2e (risk box gate, connection switch, endpoint checks, no secret stored, no network)
         working-directory: test/e2e
         env:
@@ -173,17 +206,12 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node settings-nogl.mjs
-      - name: Run Materials and animated cast e2e (material picker, Undo, GLB values, pose numbers equal the pure function; software GL)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node materials.mjs
       - name: Run Bible e2e (characters, locations, style, screenplay import, one undo step, reload; software GL, no network)
         working-directory: test/e2e
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node bible.mjs
-      - name: Run Entry gate e2e (black gate, ENTER ring, glass card, reload skips it, gate off flag, 1280x800 and 390x844, no network)
+      - name: Run Entry gate e2e (black gate, ENTER ring, start card, reload skips it, gate off flag, 1280x800 and 390x844, no network)
         working-directory: test/e2e
         env:
           CHROME_PATH: /usr/bin/google-chrome
@@ -247,13 +275,8 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node clarify.mjs
-      - name: Run Captured panel e2e (synthetic splat, .ply and .splat load, point count, captured label, scale from two clicks and a typed distance, levelling from clicked points and from a typed up direction that survives a scale change, coarse collision proxy that shows in Export level as a captured heightfield and goes stale and away correctly, share link and Versions say the splat file is not kept, Undo steps, Save and reload keeps label and scale but not the splat, zero outside requests, software GL)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node captured.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e2e-screenshots
+          name: e2e-pages-screenshots
           path: test/e2e/out/*.png
