@@ -49,3 +49,13 @@ Apache-2.0 (site/vendor/tesseract/LICENSE-TESSDATA), unmodified.
 Simplified Chinese language data: the official Tesseract "fast" model chi_sim.traineddata from the same repository and commit, Apache-2.0 (same LICENSE-TESSDATA), unmodified;
 loaded only when the person picks Simplified Chinese.
 All of it is used only to read the text of a scanned PDF or a picture attached to the Bible when the person presses Read text from picture (OCR); it is loaded only then.
+
+Spark 2.4.0 by World Labs Technologies, Inc., MIT (site/vendor/spark/LICENSE). Gaussian-splat renderer for three.js; site/vendor/spark/spark.module.min.js is the unmodified
+file from the npm package @sparkjsdev/spark@2.4.0. It is loaded only when a person picks a captured-place file (.ply, .splat or .spz) in the Captured panel, from this site's own
+folder, and it makes no request of its own for that file (the page hands it the bytes). It imports three.js and three/addons/postprocessing/Pass.js (MIT, three.js authors, also vendored
+unchanged, site/vendor/three/). The bundle also contains: the fflate JavaScript library (MIT, Arjun Barrett), and a WebAssembly decoder/sorter built from Spark's own Rust code with
+these crates, read from the file paths and Cargo.lock of the package source and checked on crates.io for their licence field: anyhow, console_error_panic_hook, fdeflate, flate2, hashbrown,
+image, image-webp, indexmap, js-sys, png, serde, serde-wasm-bindgen, serde_core, serde_json, smallvec, wasm-bindgen, wasm-bindgen-futures, half, glam (each MIT or Apache-2.0, or both);
+memchr (Unlicense or MIT); ruzstd, zip, zrip (MIT); zlib-rs and foldhash (Zlib); tiny-keccak (CC0-1.0); moxcms and pxfm (BSD-3-Clause or Apache-2.0). All are on policy/approved.json.
+The list was read from the crates' path strings inside the wasm and from the source Cargo.lock, so a crate that leaves no such string would not show. About 50 of the 176 packages in that
+Cargo.lock were checked on crates.io (every one that can be compiled to WebAssembly); the rest are native-only (windows, objc2, wgpu, ash and similar) and were not checked. None checked is non-permissive.

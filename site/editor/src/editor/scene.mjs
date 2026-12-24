@@ -14,6 +14,7 @@ import { skyView } from '../sky.mjs';
 import { ROUTE_POINT, ROUTE_SPEED } from './shoot-panel.mjs';
 import { validateFace, makeFace, headPlacement, BODY_HEIGHT, BODY_WIDTH, BODY_COLOUR, DEFAULT_SKIN, headBoxCentre, headGlbParts } from '../face.mjs';
 import { materialFor } from '../materials.mjs';
+import { SPLAT_KIND } from '../splatlayer.mjs';
 import { isMapItem, checkMapItem, mapItemMesh, DEFAULT_COLOURS } from '../mapitems.mjs';
 
 // Used only for items whose kind is not a parametric kind (for example the terrain grid or an unknown name).
@@ -47,6 +48,7 @@ export function buildScene(world, selected = null) {
   for (const layerName of LAYERS) {
     const layer = world.layers[layerName];
     for (const item of layer.items) {
+      if (layerName === 'ground' && item.kind === SPLAT_KIND) continue; // a captured splat is drawn by the Captured panel (Spark), not as a shape
       if (layerName === 'events' && (item.kind === ROUTE_POINT || item.kind === ROUTE_SPEED)) continue; // route data, not a shape (Shoot panel draws it)
       if (layerName === 'events' && typeof item.kind === 'string' && item.kind.startsWith('sound_')) continue; // a text cue (Sound panel), not a shape
       const isSel = !!selected && selected.layer === layerName && selected.id === item.id;
