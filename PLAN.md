@@ -86,3 +86,9 @@ Later fixes (branch later-fixes-1):
 - Edit export names a clip by its camera's own name when it has one, and accepts the real clip file name for the media link.
 
 Known and not done: the Film panel does not yet hand its chosen clip file name to Edit export (the recorder's own file name is still used by default); and no phase beyond 5 has live evidence in this section.
+
+## Phase 9: Front door
+
+| Item | Status | Evidence |
+|---|---|---|
+| First-view entry screen on the page: product name, one sentence, three ways in (type a sentence, pick a template or city, open a saved world or paste a share link), a facts panel (works today / not yet), a privacy list, links to the repository, licence and NOTICE | built, on branch phase9-front-door, not merged, not live | src/frontdoor.mjs is the one data file; site/editor/front-door.js only draws it, and index.html holds none of its text. Closing is remembered with the existing storage adapter (key "door"); it never opens for a visitor with a saved project or a share link, sits in the page flow above the editor (never over it) and does not start the guided tour. Tests: test/frontdoor.test.mjs (evidence paths exist, copy check, privacy list against the map host table and the code), test/e2e/frontdoor.mjs (headless Chrome, software GL; screenshots at 1280x720 and 390x844 looked at by eye). Also fixed: the Bible text boxes made the whole page scroll sideways on a phone (`.panel textarea{max-width:100%}`). NOT verified: a screen reader, other browsers, touch, a real phone. The "plan allows it" wording for words comes from the bridge's isPaid check and was not tried against a live account. |

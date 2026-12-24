@@ -10,6 +10,7 @@ import { mountLibraryPanel } from './library-panel.js';
 import { mountVersionsPanel } from './versions-panel.js';
 import { mountGuide } from './guide.js';
 import { mountTour } from './tour.js';
+import { mountFrontDoor } from './front-door.js';
 import { mountShootPanel } from './shoot-panel.js';
 import { mountFilmPanel } from './film-panel.js';
 import { mountSoundPanel } from './sound-panel.js';
@@ -40,6 +41,7 @@ catch (e) { adapter = memoryAdapter(); storageNote = ' Saving to this browser is
 
 const app = createEditorApp({ adapter, template: DEFAULT_TEMPLATE });
 mountGuide({ app, adapter, say }); // first-run tour + keyboard shortcuts; wraps app actions before any button is wired
+mountFrontDoor({ adapter }); // first-view entry screen: three ways in, the facts, the privacy list; closed once, remembered, never over the editor
 mountTour({ adapter, say }); // spotlight tour of the page: offered in the first-run box, re-opened from the Help button
 
 // ---- controls ----

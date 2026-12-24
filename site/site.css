@@ -57,3 +57,31 @@ select{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--li
 @media (prefers-reduced-motion:no-preference){.tour-spot{transition:top .15s,left .15s,width .15s,height .15s}}
 #top-tutorial{margin-left:auto}
 .captured-badge{position:absolute;top:8px;left:8px;background:#3a86ff;color:#fff;font-size:.8rem;font-weight:600;padding:2px 8px;border-radius:10px;pointer-events:none}
+
+/* Front door: first-view entry screen. In the page flow above the editor (never over it); the editor below stays fully usable. */
+.front-door{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:16px 20px;margin:0 0 16px}
+.front-door[hidden]{display:none}
+.door-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.front-door h2{font-size:1.4rem;margin:0}
+.front-door h3{font-size:1.05rem;margin:0 0 6px}
+.front-door h4{font-size:.95rem;margin:0 0 4px}
+#door-line{margin:6px 0 14px}
+.door-ways{list-style:none;margin:0 0 16px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.door-way{border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}
+.door-way p{margin:0 0 8px}
+.door-way .bar{margin:0 0 8px}
+.door-way input{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);flex:1 1 8rem;min-width:0}
+.door-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.door-list{margin:0;padding-left:1.1rem}
+.door-list li{margin:0 0 6px;font-size:.92rem}
+.door-privacy{margin:14px 0 8px}
+.door-privacy summary{cursor:pointer;font-weight:600;margin:0 0 6px}
+.door-links{margin:8px 0 0;font-size:.9rem}
+#door-share-status[data-ok="false"]{color:#d64545}
+.door:has(#front-door:not([hidden])) .pitch{display:none}
+.door:has(#front-door:not([hidden])){padding-top:4vh}
+@media (max-width:760px){.door-ways,.door-cols{grid-template-columns:minmax(0,1fr)}.front-door{padding:12px}}
+.panel textarea{max-width:100%}
+.door-way>label{display:block;margin:0 0 4px;font-size:.9rem}
+.door:has(#front-door:not([hidden])) h1{font-size:1.7rem;margin:0 0 10px}
+.door-way{display:flex;flex-direction:column}.door-way>.bar:last-child{margin-top:auto}

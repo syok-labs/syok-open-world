@@ -37,3 +37,7 @@ Licence: Apache-2.0, Copyright 2026 Google LLC, see NOTICE and `site/vendor/gnm/
 ## Licence
 
 Apache-2.0, see LICENSE. See NOTICE for credits. The planned base is Blockout by Sam Wasserman (Apache-2.0).
+
+## Front door
+
+A first-time visitor sees an entry screen above the editor: what this is, three ways in, what works today and what does not yet, and the privacy facts. Its text lives in one file, `src/frontdoor.mjs`, and a test checks its evidence paths. Closing it is remembered in this browser only; it never opens for someone with a saved project or a share link.
