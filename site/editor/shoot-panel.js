@@ -329,6 +329,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   });
 
   // ---- preview ----
+  scene.userData.previewPlaying = () => playing; // the view keeps drawing while the preview runs
   scrub.addEventListener('input', () => { t = Number(scrub.value); if (!scene.userData.recording) applyPreview(); });
   play.addEventListener('click', () => {
     playing = !playing; play.textContent = playing ? 'Pause preview' : 'Play preview'; play.setAttribute('aria-pressed', String(playing));

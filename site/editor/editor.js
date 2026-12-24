@@ -32,6 +32,8 @@ import { mountClarify } from './clarify-panel.js';
 import { localStorageAdapter, memoryAdapter } from './src/storage.mjs';
 import { mountSharePanel } from './share-panel.js';
 import { mountShell } from './shell.js';
+import { mountFrame } from './frame.js';
+import { mountViewTools } from './viewtools.js';
 
 const $ = (id) => document.getElementById(id);
 const status = $('status');
@@ -43,6 +45,8 @@ catch (e) { adapter = memoryAdapter(); storageNote = ' Saving to this browser is
 
 const app = createEditorApp({ adapter, template: DEFAULT_TEMPLATE });
 mountGuide({ app, adapter, say }); // first-run tour + keyboard shortcuts; wraps app actions before any button is wired
+const appFrame = mountFrame({ adapter, bridge: window.SyokOpenWorldBridge ?? null }); // sidebar, top bar, routes and menus
+appFrame.setApp(app);
 mountFrontDoor({ adapter }); // first-view entry screen: three ways in, the facts, the privacy list; closed once, remembered, never over the editor
 mountTour({ adapter, say }); // spotlight tour of the page: offered in the first-run box, re-opened from the Help button
 
@@ -67,6 +71,7 @@ faces.on((st) => {
 const downloadGlb = async (godot) => {
   if (app.needsHeads()) await faces.ensure();
   const r = app.exportGlb({ headPieces: (f) => faces.pieces(f), godot }); say(r);
+  appFrame.api.log({ task: godot ? 'Export for Godot' : 'Export GLB', status: r.ok ? 'Succeeded' : 'Failed', detail: r.message });
   if (!r.ok) return;
   const url = URL.createObjectURL(new Blob([r.bytes], { type: 'model/gltf-binary' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: r.filename });
@@ -77,6 +82,7 @@ ui.exp.addEventListener('click', () => downloadGlb(false));
 ui.expGodot.addEventListener('click', () => downloadGlb(true));
 ui.expLevel.addEventListener('click', () => {
   const r = app.exportLevel(); say(r);
+  appFrame.api.log({ task: 'Export level', status: r.ok ? 'Succeeded' : 'Failed', detail: r.message });
   if (!r.ok) return;
   const url = URL.createObjectURL(new Blob([r.text], { type: 'application/json' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: r.filename });
@@ -117,15 +123,17 @@ nlMic.addEventListener('click', async () => {
 
 // ---- viewport ----
 $('editor').hidden = false; // show before measuring the viewport
-mountShell({ app }); // editor chrome around the full-window 3D view: rail, steps, menus, panel column; the panels themselves are untouched
+mountShell({ app, menus: appFrame.menus }); // the tools around the 3D view: rail, steps, panel column; the panels themselves are untouched
+const views = mountViewTools({ app, say }); // view menu, Outline, Inspector and the Export menu
 const host = $('viewport');
 let renderer = null;
 try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) { renderer = null; }
 if (!renderer) {
-  host.textContent = 'This browser cannot draw 3D (WebGL is off or missing). Templates, Save, Load and Export GLB still work.';
+  host.textContent = 'This browser cannot draw 3D (WebGL is off or missing). Templates, Save, Load and Export still work.';
   host.classList.add('nogl');
   for (const id of ['starter-shoot', 'record']) { $(id).disabled = true; $(id).title = 'Needs 3D drawing (WebGL), which is off here.'; }
   app.subscribe(refreshButtons); refreshButtons();
+  views?.noView();
   mountSettingsPanel({ say }); // DOM only: a saved connection-off switch must still be enforced when the 3D view cannot start
 } else {
   const W = () => host.clientWidth || 640, H = () => host.clientHeight || 400;
@@ -177,17 +185,21 @@ if (!renderer) {
     const d = ev.detail;
     if (!d || ![d.x, d.y, d.z].every(Number.isFinite)) return;
     const to = flyTo(camera.position, controls.target, d);
-    const from = { p: camera.position.clone(), t: controls.target.clone() }, t0 = performance.now(), len = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600;
+    const from = { p: camera.position.clone(), t: controls.target.clone() }, t0 = performance.now(), len = document.documentElement.dataset.reduceMotion === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600;
     const id = ++glide;
     (function step(now) {
       if (id !== glide) return;
       const k = len === 0 ? 1 : Math.min(1, (now - t0) / len), e = k * k * (3 - 2 * k);
       camera.position.set(from.p.x + (to.position.x - from.p.x) * e, from.p.y + (to.position.y - from.p.y) * e, from.p.z + (to.position.z - from.p.z) * e);
       controls.target.set(from.t.x + (to.target.x - from.t.x) * e, from.t.y + (to.target.y - from.t.y) * e, from.t.z + (to.target.z - from.t.z) * e);
-      controls.update();
+      controls.update(); invalidate();
       if (k < 1) requestAnimationFrame(step); else host.dataset.flownTo = [to.target.x, to.target.y, to.target.z].map((n) => Math.round(n * 100) / 100).join(',');
     })(t0);
   });
+  // The view is drawn only when something changed: the camera, the world, a control, the window, or an animation that says so.
+  // A slow heartbeat redraws twice a second in case something changed the scene without telling anyone.
+  let stale = 2;
+  const invalidate = () => { stale = 2; };
   function rebuild(ev = {}) {
     scene.remove(group);
     group.traverse((o) => o.material?.dispose());
@@ -241,12 +253,28 @@ if (!renderer) {
   mountSettingsPanel({ say });
   mountAgentPanel({ app, say });
   mountRecorder({ app, scene });
-  const resize = () => { renderer.setSize(W(), H(), false); camera.aspect = W() / H(); camera.updateProjectionMatrix(); };
+  views?.attach({ scene, camera, controls, renderer, invalidate, groups: () => group });
+  controls.addEventListener('change', invalidate);
+  app.subscribe(invalidate);
+  for (const type of ['pointerdown', 'pointerup', 'wheel', 'keydown', 'input', 'change', 'click', 'syok:fly-to', 'syok-film-changed', 'syok:route']) document.addEventListener(type, invalidate, { capture: true, passive: true });
+  faces.on(invalidate);
+  const resize = () => { if (!host.clientWidth) return; renderer.setSize(W(), H(), false); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };
   window.addEventListener('resize', resize);
   // The viewport is not drawn while the recorder draws the shoot (scene.userData.recording): two WebGL renderers drawing the same scene at once made each recorded frame take as long as the viewport's own redraws allowed, so the recording time depended on how busy the machine was.
-  (function loop() { controls.update(); if (!scene.userData.recording) renderer.render(scene, camera); requestAnimationFrame(loop); })();
+  let drawnAt = 0;
+  (function loop(now = 0) {
+    requestAnimationFrame(loop);
+    if (!host.clientWidth) return; // another page is showing
+    views?.step(now);
+    controls.update(); // fires "change" while the camera is still moving
+    if (scene.userData.recording) { invalidate(); return; }
+    if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < 500) return;
+    if (stale) stale--;
+    drawnAt = now;
+    views?.render(() => renderer.render(scene, camera));
+  })();
 }
-say({ ok: true, message: 'Ready. Pick a template, click an object to move or delete it, then Save or Export GLB.' + storageNote });
+say({ ok: true, message: 'Ready. Pick a template, click an object to move or delete it, then Save or Export.' + storageNote });
 
 // Share and remix links: opens a world from the address fragment (#world=...) and makes links. Last, so every panel already listens for world changes.
 mountSharePanel({ app, say });

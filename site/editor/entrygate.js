@@ -5,7 +5,7 @@ import { GATE_KEY, GATE_VALUE, shouldShowGate } from './src/entrygate.mjs';
 
 const root = document.documentElement;
 const gate = document.getElementById('gate');
-const behind = ['.top', 'main.door', '.foot'].map((s) => document.querySelector(s)).filter(Boolean);
+const behind = ['.sidebar', '.top', 'main.door', '#menus', '#about', '.foot'].map((s) => document.querySelector(s)).filter(Boolean);
 
 function stored() { try { return window.localStorage.getItem(GATE_KEY); } catch (e) { return null; } }
 function remember() { try { window.localStorage.setItem(GATE_KEY, GATE_VALUE); } catch (e) { /* no storage: the gate shows again next visit */ } }

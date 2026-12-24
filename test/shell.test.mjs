@@ -35,25 +35,31 @@ test('every existing panel and control has one place, and the page markup puts i
     const block = slice(order[i], order[i + 1]);
     for (const id of GROUPS[groupIds()[i]]) assert.ok(new RegExp(`id="${id}"`).test(block), `#${id} sits inside ${order[i]}`);
   }
-  const menuOrder = ['menu-project', 'menu-history', 'menu-share', 'menu-settings', 'menu-more'];
+  // updated: the four top-right menus became the world menu, Export, Share and Help of the new frame.
+  const menuOrder = ['menu-world', 'menu-export', 'menu-share', 'menu-help', 'menu-account'];
   for (let i = 0; i < 4; i++) {
     const block = slice(menuOrder[i], menuOrder[i + 1]);
-    for (const id of MENUS[['project', 'history', 'share', 'settings'][i]]) assert.ok(new RegExp(`id="${id}"`).test(block), `#${id} sits inside ${menuOrder[i]}`);
+    for (const id of MENUS[['world', 'export', 'share', 'help'][i]]) assert.ok(new RegExp(`id="${id}"`).test(block), `#${id} sits inside ${menuOrder[i]}`);
   }
+  // updated: the Versions panel is on the Activity page and the Library on its own page
+  assert.ok(new RegExp('id="library-panel"').test(slice('route-library', 'route-activity')));
+  assert.ok(new RegExp('id="versions-panel"').test(slice('route-activity', 'route-settings')));
   const dock = slice('prompt-dock');
   for (const id of ['nl-form', 'nl-input', 'nl-build', 'nl-mic', 'nl-status', 'nl-clarify', 'status']) assert.ok(new RegExp(`id="${id}"`).test(dock), `#${id} sits in the prompt dock`);
   assert.ok(html.indexOf('id="status-card"') < html.indexOf('id="nl-form"'), 'status card comes before the form (it is drawn above it)');
 });
-test('the page keeps the entry screen markup exactly and holds the shell pieces: four step buttons, four named icon buttons, a help button, the 3D view first', () => {
+// updated: new frame. Share and Help are labelled buttons in the top bar (Project is the world menu, History is the undo and redo pair,
+// Settings is a route), and there is no theme switch.
+test('the page keeps the entry screen markup exactly and holds the shell pieces: four step buttons, the top bar menus, a help button, the 3D view first', () => {
   assert.match(html, /<section id="front-door" class="front-door" aria-labelledby="door-title" hidden><\/section>/);
   assert.match(html, /<button id="door-again" class="linklike" type="button" hidden>About this page<\/button>/);
   assert.equal((html.match(/class="step"/g) || []).length, 4);
   for (const s of STEPS) assert.match(html, new RegExp(`data-step="${s.id}"[^>]*aria-controls="side-panel"[^>]*aria-expanded="false"><span class="step-n" aria-hidden="true">${s.number}</span> ${s.label}</button>`));
-  for (const n of ['Project', 'History', 'Share', 'Settings']) assert.match(html, new RegExp(`<button id="act-[a-z]+" class="icon-btn"[^>]*aria-label="${n}"[^>]*title="[^"]+"`));
+  for (const [id, menu] of [['crumb-session', 'menu-world'], ['act-share', 'menu-share'], ['act-help', 'menu-help'], ['act-export', 'menu-export']]) assert.match(html, new RegExp(`<button id="${id}"[^>]*data-menu="${menu}"[^>]*aria-haspopup="true"[^>]*aria-expanded="false"`));
   assert.match(html, /id="tour-help"[^>]*>Help: guided tour<\/button>/);
-  assert.match(html, /id="top-tutorial"/); assert.match(html, /id="theme-toggle"/);
+  assert.match(html, /id="top-tutorial"/); assert.ok(!/theme-toggle|data-theme/.test(html));
   assert.ok(html.indexOf('id="viewport"') < html.indexOf('id="rail"'));
-  assert.match(html, /<html lang="en" data-theme="dark">/);
+  assert.match(html, /<html lang="en" data-shell="on">/);
 });
 test('world name: the template or project name, else Untitled world', () => {
   assert.equal(worldTitle('Seaside town'), 'Seaside town');
@@ -90,10 +96,12 @@ test('Escape: a menu first, then the column, nothing while the tour or an open l
   assert.equal(escapeAction({}), 'none');
   assert.equal(escapeAction({ panelOpen: true, busy: true }), 'none');
 });
-test('layout rules the page promises: full-window view, 360 px column, phone bottom sheet at most 70 dvh, dark default, light theme intact', () => {
-  assert.match(css, /html\[data-shell="on"\] #viewport\{position:fixed !important;inset:0;[^}]*height:100dvh/);
-  assert.match(css, /html\[data-shell="on"\] \.side-panel\{[^}]*width:360px/);
+// updated: the view fills the rounded canvas beside the sidebar, the column is 320 px as in the approved pictures, light only.
+test('layout rules the page promises: the view fills the canvas, 320 px column, phone bottom sheet at most 70 dvh, light only', () => {
+  assert.match(css, /\.viewport\{position:absolute;inset:0;/);
+  assert.match(css, /\.side-panel\{[^}]*width:320px/);
+  assert.match(css, /\.sidebar\{width:260px/);
   assert.match(css, /max-height:min\(70dvh,/);
-  assert.match(css, /\[data-theme="light"\]\{--bg/);
+  assert.ok(!/data-theme/.test(css));
   assert.match(css, /:focus-visible\{outline:2px solid var\(--accent\)/);
 });

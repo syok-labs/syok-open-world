@@ -8,7 +8,7 @@ export const GUIDE_STEPS = Object.freeze([
   Object.freeze({ id: 'select', label: 'Click an object in the 3D view to select it', event: 'select' }),
   Object.freeze({ id: 'move', label: 'Move it with the Move buttons or the arrow keys', event: 'move' }),
   Object.freeze({ id: 'undo', label: 'Press Undo (Ctrl+Z) to put it back', event: 'undo' }),
-  Object.freeze({ id: 'export', label: 'Export GLB or Save your project', event: 'export' }),
+  Object.freeze({ id: 'export', label: 'Export a .glb or Save your project', event: 'export' }),
 ]);
 const IDS = GUIDE_STEPS.map((s) => s.id);
 

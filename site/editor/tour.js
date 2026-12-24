@@ -26,8 +26,11 @@ export async function mountTour({ adapter, say }) {
   document.body.append(spot, box);
 
   let run = null, opener = null;
+  // A target that sits in a closed menu or a closed panel counts: the page is asked to open it (the "syok:reveal" event) before it is pointed at.
   const targetOf = (step) => { const n = step && document.getElementById(step.target); if (!n || n.hidden) return null; const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? n : null; };
-  const available = () => TOUR_STEPS.filter((s) => targetOf(s)).map((s) => s.id);
+  const reachable = (step) => { const n = step && document.getElementById(step.target); return !!n && !n.hidden && (!!targetOf(step) || !!n.closest('.shell-menu, .group')); };
+  const reveal = (step) => { const n = step && document.getElementById(step.target); if (n) document.dispatchEvent(new CustomEvent('syok:reveal', { detail: n })); };
+  const available = () => TOUR_STEPS.filter((s) => reachable(s)).map((s) => s.id);
 
   function place() {
     if (!run) return;
@@ -43,6 +46,7 @@ export async function mountTour({ adapter, say }) {
   }
   function show() {
     const v = runView(run);
+    reveal(v.step);
     const n = targetOf(v.step);
     if (n) n.scrollIntoView({ block: 'center', inline: 'nearest' });
     title.textContent = v.step.title; text.textContent = v.step.text; count.textContent = v.label;
@@ -54,15 +58,19 @@ export async function mountTour({ adapter, say }) {
   function close(how) {
     if (!run) return;
     run = null; spot.hidden = true; box.hidden = true; delete document.documentElement.dataset.tourOpen;
+    document.dispatchEvent(new CustomEvent('syok:reveal-end'));
     state = how === 'finish' ? finishTour(state) : dismissTour(state); persist(); offer();
     live.textContent = how === 'finish' ? 'Tour finished. Press Help to see it again.' : 'Tour closed. Press Help to see it again.';
     const back2 = opener && document.contains(opener) && !opener.hidden ? opener : help; opener = null; back2.focus();   // the first-run button hides itself once the tour is skipped, so Help gets the focus then
   }
   function open(e) {
     if (run) return;
+    // the tour points at the Scene Builder, so it opens there; while it runs the start card steps aside (see site.css)
+    document.dispatchEvent(new CustomEvent('syok:navigate', { detail: 'scene-builder' }));
+    document.documentElement.dataset.tourOpen = 'true';
     const r = startRun(available());
-    if (!r.ids.length) { say({ ok: false, message: 'The tour has nothing to point at yet.' }); return; }
-    run = r; opener = e && e.currentTarget instanceof HTMLElement ? e.currentTarget : help;; spot.hidden = false; box.hidden = false; document.documentElement.dataset.tourOpen = 'true';
+    if (!r.ids.length) { delete document.documentElement.dataset.tourOpen; say({ ok: false, message: 'The tour has nothing to point at yet.' }); return; }
+    run = r; opener = e && e.currentTarget instanceof HTMLElement ? e.currentTarget : help; spot.hidden = false; box.hidden = false;
     show(); next.focus();   // opener is the button that was pressed, not whatever happened to have focus
   }
   const go = (r) => { if (r.done) close('finish'); else { run = r; show(); } };
@@ -73,6 +81,8 @@ export async function mountTour({ adapter, say }) {
   const topTutorial = document.getElementById('top-tutorial');   // the top-bar Tutorial entry: the same tour as Help, never opened by itself
   if (topTutorial) topTutorial.addEventListener('click', open);
   if (start) start.addEventListener('click', open);
+  // "Take the quick tour" on the start card (built later by front-door.js): the same tour, only when that button is pressed
+  document.addEventListener('click', (e) => { if (e.target.closest?.('#door-walk')) open(); });
 
   document.addEventListener('keydown', (e) => {
     if (!run || e.defaultPrevented) return;

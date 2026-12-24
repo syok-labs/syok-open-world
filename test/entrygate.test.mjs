@@ -44,13 +44,14 @@ test('gate markup: a labelled dialog with one ring button named "Enter the world
   assert.ok(html.indexOf('id="gate"') < html.indexOf('<header class="top">'));
   assert.ok(!/<svg[^>]*xmlns/i.test(g), 'inline SVG needs no namespace address');
 });
-test('gate css: full viewport, near black, ring animation only when motion is allowed, glass card with a solid fallback', () => {
+test('gate css: full viewport, near black, ring animation only when motion is allowed, solid start card', () => {
   const block = css.slice(css.indexOf('Entry gate'));
   assert.match(block, /\.gate\{[^}]*position:fixed[^}]*100dvh/);
   assert.match(block, /prefers-reduced-motion:no-preference/);
   assert.ok(!/@keyframes[^{]*\{[^]*prefers-reduced-motion:reduce/.test(block));
-  assert.match(block, /backdrop-filter:blur/);
-  assert.match(block, /@supports/);
+  // updated: the owner's new layout shows the start card as a solid white card on the canvas, not frosted glass over a backdrop.
+  assert.match(css, /\.front-door\{[^}]*background:var\(--surface\)/);
+  assert.ok(!/backdrop-filter/.test(css));
   assert.ok(!/url\(/.test(block), 'no images or external files');
 });
 test('entrygate.js: no network, no timer-driven logic beyond one fade fallback, storage only in try/catch, imports its own site copy only', () => {

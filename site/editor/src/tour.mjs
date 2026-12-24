@@ -12,8 +12,8 @@ export const TOUR_STEPS = Object.freeze([
   Object.freeze({ id: 'words', target: 'nl-form', title: 'Say what to change', text: 'Type or speak a change, such as add a lighthouse on the left. This needs a signed-in Syok account; everything else works without one.' }),
   Object.freeze({ id: 'shoot', target: 'shoot-panel', title: 'Shoot: people, vehicles, cameras', text: 'Add people, vehicles and cameras, set keyframes and a cut list, then check the shots before you record.' }),
   Object.freeze({ id: 'bible', target: 'bible-panel', title: 'Bible: notes for the whole project', text: 'Keep characters, locations and style notes here, read names from screenplay text, and attach small text or image files as reference notes. Nothing is uploaded.' }),
-  Object.freeze({ id: 'save', target: 'save', title: 'Save your project', text: 'Save keeps the project in this browser. Load brings it back after a reload. Nothing leaves your computer.' }),
-  Object.freeze({ id: 'export', target: 'export', title: 'Export a .glb file', text: 'Export GLB gives you a standard 3D file for Blender and game engines. Export level gives a small file for game engines.' }),
+  Object.freeze({ id: 'save', target: 'save', title: 'Save your project', text: 'Save world keeps the project in this browser. Open saved world brings it back after a reload. Nothing leaves your computer.' }),
+  Object.freeze({ id: 'export', target: 'export', title: 'Export a .glb file', text: 'Export, then 3D model (GLB), gives you a standard 3D file for Blender and game engines. Level file is a small file for game engines.' }),
   Object.freeze({ id: 'help', target: 'tour-help', title: 'Help is always here', text: 'This Help button opens the tour again at any time. Press Escape or Skip tour to close it.' }),
 ]);
 
