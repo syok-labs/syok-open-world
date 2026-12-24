@@ -40,7 +40,7 @@ test('no external urls in any shipped file we wrote (strict); vendored files are
   assert.ok(read('index.html').includes('href="https://github.com/syok-labs/syok-open-world"'));
 });
 test('the editor code makes no network calls of its own', () => {
-  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/audio-length.js' || x === 'editor/bible-panel.js' || x === 'editor/captured-panel.js' || x === 'editor/interiors-panel.js' || x === 'editor/clarify-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'editor/agent-panel.js' || x === 'editor/clip-reader.js' || x === 'editor/docread.js' || x === 'editor/ocr.js' || x === 'editor/tour.js' || x === 'editor/frame.js' || x === 'editor/viewtools.js' || x === 'editor/shell.js' || /^editor\/page-[a-z-]+\.js$/.test(x) || x === 'editor/front-door.js' || x === 'editor/entrygate.js' || x === 'editor/page-lighting.js' || x === 'site.js')) {
+  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/audio-length.js' || x === 'editor/bible-panel.js' || x === 'editor/captured-panel.js' || x === 'editor/page-view-maker.js' || x === 'editor/page-lighting.js' || x === 'editor/interiors-panel.js' || x === 'editor/clarify-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'editor/agent-panel.js' || x === 'editor/clip-reader.js' || x === 'editor/docread.js' || x === 'editor/ocr.js' || x === 'editor/tour.js' || x === 'editor/frame.js' || x === 'editor/viewtools.js' || x === 'editor/shell.js' || /^editor\/page-[a-z-]+\.js$/.test(x) || x === 'editor/front-door.js' || x === 'editor/entrygate.js' || x === 'site.js')) {
     let text = read(f);
     // The recorder may load exactly one thing dynamically: the pinned, vendored Mediabunny file, by a constant path.
     if (f === 'editor/recorder.js') {
@@ -80,6 +80,12 @@ test('the editor code makes no network calls of its own', () => {
     // updated: the Lighting page loads exactly one thing dynamically, the same pinned splat renderer as the Captured panel, only when a splat is picked.
     if (f === 'editor/page-lighting.js') {
       assert.equal(text.match(/import\s*\(/g).length, 1, 'page-lighting.js: exactly one dynamic import');
+      assert.ok(text.includes("const SPARK = '../vendor/spark/spark.module.min.js';") && text.includes('await import(SPARK)'));
+      text = text.replace('await import(SPARK)', '');
+    }
+    // updated: the View Maker page, like the Captured panel, may load exactly one thing dynamically, only when a splat file is opened: our own pinned Spark file.
+    if (f === 'editor/page-view-maker.js') {
+      assert.equal(text.match(/import\s*\(/g).length, 1, 'page-view-maker.js: exactly one dynamic import');
       assert.ok(text.includes("const SPARK = '../vendor/spark/spark.module.min.js';") && text.includes('await import(SPARK)'));
       text = text.replace('await import(SPARK)', '');
     }
@@ -298,7 +304,7 @@ test('mapload.js is the only file that fetches map data, and it follows the fetc
     const re = f === 'editor/faces.js' ? /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b/ : FORBIDDEN_API;
     // docread.js has exactly two pinned same-origin dynamic imports (pdf.js, mammoth; checked by 'the editor code makes no network calls of its own'); the rest of it is held to the full rule
     // ocr.js has exactly one pinned same-origin dynamic import (tesseract.js; checked by the same test) and is otherwise held to the full rule
-    const body = f === 'editor/docread.js' ? read(f).replace('await import(PDFJS)', '').replace('await import(MAMMOTH)', '') : f === 'editor/ocr.js' ? read(f).replace('(await import(TESSERACT)).default', '') : f === 'editor/captured-panel.js' || f === 'editor/page-lighting.js' ? read(f).replace('await import(SPARK)', '') : read(f);
+    const body = f === 'editor/docread.js' ? read(f).replace('await import(PDFJS)', '').replace('await import(MAMMOTH)', '') : f === 'editor/ocr.js' ? read(f).replace('(await import(TESSERACT)).default', '') : f === 'editor/captured-panel.js' || f === 'editor/page-view-maker.js' || f === 'editor/page-lighting.js' ? read(f).replace('await import(SPARK)', '') : read(f);
     assert.ok(!re.test(body), f + ' must not call the network');
   }
   const t = read('editor/mapload.js');
