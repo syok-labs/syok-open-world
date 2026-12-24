@@ -337,11 +337,15 @@ export function mountFilmPanel({ app, say }) {
       if (!task || task.taskId !== mine.taskId || isTerminal(task)) break;   // stopped (or replaced) while the call was in flight: a stopped task stays stopped and its message is not overwritten
       task = failure ? applyPollError(task, failure.message || 'no answer', Date.now()) : applyPoll(task, answer, Date.now());
       if (task.state === 'done') { try { results = addResult(results, task); } catch { /* already recorded */ } }
+      if (isTerminal(task)) announce(task.state === 'done' ? 'Succeeded' : 'Failed', task.state === 'done' ? shownEstimate : `${shownEstimate}. ${task.error || 'The job was stopped.'}`);
       if (isTerminal(task)) tell(task.state === 'done', task.state === 'done' ? 'Alibaba finished the clip.' : (task.error || 'The job was stopped.'));
       draw();
       if (isTerminal(task)) break;
     }
   }
+  /* The Activity row is written by versions-panel.js; this panel only announces the job, with the estimate that was on screen. */
+  const announce = (status, detail) => document.dispatchEvent(new CustomEvent('syok:log-row', { detail: { task: 'Film: send to engine', status, detail, route: 'scene-builder' } }));
+  let shownEstimate = '';
   async function doSend() {
     const s = cur(); if (!s || !staged) { tell(false, 'Review the send first.'); return draw(); }
     const b = bridge();
@@ -349,6 +353,7 @@ export function mountFilmPanel({ app, say }) {
     if (typeof b.signedIn === 'function' && !b.signedIn()) { tell(false, 'Please sign in to Syok AI to send a shot.'); return draw(); }
     if (checkBlocked()) { tell(false, 'Check this shot found a problem to fix first, or tick "Send anyway".'); return draw(); }
     const request = staged;
+    shownEstimate = /^.*?\)/.exec(estimate.textContent)?.[0] ?? estimate.textContent.slice(0, 160);
     try { gate.beginSend(request); } catch (e) { tell(false, e.message); return draw(); }
     writeUsed(gate.state().used); staged = null; confirmCheck.checked = false; confirmBox.hidden = true;
     task = null; tell(true, 'Sending to the router...'); draw();
@@ -356,9 +361,9 @@ export function mountFilmPanel({ app, say }) {
       const call = buildStartCall(request);
       const id = parseStart(await b.api(call.path, call.init));
       task = createTask({ shotId: request.shotId, take: request.take, taskId: id, now: Date.now() });
-      tell(true, 'Started. Checking for the result.'); draw();
+      tell(true, 'Started. Checking for the result.'); announce('Started', shownEstimate); draw();
       poll(task);
-    } catch (e) { tell(false, `${e.message || 'The send failed.'} This still counts as one of your ${MAX_SENDS_PER_SESSION} sends.`); draw(); }
+    } catch (e) { announce('Failed', `${shownEstimate}. ${e.message || 'The send failed.'}`); tell(false, `${e.message || 'The send failed.'} This still counts as one of your ${MAX_SENDS_PER_SESSION} sends.`); draw(); }
   }
   refImage.addEventListener('input', () => { unstage(); draw(); });
   for (const c of [sendEngine, controlPick, resolutionPick]) c.addEventListener('change', () => { unstage(); draw(); });   // any change to what would be sent takes the confirmation back

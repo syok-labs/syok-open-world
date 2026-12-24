@@ -10,7 +10,7 @@ export function mountVersionsPanel({ app, say }) {
   const root = document.getElementById('versions-panel');
   if (!root) return;
   let store = parseVersions(null).store, ready = false;
-  document.addEventListener('syok:agent-call', (e) => logRow(app, e.detail)); // the agent panel only announces its calls; the Activity row is written here
+  document.addEventListener('syok:log-row', (e) => logRow(app, e.detail)); // the Film and agent panels only announce their jobs; the Activity row is written here
   const world = () => app.nlStore().getWorld();
   const status = el('p', { id: 'versions-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };

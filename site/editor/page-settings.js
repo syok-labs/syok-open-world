@@ -17,7 +17,7 @@ export const TEMPLATE_KEY = 'settings:template';
 export function mountPage({ root, frame }) {
   const signed = () => !!frame.bridge?.signedIn?.();
   const sections = new Map(), links = new Map(), redraw = {};
-  const section = (id, ...kids) => { const s = el('section', { id: `settings-${id}` }, el('h2', { textContent: sectionLabel(id) }), ...kids); s.dataset.settingsSection = id; s.hidden = true; sections.set(id, s); return s; };
+  const section = (id, ...kids) => { const s = el('section', { id: `pane-${id}` }, el('h2', { textContent: sectionLabel(id) }), ...kids); s.dataset.settingsSection = id; s.hidden = true; sections.set(id, s); return s; };
 
   /* ---- Profile ---- */
   const who = el('b', { id: 'profile-name' }), mail = el('small', { id: 'profile-email' }), side = el('span'), how = el('small'), badge = el('span');
@@ -33,7 +33,8 @@ export function mountPage({ root, frame }) {
     drawMotion();
     if (on && !asked) {
       asked = true;
-      Promise.resolve(frame.bridge.api('/v1/me')).then((me) => {
+      /* wait for the editor first: by then a saved "connection off" is enforced on the bridge, so this call is refused like every other */
+      frame.whenApp().then(() => frame.bridge.api('/v1/me')).then((me) => {
         const email = typeof me?.user?.email === 'string' ? me.user.email : '', name = typeof me?.user?.name === 'string' ? me.user.name.trim() : '';
         if (name || email) { who.textContent = name || email; mail.textContent = name ? email : ''; }
       }, () => { /* offline, or the connection switch is off: "Signed in to Syok" stays */ });
@@ -43,7 +44,7 @@ export function mountPage({ root, frame }) {
     card(el('div', { className: 'ws-row' }, el('span', { className: 'ws-avatar' }), el('div', {}, who, mail), el('span', { className: 'ws-space' }), side),
       el('div', { className: 'ws-row' }, el('div', {}, el('b', { textContent: 'Sign in' }), how), el('span', { className: 'ws-space' }), badge)),
     el('h3', { textContent: 'Display preferences' }), note('Saved in this browser and used on every page.'),
-    card(row('Reduce motion', 'Keeps animations still. Starts from your device\'s setting.', motionSeg)));
+    card(row('Reduce motion', 'Keeps animations still. Saved in this browser.', motionSeg)));
 
   /* ---- Security, Members, Billing ---- */
   section('security', note('Signing in, your password and the security of your account are handled by your Syok account. This page has no sign-in of its own and keeps no password or key.'),
@@ -102,10 +103,11 @@ export function mountPage({ root, frame }) {
   };
   section('usage', note('Jobs run from this browser in the last 30 days, with the estimate shown before each. This is not a bill: your provider\'s own page has the real charges.'), usageTable, usageEmpty);
 
-  /* ---- Reduce motion: the same setting as the account menu's Motion switch ---- */
-  function drawMotion() { const on = frame.motion.reduced(); motion[0].setAttribute('aria-pressed', String(on)); motion[1].setAttribute('aria-pressed', String(!on)); }
-  function setMotion(on) { frame.motion.set(on); drawMotion(); }
-  document.addEventListener('syok:motion', drawMotion);
+  /* ---- Reduce motion: the same setting as the account menu's switch (html data-reduce-motion). The frame owns it, so this presses its button. ---- */
+  const reduced = () => document.documentElement.dataset.reduceMotion === 'true';
+  function drawMotion() { motion[0].setAttribute('aria-pressed', String(reduced())); motion[1].setAttribute('aria-pressed', String(!reduced())); }
+  function setMotion(on) { if (on !== reduced()) document.getElementById('acct-motion')?.click(); }
+  new MutationObserver(drawMotion).observe(document.documentElement, { attributes: true, attributeFilter: ['data-reduce-motion'] });
 
   const nav = el('nav', { className: 'ws-nav' });
   nav.setAttribute('aria-label', 'Settings sections');
