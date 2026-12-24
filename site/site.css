@@ -81,7 +81,7 @@ select{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--li
 .door:has(#front-door:not([hidden])) .pitch{display:none}
 .door:has(#front-door:not([hidden])){padding-top:4vh}
 @media (max-width:760px){.door-ways,.door-cols{grid-template-columns:minmax(0,1fr)}.front-door{padding:12px}}
-.panel textarea{max-width:100%}
+.panel textarea,.panel select{max-width:100%}.panel .bar>label{min-width:0;max-width:100%;flex-wrap:wrap}.panel .bar>label select{min-width:0;flex:1 1 10rem}
 .door-way>label{display:block;margin:0 0 4px;font-size:.9rem}
 .door:has(#front-door:not([hidden])) h1{font-size:1.7rem;margin:0 0 10px}
 .door-way{display:flex;flex-direction:column}.door-way>.bar:last-child{margin-top:auto}
