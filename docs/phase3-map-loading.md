@@ -12,7 +12,7 @@ Masterplan scope (verbatim): "Pick an area on a map, or jump to a city by name, 
 | (a) Terrain tiles | **Mapterhorn** (`tiles.mapterhorn.com`), with AWS Terrain Tiles kept in the code as a fallback provider. Both send `Access-Control-Allow-Origin: *` on GET (verified). |
 | (b) Buildings and roads | **OpenFreeMap vector tiles at z14** (`tiles.openfreemap.org`), decoded in the browser. Not Overture (too heavy for a browser box query) and not Overpass (its owners discourage use from apps). |
 | (c) Safe fetching | One small module, `site/editor/mapload.js`, that is the only file allowed to call `fetch`, fed only by plans from `src/mapplan.mjs`. A browser-enforced `connect-src` in the page as the backstop. Site test extended by additions only. |
-| (d) Street search | **Decision 24 Dec 2026: nothing built, none of the options is clearly allowed (section (d2)).** Earlier note: do **not** wire Nominatim as the search box. Allowed: a "find this address" button that sends one request per click, behind the app's own cache and rate cap, or the user's own key. City jump needs no service. |
+| (d) Street search | **Decision 24 Dec 2026: no search service is used, none of the options is clearly allowed (section (d2)). Built instead: "Find a street in this area", which searches the names in the tiles already loaded (no new host).** Earlier note: do **not** wire Nominatim as the search box. Allowed: a "find this address" button that sends one request per click, behind the app's own cache and rate cap, or the user's own key. City jump needs no service. |
 | (e) GeoNames | **Host `cities15000` (about 3.4 MB zipped) as a site file.** Fetching from geonames.org does not work from a browser: no CORS header (verified). |
 
 ---
@@ -160,9 +160,20 @@ I checked that the endpoint sends `access-control-allow-origin: *`, so it is tec
 
 Nominatim is **not** added to `HOSTS` in `src/mapplan.mjs`.
 
-### (d2) Street search: decision of 24 Dec 2026 (re-read at the primary sources): NOT BUILT
+### (d2) Street search: decision of 24 Dec 2026 (re-read at the primary sources): no search service; "Find a street in this area" built from the loaded tiles
 
-Task: pick, if one is clearly allowed for an in-browser app with no key and no bulk use, and build a "Find a street" box; if none is clearly allowed, build nothing and write why. Result: **none is clearly allowed, so nothing was built.** No code, no CSP entry, no map-host table entry, no site file changed for this.
+**What was built (24 Dec 2026, after the decision below).** Not a geocoder: a box in the Area panel, "Find a street in this area", that searches the street names of the area the person has already loaded. It adds **no host, no key, no CSP change and no request**.
+
+- **Where the names come from.** The OpenFreeMap tiles the Area panel already downloads hold a layer `transportation_name`. `src/mapbuild.mjs` (`buildFeatures`) now decodes it together with `building` and `transportation`; each line feature with a text `name` (and `class`; `name_en` and `name:latin` count as other spellings that also match) is cut to its own tile and to the box exactly as the roads are, and handed to a collector. Checked on the real tile 14/12820/8048 (320 features in that layer, 244 with a name, for example Jalan Tun Razak) and on 14/12819/8048 with a 1000 m box (7 names, for example Jalan Perdana). The recorded test tiles in `test/fixtures/map/` were cut down to `building` and `transportation`, so they have **no** name layer; the e2e adds one at run time and a unit test checks that these tiles give an empty list.
+- **The pure module** `src/streetsearch.mjs` (copied by `npm run build:site`, listed in `ENTRY` of `scripts/build-site.mjs`): `normalizeName` (case and accents ignored, spaces folded), `createStreetCollector` (pieces of one name merge into one street; the point is the middle, measured along the line, of its longest piece, so it lies ON the street; at most 5,000 names), `searchStreets` (at least 2 letters; rank 0 = whole name equals the text, 1 = starts with it, 2 = contains it; ties: longer street first; default 8 results) and `flyTo` (keeps the camera's viewing direction, holds the distance between 40 and 150 m). Positions are scene metres, the same coordinates as the map items; `y` is the ground height there (0 on flat ground).
+- **The UI.** `site/editor/area-panel.js` draws the box inside the Area panel (a combobox with a list, arrow keys, Enter, Escape; switched off until an area has loaded). `loadArea` returns the street list beside the operation; the operation and the saved world do not contain it. Picking a street dispatches `syok:fly-to`; `site/editor/editor.js` glides the camera there (instantly when the person prefers reduced motion).
+- **What it does not do.** It finds only streets inside the loaded box that have a name in the map data; it is not an address or place search and finds nothing outside the area. A new load replaces the list. **Known gaps, not fixed:** Undo of a load does not clear the list (a pick after Undo flies to where the street was); names come in the map's own language, with the English and Latin spellings also matched where the tile has them.
+- **Tests.** `test/streetsearch.test.mjs` (unit, including the shipped copies) and `test/e2e/streetsearch.mjs` (zero requests while searching, ranking, accents, camera target, 390 px width).
+
+**The decision about a search *service* (below) is unchanged.** It still stands for anything beyond the loaded area.
+
+
+Task: pick, if one is clearly allowed for an in-browser app with no key and no bulk use, and build a "Find a street" box; if none is clearly allowed, build nothing and write why. Result: **none is clearly allowed, so no search service was built.** No CSP entry and no map-host table entry for any service (the later "Find a street in this area" box above needs neither).
 
 What I read, and when:
 
