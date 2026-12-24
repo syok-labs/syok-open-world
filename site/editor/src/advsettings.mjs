@@ -2,7 +2,10 @@
 // What it holds: (1) a switch that turns off the page's connection to Syok (router and the owner's Worker), (2) a list of the owner's own endpoints
 // (AI provider, cloud GPU such as Modal, RunPod or Beam, API, MCP server) as a name, a kind and an address. NO KEY, TOKEN OR PASSWORD is ever held here:
 // addresses with a login, a query part or a fragment are refused, and keys belong in the owner's own Syok Worker.
+// (3) ltxOn: the optional LTX video engine, OFF by default. It is written to the saved settings only when it is on (so an old saved text stays exactly as it was).
+// Turning it on lists the engine in Film; it still needs an endpoint saved under the name "LTX" (see ./ltx.mjs). Nothing here calls that endpoint.
 // Nothing changes until Apply, and Apply refuses unless the owner has ticked the risk box (applyConfig). Stored on this device only.
+import { ltxStatus, LTX_ENDPOINT_NAME } from './ltx.mjs';
 export const STORE_KEY = 'syok_open_world_advanced';
 export const KINDS = Object.freeze({ ai: 'AI provider', gpu: 'Cloud GPU', api: 'API', mcp: 'MCP server' });
 export const GPU_PRESETS = Object.freeze(['Modal', 'RunPod', 'Beam']);   // names only, listed in this order (Modal first)
@@ -57,6 +60,7 @@ export function normaliseConfig(raw) {
   if (!raw || typeof raw !== 'object') throw new Error('The settings are missing.');
   if (typeof raw.connectionsOff !== 'boolean') throw new Error('"Turn off connections" must be on or off.');
   if (!Array.isArray(raw.endpoints)) throw new Error('The endpoint list is missing.');
+  if (raw.ltxOn !== undefined && typeof raw.ltxOn !== 'boolean') throw new Error('"Turn on LTX" must be on or off.');
   if (raw.endpoints.length > MAX_ENDPOINTS) throw new Error(`At most ${MAX_ENDPOINTS} endpoints.`);
   const seen = new Set(), endpoints = [], warnings = [];
   for (const e of raw.endpoints) {
@@ -66,7 +70,9 @@ export function normaliseConfig(raw) {
     if (seen.has(k)) throw new Error(`Two endpoints are called "${r.value.name}". Names must differ.`);
     seen.add(k); endpoints.push(r.value); warnings.push(...r.warnings);
   }
-  return { config: { connectionsOff: raw.connectionsOff, endpoints }, warnings };
+  const config = { connectionsOff: raw.connectionsOff, endpoints, ...(raw.ltxOn === true ? { ltxOn: true } : {}) };
+  if (raw.ltxOn === true && ltxStatus(config) === 'no_endpoint') warnings.push(`LTX is on but there is no Cloud GPU endpoint named "${LTX_ENDPOINT_NAME}" yet, so it stays unusable in Film until you add one.`);
+  return { config, warnings };
 }
 
 // The gate: Apply works only when acknowledged is exactly true. Returns the cleaned config to save.
@@ -79,6 +85,7 @@ export function applyConfig(raw, { acknowledged } = {}) {
 export function describeChanges(before, after) {
   const out = [];
   if (before.connectionsOff !== after.connectionsOff) out.push(after.connectionsOff ? 'Turn OFF the connection to Syok (words, voice and film sending stop working and map downloads are blocked until you turn it on again): ' + OFF_NOTE + '.' : 'Turn the connection to Syok back ON.');
+  if ((before.ltxOn === true) !== (after.ltxOn === true)) out.push(after.ltxOn === true ? 'Turn ON the optional LTX video engine: it is then listed under Film > Engine (it still needs your own endpoint named "LTX"; nothing is sent from this page).' : 'Turn OFF the optional LTX video engine: it disappears from the Film engine list.');
   const b = new Map(before.endpoints.map((e) => [e.name.toLowerCase(), e])), a = new Map(after.endpoints.map((e) => [e.name.toLowerCase(), e]));
   for (const [k, e] of a) {
     if (!b.has(k)) out.push(`Add ${KINDS[e.kind]} "${e.name}" at ${e.url}.`);

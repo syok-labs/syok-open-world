@@ -6,6 +6,7 @@
 // once approved, because most first attempts are retaken or dropped.
 import { CLIP_NAME, DEPTH_NAME, PATH_NAME } from './recorder-ui.mjs';
 import { buildPrompt } from './package.mjs';
+import { LTX_ENGINE, LTX_ID, getLtxRuntime, ltxMissing, buildLtxJob, ltxEstimate } from './ltx.mjs';
 
 // Sizes. The draft is 544 pixels high and NOT 540 because 960 by 544 is the size LTX's own first stage works at, and video models work in
 // blocks of 16 pixels (544 = 34 x 16; 540 is not a multiple of 16). The enlarged size is exactly double in both directions: 1920 by 1088
@@ -67,7 +68,16 @@ export const ENGINES = Object.freeze({
   }),
 });
 export const ENGINE_IDS = Object.keys(ENGINES);
-const engineOf = (id) => { const e = ENGINES[id]; if (!e) throw new Error(`unknown engine "${id}" (allowed: ${ENGINE_IDS.join(', ')})`); return e; };
+// The optional LTX engine is kept out of ENGINES and ENGINE_IDS on purpose: it is off by default and is listed only while the owner has switched it on
+// (availableEngineIds). Every lookup below goes through engineOf / known so a shot that already uses it still reads correctly.
+export const OPTIONAL_ENGINES = Object.freeze({ [LTX_ID]: LTX_ENGINE });
+const known = (id) => (typeof id === 'string' && Object.hasOwn(ENGINES, id) ? ENGINES[id] : typeof id === 'string' && Object.hasOwn(OPTIONAL_ENGINES, id) ? OPTIONAL_ENGINES[id] : null);
+export const engineInfo = (id) => known(id);
+const engineOf = (id) => { const e = known(id); if (!e) throw new Error(`unknown engine "${id}" (allowed: ${[...ENGINE_IDS, ...Object.keys(OPTIONAL_ENGINES)].join(', ')})`); return e; };
+// The engines the Film panel may list: always the built-in ones; LTX only while it is switched on in Settings > Advanced.
+export const availableEngineIds = () => (getLtxRuntime() === 'off' ? [...ENGINE_IDS] : [...ENGINE_IDS, LTX_ID]);
+// An engine id the shot may be given now: the optional engine is refused while it is off.
+const allowedNow = (id) => { engineOf(id); if (id === LTX_ID && getLtxRuntime() === 'off') throw new Error('The LTX engine is switched off. Turn it on in Settings > Advanced first.'); return id; };
 
 // ---------- cost estimate ----------
 // estimateCost({ seconds, engine, retakes, freeSecondsLeft }) -> { label, engine, billedSeconds, lowUsd, highUsd, allowed, notes }
@@ -83,7 +93,7 @@ export function estimateCost({ seconds, engine = DEFAULT_ENGINE, retakes = 0, fr
   const max = e.maxClipSeconds.value;
   if (max !== null && seconds > max) { out.allowed = false; notes.push(`${e.name} takes clips of ${max} seconds or less; this shot is ${seconds} seconds. Cut it shorter.`); return out; }
   const price = e.usdPerClipSecond.value;
-  if (!price) { notes.push('No price is known for this route yet, so no cost range can be given.'); return out; }
+  if (!price) { notes.push(e.id === LTX_ID ? `Cost: unknown. ${ltxEstimate({ seconds: Math.min(seconds, e.maxClipSeconds.value) }).note}` : 'No price is known for this route yet, so no cost range can be given.'); return out; }
   let paid = billedSeconds;
   if (e.id === 'alibaba-wan21-vace-plus') {
     const free = freeSecondsLeft === undefined ? e.freeSeconds.value : freeSecondsLeft;
@@ -126,7 +136,7 @@ const text = (v, what, max = 2000) => { if (typeof v !== 'string') throw new Err
 export function createShot({ id, cameraId, cameraName, start = 0, end, engine = DEFAULT_ENGINE, lookPicture = null, prompt = '' } = {}) {
   const sid = text(id ?? '', 'id', 100); if (!sid) throw new Error('shot needs an id');
   const cid = text(cameraId ?? '', 'cameraId', 100); if (!cid) throw new Error('shot needs a camera id');
-  engineOf(engine);
+  if (engine !== DEFAULT_ENGINE) allowedNow(engine); else engineOf(engine);
   if (typeof start !== 'number' || typeof end !== 'number' || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) throw new Error('a shot needs a start time of 0 or more and an end time after it');
   if (lookPicture !== null) text(lookPicture, 'lookPicture', 200);
   return {
@@ -164,7 +174,7 @@ const verb = (a) => ({ make_draft: 'made into a draft', approve: 'approved', ret
 function makeTake(shot) { return { n: shot.takes.length + 1, engine: shot.engine, size: { ...engineOf(shot.engine).draftSize }, packageBuilt: true, rendered: false }; }
 
 export function setEngine(shot, engine) {
-  engineOf(engine);
+  allowedNow(engine);
   if (shot.status !== 'draft' && shot.status !== 'retaken') throw new Error('The engine can only be changed on a shot that is a draft or waiting for a retake.');
   return { ...shot, engine };
 }
@@ -199,12 +209,17 @@ export function buildJobPackage(shot) {
     size, enlargedLater: { ...ENLARGED_SIZE },
     files: { whiteboxClip: CLIP_NAME, depthPass: DEPTH_NAME, cameraPath: PATH_NAME, lookPicture: shot.lookPicture },
     range: { start: shot.start, end: shot.end, seconds: shot.seconds },
-    prompt: prompt.text, warnings: [...prompt.warnings, ...(est.allowed ? [] : est.notes.slice(1)), ...(shot.lookPicture ? [] : ['No look picture chosen: the first frame is left to the engine.'])],
+    prompt: prompt.text, warnings: [...prompt.warnings, ...(est.allowed ? [] : est.notes.slice(1)), ...(shot.lookPicture ? [] : ['No look picture chosen: the first frame is left to the engine.']), ...(e.id === LTX_ID ? ['The LTX request is text only: the whitebox clip, depth pass and look picture are not part of it, so this engine does not hold the layout of your shot.'] : [])],
     needs: [...e.needs],
-    send: { enabled: false, missing: [...e.missing] },
+    send: { enabled: false, missing: e.id === LTX_ID ? ltxMissing() : [...e.missing] },
     estimate: est,
     sent: false,
+    ...(e.id === LTX_ID ? { ltx: ltxPart(shot, prompt.text) } : {}),
   };
+}
+// What the LTX job body for this shot would be, or why it cannot be built. Only text on screen: nothing here is ever sent.
+function ltxPart(shot, promptText) {
+  try { return { request: buildLtxJob({ prompt: promptText, seconds: shot.seconds }), refusal: null }; } catch (err) { return { request: null, refusal: String(err.message) }; }
 }
 
 // ---------- keeping shot states on this device ----------
@@ -249,7 +264,7 @@ const isInt = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
 // One stored row checked against its shot; the cleaned row, or null to ignore it.
 function checkRow(r, shot) {
   if (!r || typeof r !== 'object' || Array.isArray(r) || r.cameraId !== shot.cameraId) return null;
-  if (!STATUSES.includes(r.status) || !ENGINES[r.engine] || typeof r.prompt !== 'string' || r.prompt.length > MAX_KEEP_PROMPT || !isInt(r.takes, MAX_KEEP_TAKES)) return null;
+  if (!STATUSES.includes(r.status) || !known(r.engine) || (r.engine === LTX_ID && getLtxRuntime() === 'off') || typeof r.prompt !== 'string' || r.prompt.length > MAX_KEEP_PROMPT || !isInt(r.takes, MAX_KEEP_TAKES)) return null;
   if (r.status !== 'draft' && r.status !== 'dropped' && r.takes < 1) return null;   // approved / retaken / enlarged need a draft behind them
   return r;
 }
@@ -268,10 +283,10 @@ export function applyKept(raw, world, shots) {
   const out = shots.map((s) => {
     const r = checkRow(byCamera.get(s.cameraId), s); if (!r) return s;
     restored += 1;
-    const takes = Array.from({ length: r.takes }, (_, i) => ({ n: i + 1, engine: r.engine, size: { ...ENGINES[r.engine].draftSize }, packageBuilt: true, rendered: false }));
+    const takes = Array.from({ length: r.takes }, (_, i) => ({ n: i + 1, engine: r.engine, size: { ...engineOf(r.engine).draftSize }, packageBuilt: true, rendered: false }));
     const next = { ...s, status: r.status, engine: r.engine, prompt: r.prompt.trim(), takes };
     const lg = own(data.log, s.cameraId);
-    if (Array.isArray(lg) && lg.length === r.takes && lg.every((t, i) => t && typeof t === 'object' && t.n === i + 1 && ENGINES[t.engine] && typeof t.prompt === 'string' && t.prompt.length <= MAX_LOG_PROMPT)) next.takeLog = lg.map((t) => ({ n: t.n, engine: t.engine, prompt: t.prompt }));
+    if (Array.isArray(lg) && lg.length === r.takes && lg.every((t, i) => t && typeof t === 'object' && t.n === i + 1 && known(t.engine) && typeof t.prompt === 'string' && t.prompt.length <= MAX_LOG_PROMPT)) next.takeLog = lg.map((t) => ({ n: t.n, engine: t.engine, prompt: t.prompt }));
     const pk = own(data.picks, s.cameraId);
     if (Number.isInteger(pk) && pk >= 1 && pk <= r.takes) next.pick = pk;
     return next;
