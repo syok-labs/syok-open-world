@@ -50,6 +50,118 @@ Simplified Chinese language data: the official Tesseract "fast" model chi_sim.tr
 loaded only when the person picks Simplified Chinese.
 All of it is used only to read the text of a scanned PDF or a picture attached to the Bible when the person presses Read text from picture (OCR); it is loaded only then.
 
+Notices for the image libraries compiled into site/vendor/tesseract/tesseract-core-simd-lstm.wasm.js. Each licence was read at its source on 24 Dec 2026. Two versions come from
+version strings inside the binary (libpng 1.6.38, zlib 1.2.12); the versions of Leptonica, libtiff and the IJG library could not be read from it. The Leptonica, libtiff and IJG licences say a
+notice must accompany copies that are distributed only as compiled code, and libpng asks for an acknowledgment, so the notices are given here (the licence text in this file is copied from the sources named).
+
+This software is based in part on the work of the Independent JPEG Group. (libjpeg: the binary holds the line "Copyright (C) 2014, Thomas G. Lane, Guido Vollbeding". IJG's terms are in
+the README of its source release, jpegsrc, at https://www.ijg.org/ : for executable-only distribution the accompanying documentation must state the sentence above.)
+
+Leptonica (Dan Bloomberg and contributors), the copyright and licence text of its leptonica-license.txt:
+  Copyright (C) 2001-2020 Leptonica.  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions
+  are met:
+  1. Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above
+     copyright notice, this list of conditions and the following
+     disclaimer in the documentation and/or other materials
+     provided with the distribution.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+  ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+  LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+  A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL ANY
+  CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+  EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+  PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+  PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+  OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+  NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+libtiff (https://libtiff.gitlab.io/libtiff/), its LICENSE.md:
+  Copyright © 1988-1997 Sam Leffler
+  Copyright © 1991-1997 Silicon Graphics, Inc.
+
+  Permission to use, copy, modify, distribute, and sell this software and 
+  its documentation for any purpose is hereby granted without fee, provided
+  that (i) the above copyright notices and this permission notice appear in
+  all copies of the software and related documentation, and (ii) the names of
+  Sam Leffler and Silicon Graphics may not be used in any advertising or
+  publicity relating to the software without the specific, prior written
+  permission of Sam Leffler and Silicon Graphics.
+
+  THE SOFTWARE IS PROVIDED "AS-IS" AND WITHOUT WARRANTY OF ANY KIND, 
+  EXPRESS, IMPLIED OR OTHERWISE, INCLUDING WITHOUT LIMITATION, ANY 
+  WARRANTY OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.  
+
+  IN NO EVENT SHALL SAM LEFFLER OR SILICON GRAPHICS BE LIABLE FOR
+  ANY SPECIAL, INCIDENTAL, INDIRECT OR CONSEQUENTIAL DAMAGES OF ANY KIND,
+  OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+  WHETHER OR NOT ADVISED OF THE POSSIBILITY OF DAMAGE, AND ON ANY THEORY OF 
+  LIABILITY, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE 
+  OF THIS SOFTWARE.
+  Its LZW file (tif_lzw.c) also carries this notice, and the LZW code was developed by the University of California, Berkeley:
+  The code of tif_lzw.c is derived from the compress program whose code is
+  derived from software contributed to Berkeley by James A. Woods,
+  derived from original work by Spencer Thomas and Joseph Orost.
+
+  The original Berkeley copyright notice appears below in its entirety:
+
+  Copyright (c) 1985, 1986 The Regents of the University of California.
+  All rights reserved.
+
+  This code is derived from software contributed to Berkeley by
+  James A. Woods, derived from original work by Spencer Thomas
+  and Joseph Orost.
+
+  Redistribution and use in source and binary forms are permitted
+  provided that the above copyright notice and this paragraph are
+  duplicated in all such forms and that any documentation,
+  advertising materials, and other materials related to such
+  distribution and use acknowledge that the software was developed
+  by the University of California, Berkeley.  The name of the
+  University may not be used to endorse or promote products derived
+  from this software without specific prior written permission.
+  THIS SOFTWARE IS PROVIDED ``AS IS'' AND WITHOUT ANY EXPRESS OR
+  IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED
+  WARRANTIES OF MERCHANTIBILITY AND FITNESS FOR A PARTICULAR PURPOSE.
+
+libpng 1.6.38 (https://github.com/pnggroup/libpng), its LICENSE (PNG Reference Library License version 2):
+  * Copyright (c) 1995-2022 The PNG Reference Library Authors.
+   * Copyright (c) 2018-2022 Cosmin Truta.
+   * Copyright (c) 2000-2002, 2004, 2006-2018 Glenn Randers-Pehrson.
+   * Copyright (c) 1996-1997 Andreas Dilger.
+   * Copyright (c) 1995-1996 Guy Eric Schalnat, Group 42, Inc.
+
+  The software is supplied "as is", without warranty of any kind,
+  express or implied, including, without limitation, the warranties
+  of merchantability, fitness for a particular purpose, title, and
+  non-infringement.  In no event shall the Copyright owners, or
+  anyone distributing the software, be liable for any damages or
+  other liability, whether in contract, tort or otherwise, arising
+  from, out of, or in connection with the software, or the use or
+  other dealings in the software, even if advised of the possibility
+  of such damage.
+
+  Permission is hereby granted to use, copy, modify, and distribute
+  this software, or portions hereof, for any purpose, without fee,
+  subject to the following restrictions:
+
+   1. The origin of this software must not be misrepresented; you
+      must not claim that you wrote the original software.  If you
+      use this software in a product, an acknowledgment in the product
+      documentation would be appreciated, but is not required.
+
+   2. Altered source versions must be plainly marked as such, and must
+      not be misrepresented as being the original software.
+
+   3. This Copyright notice may not be removed or altered from any
+      source or altered source distribution.
+
 Spark 2.4.0 by World Labs Technologies, Inc., MIT (site/vendor/spark/LICENSE). Gaussian-splat renderer for three.js; site/vendor/spark/spark.module.min.js is the unmodified
 file from the npm package @sparkjsdev/spark@2.4.0. It is loaded only when a person picks a captured-place file (.ply, .splat or .spz) in the Captured panel, from this site's own
 folder, and it makes no request of its own for that file (the page hands it the bytes). It imports three.js and three/addons/postprocessing/Pass.js (MIT, three.js authors, also vendored

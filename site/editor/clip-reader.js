@@ -10,6 +10,7 @@ const MAX_AUDIO_SCAN_BYTES = 40 * 1024 * 1024;   // bigger files: the sound trac
 // and the "silent" advice is simply not shown for it. Needs no new permission: the sound never leaves this page, and the page's content rules (connect-src only) are not involved.
 const MAX_AUDIO_DECODE_BYTES = 16 * 1024 * 1024, DECODE_MS = 8000;
 const META_MS = 10000, SEEK_MS = 5000;
+const PLAY_MAX_MS = 20000, PLAY_TICK_MS = 30;   // the play-through fallback for a WebM that will not seek (see sampleByPlaying): at most this long in all
 
 // bytes: an ArrayBuffer of the whole MP4 (it is handed to the decoder and not usable afterwards). Returns { peakDb, rmsDb } or null.
 async function measureAudioLevel(bytes) {
@@ -39,6 +40,33 @@ function typeFromHead(head) {
   if (head.length >= 8 && String.fromCharCode(head[4], head[5], head[6], head[7]) === 'ftyp') return 'video/mp4';
   if (head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return 'video/webm';
   return '';
+}
+
+const sameBytes = (a, b) => { if (a.data.length !== b.data.length) return false; for (let i = 0; i < a.data.length; i++) if (a.data[i] !== b.data[i]) return false; return true; };
+
+// A WebM written by a browser's own recorder has no seek index, and Firefox then answers every seek after the first few with the same picture (measured in Firefox 162: the
+// 'seeked' event fires but the frame does not change), which the frozen check would wrongly read as a frozen clip. Playing the clip through does not seek, so it shows the real
+// pictures. Used only for a WebM whose seeks gave two neighbouring pictures that are identical (the first seeks can still be right); a clip that really is frozen plays back identical too, so the answer for it does not change.
+// Costs up to the clip's own length (capped at PLAY_MAX_MS) and, like any playback, is slowed by a hidden tab; frames not reached in time are simply not sampled.
+async function sampleByPlaying(video, times, size, g) {
+  const frames = [];
+  try {
+    const seeked = wait(video, 'seeked', SEEK_MS); video.currentTime = 0; await seeked.catch(() => {});
+    await video.play();
+    const t0 = Date.now();
+    await new Promise((resolve) => {
+      const timer = setInterval(() => {
+        while (frames.length < times.length && video.currentTime >= times[frames.length]) {
+          g.drawImage(video, 0, 0, size.width, size.height);
+          const px = g.getImageData(0, 0, size.width, size.height);
+          frames.push({ width: px.width, height: px.height, data: px.data });
+        }
+        if (frames.length >= times.length || video.ended || Date.now() - t0 > PLAY_MAX_MS) { clearInterval(timer); resolve(); }
+      }, PLAY_TICK_MS);
+    });
+  } catch { /* playing is refused or failed: the seeked frames stay as they were */ }
+  finally { try { video.pause(); } catch { /* nothing to pause */ } }
+  return frames;
 }
 
 // blob: the clip. Returns { type, bytes, head, duration, width, height, hasAudio, audioLevel (only when measured), frames } for checkClip. Never throws.
@@ -78,6 +106,10 @@ export async function readClip(blob, { samples = SAMPLES } = {}) {
       g.drawImage(video, 0, 0, size.width, size.height);
       const px = g.getImageData(0, 0, size.width, size.height);
       out.frames.push({ width: px.width, height: px.height, data: px.data });
+    }
+    if (out.type === 'video/webm' && out.frames.length >= 3 && out.frames.some((f, i) => i > 0 && sameBytes(f, out.frames[i - 1]))) {
+      const played = await sampleByPlaying(video, times, size, g);
+      if (played.length >= 3) out.frames = played;
     }
   } catch { /* what could not be read stays missing and is reported by the checks */ }
   finally { video.removeAttribute('src'); video.load(); URL.revokeObjectURL(address); }
