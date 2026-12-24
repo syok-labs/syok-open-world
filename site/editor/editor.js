@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
 import { mountPanels } from './panels.js';
 import { mountAreaPanel } from './area-panel.js';
+import { flyTo } from './src/streetsearch.mjs';
 import { mountLibraryPanel } from './library-panel.js';
 import { mountVersionsPanel } from './versions-panel.js';
 import { mountGuide } from './guide.js';
@@ -168,6 +169,23 @@ if (!renderer) {
     camera.position.set(c.x + r * 0.9, c.y + r * 0.7, c.z + r * 1.1);
     controls.update();
   }
+  // "Find a street" (area-panel.js) asks for a view of one point: the camera keeps its angle and moves there, in a short glide.
+  let glide = 0;
+  document.addEventListener('syok:fly-to', (ev) => {
+    const d = ev.detail;
+    if (!d || ![d.x, d.y, d.z].every(Number.isFinite)) return;
+    const to = flyTo(camera.position, controls.target, d);
+    const from = { p: camera.position.clone(), t: controls.target.clone() }, t0 = performance.now(), len = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600;
+    const id = ++glide;
+    (function step(now) {
+      if (id !== glide) return;
+      const k = len === 0 ? 1 : Math.min(1, (now - t0) / len), e = k * k * (3 - 2 * k);
+      camera.position.set(from.p.x + (to.position.x - from.p.x) * e, from.p.y + (to.position.y - from.p.y) * e, from.p.z + (to.position.z - from.p.z) * e);
+      controls.target.set(from.t.x + (to.target.x - from.t.x) * e, from.t.y + (to.target.y - from.t.y) * e, from.t.z + (to.target.z - from.t.z) * e);
+      controls.update();
+      if (k < 1) requestAnimationFrame(step); else host.dataset.flownTo = [to.target.x, to.target.y, to.target.z].map((n) => Math.round(n * 100) / 100).join(',');
+    })(t0);
+  });
   function rebuild(ev = {}) {
     scene.remove(group);
     group.traverse((o) => o.material?.dispose());

@@ -5,6 +5,7 @@ import { validateBbox, bboxCentre, bboxSizeMetres, makeProjection, extrudeFootpr
 import { areaBounds, tileToLatLon, resampleToTerrain } from './elevation.mjs';
 import { sampleHeight } from './terrain.mjs';
 import { decodeTile, groupRings } from './mvt.mjs';
+import { createStreetCollector } from './streetsearch.mjs';
 import { creditFor, checkCreditCovers, TERRAIN_PROVIDERS } from './mapplan.mjs';
 import { EXTRUSION_KIND, RIBBON_KIND, MAX_RING_POINTS, MAX_PATH_POINTS, checkExtrusion, checkRibbon } from './mapitems.mjs';
 
@@ -102,13 +103,13 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
   const hw = size.width / 2, hh = size.height / 2;
   const groundAt = terrainItem ? (x, z) => sampleHeight(terrainItem, x - terrainItem.position[0], z - terrainItem.position[2]) : () => 0;
   const step = Math.max(ROAD_STEP_MIN, terrainItem ? terrainItem.cell : 10);
-  const buildings = [], roads = [], skipped = new Map();
+  const buildings = [], roads = [], skipped = new Map(), streets = createStreetCollector();
   const skip = (why, n = 1) => skipped.set(why, (skipped.get(why) ?? 0) + n);
   let holesIgnored = 0, truncated = false;
   const seen = new Set();
   if (!Array.isArray(vectorTiles) || vectorTiles.length === 0) throw new Error('no vector tiles to build from');
   for (const tile of vectorTiles) {
-    const dec = decodeTile(tile.bytes, { layers: ['building', 'transportation'] });
+    const dec = decodeTile(tile.bytes, { layers: ['building', 'transportation', 'transportation_name'] });
     const toScene = (extent, p) => { const ll = tileToLatLon(tile.x + p[0] / extent, tile.y + p[1] / extent, tile.z); return proj.toScene(ll.lat, ll.lon); };
     const B = dec.layers.building;
     if (B) for (const f of B.features) {
@@ -179,8 +180,19 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
         }
       }
     }
+    // Street names for "Find a street": the named road pieces inside the box, each cut to its own tile and to the box, as the roads are.
+    const N = dec.layers.transportation_name;
+    if (N) for (const f of N.features) {
+      if (f.type !== 'line' || typeof f.props.name !== 'string') continue;
+      const names = [f.props.name, f.props.name_en, f.props['name:latin']].filter((n) => typeof n === 'string');
+      for (const line of f.geometry) for (const run of clipLineToRect(line, 0, 0, N.extent, N.extent)) {
+        const sc = run.map((p) => { const s = toScene(N.extent, p); return [s.x, s.z]; });
+        for (const piece of clipLineToRect(sc, -hw, -hh, hw, hh)) streets.add(names, f.props.class, piece);
+      }
+    }
   }
-  return { buildings, roads, report: { tiles: vectorTiles.length, buildings: buildings.length, roads: roads.length, holesIgnored, truncated, skipped: Object.fromEntries([...skipped].sort()) } };
+  const streetList = streets.list().map((s) => ({ ...s, y: r2(groundAt(s.x, s.z)), x: r2(s.x), z: r2(s.z) }));
+  return { buildings, roads, streets: streetList, report: { tiles: vectorTiles.length, buildings: buildings.length, roads: roads.length, holesIgnored, truncated, skipped: Object.fromEntries([...skipped].sort()) } };
 }
 
 /* ---------- the whole import ---------- */
@@ -202,5 +214,5 @@ export function buildMap({ lat, lon, sideMetres, vectorTiles, terrainTiles = nul
   if (bad.length) throw new Error('internal: ' + bad.join('; '));
   const op = { op: 'load_map', sources, credit, buildings: f.buildings, roads: f.roads, clearOthers: !!clearOthers };
   if (terrain) op.terrain = terrain;
-  return { op, report: { ...f.report, terrain: terrainReport, credit, sources } };
+  return { op, streets: f.streets, report: { ...f.report, terrain: terrainReport, credit, sources } };
 }

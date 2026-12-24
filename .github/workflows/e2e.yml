@@ -63,6 +63,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node mapload.mjs
+      - name: Run street search e2e (Find a street in the loaded area, names from the loaded tiles, ranking, accents, camera flies there, zero requests while searching, 390 px wide; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node streetsearch.mjs
       - name: Run Film panel e2e (shots per camera, Make draft builds a package only, Approve / Retake / Drop, Send disabled, shot states kept across a reload, corrupt stored value ignored, zero outside requests; software GL)
         working-directory: test/e2e
         env:

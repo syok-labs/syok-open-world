@@ -3,6 +3,7 @@
 // the pure logic is in ./src/mapbuild.mjs. Everything is drawn into <div id="area-panel">.
 import { loadArea } from './mapload.js';
 import { MIN_SIDE_METRES, MAX_SIDE_METRES } from './src/mapbuild.mjs';
+import { searchStreets, MIN_QUERY } from './src/streetsearch.mjs';
 
 export const EXAMPLE = Object.freeze({ lat: '3.1390', lon: '101.6869', side: '500', name: 'central Kuala Lumpur' });
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -25,10 +26,17 @@ export function mountAreaPanel({ app, say }) {
   const status = el('p', { id: 'area-status', className: 'note', role: 'status', textContent: `Example: ${EXAMPLE.name}, ${EXAMPLE.side} m box. Pressing the button downloads map data from OpenFreeMap and Mapterhorn.` });
   status.setAttribute('aria-live', 'polite');
   const credit = el('p', { id: 'area-credit', className: 'note' });
+  // "Find a street in this area": searches the street names of the area already loaded above. No request is made; the camera flies there.
+  const street = el('input', { id: 'street-input', type: 'text', disabled: true, autocomplete: 'off', spellcheck: false, placeholder: 'Load an area first', role: 'combobox' });
+  street.setAttribute('aria-expanded', 'false'); street.setAttribute('aria-controls', 'street-list'); street.setAttribute('aria-autocomplete', 'list');
+  const streetList = el('ul', { id: 'street-list', role: 'listbox', hidden: true }); streetList.setAttribute('aria-label', 'Matching streets');
+  const streetStatus = el('p', { id: 'street-status', className: 'note', role: 'status', textContent: 'Load an area, then type a street name here.' });
+  streetStatus.setAttribute('aria-live', 'polite');
+  const streetBox = el('div', { id: 'street-box', className: 'street-box' }, field('Find a street in this area', street), streetList, streetStatus);
   const box = el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Area' }),
     el('p', { className: 'note', textContent: 'Load the real buildings, roads and ground height around a point, in metres. The credit lines of the map data are saved in the project and written into the exported GLB.' }),
     el('div', { className: 'bar' }, field('Latitude', lat), field('Longitude', lon), field('Box side (metres)', side)),
-    el('div', { className: 'bar' }, field('Replace the ground and buildings now in the world', clear), go), status, credit);
+    el('div', { className: 'bar' }, field('Replace the ground and buildings now in the world', clear), go), status, credit, streetBox);
   root.append(box);
 
   // The city search box (cities-box.js) announces a picked city; only the two fields are filled, nothing is loaded until the button is pressed.
@@ -37,6 +45,44 @@ export function mountAreaPanel({ app, say }) {
     if (!d || !Number.isFinite(d.lat) || !Number.isFinite(d.lon)) return;
     lat.value = String(Math.round(d.lat * 1e4) / 1e4); lon.value = String(Math.round(d.lon * 1e4) / 1e4);
     status.textContent = `${typeof d.name === 'string' ? d.name : 'The chosen place'}: latitude and longitude filled in. Press "Load this area" to download it.`; status.dataset.state = 'idle';
+  });
+
+  // Street search: only the names of the area loaded above; nothing is downloaded here.
+  let streets = [], found = [], active = -1;
+  const sayStreet = (t) => { streetStatus.textContent = t; };
+  const closeList = () => { streetList.hidden = true; street.setAttribute('aria-expanded', 'false'); street.removeAttribute('aria-activedescendant'); active = -1; };
+  const setActive = (i) => {
+    active = i;
+    [...streetList.children].forEach((li, k) => li.setAttribute('aria-selected', String(k === i)));
+    if (i >= 0) street.setAttribute('aria-activedescendant', streetList.children[i].id); else street.removeAttribute('aria-activedescendant');
+  };
+  function renderStreets() {
+    streetList.replaceChildren();
+    found = searchStreets(streets, street.value);
+    found.forEach((s, i) => {
+      const li = el('li', { id: 'street-opt-' + i, textContent: s.class ? `${s.name} (${s.class})` : s.name });
+      li.setAttribute('role', 'option'); li.setAttribute('aria-selected', 'false');
+      li.addEventListener('mousedown', (e) => { e.preventDefault(); pickStreet(i); });
+      streetList.append(li);
+    });
+    streetList.hidden = found.length === 0; street.setAttribute('aria-expanded', String(found.length > 0)); active = -1; street.removeAttribute('aria-activedescendant');
+    if (street.value.trim().length < MIN_QUERY) sayStreet(`${streets.length} named streets ready. Type at least ${MIN_QUERY} letters.`);
+    else sayStreet(found.length ? `${found.length} found. Use the arrow keys, then Enter.` : 'No street with that name in the loaded area. Try fewer letters.');
+  }
+  function pickStreet(i) {
+    const s = found[i];
+    if (!s) return;
+    street.value = s.name; closeList();
+    sayStreet(`Flying to ${s.name}.`);
+    document.dispatchEvent(new CustomEvent('syok:fly-to', { detail: { x: s.x, y: s.y, z: s.z, name: s.name } }));
+  }
+  street.addEventListener('input', renderStreets);
+  street.addEventListener('blur', closeList);
+  street.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' && found.length) { e.preventDefault(); setActive((active + 1) % found.length); }
+    else if (e.key === 'ArrowUp' && found.length) { e.preventDefault(); setActive((active - 1 + found.length) % found.length); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (found.length) pickStreet(active >= 0 ? active : 0); }
+    else if (e.key === 'Escape') closeList();
   });
 
   let busy = false;
@@ -55,6 +101,11 @@ export function mountAreaPanel({ app, say }) {
       const left = Object.entries(r.report.skipped).filter(([k]) => !/outside/.test(k)).reduce((n, [, v]) => n + v, 0);
       show(done.ok ? 'done' : 'error', [done.message, ...r.notes, left ? `${left} map features were left out (tunnels, rail, hidden or unusable shapes).` : '', r.report.holesIgnored ? `${r.report.holesIgnored} courtyards are filled in.` : ''].filter(Boolean).join(' '));
       credit.textContent = done.ok ? `Credit saved with this project: ${r.report.credit}` : '';
+      if (done.ok) {
+        streets = Array.isArray(r.streets) ? r.streets : []; street.value = ''; closeList(); street.disabled = streets.length === 0;
+        street.placeholder = streets.length ? 'Type a street name' : 'No street names in this area';
+        sayStreet(streets.length ? `${streets.length} named streets ready. Type at least ${MIN_QUERY} letters.` : 'This area has no street names in the map data.');
+      }
       say(done);
       status.dataset.requests = String(r.requests);
     } catch (e) {

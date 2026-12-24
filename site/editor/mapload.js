@@ -135,5 +135,5 @@ export async function loadArea({ lat, lon, sideMetres, clearOthers = false, onPr
     vectorTiles: vplan.tiles.map((t, i) => ({ ...t, bytes: vres[i].value })),
     terrainTiles: terrain ? terrain.tiles : null, terrainProvider: terrain ? terrain.provider : 'mapterhorn',
   });
-  return { op: built.op, report: built.report, notes, requests: spend.requests };
+  return { op: built.op, streets: built.streets, report: built.report, notes, requests: spend.requests };
 }

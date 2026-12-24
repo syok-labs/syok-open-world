@@ -85,3 +85,9 @@ select{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--li
 .door-way>label{display:block;margin:0 0 4px;font-size:.9rem}
 .door:has(#front-door:not([hidden])) h1{font-size:1.7rem;margin:0 0 10px}
 .door-way{display:flex;flex-direction:column}.door-way>.bar:last-child{margin-top:auto}
+.street-box{position:relative;margin:10px 0 0;max-width:100%}
+.street-box label{display:flex;flex-direction:column;gap:4px;max-width:100%}
+.street-box input{width:100%;box-sizing:border-box;font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+.street-box ul{position:absolute;z-index:5;left:0;right:0;margin:2px 0 0;padding:4px;list-style:none;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.street-box li{padding:6px 10px;border-radius:6px;cursor:pointer;overflow-wrap:anywhere}
+.street-box li[aria-selected="true"],.street-box li:hover{background:var(--accent);color:var(--bg)}
