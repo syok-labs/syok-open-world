@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { inspectSplat, HEADER_BYTES, makeSplatItem, setCapturedOp, scaleFromDistance, distance, describeItem, DEFAULT_CREDIT } from './src/splatlayer.mjs';
 import { levelFromPoints, levelFromUp, withScale, rotationOf, MIN_CLICKS, MAX_CLICKS, TILT_MAX } from './src/splatlevel.mjs';
 import { readCentres, buildProxy, proxyIsCurrent, CELL_CHOICES, MODES, MAX_PROXY_SIZE, MAX_READ } from './src/splatproxy.mjs';
+import { getSplatRuntime, buildSplatJob, describeJob, splatMissing, laplacianVariance, fitLongSide, MAX_PHOTOS, MIN_PHOTOS, ITERATIONS, LONG_SIDE, MATCHERS, DEFAULT_MATCHER, SPLAT_ENDPOINT_NAME } from './src/splatjob.mjs';
 
 const SPARK = '../vendor/spark/spark.module.min.js';
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -221,5 +222,59 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
     tell(true, `Made a collision proxy: ${r.stats.size} x ${r.stats.size} points, cell ${r.stats.cell} m (${r.stats.extent} m across), from ${r.stats.used.toLocaleString('en-US')} points. ${r.stats.cells - r.stats.cellsFilled} of ${r.stats.cells} cells had no points: ${r.stats.cellsEmptyFilled} were filled from neighbours and ${r.stats.cellsUnknown} are a guess. Coarse: one height per cell. Undo takes it back.`);
   });
   proxyRemove.addEventListener('click', () => { const item = app.captured(); if (!item) return; const done = app.setCaptured(setCapturedOp(item, null)); reconcile(); tell(done.ok, done.ok ? 'Removed the collision proxy. Undo brings it back.' : done.message); });
+  // ---- optional "From photos" section (src/splatjob.mjs). Shown ONLY while Settings > Advanced has it switched on AND an endpoint named SPLAT is saved. ----
+  // It checks the photos on this device (size, sharpness) with the capture gate and shows the job it would send. There is NO send button: this page's content rules
+  // do not allow the endpoint's address, and sending is not built (same decision as LTX). Nothing leaves the page, nothing is spent.
+  const phFiles = el('input', { id: 'photos-files', type: 'file', multiple: true, accept: 'image/jpeg,image/png' }); phFiles.setAttribute('aria-label', 'Photos of the place (JPEG or PNG)');
+  const phIter = el('input', { id: 'photos-iterations', type: 'number', min: ITERATIONS.min, max: ITERATIONS.max, step: 1, value: ITERATIONS.default, style: 'min-width:0;width:6em' }); phIter.setAttribute('aria-label', 'Training steps');
+  const phSide = el('input', { id: 'photos-side', type: 'number', min: LONG_SIDE.min, max: LONG_SIDE.max, step: 1, value: LONG_SIDE.default, style: 'min-width:0;width:6em' }); phSide.setAttribute('aria-label', 'Longest side in pixels');
+  const phMatch = el('select', { id: 'photos-matcher', style: 'min-width:0' }, ...MATCHERS.map((m) => el('option', { value: m, textContent: m, selected: m === DEFAULT_MATCHER }))); phMatch.setAttribute('aria-label', 'How photos are matched');
+  const phProgress = el('p', { id: 'photos-progress', className: 'note', role: 'status' }); phProgress.setAttribute('aria-live', 'polite');
+  const phGate = el('ul', { id: 'photos-gate' }); phGate.setAttribute('aria-label', 'Photo check');
+  const phLines = el('ul', { id: 'photos-lines' }); phLines.setAttribute('aria-label', 'What the job would do');
+  const phRequest = el('pre', { id: 'photos-request', style: 'white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;margin:0' });
+  const photoBox = el('fieldset', { id: 'photos-box', className: 'panel', hidden: true }, el('legend', { textContent: 'From photos (needs your own GPU endpoint)' }),
+    el('p', { className: 'note', textContent: `Photos of a real place can be turned into a splat on a GPU you rent yourself (the example in deploy/modal-splat/ is untested: nobody has run it, so the result, the time and the cost are all unknown). This section only CHECKS your photos on this device and SHOWS the job it would send to your endpoint "${SPLAT_ENDPOINT_NAME}". Sending is not built: nothing leaves this page and nothing is spent. Needs ${MIN_PHOTOS} to ${MAX_PHOTOS} JPEG or PNG photos. It measures size and sharpness only (the sharpness number is not calibrated); it does NOT look for people or for gaps between photos, so check those yourself. The scale of the result is not estimated: set it with two points afterwards.` }),
+    el('div', { className: 'bar' }, el('label', { textContent: 'Photos ' }, phFiles), el('label', { textContent: 'Steps ' }, phIter), el('label', { textContent: 'Long side (px) ' }, phSide), el('label', { textContent: 'Matching ' }, phMatch)),
+    phProgress, phGate, phLines, el('p', { className: 'note', textContent: 'The request below is all that would be sent as the job description; the photos themselves would go as one zip in a separate part, and file names stay on this device. No key is in it.' }), phRequest);
+  root.append(photoBox);
+  const syncPhotos = () => { const st = getSplatRuntime(); photoBox.hidden = st !== 'ready'; root.dataset.splat = st; if (st !== 'ready') { phFiles.value = ''; phGate.replaceChildren(); phLines.replaceChildren(); phRequest.textContent = ''; phProgress.textContent = ''; root.dataset.photosState = 'idle'; photoRun++; } };
+  let photoRun = 0;
+  document.addEventListener('syok-splat-changed', syncPhotos);
+
+  async function measurePhoto(f) {
+    const out = { name: f.name, bytes: f.size, width: 0, height: 0 };
+    try {
+      const bmp = await createImageBitmap(f);
+      out.width = bmp.width; out.height = bmp.height;
+      const sz = fitLongSide(bmp.width, bmp.height, 256);
+      const c = document.createElement('canvas'); c.width = sz.width; c.height = sz.height;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(bmp, 0, 0, sz.width, sz.height); if (bmp.close) bmp.close();
+      const px = ctx.getImageData(0, 0, sz.width, sz.height).data, gray = new Float32Array(sz.width * sz.height);
+      for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+      const b = laplacianVariance(gray, sz.width, sz.height); if (b !== null) out.blur = Math.round(b * 10) / 10;
+    } catch { out.width = 0; out.height = 0; }
+    return out;
+  }
+  async function checkPhotos() {
+    const run = ++photoRun, files = [...(phFiles.files ?? [])];
+    phGate.replaceChildren(); phLines.replaceChildren(); phRequest.textContent = ''; delete root.dataset.photosCount; root.dataset.photosState = 'reading';
+    if (!files.length) { phProgress.textContent = ''; root.dataset.photosState = 'idle'; return; }
+    let photos;
+    if (files.length > MAX_PHOTOS) photos = files.map((f) => ({ name: f.name, bytes: f.size, width: 0, height: 0 }));   // not decoded: refused by count first
+    else { photos = []; for (let i = 0; i < files.length; i++) { photos.push(await measurePhoto(files[i])); if (run !== photoRun) return; phProgress.textContent = `Checked ${i + 1} of ${files.length} photos on this device...`; } }
+    const job = buildSplatJob({ photos, iterations: Number(phIter.value), maxLongSide: Number(phSide.value), matcher: phMatch.value });
+    root.dataset.photosCount = String(files.length);
+    const items = job.ok ? [...job.gate.problems.map((p) => `${p.severity === 'stop' ? 'STOP' : 'Note'}: ${p.message}`), ...job.gate.advice] : job.refusals.map((r) => `STOP: ${r.message}`);
+    phGate.replaceChildren(...(items.length ? items : ['Nothing found by the checks this page can make.']).map((t) => el('li', { textContent: t })));
+    phLines.replaceChildren(...describeJob(job).map((t) => el('li', { textContent: t })), el('li', { textContent: splatMissing('ready')[0] }));
+    phRequest.textContent = job.ok ? JSON.stringify(job.request, null, 2) : 'No request: the checks above must pass first.';
+    phProgress.textContent = job.ok ? `Checked ${files.length} photos on this device. Nothing was sent.` : `Checked ${files.length} photos on this device. Nothing was sent. Not ready.`;
+    root.dataset.photosState = job.ok ? 'ready' : 'refused'; root.dataset.photosCost = job.estimate.text;
+  }
+  phFiles.addEventListener('change', checkPhotos);
+  for (const n of [phIter, phSide, phMatch]) n.addEventListener('change', () => { if (phFiles.files?.length) checkPhotos(); });
+  syncPhotos();
   root.dataset.label = 'none'; reconcile();
 }
