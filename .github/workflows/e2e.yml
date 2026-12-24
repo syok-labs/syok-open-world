@@ -98,6 +98,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node filmvideoedit.mjs
+      - name: Run Film wan30 route e2e (successor test entry send, off by default and listed only after the Advanced switch, 480P first, 15 s cap, estimate and confirm before Send, body without control or strength, stage with engine wan30, fake bridge and local router, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node filmwan30.mjs
       - name: Run Check this shot e2e (Film panel - a blocked shot cannot be sent until fixed or Send anyway, fake bridge and local router, zero outside requests; software GL)
         working-directory: test/e2e
         env:

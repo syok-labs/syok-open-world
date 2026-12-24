@@ -3,11 +3,14 @@
 // different when the owner picks videoedit: clip length 2 to 10 s, mp4 or mov, a resolution (720P or 1080P) that sets the price per second,
 // and NO depth/pose/strength control (so the page must not send one and shows the control picker greyed out).
 // Prices are the figures the router/PLAN documents for wan2.7-videoedit; they are an estimate and not measured against a real charge.
+// Third route (the successor test entry): wan3.0-video, router engine 'wan30'. It belongs to the successor shot engine, not to the Alibaba vace shot engine.
+import { SUCCESSOR_SEND, successorSecondsProblem, successorResolutionProblem } from './successor.mjs';
 export const SEND_ENGINE_VACE = 'vace';
 export const SEND_ENGINE_VIDEOEDIT = 'videoedit';
-export const SEND_ENGINES = Object.freeze([SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT]);
+export const SEND_ENGINE_WAN30 = 'wan30';
+export const SEND_ENGINES = Object.freeze([SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30]);
 export const DEFAULT_SEND_ENGINE = SEND_ENGINE_VACE;
-export const SEND_ENGINE_NAMES = Object.freeze({ vace: 'wan2.1-vace-plus (depth control, up to 5 s)', videoedit: 'wan2.7-videoedit (no control picker, 2 to 10 s)' });
+export const SEND_ENGINE_NAMES = Object.freeze({ vace: 'wan2.1-vace-plus (depth control, up to 5 s)', videoedit: 'wan2.7-videoedit (no control picker, 2 to 10 s)', wan30: 'wan3.0-video (successor test entry, never run, 2 to 15 s)' });
 
 export const VIDEOEDIT = Object.freeze({
   model: 'wan2.7-videoedit',
@@ -23,10 +26,16 @@ export const VACE_MAX_SECONDS = 5;
 
 export const isSendEngine = (e) => SEND_ENGINES.includes(e);
 export const checkSendEngine = (e) => { if (!isSendEngine(e)) throw new Error(`unknown send engine "${e}" (allowed: ${SEND_ENGINES.join(', ')})`); return e; };
-export const maxSecondsFor = (e) => (checkSendEngine(e) === SEND_ENGINE_VIDEOEDIT ? VIDEOEDIT.maxSeconds : VACE_MAX_SECONDS);
+export const maxSecondsFor = (e) => (checkSendEngine(e) === SEND_ENGINE_VIDEOEDIT ? VIDEOEDIT.maxSeconds : e === SEND_ENGINE_WAN30 ? SUCCESSOR_SEND.maxSeconds : VACE_MAX_SECONDS);
+export const minSecondsFor = (e) => (checkSendEngine(e) === SEND_ENGINE_VIDEOEDIT ? VIDEOEDIT.minSeconds : e === SEND_ENGINE_WAN30 ? SUCCESSOR_SEND.minSeconds : 0);
 
 // The control picker (depth, pose ...) belongs to vace only. '' = the picker is usable, else the one-line reason it is greyed out.
-export const controlDisabledReason = (e) => (checkSendEngine(e) === SEND_ENGINE_VIDEOEDIT ? 'wan2.7-videoedit has no depth, pose or strength control, so nothing is sent for them.' : '');
+export const controlDisabledReason = (e) => (checkSendEngine(e) === SEND_ENGINE_VIDEOEDIT ? 'wan2.7-videoedit has no depth, pose or strength control, so nothing is sent for them.' : e === SEND_ENGINE_WAN30 ? 'wan3.0-video has no depth, pose or strength control, so nothing is sent for them.' : '');
+// The resolutions a route offers, its default, and the check. vace sends none (fixed 720P on the router side).
+export const resolutionsFor = (e) => (checkSendEngine(e) === SEND_ENGINE_WAN30 ? SUCCESSOR_SEND.resolutions : VIDEOEDIT.resolutions);
+export const defaultResolutionFor = (e) => (checkSendEngine(e) === SEND_ENGINE_WAN30 ? SUCCESSOR_SEND.defaultResolution : VIDEOEDIT.defaultResolution);
+export function checkResolutionFor(e, r) { if (checkSendEngine(e) === SEND_ENGINE_WAN30) { const bad = successorResolutionProblem(r); if (bad) throw new Error(bad); return r; } return checkResolution(r); }
+export const sendSecondsProblem = (e, seconds) => (checkSendEngine(e) === SEND_ENGINE_WAN30 ? successorSecondsProblem(seconds) : videoeditSecondsProblem(seconds));
 
 export function checkResolution(r) {
   if (!VIDEOEDIT.resolutions.includes(r)) throw new Error(`resolution must be one of ${VIDEOEDIT.resolutions.join(' or ')}`);

@@ -56,12 +56,12 @@ const steps = [
     assert.deepEqual(await engines(page), [...BUILT_IN, "alibaba-wan30-video"]);
     await page.selectOption("#film-engine", "alibaba-wan30-video");
     assert.equal(await page.isVisible("#film-engine-note"), true);
-    assert.match(await text(page, "#film-engine-note"), /has not been tried/); assert.match(await text(page, "#film-engine-note"), /cannot lock the layout with depth/); assert.match(await text(page, "#film-engine-note"), /Sending is not built/);
-    assert.equal(await page.isHidden("#film-send-box"), true, "no Alibaba send box for the test entry");
+    assert.match(await text(page, "#film-engine-note"), /has not been tried/); assert.match(await text(page, "#film-engine-note"), /cannot lock the layout with depth/); assert.match(await text(page, "#film-engine-note"), /Send to engine is built for it/); assert.doesNotMatch(await text(page, "#film-engine-note"), /not built/);   // updated: sending is now built; the never-run wording stays
+    assert.equal(await page.isVisible("#film-send-box"), true, "the send box is there for the test entry (updated: sending is built)");
     assert.equal(await page.isDisabled("#film-send"), true);
-    assert.match(await text(page, "#film-send-missing"), /Send to engine is off\..*not built in this version.*never been run/);
-    assert.match(await text(page, "#film-estimate"), /US\$[\d.]+ to US\$[\d.]+ for [\d.]+ s of drafts \(estimate, not measured\)/);
-    assert.match(await text(page, "#film-estimate"), /never run: the real charge is unknown/);
+    assert.match(await text(page, "#film-send-missing"), /Send to engine is off\. Missing: .*Make a draft first.*Choose the clip file/);   // updated: sending is built, so the reasons are the normal ones
+    assert.match(await text(page, "#film-estimate"), /US\$[\d.]+ for [\d.]+ billed s of drafts at 480P \(estimate, not measured\)/);   // updated: the estimate follows the send resolution (480P first)
+    assert.match(await text(page, "#film-estimate"), /never been run/);
     await page.click("#film-make-draft");
     const pkg = JSON.parse(await text(page, "#film-package"));
     assert.equal(pkg.engine, "alibaba-wan30-video"); assert.equal(pkg.sent, false); assert.equal(pkg.send.enabled, false);

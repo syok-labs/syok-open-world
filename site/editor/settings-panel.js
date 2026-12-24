@@ -75,7 +75,7 @@ export function mountSettingsPanel({ say } = {}) {
     el('div', { className: 'bar', role: 'group', 'aria-label': 'Cloud GPU shortcuts' }, ...presets),
     el('p', { className: 'note', textContent: `Optional LTX video engine (off by default). ${LTX_LICENCE.commercialLimit} ${LTX_LICENCE.notBundled} ${LTX_LICENCE.notVerified} Switching it on only lists it under Film > Engine; this page does not send anything to your endpoint, and you deploy that endpoint yourself.` }),
     el('div', { className: 'bar' }, el('label', {}, ltxOn, ' Turn on the optional LTX video engine'), ltxAdd),
-    el('p', { className: 'note', textContent: `Test entry for the planned successor to the VACE repaint route (off by default). ${SUCCESSOR_NOTE} Switching it on only lists it under Film > Engine.` }),
+    el('p', { className: 'note', textContent: `Test entry for the planned successor to the VACE repaint route (off by default). ${SUCCESSOR_NOTE} Switching it on lists it under Film > Engine; nothing is sent until you review the estimate and confirm a send.` }),
     el('div', { className: 'bar' }, el('label', {}, successorOn, ' Turn on the successor test entry (wan3.0-video, never run)')),
     el('p', { className: 'note', textContent: 'Optional "photos to splat" (off by default). It adds a section to the Captured panel that checks your photos on this device and shows the job it would send to YOUR rented GPU. This page does not send anything and spends nothing; the example you would deploy yourself (deploy/modal-splat/) is untested, and its cost per place is unknown.' }),
     el('div', { className: 'bar' }, el('label', {}, splatOn, ' Turn on the optional photos-to-splat section'), splatAdd),
