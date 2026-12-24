@@ -19,6 +19,9 @@ const stored = (page) => page.evaluate(() => localStorage.getItem("syok_open_wor
 
 const steps = [
   { name: "Settings > Advanced is on the page, closed; nothing is stored; Apply is off", async run({ page, assert }) {
+    /* updated: the panel now lives in the Settings page, section Advanced settings, not in a menu of the editor */
+    await page.evaluate(() => { location.hash = "#/settings/advanced"; });
+    await page.waitForSelector("#settings-wrap:visible");
     assert.equal(await page.isVisible("#settings-wrap"), true);
     await page.click("#settings-wrap > summary"); await page.click("#adv-box > summary");
     assert.equal(await page.isDisabled("#adv-apply"), true);

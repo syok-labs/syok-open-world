@@ -32,3 +32,4 @@
 #route-activity ul.shoot-list{list-style:none;padding:0;margin:8px 0}
 #route-activity .ws-bar select{margin:0}
 #route-activity .ws-head{margin-bottom:20px}
+#route-activity>.panels{max-width:none}   /* the panel fills the page, not the narrow column of the placeholder */

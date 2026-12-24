@@ -54,3 +54,4 @@
 @media (hover:none){#route-library .lib-acts{opacity:1}}
 @media (max-width:1100px){#route-library .lib-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:820px){#route-library .lib-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#route-library>.panels{max-width:none}   /* the panel fills the page, not the narrow column of the placeholder */

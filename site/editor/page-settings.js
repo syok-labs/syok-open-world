@@ -7,12 +7,16 @@ import { ACTIVITY_KEY, parseLog } from './src/activity.mjs';
 import { VERSIONS_NAME, parseVersions, listVersions, restoreVersion } from './src/versions.mjs';
 import { loadFromStorage } from './src/storage.mjs';
 import { DEFAULT_TEMPLATE, SAVE_NAME } from './src/editor/app.mjs';
+import { ICONS } from './src/editor/frame.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const note = (textContent, props = {}) => el('p', { className: 'ws-note', textContent, ...props });
 const card = (...rows) => el('div', { className: 'ws-box' }, ...rows);
 const row = (title, sub, ...right) => el('div', { className: 'ws-row' }, el('div', {}, el('b', { textContent: title }), el('small', { textContent: sub })), ...(right.length ? [el('span', { className: 'ws-space' }), ...right] : []));
 export const TEMPLATE_KEY = 'settings:template';
+const NAV_ICONS = { profile: ICONS.user, security: 'M6 11h12v9H6z M8 11V8a4 4 0 018 0v3', general: ICONS.gear, members: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7z M2 20c0-4 3-6 7-6s7 2 7 6 M16 5a3 3 0 010 6 M18 14c3 .5 4 3 4 6', worlds: ICONS.folder, billing: ICONS.card, keys: ICONS.key, advanced: ICONS.sliders, usage: ICONS.chart };
+const icon = (d) => { const w = document.createElement('span'); w.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`; return w.firstChild; };
+const square = (d) => el('span', { className: 'ws-sq' }, icon(d));
 
 export function mountPage({ root, frame }) {
   const signed = () => !!frame.bridge?.signedIn?.();
@@ -24,6 +28,8 @@ export function mountPage({ root, frame }) {
   const motion = ['On', 'Off'].map((t) => el('button', { id: `motion-${t.toLowerCase()}`, type: 'button', textContent: t, onclick: () => setMotion(t === 'On') }));
   const motionSeg = el('div', { className: 'ws-seg', role: 'group' }, ...motion); motionSeg.setAttribute('aria-label', 'Reduce motion');
   let asked = false;
+  const motionRow = row('Reduce motion', 'Keeps animations still. Saved in this browser.', motionSeg);
+  motionRow.prepend(square(ICONS.pulse));
   redraw.profile = () => {
     const on = signed();
     if (!asked || !on) { who.textContent = on ? 'Signed in to Syok' : 'Not signed in'; mail.textContent = on ? '' : 'Sign in to use words, voice and film sending.'; }
@@ -42,9 +48,9 @@ export function mountPage({ root, frame }) {
   };
   section('profile',
     card(el('div', { className: 'ws-row' }, el('span', { className: 'ws-avatar' }), el('div', {}, who, mail), el('span', { className: 'ws-space' }), side),
-      el('div', { className: 'ws-row' }, el('div', {}, el('b', { textContent: 'Sign in' }), how), el('span', { className: 'ws-space' }), badge)),
+      el('div', { className: 'ws-row' }, square(NAV_ICONS.security), el('div', {}, el('b', { textContent: 'Sign in' }), how), el('span', { className: 'ws-space' }), badge)),
     el('h3', { textContent: 'Display preferences' }), note('Saved in this browser and used on every page.'),
-    card(row('Reduce motion', 'Keeps animations still. Saved in this browser.', motionSeg)));
+    card(motionRow));
 
   /* ---- Security, Members, Billing ---- */
   section('security', note('Signing in, your password and the security of your account are handled by your Syok account. This page has no sign-in of its own and keeps no password or key.'),
@@ -113,10 +119,11 @@ export function mountPage({ root, frame }) {
   nav.setAttribute('aria-label', 'Settings sections');
   for (const g of SETTINGS_GROUPS) {
     nav.append(el('h4', { textContent: g.label }));
-    for (const [id, label] of g.items) { const a = el('a', { href: `#/settings/${id}`, textContent: label }); a.dataset.section = id; links.set(id, a); nav.append(a); }
+    for (const [id, label] of g.items) { const a = el('a', { href: `#/settings/${id}` }, icon(NAV_ICONS[id]), label); a.dataset.section = id; links.set(id, a); nav.append(a); }
   }
+  const source = root.querySelector('.shell-source');
   root.replaceChildren(el('header', { className: 'ws-head' }, el('h1', { textContent: 'Settings' })),
-    el('div', { className: 'ws-set' }, nav, el('div', { className: 'ws-col' }, ...SETTINGS_SECTIONS.map((id) => sections.get(id)))));
+    el('div', { className: 'ws-set' }, nav, el('div', { className: 'ws-col' }, ...SETTINGS_SECTIONS.map((id) => sections.get(id)))), ...(source ? [source] : []));
 
   let current = '';
   function show() {

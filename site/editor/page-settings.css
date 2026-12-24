@@ -52,3 +52,8 @@
 #route-settings #settings-panel input[type="text"]{flex:1 1 160px;min-width:0}
 #route-settings #settings-panel label{min-width:0;overflow-wrap:anywhere}
 #route-settings #adv-apply:not(:disabled),#route-settings #agent-apply:not(:disabled){background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+#route-settings .ws-nav a{display:flex;align-items:center;gap:11px}
+#route-settings svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#route-settings .ws-sq{width:40px;height:40px;border-radius:10px;background:var(--tile-2);display:grid;place-items:center;color:var(--muted);flex:none}
+#route-settings .ws-row>.ws-sq+div{min-width:0}
+#route-settings>.shell-source{margin-top:28px}
