@@ -905,11 +905,13 @@ export async function mountPage({ root, frame }) {
   pipBtn.addEventListener('click', () => { prefs.pip = !prefs.pip; savePrefs(); pipBtn.setAttribute('aria-pressed', String(prefs.pip)); if (!prefs.pip) pipBox.hidden = true; invalidate(); });
 
   // ================= scene menu =================
-  let openedName = null, openedAt = Date.now();
+  // The top bar keeps the frame's own "Unsaved scene" until the scene's name changes while the page is open (rename, duplicate, import, new).
+  let openedName = null, openedAt = Date.now(), firstName = null;
   function noteScene() {
     const name = app.worldName();
+    if (firstName === null) firstName = name;
     if (name !== openedName) { openedName = name; openedAt = Date.now(); }
-    frame.setCrumb({ session: name }, 'layout-builder');
+    frame.setCrumb({ session: name === firstName ? 'Unsaved scene' : name }, 'layout-builder');
   }
   function drawSceneMenu() {
     sceneName.textContent = app.worldName(); sceneAge.textContent = `Opened ${L.ago(openedAt)}`;
