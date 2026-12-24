@@ -198,7 +198,7 @@ const steps = [
     await page.setViewportSize({ width: 390, height: 844 });
     await page.fill("#pm-prompt", "A quiet harbour");
     await page.click("#pm-generate");
-    const over = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...["#route-picture-maker .pm"].map((s) => { const n = document.querySelector(s); return n.scrollWidth - n.clientWidth; })]);
+    const over = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...["#route-picture-maker", "#route-picture-maker .pm"].map((s) => { const n = document.querySelector(s); return n.scrollWidth - n.clientWidth; })]);
     assert.ok(over.every((v) => v <= 0), JSON.stringify(over));
     await page.click("#pm-cancel");
     await page.setViewportSize({ width: 1280, height: 640 });

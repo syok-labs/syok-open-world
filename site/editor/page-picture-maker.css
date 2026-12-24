@@ -1,5 +1,7 @@
 /* Picture Maker (#/picture-maker). Every rule is scoped to this route. */
-#route-picture-maker .pm { height: 100%; overflow: auto; box-sizing: border-box; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; color: var(--fg); font: 14px/1.4 var(--font-ui); }
+/* The frame draws the rounded white canvas around the route; this page only takes away its padding. */
+#route-picture-maker:not([data-route="scene-builder"]) { padding: 0; }
+#route-picture-maker .pm { color: var(--fg); font: 14px/1.4 var(--font-ui); }
 #route-picture-maker .pm *, #route-picture-maker .pm *::before, #route-picture-maker .pm *::after { box-sizing: border-box; }
 #route-picture-maker [hidden] { display: none !important; }
 #route-picture-maker .pm p { margin: 0; }
