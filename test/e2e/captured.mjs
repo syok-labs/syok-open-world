@@ -3,10 +3,13 @@
 // file is picked; bad files are refused with a reason; a picked .ply is drawn (pixels differ from the hidden view) and labelled captured with its point count;
 // two clicked points plus a typed distance set the scale and the SAME two clicks then measure that distance; add / hide are one Undo step each; Save then reload
 // keeps label, scale and file name but not the splat (the page says to pick the file again); picking it again restores the drawing and keeps the scale;
+// the ground can be levelled (clicked points, typed up direction) and stays at height 0 when the scale changes, one Undo step each; a coarse collision proxy is made, shows in the
+// level export as a captured ground heightfield, goes stale when the scale changes, and goes away with a different file; share link and Versions say the splat file is not kept;
 // the page made no request outside its own server.
 import zlib from "node:zlib";
+import fs from "node:fs";
 import { runPage } from "./page.mjs";
-import { ply, splat } from "../helpers/synthetic-splat.mjs";
+import { ply, splat, planePoints } from "../helpers/synthetic-splat.mjs";
 
 const outside = [];
 const beforeGoto = async (page, srv) => {
@@ -53,6 +56,21 @@ async function pickTwo(page) {
   const b = await page.locator("#viewport canvas").boundingBox();
   for (const [fx, fy] of [[0.5, 0.62], [0.7, 0.62]]) { await page.mouse.move(b.x + b.width * fx, b.y + b.height * fy); await page.mouse.down(); await page.mouse.up(); await ping(page); }
 }
+
+// ---- levelling helpers: the file's points are made in node with the same generator, and moved with an independent rotation (not the page's code) ----
+const TILT = 25;
+const TILTED = planePoints(4000, 10, TILT);
+const rotVec = ([ax, ay, az], v) => {
+  const d = Math.PI / 180; let [x, y, z] = v;
+  let c = Math.cos(az * d), s = Math.sin(az * d); [x, y] = [x * c - y * s, x * s + y * c];
+  c = Math.cos(ay * d); s = Math.sin(ay * d); [x, z] = [x * c + z * s, -x * s + z * c];
+  c = Math.cos(ax * d); s = Math.sin(ax * d); [y, z] = [y * c - z * s, y * s + z * c];
+  return [x, y, z];
+};
+const placement = async (page) => ({ rot: JSON.parse(await page.getAttribute("#captured-panel", "data-rotation")), pos: JSON.parse(await page.getAttribute("#captured-panel", "data-position")), scale: await num(page, "data-scale") });
+const placeY = (pl, p) => rotVec(pl.rot, [p[0] * pl.scale, p[1] * pl.scale, p[2] * pl.scale])[1] + pl.pos[1];
+const groundSpread = async (page) => { const pl = await placement(page); const ys = TILTED.map((p) => placeY(pl, [p.x, p.y, p.z])); return { max: Math.max(...ys.map(Math.abs)), range: Math.max(...ys) - Math.min(...ys) }; };
+let clickLevel;
 let withSplat = 0, firstScale = 0, A, B, m1;
 const sparkSeen = (responses) => responses.filter((r) => /vendor\/spark\//.test(r.url));
 
@@ -159,6 +177,108 @@ const steps = [
     assert.ok(Math.abs((await num(page, "data-scale")) - firstScale) < 1e-9, "the saved scale is kept when the same file is picked again");
     assert.match(await text(page, "#captured-status"), /your saved scale/);
   } },
+  { name: "a file tilted 25 degrees: not levelled at first, so the proxy and typed-up buttons say what is missing", async run({ page, assert }) {
+    await page.setInputFiles("#captured-file", file("tilted.ply", Buffer.from(ply(4000, 10, TILT))));
+    await page.waitForFunction(() => document.getElementById("captured-panel").dataset.file === "tilted.ply" && document.getElementById("captured-panel").dataset.drawn === "true", null, { timeout: 60000 });
+    assert.equal(await page.getAttribute("#captured-panel", "data-levelled"), "false");
+    assert.match(await text(page, "#captured-info"), /not levelled \(the ground may be tilted\)/);
+    assert.equal(await page.isDisabled("#captured-proxy"), true, "no proxy before levelling");
+    assert.match(await text(page, "#captured-proxy-info"), /Level the ground first/);
+    assert.ok(Number(await page.getAttribute("#captured-panel", "data-centres")) === 3969, "all 3,969 centre points were read from the file");
+    const g = await groundSpread(page); assert.ok(g.range > 4, `the tilted ground spans ${g.range} m in height before levelling (10 m x sin 25 = 4.2)`);
+  } },
+  { name: "level from clicked points: four clicks on the ground, one Undo step; the tilt shrinks from 25 degrees to what the clicks measure and the clicked points themselves land at height 0", async run({ page, assert }) {
+    await page.click("#captured-level-pick");
+    await page.locator("#viewport").scrollIntoViewIfNeeded(); await ping(page);
+    const b = await page.locator("#viewport canvas").boundingBox();
+    for (const [fx, fy] of [[0.5, 0.62], [0.7, 0.62], [0.5, 0.72], [0.62, 0.55]]) { await page.mouse.move(b.x + b.width * fx, b.y + b.height * fy); await page.mouse.down(); await page.mouse.up(); await ping(page); }
+    const picks = JSON.parse(await page.getAttribute("#captured-panel", "data-level-picks")); assert.equal(picks.length, 4);
+    assert.equal(await page.isDisabled("#captured-level-points"), false);
+    const undoBefore = await page.evaluate(() => document.getElementById("undo").disabled);
+    await page.click("#captured-level-points");
+    assert.match(await text(page, "#captured-status"), /Levelled from 4 clicked points \(they were tilted [\d.]+ degrees\)/);
+    assert.equal(await page.getAttribute("#captured-panel", "data-levelled"), "true"); assert.equal(await page.getAttribute("#captured-panel", "data-level-method"), "points");
+    const pl = await placement(page);
+    // the clicked points were on the old placement (rotation 0, scale 1, position 0), so they are file points as they stand; they must now be on the ground
+    for (const p of picks) assert.ok(Math.abs(placeY(pl, p)) < 0.2, `a clicked point is at height ${placeY(pl, p)}`);
+    clickLevel = await groundSpread(page);
+    assert.ok(clickLevel.range < 1.5, `after levelling the 10 m square spans ${clickLevel.range} m in height (was 4.2); the click accuracy of a splat sets this`);
+    assert.ok(Math.abs(pl.rot[0]) > 5, "a rotation about x was applied");
+    assert.match(await text(page, "#captured-info"), /levelled by clicked ground points \(ground at height 0\)/);
+    assert.equal(undoBefore, false);
+  } },
+  { name: "level from a typed up direction: the exact up of the tilted file puts every point of the file on height 0 (checked with independent maths), scale 1", async run({ page, assert }) {
+    const a = (TILT * Math.PI) / 180;
+    await page.fill("#captured-up-x", "0"); await page.fill("#captured-up-y", String(Math.cos(a))); await page.fill("#captured-up-z", String(Math.sin(a)));
+    await page.click("#captured-level-up");
+    assert.match(await text(page, "#captured-status"), /Levelled from the typed up direction/);
+    assert.equal(await page.getAttribute("#captured-panel", "data-level-method"), "up");
+    const g = await groundSpread(page); assert.ok(g.max < 1e-3, `every file point within ${g.max} m of height 0`);
+    const info = JSON.parse(await page.getAttribute("#captured-panel", "data-level-info")); assert.equal(info.centres, 3969);
+  } },
+  { name: "setting the real scale afterwards keeps the ground at height 0 (the height is derived, not fixed); Undo of the scale and of the levelling are one step each", async run({ page, assert }) {
+    await pickTwo(page);
+    await page.fill("#captured-known", "4"); await page.click("#captured-scale");
+    const s2 = await num(page, "data-scale"); assert.ok(s2 > 0 && Math.abs(s2 - 1) > 1e-3, `the scale changed to ${s2}`);
+    let g = await groundSpread(page); assert.ok(g.max < 1e-3 * Math.max(1, s2), `after the scale change the file is within ${g.max} m of height 0`);
+    await page.click("#undo");
+    assert.equal(await num(page, "data-scale"), 1);
+    g = await groundSpread(page); assert.ok(g.max < 1e-3, `after Undo of the scale: ${g.max}`);
+    await page.click("#undo");   // undoes the typed levelling: back to the clicked levelling
+    assert.equal(await page.getAttribute("#captured-panel", "data-level-method"), "points");
+    const again = await groundSpread(page); assert.ok(Math.abs(again.range - clickLevel.range) < 1e-9, "the clicked levelling is back exactly");
+    await page.click("#redo");
+    assert.equal(await page.getAttribute("#captured-panel", "data-level-method"), "up");
+    g = await groundSpread(page); assert.ok(g.max < 1e-3);
+  } },
+  { name: "bad levelling input is refused with a reason and changes nothing: 0,0,0 and an empty box", async run({ page, assert }) {
+    const before = await page.getAttribute("#captured-panel", "data-rotation");
+    await page.fill("#captured-up-x", "0"); await page.fill("#captured-up-y", "0"); await page.fill("#captured-up-z", "0"); await page.click("#captured-level-up");
+    assert.match(await text(page, "#captured-status"), /cannot be 0, 0, 0/);
+    await page.fill("#captured-up-z", ""); await page.click("#captured-level-up");
+    assert.match(await text(page, "#captured-status"), /three numbers/);
+    assert.equal(await page.getAttribute("#captured-panel", "data-rotation"), before);
+  } },
+  { name: "collision proxy: made from the points at a 0.5 m cell, one Undo step; heights are all about 0 on the known flat ground; Export level writes it as a captured ground heightfield", async run({ page, assert }) {
+    assert.equal(await page.isDisabled("#captured-proxy"), false);
+    await page.selectOption("#captured-cell", "0.5");
+    await page.click("#captured-proxy");
+    assert.match(await text(page, "#captured-status"), /Made a collision proxy: \d+ x \d+ points, cell 0\.5 m/);
+    assert.equal(await page.getAttribute("#captured-panel", "data-proxy"), "current");
+    assert.equal(await page.isDisabled("#terrain-tool"), true, "the terrain brushes are off for a captured proxy");
+    const size = await num(page, "data-proxy-size"); assert.ok(size >= 20 && size <= 24, `grid ${size}`);
+    assert.match(await text(page, "#captured-proxy-info"), /It matches the place as it is now\. Coarse: one height per cell, no walls or ceilings/);
+    const dl = page.waitForEvent("download"); await page.click("#export-level"); const d = await dl;
+    const m = JSON.parse(fs.readFileSync(await d.path(), "utf8"));
+    const c = m.colliders.find((x) => x.shape === "heightfield");
+    assert.ok(c, "a ground heightfield collider is in the level file"); assert.equal(c.label, "captured"); assert.equal(c.approximate, true); assert.equal(c.cell, 0.5); assert.equal(c.size[0], size);
+    assert.ok(Math.abs(c.minHeight) < 0.06 && Math.abs(c.maxHeight) < 0.06, `proxy heights ${c.minHeight} to ${c.maxHeight} on ground known to be flat at 0`);
+    assert.equal(m.walkable[0].source, "ground/terrain");
+  } },
+  { name: "the proxy goes stale when the scale changes (and says so), Undo makes it current again, Remove proxy is one Undo step", async run({ page, assert }) {
+    await pickTwo(page); await page.fill("#captured-known", "3"); await page.click("#captured-scale");
+    assert.equal(await page.getAttribute("#captured-panel", "data-proxy"), "stale");
+    assert.match(await text(page, "#captured-proxy-info"), /OUT OF DATE/);
+    await page.click("#undo");
+    assert.equal(await page.getAttribute("#captured-panel", "data-proxy"), "current");
+    await page.click("#captured-proxy-remove");
+    assert.equal(await page.getAttribute("#captured-panel", "data-proxy"), "none");
+    await page.click("#undo");
+    assert.equal(await page.getAttribute("#captured-panel", "data-proxy"), "current");
+  } },
+  { name: "a share link and a saved Version say the splat file is not in them and keep the captured metadata", async run({ page, assert }) {
+    assert.equal(await page.isVisible("#share-notice"), true);
+    assert.match(await text(page, "#share-notice-text"), /NOT the splat file/);
+    await page.click("#share-make");
+    assert.match(await page.inputValue("#share-link"), /#world=/);
+    await page.evaluate(() => { const d = document.getElementById("versions-box"); if (d) d.open = true; });
+    await page.fill("#versions-name", "with the room"); await page.click("#versions-save");
+    await page.waitForFunction(() => document.getElementById("versions-list").innerText.includes("with the room"), null, { timeout: 5000 });
+    const row = await text(page, "#versions-list");
+    assert.match(row, /Captured place "tilted\.ply": scale [\d.]+( \(not checked\))?, levelled\. The splat file is not kept in a version\./);
+    assert.match(await text(page, "#versions-box"), /the splat file is never kept in a version/);
+    assert.match(await text(page, "#share-panel"), /the splat file is never in a link/);
+  } },
   { name: "a .splat file (the 32-byte format) loads too, and Remove takes the layer away in one undoable step", async run({ page, assert }) {
     await page.setInputFiles("#captured-file", { name: "plane.splat", mimeType: "application/octet-stream", buffer: Buffer.from(splat(4000, 10)) });
     await page.waitForFunction(() => document.getElementById("captured-panel").dataset.file === "plane.splat" && document.getElementById("captured-panel").dataset.drawn === "true", null, { timeout: 60000 });
@@ -168,6 +288,9 @@ const steps = [
     assert.equal(await page.getAttribute("#captured-panel", "data-label"), "none");
     await page.click("#undo");
     assert.equal(await page.getAttribute("#captured-panel", "data-label"), "captured");
+  } },
+  { name: "a different file replaces the captured place and takes the old collision proxy with it", async run({ page, assert }) {
+    assert.equal(await page.getAttribute("#captured-panel", "data-proxy"), "none");
   } },
   { name: "the page made no request outside its own server while doing all of this", async run({ assert }) {
     assert.deepEqual(outside, []);

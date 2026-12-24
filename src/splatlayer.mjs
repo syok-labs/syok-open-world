@@ -2,6 +2,7 @@
 // works out the real-scale factor from one known distance, and builds/validates the world-file item that remembers it.
 // Pure: no DOM, no three.js, no network. The file is a user-chosen local upload; this module only reads its HEADER (and for .spz
 // the first 16 bytes after unzipping), so it never decodes points and a hostile file cannot make it allocate more than a few kilobytes.
+// (The levelling fields rotation, groundPoint, levelled, levelMethod are named here but checked in src/splatlevel.mjs checkSplatLevels, called by world.mjs and ops.mjs, so this module stays import-free.)
 // What the world file keeps: label 'captured', file name, format, point count, scale, a credit line. NOT the splat itself.
 
 export const FORMATS = ['ply', 'splat', 'spz'];
@@ -146,7 +147,7 @@ export function scaleFromDistance({ measured, known, current = 1 }) {
 export const distance = (a, b) => (Array.isArray(a) && Array.isArray(b) && a.length === 3 && b.length === 3 ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : NaN);
 
 // ---- the world-file item ----
-const ITEM_FIELDS = ['id', 'kind', 'label', 'fileName', 'format', 'count', 'position', 'scale', 'scaleSet', 'knownMetres', 'hidden', 'credit'];
+const ITEM_FIELDS = ['id', 'kind', 'label', 'fileName', 'format', 'count', 'position', 'scale', 'scaleSet', 'knownMetres', 'hidden', 'credit', 'rotation', 'groundPoint', 'levelled', 'levelMethod'];
 export function checkSplatItem(it) {
   if (!it || typeof it !== 'object' || Array.isArray(it)) return 'a captured item must be an object';
   const u = Object.keys(it).find((k) => !ITEM_FIELDS.includes(k)); if (u) return `unknown field "${u}"`;
@@ -175,10 +176,16 @@ export function makeSplatItem({ fileName, format, count, scale = 1, scaleSet = f
   return item;
 }
 // The internal operation the panel applies (one op = one Undo step). item null removes the captured layer.
-export const setCapturedOp = (item) => ({ op: 'set_captured', item: item === null ? null : structuredClone(item) });
+// terrain (optional): the collision proxy (src/splatproxy.mjs), a heightgrid labelled captured; null takes the proxy away; left out keeps the proxy as it is.
+// Removing the captured layer (item null) always takes its proxy with it. The proxy itself is checked by checkProxyTerrain in src/ops.mjs.
+export const setCapturedOp = (item, terrain) => {
+  const op = { op: 'set_captured', item: item === null ? null : structuredClone(item) };
+  if (terrain !== undefined) op.terrain = terrain === null ? null : structuredClone(terrain);
+  return op;
+};
 export const checkSetCaptured = (o) => {
-  const u = Object.keys(o).find((k) => k !== 'op' && k !== 'item'); if (u) return `unknown field "${u}" (allowed: item)`;
-  if (o.item === null) return null;
+  const u = Object.keys(o).find((k) => k !== 'op' && k !== 'item' && k !== 'terrain'); if (u) return `unknown field "${u}" (allowed: item, terrain)`;
+  if (o.item === null) return o.terrain ? 'a collision proxy needs a captured place to belong to' : null;
   return checkSplatItem(o.item);
 };
 // World check: at most one splat item, in the ground layer only, well formed.
@@ -198,5 +205,6 @@ export const findSplatItem = (world) => (world?.layers?.ground?.items ?? []).fin
 export function describeItem(it) {
   if (!it) return 'No captured place yet.';
   const scale = it.scaleSet ? `scale ${it.scale} (set from ${it.knownMetres} m)` : `scale ${it.scale}, not checked yet: the size is a guess until you set it`;
-  return `${it.fileName}: ${fmtN(it.count)} points, labelled captured, ${scale}.`;
+  const level = it.levelled ? `levelled by ${it.levelMethod === 'up' ? 'a typed up direction' : 'clicked ground points'} (ground at height 0)` : 'not levelled (the ground may be tilted)';
+  return `${it.fileName}: ${fmtN(it.count)} points, labelled captured, ${scale}, ${level}.`;
 }

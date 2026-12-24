@@ -7,6 +7,7 @@ import { checkMapItem } from './mapitems.mjs';
 import { validateMaterial, MATERIAL_LAYERS } from './materials.mjs';
 import { checkBible } from './bible.mjs';
 import { checkSplatItems } from './splatlayer.mjs';
+import { checkSplatLevels } from './splatlevel.mjs';
 // cast.mjs, shoot.mjs and geo.mjs import from this file too; they only use LAYERS/LABELS inside functions, so the cycle is safe.
 // World file format: one open JSON file, five layers, every layer labelled.
 export const LAYERS = ['ground', 'build', 'cast', 'shoot', 'events'];
@@ -41,7 +42,7 @@ export function validateWorld(w) {
       if (it.material !== undefined) { const me = MATERIAL_LAYERS.includes(l) ? validateMaterial(it.material) : `materials are only for the ${MATERIAL_LAYERS.join(' and ')} layers`; if (me) errors.push(`item "${it.id}": ${me}`); }
     }
   }
-  errors.push(...checkCastLayer(w.layers.cast), ...checkShootLayer(w.layers.shoot), ...checkMapLayers(w.layers), ...checkSoundItems(w.layers.events), ...checkSplatItems(w.layers));
+  errors.push(...checkCastLayer(w.layers.cast), ...checkShootLayer(w.layers.shoot), ...checkMapLayers(w.layers), ...checkSoundItems(w.layers.events), ...checkSplatItems(w.layers), ...checkSplatLevels(w.layers));
   errors.push(...checkMapCredits(w).filter((e) => !errors.includes(e)));
   if (w.sky !== undefined) { const se = checkSky(w.sky); if (se) errors.push(se); }
   if (w.bible !== undefined) { const be = checkBible(w.bible); if (be) errors.push(be); }   // optional: files without a Bible load unchanged

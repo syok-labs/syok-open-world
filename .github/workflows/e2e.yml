@@ -207,7 +207,7 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node clarify.mjs
-      - name: Run Captured panel e2e (synthetic splat, .ply and .splat load, point count, captured label, scale from two clicks and a typed distance, Undo steps, Save and reload keeps label and scale but not the splat, zero outside requests, software GL)
+      - name: Run Captured panel e2e (synthetic splat, .ply and .splat load, point count, captured label, scale from two clicks and a typed distance, levelling from clicked points and from a typed up direction that survives a scale change, coarse collision proxy that shows in Export level as a captured heightfield and goes stale and away correctly, share link and Versions say the splat file is not kept, Undo steps, Save and reload keeps label and scale but not the splat, zero outside requests, software GL)
         working-directory: test/e2e
         env:
           CHROME_PATH: /usr/bin/google-chrome

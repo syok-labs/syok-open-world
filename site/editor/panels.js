@@ -63,7 +63,7 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
     g.setIndex(mesh.indices);
     g.computeBoundingSphere();
     // polygonOffset pushes the terrain back a little so flat roads and ponds of a template draw over flat ground.
-    terrainObj = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    terrainObj = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, wireframe: m.label === 'captured' })); // a captured collision proxy is drawn as a wire so the splat stays visible
     terrainObj.position.set(...m.position);
     scene.add(terrainObj);
   }
@@ -94,8 +94,9 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
     const info = app.terrainInfo();
     tInfo.textContent = terrainSummary(info);
     if (info) { tInfo.dataset.max = String(info.max); tInfo.dataset.min = String(info.min); } else { delete tInfo.dataset.max; delete tInfo.dataset.min; }
-    tool.disabled = !info;
-    if (info && !hadTerrain) { // first terrain: look at it
+    const proxy = !!app.capturedProxy();   // a captured collision proxy is not hand-painted (its grid sits at an offset, and brush strokes would no longer match the splat)
+    tool.disabled = !info || proxy;
+    if (info && !hadTerrain && !proxy) { // first terrain: look at it (not for a captured proxy: the Captured panel's view stays where it is)
       const e = info.extent;
       controls.target.set(e / 2, 0, e / 2); camera.position.set(e / 2, e * 0.6, e / 2 + e * 0.75); controls.update();
     }

@@ -5,6 +5,8 @@
 // What the world file keeps (src/splatlayer.mjs): label, file name, point count, scale, credit. NOT the splat: after a reload the same file must be picked again.
 import * as THREE from 'three';
 import { inspectSplat, HEADER_BYTES, makeSplatItem, setCapturedOp, scaleFromDistance, distance, describeItem, DEFAULT_CREDIT } from './src/splatlayer.mjs';
+import { levelFromPoints, levelFromUp, withScale, rotationOf, MIN_CLICKS, MAX_CLICKS, TILT_MAX } from './src/splatlevel.mjs';
+import { readCentres, buildProxy, proxyIsCurrent, CELL_CHOICES, MODES, MAX_PROXY_SIZE, MAX_READ } from './src/splatproxy.mjs';
 
 const SPARK = '../vendor/spark/spark.module.min.js';
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -13,7 +15,8 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
   const root = document.getElementById('captured-panel');
   if (!root) return;
   let spark = null, SplatMesh = null, mesh = null, loadedName = null;
-  let picking = false, picks = [], measured = null, pickedScale = null;
+  let picking = null, picks = [], levelPts = [], measured = null, pickedScale = null, pickedSig = null;   // picking: null, 'scale' (two points) or 'level' (ground points)
+  let centres = null, centresNote = '';                                // the splat's centre points (read once when the file is picked), for the typed-up levelling and the collision proxy
   const markers = new THREE.Group(); scene.add(markers);
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 
@@ -31,14 +34,29 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
   const hide = el('input', { id: 'captured-hide', type: 'checkbox', disabled: true }); hide.setAttribute('aria-label', 'Hide the captured place');
   const remove = el('button', { id: 'captured-remove', type: 'button', textContent: 'Remove', disabled: true });
   const measuredOut = el('span', { id: 'captured-measured', className: 'note', textContent: '' });
+  const lvPick = el('button', { id: 'captured-level-pick', type: 'button', textContent: 'Pick ground points', disabled: true });
+  const lvPoints = el('button', { id: 'captured-level-points', type: 'button', textContent: 'Level from clicked points', disabled: true });
+  const up = ['x', 'y', 'z'].map((a, k) => { const n = el('input', { id: `captured-up-${a}`, type: 'number', step: 'any', size: 5, placeholder: ['0', '1', '0'][k], disabled: true }); n.setAttribute('aria-label', `Up direction ${a}`); return n; });
+  const lvUp = el('button', { id: 'captured-level-up', type: 'button', textContent: 'Level from typed up direction', disabled: true });
+  const lvOut = el('span', { id: 'captured-level-info', className: 'note', textContent: '' });
+  const cell = el('select', { id: 'captured-cell', disabled: true }, ...CELL_CHOICES.map((c) => el('option', { value: String(c), textContent: `${c} m`, selected: c === 0.5 }))); cell.setAttribute('aria-label', 'Collision proxy cell size in metres');
+  const pmode = el('select', { id: 'captured-mode', disabled: true }, ...Object.entries(MODES).map(([k, v]) => el('option', { value: k, textContent: v.text }))); pmode.setAttribute('aria-label', 'Collision proxy surface');
+  const proxyBtn = el('button', { id: 'captured-proxy', type: 'button', textContent: 'Make collision proxy', disabled: true });
+  const proxyRemove = el('button', { id: 'captured-proxy-remove', type: 'button', textContent: 'Remove proxy', disabled: true });
+  const proxyInfo = el('p', { id: 'captured-proxy-info', className: 'note' });
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Captured place (ground layer)' }),
     el('p', { className: 'note', textContent: 'Pick a splat file (.ply, .splat or .spz) from your own device. It is read in this page and not sent anywhere. The world file remembers its name, point count, scale and credit, but NOT the splat itself: after you reload the page, pick the same file again. Untested on real phone captures.' }),
     el('div', { className: 'bar' }, el('label', { textContent: 'File ' }, file), el('label', { textContent: 'Captured by ' }, source), el('label', { textContent: 'Licence ' }, licence)),
     el('div', { className: 'bar' }, pick, el('label', { textContent: 'Real distance (m) ' }, known), apply, measuredOut, el('label', {}, hide, ' Hide'), remove),
-    info, status));
+    el('p', { className: 'note', textContent: `Level the ground (one Undo step): either click at least ${MIN_CLICKS} points on flat ground (up to ${MAX_CLICKS}, at most ${TILT_MAX} degrees from level) and press the button, or type which way is up in the file's own axes (for example 0, 1, 0). The ground is then put at height 0, and stays there when you change the scale. The typed route needs a .ply or .splat (it reads the points; .spz cannot be read here).` }),
+    el('div', { className: 'bar' }, lvPick, lvPoints, el('span', { textContent: 'up:' }), ...up, lvUp, lvOut),
+    el('p', { className: 'note', textContent: `Collision proxy (one Undo step): a coarse ground height grid made from where the splat's points sit, up to ${MAX_PROXY_SIZE} x ${MAX_PROXY_SIZE} points, from at most ${MAX_READ.toLocaleString('en-US')} sampled points. One height per cell: no walls, ceilings or overhangs. Level first. It is saved in the world, drawn as a wire, labelled captured, and "Export level" writes it as the ground. Measured only on synthetic shapes (docs/phase6-captured-places.md), never on a real capture.` }),
+    el('div', { className: 'bar' }, el('label', { textContent: 'Cell ' }, cell), el('label', { textContent: 'Surface ' }, pmode), proxyBtn, proxyRemove),
+    proxyInfo, info, status));
 
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); root.dataset.ok = String(ok); say({ ok, message }); };
-  const clearPicks = () => { picks = []; measured = null; pickedScale = null; markers.clear(); measuredOut.textContent = ''; delete root.dataset.pickA; delete root.dataset.pickB; delete root.dataset.measured; };
+  const clearPicks = () => { picks = []; levelPts = []; measured = null; pickedScale = null; pickedSig = null; markers.clear(); measuredOut.textContent = ''; lvOut.textContent = ''; delete root.dataset.pickA; delete root.dataset.pickB; delete root.dataset.measured; delete root.dataset.levelPicks; };
+  const sig = (it) => JSON.stringify([it?.scale, rotationOf(it), it?.position]);
 
   // Points the camera at the splat so a new file is seen at once (the template world may be far away).
   function frameSplat() {
@@ -58,19 +76,33 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
 
   // Follows the world file: item gone -> hidden; item there and the picked file matches -> scale and visibility from the item.
   function reconcile() {
-    const item = app.captured();
+    const item = app.captured(), proxy = app.capturedProxy();
     const have = !!mesh && !!item && item.fileName === loadedName;
-    if (mesh) { mesh.visible = have && !item.hidden; if (have) mesh.scale.setScalar(item.scale); }
+    if (mesh) {
+      mesh.visible = have && !item.hidden;
+      if (have) { mesh.scale.setScalar(item.scale); mesh.rotation.set(...rotationOf(item).map((d) => (d * Math.PI) / 180)); mesh.position.set(...item.position); mesh.updateMatrixWorld(true); }
+    }
     badge.hidden = !(have && !item.hidden);
-    pick.disabled = !have || item.hidden; known.disabled = pick.disabled; apply.disabled = pick.disabled || picks.length < 2;
+    const live = have && !item.hidden;
+    pick.disabled = !live; known.disabled = !live; apply.disabled = !live || picks.length < 2;
+    lvPick.disabled = !live; lvPoints.disabled = !live || levelCount() < MIN_CLICKS;
+    up.forEach((n) => { n.disabled = !live || !centres; }); lvUp.disabled = !live || !centres;
+    cell.disabled = !live || !centres || !item.levelled; pmode.disabled = cell.disabled; proxyBtn.disabled = cell.disabled; proxyRemove.disabled = !proxy;
     hide.disabled = !item; hide.checked = !!item?.hidden; remove.disabled = !item;
     root.dataset.label = item ? item.label : 'none'; root.dataset.scale = item ? String(item.scale) : ''; root.dataset.count = item ? String(item.count) : '';
-    root.dataset.drawn = String(have && !item.hidden); root.dataset.scaleSet = item ? String(!!item.scaleSet) : '';
+    root.dataset.drawn = String(live); root.dataset.scaleSet = item ? String(!!item.scaleSet) : '';
     root.dataset.file = item?.fileName ?? '';
+    root.dataset.levelled = item ? String(!!item.levelled) : ''; root.dataset.rotation = item ? JSON.stringify(rotationOf(item)) : ''; root.dataset.position = item ? JSON.stringify(item.position) : '';
+    root.dataset.ground = item?.groundPoint ? JSON.stringify(item.groundPoint) : ''; root.dataset.levelMethod = item?.levelMethod ?? '';
+    root.dataset.proxy = !proxy ? 'none' : proxyIsCurrent(proxy, item) ? 'current' : 'stale';
+    root.dataset.proxySize = proxy ? String(proxy.size) : ''; root.dataset.proxyCell = proxy ? String(proxy.cell) : ''; root.dataset.proxyUnknown = proxy ? String(proxy.proxy.unknownCells ?? 0) : '';
     if (have) { try { root.dataset.extent = String(mesh.getBoundingBox(true).getSize(new THREE.Vector3()).x * mesh.scale.x); } catch (e) { root.dataset.extent = ''; } }
     info.textContent = !item ? 'No captured place yet.' : have ? describeItem(item) : `${describeItem(item)} The file itself is not saved in the world: pick "${item.fileName}" again to draw it.`;
-    if (item && !item.hidden && mesh && picks.length && pickedScale !== null && pickedScale !== item.scale) clearPicks(); // the scale changed (Undo), so the old points no longer measure the same thing
+    proxyInfo.textContent = !proxy ? (item && have && !centres ? `No collision proxy. ${centresNote || 'The points of this file could not be read.'}` : item && !item.levelled ? 'No collision proxy yet. Level the ground first.' : 'No collision proxy yet: nothing can stand on the captured place or hide behind it.')
+      : `Collision proxy: ${proxy.size} x ${proxy.size} points, cell ${proxy.cell} m, ${proxy.proxy.mode === 'floor' ? 'lowest surface' : 'top surface'}, from ${proxy.proxy.points.toLocaleString('en-US')} points. ${proxyIsCurrent(proxy, item) ? 'It matches the place as it is now.' : 'OUT OF DATE: the scale, rotation or height changed after it was made. Make it again.'} Coarse: one height per cell, no walls or ceilings. Saved in the world; the splat file is not.`;
+    if (item && !item.hidden && mesh && (picks.length || levelPts.length) && pickedSig !== null && pickedSig !== sig(item)) clearPicks(); // the placement changed (scale, level or Undo), so the old points no longer mean the same thing
   }
+  const levelCount = () => levelPts.length;
   app.subscribe(reconcile);
 
   file.addEventListener('change', async () => {
@@ -82,6 +114,9 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
       if (!r.ok) { file.value = ''; return tell(false, r.message); }
       tell(true, `Loading ${r.message} Loading the splat renderer the first time (about 2.8 MB, from this site).`);
       const bytes = new Uint8Array(await f.arrayBuffer());
+      const rc = readCentres({ fileName: r.fileName, bytes, format: r.format });
+      centres = rc.ok ? rc.centres : null; centresNote = rc.ok ? '' : rc.message;
+      root.dataset.centres = rc.ok ? String(rc.read) : '0';
       await ensureSpark();
       const next = new SplatMesh({ fileBytes: bytes, fileName: r.fileName });
       await next.initialized;
@@ -93,14 +128,14 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
       const old = app.captured();
       const same = old && old.fileName === r.fileName && old.format === r.format && old.count === r.count;
       const item = same ? { ...old, credit: { source: source.value, licence: licence.value } } : makeSplatItem({ fileName: r.fileName, format: r.format, count: r.count, credit: { source: source.value, licence: licence.value } });
-      if (JSON.stringify(item) !== JSON.stringify(old)) { const done = app.setCaptured(setCapturedOp(item)); if (!done.ok) { reconcile(); return tell(false, done.message); } }
+      if (JSON.stringify(item) !== JSON.stringify(old)) { const done = app.setCaptured(!same && app.capturedProxy() ? setCapturedOp(item, null) : setCapturedOp(item)); if (!done.ok) { reconcile(); return tell(false, done.message); } }
       reconcile();
       root.dataset.state = 'ready';
       tell(true, same ? `Loaded ${r.fileName} again; your saved scale (${item.scale}) and credit are kept.` : `Loaded ${r.fileName}: ${r.count.toLocaleString('en-US')} points, labelled captured. The size is a guess until you set the real scale below. Undo takes it back.`);
     } catch (e) { root.dataset.state = 'failed'; tell(false, `Could not load that file: ${e?.message ?? e}`); }
   });
 
-  pick.addEventListener('click', () => { clearPicks(); picking = true; reconcile(); tell(true, 'Click the first point on the captured place, then the second. Pick two points whose real distance you know (a doorway width, a wall).'); });
+  pick.addEventListener('click', () => { clearPicks(); picking = 'scale'; reconcile(); tell(true, 'Click the first point on the captured place, then the second. Pick two points whose real distance you know (a doorway width, a wall).'); });
   const canvas = renderer.domElement;
   let down = null;
   canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; }, { capture: true });
@@ -121,12 +156,19 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
     }
     if (!hit) return tell(false, 'No captured surface near that click. Click on the splat.');
     const p = hit.point;
-    picks.push([p.x, p.y, p.z]);
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(Math.max(camera.position.distanceTo(p) * 0.012, 0.002), 12, 8), new THREE.MeshBasicMaterial({ color: 0xff2d55, depthTest: false }));
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(Math.max(camera.position.distanceTo(p) * 0.012, 0.002), 12, 8), new THREE.MeshBasicMaterial({ color: picking === 'level' ? 0x2dff8a : 0xff2d55, depthTest: false }));
     dot.position.copy(p); dot.renderOrder = 999; markers.add(dot);
+    pickedSig = sig(app.captured());
+    if (picking === 'level') {
+      levelPts.push([p.x, p.y, p.z]); root.dataset.levelPicks = JSON.stringify(levelPts.map((q) => q.map((v) => Number(v.toFixed(5)))));
+      if (levelPts.length >= MAX_CLICKS) picking = null;
+      reconcile();
+      return tell(true, levelPts.length < MIN_CLICKS ? `Ground point ${levelPts.length} set. Click ${MIN_CLICKS - levelPts.length} more on flat ground, spread apart.` : `${levelPts.length} ground points set. Click more, or press "Level from clicked points".`);
+    }
+    picks.push([p.x, p.y, p.z]);
     root.dataset[picks.length === 1 ? 'pickA' : 'pickB'] = picks[picks.length - 1].map((v) => v.toFixed(5)).join(',');
     if (picks.length === 1) return tell(true, 'First point set. Click the second point.');
-    picking = false; measured = distance(picks[0], picks[1]); pickedScale = app.captured()?.scale ?? 1;
+    picking = null; measured = distance(picks[0], picks[1]); pickedScale = app.captured()?.scale ?? 1;
     root.dataset.measured = String(measured); measuredOut.textContent = `Measured ${measured.toFixed(3)} units as drawn now.`;
     apply.disabled = false; known.focus();
     tell(true, 'Two points set. Type their real distance in metres, then press Set real scale.');
@@ -137,7 +179,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
     if (!item || picks.length < 2) return tell(false, 'Pick two points first.');
     const r = scaleFromDistance({ measured, known: Number(known.value), current: pickedScale ?? item.scale });
     if (!r.ok) return tell(false, r.message);
-    const done = app.setCaptured(setCapturedOp({ ...item, scale: r.scale, scaleSet: true, knownMetres: Number(known.value) }));
+    const done = app.setCaptured(setCapturedOp(withScale({ ...item, scaleSet: true, knownMetres: Number(known.value) }, r.scale)));   // a levelled place keeps its ground at height 0
     if (!done.ok) return tell(false, done.message);
     clearPicks(); reconcile();
     tell(true, `Scale set to ${r.scale} so those two points are ${Number(known.value)} m apart. Pick the same two points again to check. Undo takes it back.`);
@@ -147,6 +189,37 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
     const done = app.setCaptured(setCapturedOp({ ...item, hidden: hide.checked }));
     tell(done.ok, done.ok ? (hide.checked ? 'Captured place hidden. Undo shows it again.' : 'Captured place shown.') : done.message);
   });
-  remove.addEventListener('click', () => { clearPicks(); picking = false; const done = app.setCaptured(setCapturedOp(null)); tell(done.ok, done.message); });
+  remove.addEventListener('click', () => { clearPicks(); picking = null; const done = app.setCaptured(setCapturedOp(null)); tell(done.ok, done.message); });
+
+  // ---- levelling (src/splatlevel.mjs): one Undo step ----
+  const setLevel = (r, how) => {
+    const item = app.captured();
+    if (!r.ok) return tell(false, r.message);
+    const done = app.setCaptured(setCapturedOp({ ...item, ...r.patch }));
+    if (!done.ok) return tell(false, done.message);
+    clearPicks(); picking = null; reconcile();
+    lvOut.textContent = how === 'points' ? `Levelled from ${r.info.points} points (tilt removed: ${r.info.tiltDegrees} degrees).` : `Levelled from the typed direction (ground height in the file: ${r.info.groundHeightInFile}).`;
+    root.dataset.levelInfo = JSON.stringify(r.info);
+    tell(true, `${how === 'points' ? `Levelled from ${r.info.points} clicked points (they were tilted ${r.info.tiltDegrees} degrees)` : 'Levelled from the typed up direction (the ground is the lowest 2% of the points along it)'}: the ground is at height 0. ${proxyIsCurrent(app.capturedProxy(), app.captured()) || !app.capturedProxy() ? '' : 'The collision proxy is now out of date; make it again. '}Undo takes it back.`);
+  };
+  lvPick.addEventListener('click', () => { clearPicks(); picking = 'level'; reconcile(); tell(true, `Click ${MIN_CLICKS} or more points on flat ground, spread apart (up to ${MAX_CLICKS}).`); });
+  lvPoints.addEventListener('click', () => { const item = app.captured(); if (!item) return; setLevel(levelFromPoints({ item, points: levelPts }), 'points'); });
+  lvUp.addEventListener('click', () => {
+    const item = app.captured(); if (!item) return;
+    const v = up.map((n) => (n.value.trim() === '' ? NaN : Number(n.value)));
+    setLevel(levelFromUp({ item, up: v, centres }), 'up');
+  });
+
+  // ---- collision proxy (src/splatproxy.mjs): one Undo step ----
+  proxyBtn.addEventListener('click', () => {
+    const item = app.captured(); if (!item) return;
+    const r = buildProxy({ centres, item, cell: Number(cell.value), mode: pmode.value, fileName: item.fileName });
+    if (!r.ok) return tell(false, r.message);
+    const done = app.setCaptured(setCapturedOp(item, r.terrain));
+    if (!done.ok) return tell(false, done.message);
+    root.dataset.proxyStats = JSON.stringify(r.stats); reconcile();
+    tell(true, `Made a collision proxy: ${r.stats.size} x ${r.stats.size} points, cell ${r.stats.cell} m (${r.stats.extent} m across), from ${r.stats.used.toLocaleString('en-US')} points. ${r.stats.cells - r.stats.cellsFilled} of ${r.stats.cells} cells had no points: ${r.stats.cellsEmptyFilled} were filled from neighbours and ${r.stats.cellsUnknown} are a guess. Coarse: one height per cell. Undo takes it back.`);
+  });
+  proxyRemove.addEventListener('click', () => { const item = app.captured(); if (!item) return; const done = app.setCaptured(setCapturedOp(item, null)); reconcile(); tell(done.ok, done.ok ? 'Removed the collision proxy. Undo brings it back.' : done.message); });
   root.dataset.label = 'none'; reconcile();
 }
