@@ -110,6 +110,11 @@ export async function reveal(page, selector, { query = false } = {}) {
     await page.locator(`#steps .step[data-step="${where.group}"]`).click();
   }
 }
+// Opens the folded Settings and Advanced panels, whether or not the page unfolded them itself (the frame does that on #/settings/advanced); a click on an open one would close it.
+export async function openAdvanced(page) {
+  await reveal(page, "#adv-box > summary");
+  for (const id of ["settings-wrap", "adv-box"]) if (!(await page.evaluate((i) => document.getElementById(i).open, id))) await page.click(`#${id} > summary`);
+}
 export async function goRoute(page, route) {
   await page.evaluate((r) => { location.hash = "#/" + r; }, route);
   await page.waitForSelector(`#route-${route}:not([hidden])`);

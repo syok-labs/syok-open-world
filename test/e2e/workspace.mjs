@@ -1,7 +1,7 @@
 // e2e for the workspace pages (Library, Activity, Settings, Developer) with a FAKE bridge and no network. Proves: each opens from the frame, shows its start
 // state, every working control does its job, the Activity rows come from real jobs, controls with nothing behind them are disabled, no outside request is
 // made, and nothing scrolls sideways at 390x844.
-import { runPage } from "./page.mjs";
+import { runPage, openAdvanced } from "./page.mjs";
 
 const outside = [];
 const fakeBridge = () => {
@@ -152,7 +152,7 @@ const steps = [
     await go(page, "#/developer/operations");
     await page.waitForSelector("#dev-ops-empty:visible");
     await go(page, "#/settings/advanced");
-    await page.click("#settings-wrap > summary"); await page.click("#adv-box > summary");
+    await openAdvanced(page);
     await page.fill("#agent-origin", "https://agent.example.com"); await page.click("#agent-add");
     await page.check("#agent-enabled"); await page.check("#agent-consent"); await page.click("#agent-apply");
     await go(page, "#/developer/playground");

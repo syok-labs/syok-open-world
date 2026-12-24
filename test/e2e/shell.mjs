@@ -123,7 +123,8 @@ async function checkSize(page, assert, size, tag) {
   await page.evaluate(() => { location.hash = "#/settings"; });
   /* updated: the Settings page is split into sections now, so the settings panel is under Advanced settings and the account note under Your keys */
   await page.locator('#route-settings a[data-section="advanced"]').click();
-  await page.waitForSelector("#settings-panel", { state: "visible" });   // opening Advanced settings unfolds the panel
+  await page.waitForSelector('[data-settings-section="advanced"]:not([hidden])');
+  if (!(await page.evaluate(() => document.getElementById("settings-wrap").open))) await page.locator("#settings-wrap > summary").click();   // the frame may have unfolded it already
   assert.equal(await page.locator("#settings-panel").isVisible(), true, `${tag}: #settings-panel on Settings`);
   await page.locator('#route-settings a[data-section="keys"]').click();
   await page.waitForSelector('[data-settings-section="keys"]:not([hidden])');
