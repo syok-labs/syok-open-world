@@ -130,7 +130,7 @@ export function mountShell({ app, menus }) {
       const route = this.closest('.route');
       if (route && route.hidden) document.dispatchEvent(new CustomEvent('syok:navigate', { detail: route.dataset.route }));
       const m = this.closest('.shell-menu');
-      if (m) { const sub = this.closest('[data-sub]'); if (sub) sub.hidden = false; if (m.dataset.open !== 'true') menus.show(m.id); }
+      if (m) { if (m.dataset.open !== 'true') menus.show(m.id); const sub = this.closest('[data-sub]'); if (sub) sub.hidden = false; }
       const g = this.closest('.group');
       if (g && !(panel.open && panel.group === g.dataset.group)) { panel = openPanel(panel, g.dataset.group, null); draw(); }
     }

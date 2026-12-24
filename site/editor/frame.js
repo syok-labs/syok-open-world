@@ -74,7 +74,7 @@ function createMenus() {
   document.addEventListener('syok:reveal', (e) => {
     const n = e.detail; if (!n) return;
     const m = n.closest('.shell-menu');
-    if (m) { const sub = n.closest('[data-sub]'); if (sub) sub.hidden = false; show(m.id); } else close(false);
+    if (m) { show(m.id); const sub = n.closest('[data-sub]'); if (sub) sub.hidden = false; } else close(false); // the folded part is opened after the menu, which folds it on opening
   });
   return { show, close, isOpen: () => !!open, current: () => open?.menu.id ?? null };
 }

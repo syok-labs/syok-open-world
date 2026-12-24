@@ -37,9 +37,10 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
     /* updated: a question "is it visible / hidden" is also asked with the control's menu or panel open. Without this a "hidden" assertion would pass just because the panel
        is closed, which would say less than it did before. The tests of the layout itself pass revealQueries: false, since there a closed menu IS what they check. */
     if (revealQueries) ACT.push("isVisible", "isHidden");
-    for (const m of ACT) { if (typeof page[m] !== "function") continue; const orig = page[m].bind(page); page[m] = async (sel, ...rest) => { if (typeof sel === "string") await reveal(page, sel); return orig(sel, ...rest); }; }
+    const QUERY = ["isVisible", "isHidden"];   // a question only opens what holds the control; it never presses Escape or closes the start card
+    for (const m of ACT) { if (typeof page[m] !== "function") continue; const orig = page[m].bind(page); page[m] = async (sel, ...rest) => { if (typeof sel === "string") await reveal(page, sel, { query: QUERY.includes(m) }); return orig(sel, ...rest); }; }
     const loc0 = page.locator.bind(page);
-    page.locator = (sel, ...rest) => { const l = loc0(sel, ...rest); if (typeof sel === "string") for (const m of ACT) if (typeof l[m] === "function") { const o = l[m].bind(l); l[m] = async (...a) => { await reveal(page, sel); return o(...a); }; } return l; };
+    page.locator = (sel, ...rest) => { const l = loc0(sel, ...rest); if (typeof sel === "string") for (const m of ACT) if (typeof l[m] === "function") { const o = l[m].bind(l); l[m] = async (...a) => { await reveal(page, sel, { query: QUERY.includes(m) }); return o(...a); }; } return l; };
     // updated: in the new layout a panel starts closed, so a test that waits for one of its controls to show first opens it, as it would by clicking there. Nothing is loosened: the wait that follows is unchanged.
     const wait0 = page.waitForSelector.bind(page);
     page.waitForSelector = async (sel, o = {}) => { if (typeof sel === "string" && (!o.state || o.state === "visible")) { await wait0(sel, { ...o, state: "attached" }); if (!await page.isVisible(sel)) await reveal(page, sel); } return wait0(sel, o); };
@@ -71,7 +72,7 @@ export async function main(steps, opts) { const r = await runPage(steps, opts); 
 // Editor shell helper (updated: the Atlas-style frame). The page has routes, popover menus (world, Export, Share, Help, More) and one panel column that shows one
 // group at a time. reveal() does the clicks that show whatever holds `selector`: open its page, then its menu or its group. It does nothing when the control is
 // already showing. It never changes what a test asserts.
-export async function reveal(page, selector) {
+export async function reveal(page, selector, { query = false } = {}) {
   const look = () => page.evaluate((s) => {
     if (document.documentElement.dataset.shell !== "on") return null;
     let n; try { n = document.querySelector(s); } catch { return null; }
@@ -89,11 +90,11 @@ export async function reveal(page, selector) {
     return out.close || out.group ? out : null;
   }, selector);
   // the start card covers the middle of an empty view and the prompt box waits behind it: close it with its own button, as a person would
-  if (await page.evaluate((s) => { try { return document.documentElement.dataset.doorOpen === "true" && !!document.querySelector(s)?.closest("#prompt-dock, #viewport"); } catch { return false; } }, selector)) await page.locator("#door-skip").click();
+  if (!query && await page.evaluate((s) => { try { return document.documentElement.dataset.doorOpen === "true" && !!document.querySelector(s)?.closest("#prompt-dock, #viewport"); } catch { return false; } }, selector)) await page.locator("#door-skip").click();
   let where = await look();
   if (where?.route) { await goRoute(page, where.route); where = await look(); }
   if (!where) return;
-  if (where.close) await page.keyboard.press("Escape");
+  if (where.close && !query) await page.keyboard.press("Escape");
   if (where.menu) await openMenu(page, where.menu, where.sub);
   else if (where.group) {
     if (await page.locator('html[data-route="scene-builder"]').count() === 0) await goRoute(page, "scene-builder");
@@ -110,5 +111,6 @@ export async function openMenu(page, id, sub = false) {
     if (await trigger.count() === 0) await goRoute(page, "scene-builder");
     await page.locator(`[data-menu="${id}"]:visible`).first().click();
   }
-  if (sub && await page.locator(`#${id} [data-sub]`).isHidden()) await page.locator("#world-template-toggle").click();
+  // asked in the page itself: page.isHidden would come back through reveal() and never end
+  if (sub && await page.evaluate((i) => !!document.querySelector(`#${i} [data-sub]`)?.hidden, id)) await page.locator("#world-template-toggle").click();
 }
