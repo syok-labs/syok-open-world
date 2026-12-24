@@ -96,6 +96,8 @@ export function mountLibraryPanel({ app, say, adapter }) {
   for (const c of [filterType, filterStars, sortSel]) c.addEventListener('change', render);
   search.addEventListener('input', render);
   app.subscribe(() => render());
+  // Another page (Picture Maker's Send to Library) wrote the stored library: read it again, so the next change here does not overwrite that record.
+  document.addEventListener('syok:library', () => { loadLibrary(adapter).then((l) => { lib = l; ready = true; render(); }, (e) => { tell(false, e.message); }); });
   render();
   loadLibrary(adapter).then((l) => { lib = l; ready = true; render(); }, (e) => { ready = true; render(); tell(false, `${e.message} It was not changed; fix or clear it before adding records.`); root.dataset.damaged = 'true'; });
 }
