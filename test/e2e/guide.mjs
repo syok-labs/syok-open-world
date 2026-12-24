@@ -82,6 +82,7 @@ const steps = [
     await page.evaluate(() => localStorage.removeItem("syok-open-world:guide"));
     await page.reload({ waitUntil: "load" });
     await page.waitForSelector("html[data-guide-ready=true]");
+    await page.click('#steps .step[data-step="build"]');   // updated: the entry screen stays closed for a returning visitor, so the editor shell is on and the tour box lives in the Build panel, which has to be opened first
     assert.equal(await page.locator("#guide").isVisible(), false);
     assert.equal(await page.locator("#guide-again").isVisible(), true);
   } },

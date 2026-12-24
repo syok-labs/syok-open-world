@@ -31,6 +31,7 @@ import { createNlController } from './src/editor/ui-nl.mjs';
 import { mountClarify } from './clarify-panel.js';
 import { localStorageAdapter, memoryAdapter } from './src/storage.mjs';
 import { mountSharePanel } from './share-panel.js';
+import { mountShell } from './shell.js';
 
 const $ = (id) => document.getElementById(id);
 const status = $('status');
@@ -116,6 +117,7 @@ nlMic.addEventListener('click', async () => {
 
 // ---- viewport ----
 $('editor').hidden = false; // show before measuring the viewport
+mountShell({ app }); // editor chrome around the full-window 3D view: rail, steps, menus, panel column; the panels themselves are untouched
 const host = $('viewport');
 let renderer = null;
 try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) { renderer = null; }

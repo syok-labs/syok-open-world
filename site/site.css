@@ -92,6 +92,123 @@ select{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--li
 .street-box li{padding:6px 10px;border-radius:6px;cursor:pointer;overflow-wrap:anywhere}
 .street-box li[aria-selected="true"],.street-box li:hover{background:var(--accent);color:var(--bg)}
 
+/* ---- Editor shell: chrome around a full-window 3D view. The single-column page above stays as it is while the entry screen is open (classic layout, every panel showing); the shell applies once the page sets data-shell="on". ---- */
+#editor{display:flex;flex-direction:column}
+#editor[hidden]{display:none}
+#editor .help-wrap{order:0}
+#menu-project,#menu-history{order:1}
+.prompt-dock{order:2;display:flex;flex-direction:column-reverse}
+#viewport{order:3}
+#side-panel{order:4}
+#menu-share{order:5}
+#menu-settings{order:6}
+.shell-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.shell-only,.steps,.world-name,.shell-actions .icon-btn,.side-head{display:none}
+.shell-title{display:contents}
+.icon-btn svg,.rail-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.step-n{display:inline-block;min-width:1.2em;text-align:center;font-weight:700}
+
+html[data-shell="on"] body{height:100dvh;min-height:0;overflow:hidden}
+html[data-shell="on"] .door{max-width:none;padding:0;margin:0}
+html[data-shell="on"] .door > h1,html[data-shell="on"] .pitch,html[data-shell="on"] noscript,html[data-shell="on"] .foot{display:none}
+html[data-shell="on"] #editor{display:block;height:0}
+html[data-shell="on"] .rail,html[data-shell="on"] .steps,html[data-shell="on"] .world-name,html[data-shell="on"] .shell-actions .icon-btn{display:flex}
+html[data-shell="on"] #viewport{position:fixed !important;inset:0;z-index:0;width:100%;height:100dvh;min-height:0;margin:0;border:0;border-radius:0}
+html[data-shell="on"] #viewport.nogl{padding:120px 96px 24px}
+html[data-shell="on"] #viewport .captured-badge{top:64px;left:96px}
+
+/* top bar: own text mark and world name left, the four steps in a pill in the middle, icon buttons right */
+html[data-shell="on"] header.top{position:fixed;top:0;left:0;right:0;z-index:30;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:start;gap:8px;padding:10px 12px;flex-wrap:nowrap;pointer-events:none}
+html[data-shell="on"] header.top > *,html[data-shell="on"] #door-again{pointer-events:auto}
+html[data-shell="on"] .shell-title{display:flex;flex-direction:column;align-items:flex-start;justify-self:start;max-width:100%;min-width:0;gap:0;line-height:1.25;padding:6px 12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 20px rgba(0,0,0,.35)}
+html[data-shell="on"] .shell-title .brand{font-size:.95rem;white-space:nowrap}
+html[data-shell="on"] .world-name{max-width:100%;color:var(--muted);font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-shell="on"] #door-again{font-size:.75rem;padding:0;margin:0;text-align:left}
+html[data-shell="on"] .steps{justify-self:center;gap:2px;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:999px;box-shadow:0 4px 20px rgba(0,0,0,.35)}
+html[data-shell="on"] .step{padding:6px 14px;border:0;border-radius:999px;background:transparent;font-size:.9rem;white-space:nowrap}
+html[data-shell="on"] .step[aria-expanded="true"]{background:var(--accent);color:var(--bg)}
+html[data-shell="on"] .shell-actions{justify-self:end;gap:6px;flex-wrap:nowrap;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:999px;box-shadow:0 4px 20px rgba(0,0,0,.35)}
+html[data-shell="on"] .icon-btn{align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:transparent}
+html[data-shell="on"] .icon-btn[aria-expanded="true"]{background:var(--accent);color:var(--bg)}
+html[data-shell="on"] #top-tutorial,html[data-shell="on"] #theme-toggle{margin:0;padding:6px 12px;border:0;border-radius:999px;background:transparent;font-size:.85rem;white-space:nowrap}
+html[data-shell="on"] .icon-btn:hover,html[data-shell="on"] .step:hover,html[data-shell="on"] .rail-btn:hover,html[data-shell="on"] #top-tutorial:hover,html[data-shell="on"] #theme-toggle:hover{background:var(--line)}
+html[data-shell="on"] .step[aria-expanded="true"]:hover,html[data-shell="on"] .icon-btn[aria-expanded="true"]:hover,html[data-shell="on"] .rail-btn[aria-expanded="true"]:hover{background:var(--accent)}
+
+/* left rail: three labelled groups of icon buttons and a more button */
+html[data-shell="on"] .rail{position:fixed;left:12px;top:84px;z-index:20;width:64px;flex-direction:column;gap:4px;max-height:calc(100dvh - 172px);overflow-y:auto;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 20px rgba(0,0,0,.35)}
+html[data-shell="on"] .rail-group{display:flex;flex-direction:column;align-items:center;gap:2px;padding:0 0 4px;border-bottom:1px solid var(--line)}
+html[data-shell="on"] .rail-group:last-child{border-bottom:0;padding-bottom:0}
+html[data-shell="on"] .rail-glabel{color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-size:.6rem}
+html[data-shell="on"] .rail-btn{display:flex;flex-direction:column;align-items:center;gap:1px;width:100%;padding:5px 2px;border:0;border-radius:10px;background:transparent;line-height:1.1;font-size:.7rem}
+html[data-shell="on"] .rail-btn[aria-expanded="true"]{background:var(--accent);color:var(--bg)}
+html[data-shell="on"] .rail-btn:focus-visible,html[data-shell="on"] .icon-btn:focus-visible,html[data-shell="on"] .step:focus-visible{outline-offset:-2px}
+
+/* right column: one group of panels at a time */
+html[data-shell="on"] .side-panel{position:fixed;top:64px;right:12px;bottom:88px;z-index:21;width:360px;max-width:calc(100vw - 24px);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 32px rgba(0,0,0,.4)}
+html[data-shell="on"] .side-panel[data-open="false"]{display:none}
+html[data-shell="on"] .side-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px 8px 14px;border-bottom:1px solid var(--line)}
+html[data-shell="on"] .side-title{margin:0;font-size:1rem}
+html[data-shell="on"] .side-body{flex:1;min-height:0;overflow:auto;padding:10px;overflow-wrap:anywhere}
+html[data-shell="on"] .group[data-active="false"]{display:none}
+html[data-shell="on"] .side-body .city-box{margin:0 0 10px}
+
+/* top-right menus */
+html[data-shell="on"] .shell-menu{position:fixed;top:60px;right:12px;z-index:40;width:min(360px,calc(100vw - 24px));max-height:calc(100dvh - 160px);overflow:auto;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 32px rgba(0,0,0,.4)}
+html[data-shell="on"] .shell-menu[data-open="false"]{display:none}
+html[data-shell="on"] #menu-more{top:auto;left:84px;right:auto;bottom:100px;width:max-content;max-width:calc(100vw - 100px);flex-direction:column;align-items:stretch;gap:4px}
+html[data-shell="on"] #menu-more[data-open="true"]{display:flex}
+html[data-shell="on"] #menu-more button{text-align:left}
+html[data-shell="on"] .shell-source{margin-top:10px}
+
+/* prompt box and the small status card above it */
+html[data-shell="on"] .prompt-dock{position:fixed;left:96px;right:96px;bottom:16px;z-index:20;max-width:640px;margin:0 auto;flex-direction:column;gap:8px;pointer-events:none}
+html[data-shell="on"] .prompt-dock > *{pointer-events:auto}
+html[data-shell="on"] #editor[data-panel="open"] .prompt-dock{right:384px}
+html[data-shell="on"] .status-card{padding:6px 12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.35);max-height:30dvh;overflow:auto;overflow-wrap:anywhere}
+html[data-shell="on"] .status-card:not(:has(#status:not(:empty),#nl-status:not(:empty),#nl-clarify:not([hidden]))){display:none}
+html[data-shell="on"] .status-card .note{margin:2px 0}
+html[data-shell="on"] #nl-form{flex-wrap:nowrap;margin:0;padding:6px 6px 6px 14px;background:var(--panel);border:1px solid var(--line);border-radius:999px;box-shadow:0 4px 20px rgba(0,0,0,.35)}
+html[data-shell="on"] #nl-form label{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+html[data-shell="on"] #nl-input{flex:1 1 auto;border:0;background:transparent;padding:8px 4px}
+html[data-shell="on"] #nl-form button{border-radius:999px}
+html[data-shell="on"] #nl-build{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+
+/* help: a round question mark at the bottom left */
+html[data-shell="on"] .help-wrap{position:fixed;left:12px;bottom:16px;z-index:20;margin:0}
+html[data-shell="on"] #tour-help{width:44px;height:44px;padding:0;border-radius:50%;font-size:0;box-shadow:0 4px 20px rgba(0,0,0,.35)}
+html[data-shell="on"] #tour-help::before{content:"?";font-size:1.25rem;font-weight:700}
+
+/* narrow windows: the two text buttons shrink to symbols; on phones the steps drop to a second row, the rail becomes a strip at the bottom and the column a bottom sheet */
+@media (max-width:900px){
+  html[data-shell="on"] #top-tutorial,html[data-shell="on"] #theme-toggle{width:36px;height:36px;padding:0;font-size:0}
+  html[data-shell="on"] #top-tutorial::before{content:"i";font-size:1.05rem;font-weight:700;font-style:italic}
+  html[data-shell="on"] #theme-toggle::before{content:"\25D0";font-size:1.2rem}
+}
+@media (max-width:700px){
+  html[data-shell="on"]{--rail-h:64px}
+  html[data-shell="on"] header.top{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
+  html[data-shell="on"] .shell-title{grid-column:1;grid-row:1}
+  html[data-shell="on"] .shell-actions{grid-column:2;grid-row:1}
+  html[data-shell="on"] .steps{grid-column:1 / -1;grid-row:2;justify-self:stretch}
+  html[data-shell="on"] .step{flex:1 1 0;min-width:0;padding:6px 4px;font-size:.78rem;white-space:normal;line-height:1.15;text-align:center}
+  html[data-shell="on"] .shell-actions{gap:0}
+  html[data-shell="on"] .shell-actions .icon-btn,html[data-shell="on"] #top-tutorial,html[data-shell="on"] #theme-toggle{width:32px;height:32px}
+  html[data-shell="on"] .shell-title{padding:4px 8px}
+  html[data-shell="on"] .shell-title .brand{font-size:.82rem}
+  html[data-shell="on"] .rail{left:0;right:0;top:auto;bottom:0;width:auto;max-height:none;flex-direction:row;align-items:stretch;gap:6px;overflow:auto hidden;padding:6px 8px calc(6px + env(safe-area-inset-bottom));border-radius:14px 14px 0 0;border-width:1px 0 0}
+  html[data-shell="on"] .rail-group{flex-direction:row;align-items:center;flex:0 0 auto;padding:0 6px 0 0;border-bottom:0;border-right:1px solid var(--line)}
+  html[data-shell="on"] .rail-group:last-child{border-right:0;padding-right:0}
+  html[data-shell="on"] .rail-glabel{display:none}
+  html[data-shell="on"] .rail-btn{width:52px}
+  html[data-shell="on"] .prompt-dock,html[data-shell="on"] #editor[data-panel="open"] .prompt-dock{left:64px;right:8px;bottom:calc(var(--rail-h) + 8px);max-width:none}
+  html[data-shell="on"] .help-wrap{left:8px;bottom:calc(var(--rail-h) + 8px)}
+  html[data-shell="on"] .side-panel{top:auto;left:8px;right:8px;width:auto;max-width:none;bottom:calc(var(--rail-h) + 8px + 56px + 8px);max-height:min(70dvh,calc(100dvh - 240px));border-radius:16px}
+  html[data-shell="on"] #menu-more{left:8px;right:auto;bottom:calc(var(--rail-h) + 8px)}
+  html[data-shell="on"] .shell-menu{top:104px;right:8px;width:calc(100vw - 16px);max-height:calc(100dvh - 240px)}
+  html[data-shell="on"] #menu-more{top:auto;width:max-content;max-width:calc(100vw - 16px)}
+  html[data-shell="on"] #viewport.nogl{padding:130px 16px 160px}
+  html[data-shell="on"] #viewport .captured-badge{left:12px}
+}
 /* ===== Entry gate and glass card (own drawing; the layout idea is a black first screen with one ring, then a frosted card over a blurred picture) ===== */
 html:not([data-gate-ready]) body>*{visibility:hidden}
 html[data-gate="open"]{overflow:hidden}

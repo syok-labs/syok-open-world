@@ -3,7 +3,7 @@
 //   1. make a link from a saved world; 2. open it in a fresh tab (remix with the same cast and cameras); 3. open another link in an open tab (hashchange);
 //   4. a damaged link and a too-big world give plain messages; 5. nothing the proxy saw contains the world or "world=".
 import http from "node:http";
-import { main } from "./page.mjs";
+import { main, reveal } from "./page.mjs";
 import { createWorld } from "../../src/world.mjs";
 import { fragmentToWorld } from "../../src/share.mjs";
 import { makeEnvelope } from "../../src/storage.mjs";
@@ -98,6 +98,7 @@ const steps = [
     const ctx = await page.context().browser().newContext(); const p2 = await ctx.newPage();
     await p2.goto(link); await p2.waitForFunction(() => document.getElementById("share-panel").dataset.opened);
     assert.equal(await p2.evaluate(() => location.hash), "");
+    await reveal(p2, "#share-notice");   // updated: a visitor who arrives by a link skips the entry screen, so the editor shell is on and the notice sits in the Share menu, which has to be opened first
     assert.equal(await p2.isHidden("#share-notice"), false);
     await ctx.close();
   } },
