@@ -251,7 +251,7 @@ const steps = [
     await menu(page, "#lb-m-browse");
     await page.waitForFunction(() => location.hash.startsWith("#/settings"));
     await open(page);
-    await page.click("#lb-connect");
+    await page.click("#topbar-agent");
     await page.waitForFunction(() => location.hash === "#/settings/advanced");
     await open(page);
   } },

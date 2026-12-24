@@ -32,7 +32,7 @@ const ICONS = {
   blueprint: 'M6 3h9l4 4v14H6zM9 9h6M9 13h6M9 17h4', mesh: 'M12 3l9 16H3zM12 3v16M7.5 11h9', lens: circle(12, 12, 8) + circle(12, 12, 3),
   plus: 'M12 5v14M5 12h14', pip: 'M9 9h11v11H9zM5 15V4h10', x: 'M6 6l12 12M18 6L6 18', chev: 'M9 6l6 6-6 6', home: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6',
   library: 'M5 4v16M9 4v16M13 5h6v14h-6z', up: 'M12 16V4M7 9l5-5 5 5M4 20h16', down: 'M12 4v12M7 11l5 5 5-5M4 20h16', gear: circle(12, 12, 3) + circle(12, 12, 8),
-  send: 'M4 12h14M13 6l6 6-6 6', clock: circle(12, 12, 8) + 'M12 8v4l3 2', dots: circle(5, 12, 1) + circle(12, 12, 1) + circle(19, 12, 1), plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 01-12 0zM12 17v4',
+  send: 'M4 12h14M13 6l6 6-6 6', clock: circle(12, 12, 8) + 'M12 8v4l3 2', dots: circle(5, 12, 1) + circle(12, 12, 1) + circle(19, 12, 1),
 };
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k !== null && k !== undefined)); return n; };
@@ -126,12 +126,11 @@ export async function mountPage({ root, frame }) {
   picBar.hidden = true;
 
   // ---- top right ----
-  const agentLink = el('button', { id: 'lb-connect', type: 'button', className: 'lb-connect', title: 'Connect your agent', ariaLabel: 'Connect your agent' }, icon('plug', 16), el('span', { textContent: 'Connect your agent' }));
   const searchBtn = iconButton('lb-search', 'search', 'Find an object');
   searchBtn.setAttribute('aria-expanded', 'false');
   const fullBtn = iconButton('lb-full', 'expand', 'Full screen');
   if (!document.fullscreenEnabled) { fullBtn.disabled = true; fullBtn.title = 'This browser does not allow full screen here'; }
-  const topRight = el('div', { className: 'lb-topright' }, agentLink, float('', searchBtn, fullBtn));
+  const topRight = el('div', { className: 'lb-topright' }, float('', searchBtn, fullBtn));
   const searchInput = el('input', { id: 'lb-search-input', type: 'search', placeholder: 'Find by name or kind', autocomplete: 'off' }); searchInput.setAttribute('aria-label', 'Find an object by name or kind');
   const searchList = el('ul', { id: 'lb-search-list', className: 'lb-list' });
   const searchPanel = float('lb-searchpanel', searchInput, searchList);
@@ -311,7 +310,6 @@ export async function mountPage({ root, frame }) {
   function dismissCoach() { if (coach.hidden) return; coach.hidden = true; keepPut(L.COACH_KEY, 'seen'); }
   coachOk.addEventListener('click', dismissCoach);
   coachX.addEventListener('click', dismissCoach);
-  agentLink.addEventListener('click', () => { location.hash = '#/settings/advanced'; });
   // ================= three.js =================
   let renderer = null;
   try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch { renderer = null; }

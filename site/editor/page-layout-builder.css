@@ -72,9 +72,8 @@
 #route-layout-builder .lb-picframe { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(72%, calc((100vh - 320px) * 1.7778), 960px); min-width: 240px; aspect-ratio: 16 / 9; border: 2px solid var(--accent, #d97757); border-radius: 4px; box-shadow: 0 0 0 4000px rgba(20, 20, 19, .28); pointer-events: none; }
 
 /* top right */
-#route-layout-builder .lb-topright { position: absolute; right: 14px; top: 14px; display: flex; gap: 8px; align-items: center; z-index: 4; }
+#route-layout-builder .lb-topright { position: absolute; right: 14px; top: 14px; z-index: 4; }
 #route-layout-builder .lb-topright .lb-fl { position: static; display: flex; gap: 3px; }
-#route-layout-builder .lb-connect { display: flex; align-items: center; gap: 7px; background: var(--hover, #efede4); border: 0; border-radius: 8px; padding: 7px 10px; white-space: nowrap; }
 #route-layout-builder .lb-searchpanel { right: 14px; top: 64px; width: 300px; padding: 8px; z-index: 6; }
 #route-layout-builder .lb-searchpanel input { width: 100%; }
 #route-layout-builder .lb-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 320px; overflow: auto; }
@@ -150,9 +149,6 @@
 #route-layout-builder .lb-askcard input { width: 100%; }
 
 /* narrower plans (the sidebar takes room too, so these follow the width of the plan, not of the window) */
-@container (max-width: 1150px) {
-  #route-layout-builder .lb-connect span { display: none; }
-}
 @container (max-width: 800px) {
   #route-layout-builder .lb-pill { top: 64px; }
   #route-layout-builder .lb-picbar { top: 116px; }
