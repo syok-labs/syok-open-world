@@ -307,6 +307,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node lighting.mjs
+      - name: Run Layout Builder e2e (plan view of the same world, Add move Undo Delete, Blueprint settings change the lines, scene menu export import GLB rename delete, built-in agent through a fake bridge, synthetic splat, 390 px, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node layoutbuilder.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
