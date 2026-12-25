@@ -119,7 +119,7 @@ export function createAgentApi({ app } = {}) {
       if (!EXPORT_FORMATS.includes(format)) return fail(`format must be one of: ${EXPORT_FORMATS.join(', ')}.`, 'bad_request');
       if (format === 'world') return { ok: true, format, filename: 'world.json', text: JSON.stringify(store().getWorld()) };
       if (format === 'level') { const r = app.exportLevel(); return r.ok ? { ok: true, format, filename: r.filename, text: r.text, message: r.message } : fail(r.message, 'export_failed'); }
-      const r = app.exportGlb();   // heads the page has not loaded are exported as plain boxes; this interface never triggers the 32 MB download
+      const r = app.exportGlb({ modelBoxes: true });   // imported models go in as boxes; heads the page has not loaded are exported as plain boxes; this interface never triggers the 32 MB download
       return r.ok ? { ok: true, format, filename: r.filename, bytes: r.bytes, message: r.message } : fail(r.message, 'export_failed');
     },
   };

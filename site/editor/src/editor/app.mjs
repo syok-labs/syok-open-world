@@ -7,6 +7,7 @@ import { setLookOps } from './shoot-panel.mjs';
 import { TEMPLATE_NAMES, buildTemplate } from '../templates.mjs';
 import { saveToStorage, loadFromStorage, StorageError } from '../storage.mjs';
 import { sceneToGlb } from '../glb.mjs';
+import { modelsAsBoxes } from '../glbmerge.mjs';
 import { levelFile, levelManifest } from '../levelexport.mjs';
 import { godotLevel } from '../godotexport.mjs';
 import { collectCredits } from '../geo.mjs';
@@ -221,7 +222,9 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     // Returns the .glb bytes for what is on screen. Throws nothing the page cannot show: errors come back as { ok: false }.
     // headPieces(face) -> pieces from face.mjs buildHeadMesh, or null while the head model is not loaded (those heads export as plain boxes).
     // Credits: every layer credit in the world, plus the Google GNM line when at least one real head is in the file.
-    exportGlb({ headPieces = null, godot = false } = {}) {
+    // modelBoxes: put each imported model in as a plain box of its size (for callers that cannot wait for the model files, see the agent API;
+    // the page's own Export adds the real models with their textures instead, so it leaves this off).
+    exportGlb({ headPieces = null, godot = false, modelBoxes = false } = {}) {
       try {
         const scene = this.getScene();
         let heads = 0;
@@ -240,7 +243,9 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
           extra = ` Godot names: ${g.counts.collisionMeshes} shape${g.counts.collisionMeshes === 1 ? '' : 's'} with -col, ${g.counts.navmeshes} -navmesh.${g.warnings.length ? ' ' + g.warnings.join(' ') : ''}`;
         } else bytes = sceneToGlb({ name: scene.name, parts, credits });
         const boxed = scene.meshes.filter((m) => m.type === 'head').length - heads;
-        return { ok: true, bytes, filename, message: `Exported ${scene.meshes.length} shapes (${bytes.length} bytes).${extra}${heads ? ` ${heads} with a human head.` : ''}${boxed > 0 ? ` ${boxed} head${boxed === 1 ? '' : 's'} left as plain boxes because the head model was not loaded.` : ''}` };
+        let models = '';
+        if (modelBoxes) { const r = modelsAsBoxes(store.getWorld(), bytes); bytes = r.bytes; if (r.count) models = ` ${r.count} imported model${r.count === 1 ? '' : 's'} as ${r.count === 1 ? 'a plain box' : 'plain boxes'}.`; }
+        return { ok: true, bytes, filename, message: `Exported ${scene.meshes.length} shapes (${bytes.length} bytes).${extra}${heads ? ` ${heads} with a human head.` : ''}${boxed > 0 ? ` ${boxed} head${boxed === 1 ? '' : 's'} left as plain boxes because the head model was not loaded.` : ''}${models}` };
       } catch (e) { return fail(e); }
     },
     // Game level manifest (src/levelexport.mjs): spawns, cameras, colliders, walkable area, events, as one .level.json text. Never throws.

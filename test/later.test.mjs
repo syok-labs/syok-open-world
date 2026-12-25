@@ -5,6 +5,12 @@ import { createWorld, validateWorld } from '../src/world.mjs';
 import { applyOperations } from '../src/ops.mjs';
 import { createStore } from '../src/editor/store.mjs';
 import { autoCutPlan } from '../src/multicam.mjs';
+import { checkShots } from '../src/shotcheck.mjs';
+import { runShotChecks, solidsOf } from '../src/shotchecks.mjs';
+import { createEditorApp } from '../src/editor/app.mjs';
+import { createAgentApi } from '../src/agentapi.mjs';
+import { memoryAdapter } from '../src/storage.mjs';
+import { parseGlb } from '../src/glbimport.mjs';
 
 const apply = (w, ops) => applyOperations(w, ops, { internal: true });
 const cam = (id, position, target = [0, 1.2, 0], focalLength = 35, rig) => ({ op: 'add_camera', id, name: id.toUpperCase(), focalLength, keyframes: [{ t: 0, position, target, focalLength }] });
@@ -45,3 +51,48 @@ test('Auto cut counts a written action as something happening, and keeps the 2 s
   assert.equal(autoCutPlan(close).length, 1);
 });
 
+// ---- item 6 ----
+const MODEL = { hash: 'a'.repeat(64), name: 'shed.glb', size: 1000, bounds: [4, 3, 2], base: [0, 0, 0] };
+const withModel = (camera, position = [0, 0, 0], extra = []) => apply(createWorld('m'), [{ op: 'add_cast', id: 'ana', kind: 'person', name: 'Ana', position: [0, 0, -4] },
+  { op: 'place_model', id: 'model-1', model: MODEL, position, ...extra[0] }, cam('c1', camera, [0, 1, -4]), { op: 'set_cut_list', cuts: [{ camera: 'c1', start: 0, end: 3 }], duration: 3 }]);
+const shot = { cameraId: 'c1', start: 0, end: 3 };
+const rule = (w, name) => runShotChecks({ world: w, shot }).find((r) => r.rule === name);
+
+test('shot checks see an imported model: the camera inside its box is blocked', () => {
+  const w = withModel([0, 1.5, 0.5]);
+  const hit = checkShots(w).find((r) => r.code === 'camera_inside_model');
+  assert.ok(hit, JSON.stringify(checkShots(w)));
+  assert.equal(hit.level, 'block'); assert.match(hit.message, /model shed\.glb/); assert.deepEqual(hit.ids, ['c1', 'model-1']);
+  assert.equal(rule(w, 'camera_inside_solid').ok, false);
+  assert.match(rule(w, 'camera_inside_solid').message, /shed\.glb/);
+  assert.equal(solidsOf(w).length, 1);
+  assert.ok(!checkShots(withModel([0, 1.5, 8], [20, 0, 0])).some((r) => r.ids.includes('model-1')), 'a model well away from the camera and the person is not mentioned');
+});
+
+test('shot checks see an imported model: a person behind it is reported as hidden', () => {
+  const w = withModel([0, 1.5, 8]);
+  const hidden = checkShots(w).find((r) => r.code === 'subject_hidden');
+  assert.ok(hidden, JSON.stringify(checkShots(w)));
+  assert.match(hidden.message, /Ana is hidden behind your model shed\.glb/); assert.equal(hidden.level, 'warn');
+  assert.equal(rule(w, 'subject_in_frame').ok, false);
+  assert.match(rule(w, 'subject_in_frame').message, /hidden behind your model shed\.glb/);
+  const low = withModel([0, 8, 2]);   // looking down over the top: seen
+  assert.ok(!checkShots(low).some((r) => r.code === 'subject_hidden'), JSON.stringify(checkShots(low)));
+  assert.equal(rule(low, 'subject_in_frame').ok, true);
+  const turned = withModel([0, 1.5, 8], [4.5, 0, 0], [{ rotationY: 90 }]);   // turned and moved out of the line of sight
+  assert.ok(!checkShots(turned).some((r) => r.code === 'subject_hidden'));
+});
+
+test('the agent API export puts imported models in the .glb as boxes, and in the level file', async () => {
+  const app = createEditorApp({ adapter: memoryAdapter(), template: 'seaside_town' }), api = createAgentApi({ app });
+  const plain = api.call('export', { format: 'glb' });
+  const names = (b) => parseGlb(b).json.nodes.map((n) => n.name);
+  assert.equal(app.placeModels([{ op: 'place_model', id: 'model-1', model: MODEL, position: [2, 0, 3] }]).ok, true);
+  const r = api.call('export', { format: 'glb' });
+  assert.equal(r.ok, true, r.error);
+  assert.ok(names(r.bytes).includes('build/model-1 (box)'), 'the model is in the file');
+  assert.ok(!names(plain.bytes).includes('build/model-1 (box)'));
+  assert.match(r.message, /1 imported model as a plain box/);
+  assert.ok(JSON.parse(api.call('export', { format: 'level' }).text).colliders.some((c) => c.source === 'build/model-1'));
+  assert.ok(!names(app.exportGlb().bytes).includes('build/model-1 (box)'), 'the page adds the real models itself, so it must not get boxes too');
+});
