@@ -132,7 +132,7 @@ Each package edits only its own block below. "Not started" means only the empty 
 <!-- seam P1 begin -->
 | Item | Status | Evidence |
 |---|---|---|
-| People rows (role, written actions, shot prompt) | not started | stub src/actions.mjs |
+| People rows (role, written actions, shot prompt) | built, not yet seen by a video engine | src/actions.mjs, site/editor/actions-panel.js, test/actions.test.mjs, test/e2e/people.mjs |
 <!-- seam P1 end -->
 
 <!-- seam P2 begin -->
