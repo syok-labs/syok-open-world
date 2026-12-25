@@ -161,3 +161,11 @@ test('set_rig: one Undo step, survives save and load, null removes it, bad rigs 
   for (const bad of [{ id: 'cam-1', rig: { mode: 'x' } }, { id: 'cam-9', rig: null }, { id: 'cam-1' }, { id: 'cam-1', rig: null, extra: 1 }]) assert.throws(() => store.apply([{ op: 'set_rig', ...bad }], { internal: true }));
   assert.throws(() => store.apply([{ op: 'set_rig', id: 'cam-1', rig: null }]), /unknown operation/);
 });
+
+test('the shot words name who the rigged camera sees: following somebody brings them into the shot', async () => {
+  const { visibleCast } = await import('../src/actions.mjs');
+  const w = walking({ keyframes: [kf(0, [0, 2, 8], [0, 2, 30])] });   // the keyframed camera looks away from the walk
+  const shot = { cameraId: 'cam-1', start: 0, end: 5 };
+  assert.equal(visibleCast(w, shot).length, 0);
+  assert.equal(visibleCast(rigged(w, { follow: 'person-1' }), shot).length, 1);
+});
