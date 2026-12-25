@@ -24,6 +24,7 @@ import { addActionOp } from './actions.mjs';
 import { rigPose } from './camrig.mjs';
 import { parseFall, compileFall } from './falling.mjs';
 import { effectIntent, effectDef, addEffectOp } from './effects.mjs';
+import { parseGround, compileGround } from './ground.mjs';
 import { sampleHeight, TERRAIN_ID, TERRAIN_KIND, validateTerrain } from './terrain.mjs';
 
 export const DIRECTOR_PROMPT_MAX = 2000;
@@ -285,6 +286,8 @@ function parseClause(raw, world, prev) {
 // The intents of a sentence the director can read with no model, or null when it cannot read all of it.
 export function parseIntents(sentence, world) {
   if (typeof sentence !== 'string' || !sentence.trim() || sentence.length > MAX_TEXT) return null;
+  const shape = parseGround(sentence);   // the Ground tool: "make the ground snowy" paints the ground, it is not the weather
+  if (shape) return [shape];
   const sky = weatherIntent(sentence);
   if (sky) return [{ do: 'weather', ...sky }];
   const fall = parseFall(sentence, world, FIND);   // falling and colliding: read as a whole, before clauses are split
@@ -738,7 +741,9 @@ export function compileIntents(world, intents, context = {}) {
     // ---- effects: where the words point. A place nobody can find is never invented: the effect goes to the middle of the view and says so. ----
     const groundY = (x, z) => {
       const t = w.layers.ground.items.find((g) => g.id === TERRAIN_ID && g.kind === TERRAIN_KIND && !validateTerrain(g));
-      return t ? r3(t.position[1] + sampleHeight(t, x - t.position[0], z - t.position[2])) : 0;
+      if (!t) return 0;
+      const [ox, oy, oz] = t.position ?? [0, 0, 0];
+      return r3(oy + sampleHeight(t, x - ox, z - oz));
     };
     const effect = (it) => {
       const def = effectDef(it.effect);
@@ -803,6 +808,13 @@ export function compileIntents(world, intents, context = {}) {
         notes.push(r.message);
       }
       else if (it.do === 'effect') effect(it);
+      else if (it.do === 'ground') {
+        const all = places(w);
+        const r = compileGround(w, it, { find: (word) => findPlaces(w, word).hits, all, selected: context.selected, centre: context.centre ? [context.centre.x, context.centre.z] : [0, 0] });
+        if (!r.ok) throw new Refuse(r.message);
+        run(r.ops);
+        notes.push(r.message);
+      }
       else if (it.do === 'weather') {
         const { do: _, ...sky } = it;
         run([{ op: 'set_sky', ...sky }]);

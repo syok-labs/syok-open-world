@@ -116,6 +116,12 @@ export function mountDirectorPanel({ app, nlCtl, walking = null }) {
     if (!text) { emit({ phase: 'error', message: 'Please type or say who moves or what to film.', applied: 0 }); return { ok: false }; }
     const world = app.nlStore().getWorld();
     const local = parseIntents(text, world);
+    if (local?.[0]?.do === 'ground' && local[0].act === 'export') {   // saving a file changes nothing in the world, so there is nothing to compile
+      const r = app.downloadHeightMap?.('png') ?? { ok: false, message: 'This browser cannot draw 3D, so the Ground tool is off.' };
+      emit({ phase: r.ok ? 'done' : 'error', message: r.message, applied: 0 });
+      if (r.ok) input.value = '';
+      return { ok: r.ok };
+    }
     if (local?.some((i) => i.do === 'fall')) {
       busy = true;
       emit({ phase: 'working', message: 'Getting the physics ready…', applied: 0 });

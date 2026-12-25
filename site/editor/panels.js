@@ -3,28 +3,37 @@
 import * as THREE from 'three';
 import { TOOLS, MATERIALS, WEATHER, TERRAIN_SIZES, TERRAIN_CELL, RADIUS_RANGE, STRENGTH_RANGE, createStroke, hourLabel, terrainSummary } from './src/editor/panels.mjs';
 import { createWorldDraw } from './src/worlddraw.mjs';
+import { groundOps, groundOf, originOf, heightPng, heightRaw, heightInfoText, heightFileName } from './src/ground.mjs';
 import { MATERIAL_NAMES, MATERIAL_LAYERS } from './src/materials.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
 const option = (value, text = value) => el('option', { value, textContent: text });
+const BRUSH_NAMES = { raise: 'Raise', lower: 'Lower (dig)', smooth: 'Smooth', flatten: 'Flatten', paint: 'Paint' };
+const PAINT_NAMES = { grass: 'Grass', dirt: 'Dirt', sand: 'Sand', rock: 'Rock', snow: 'Snow', path: 'Path' };
 
 export function mountPanels({ app, scene, camera, controls, renderer, host, hemi, sun, say }) {
   const root = document.getElementById('panels');
   if (!root) return;
 
-  // ---- Terrain panel ----
-  const size = el('select', { tip: 'Choose how wide the new ground should be.', id: 'terrain-size' }, ...TERRAIN_SIZES.map((n) => option(String(n), `${n} x ${n} points (${(n - 1) * TERRAIN_CELL} m)`)));
+  // ---- Ground tool (the Terrain panel) ----
+  const size = el('select', { tip: 'Choose how wide the new ground should be.', id: 'terrain-size' }, ...TERRAIN_SIZES.map((n) => option(String(n), `${(n - 1) * TERRAIN_CELL} m across`)));
   size.value = '33';
-  const make = el('button', { tip: 'Lays down a flat piece of ground to shape.', id: 'terrain-make', type: 'button', textContent: 'Make flat terrain' });
-  const tool = el('select', { tip: 'Choose how dragging on the ground changes it.', id: 'terrain-tool' }, option('off', 'Off (drag orbits the view)'), ...TOOLS.map((t) => option(t)));
-  const material = el('select', { tip: 'Choose what surface the brush paints.', id: 'terrain-material' }, ...MATERIALS.map((m) => option(m)));
+  const make = el('button', { tip: 'Lays down a flat piece of ground to shape.', id: 'terrain-make', type: 'button', textContent: 'Make flat ground' });
+  const tool = el('select', { tip: 'Choose how dragging on the ground changes it.', id: 'terrain-tool' }, option('off', 'Off (drag turns the view)'), ...TOOLS.map((t) => option(t, BRUSH_NAMES[t])));
+  const material = el('select', { tip: 'Choose what surface the brush paints.', id: 'terrain-material' }, ...MATERIALS.map((m) => option(m, PAINT_NAMES[m])));
+  material.value = 'sand';   // grass on new grass would look like nothing happened
   const radius = el('input', { tip: 'Slide to make the brush wider or narrower.', id: 'terrain-radius', type: 'range', min: RADIUS_RANGE[0], max: RADIUS_RANGE[1], step: 0.5, value: 6 });
   const strength = el('input', { tip: 'Slide to make the brush gentler or stronger.', id: 'terrain-strength', type: 'range', min: STRENGTH_RANGE[0], max: STRENGTH_RANGE[1], step: 0.05, value: 0.6 });
   const tInfo = el('p', { id: 'terrain-info', className: 'note' });
-  const terrainBox = el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Terrain' }),
-    el('div', { className: 'bar' }, field('Size', size), make),
-    el('div', { className: 'bar' }, field('Brush', tool), field('Paint material', material), field('Radius', radius), field('Strength', strength)), tInfo);
+  const mapPng = el('button', { tip: 'Saves the ground heights as a grey picture for game tools.', id: 'ground-map-png', type: 'button', textContent: 'Download height map' });
+  const mapRaw = el('button', { tip: 'Saves the same heights in a finer form that Godot can read.', id: 'ground-map-r16', type: 'button', textContent: 'Download .r16 file' });
+  const mapInfo = el('p', { id: 'ground-map-info', className: 'note' });
+  const terrainBox = el('fieldset', { className: 'panel', id: 'ground-tool' }, el('legend', { textContent: 'Ground tool' }),
+    el('p', { className: 'note', textContent: 'Pick a brush and drag on the ground, or type a sentence such as “make a hill behind the house”.' }),
+    el('div', { className: 'bar' }, field('Brush', tool), field('Paint with', material), field('Brush size', radius), field('Strength', strength)),
+    el('div', { className: 'bar' }, field('New ground', size), make), tInfo,
+    el('div', { className: 'bar' }, mapPng, mapRaw), mapInfo);
 
   // ---- Sky panel ----
   const hour = el('input', { tip: 'Slide to set the time of day.', id: 'sky-hour', type: 'range', min: 0, max: 24, step: 0.25, value: 12 });
@@ -76,8 +85,13 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
     tInfo.textContent = terrainSummary(info);
     if (info) { tInfo.dataset.max = String(info.max); tInfo.dataset.min = String(info.min); } else { delete tInfo.dataset.max; delete tInfo.dataset.min; }
     const proxy = !!app.capturedProxy();   // a captured collision proxy is not hand-painted (its grid sits at an offset, and brush strokes would no longer match the splat)
-    tool.disabled = !info || proxy;
-    if (info && !hadTerrain && !proxy) { // first terrain: look at it (not for a captured proxy: the Captured panel's view stays where it is)
+    tool.disabled = proxy;   // with no ground yet, the first brush stroke makes one
+    const ground = groundOf(app.nlStore().getWorld());
+    mapPng.disabled = mapRaw.disabled = !ground;
+    mapPng.dataset.tip = ground ? 'Saves the ground heights as a grey picture for game tools.' : 'Shape some ground first, then there is a map to save.';
+    mapRaw.dataset.tip = ground ? 'Saves the same heights in a finer form that Godot can read.' : 'Shape some ground first, then there is a file to save.';
+    mapInfo.textContent = ground ? heightInfoText(ground) : '';
+    if (info && !hadTerrain && !proxy && !stroke) { // first terrain: look at it (not for a captured proxy: the Captured panel's view stays where it is)
       const e = info.extent;
       const x = terrainObj.position.x + e / 2, z = terrainObj.position.z + e / 2;   // ground can be moved (Start from a picture centres it)
       controls.target.set(x, 0, z); camera.position.set(x, e * 0.6, z + e * 0.75); controls.update();
@@ -87,28 +101,59 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
   app.subscribe(refresh);
 
   // ---- terrain actions ----
-  make.addEventListener('click', () => say(app.createTerrain({ size: Number(size.value), cell: TERRAIN_CELL })));
+  // a new flat ground, centred on the middle of the world where the things are
+  make.addEventListener('click', () => {
+    const n = Number(size.value), at = -((n - 1) * TERRAIN_CELL) / 2;
+    try { app.nlStore().apply([{ op: 'terrain_create', size: n, cell: TERRAIN_CELL, amplitude: 0 }, { op: 'move_item', layer: 'ground', id: 'terrain', position: [at, 0, at] }]); }
+    catch (e) { return say({ ok: false, message: e.message }); }
+    say({ ok: true, message: `Made flat ground, ${(n - 1) * TERRAIN_CELL} metres across. Pick a brush and drag on it. Undo takes it back.` });
+  });
+
+  // ---- height map files (src/ground.mjs): made in this browser, nothing is sent ----
+  const saveFile = (bytes, type, name) => {
+    const url = URL.createObjectURL(new Blob([bytes], { type }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  };
+  app.downloadHeightMap = (kind = 'png') => {
+    const world = app.nlStore().getWorld(), ground = groundOf(world);
+    if (!ground) return { ok: false, message: 'There is no shaped ground yet, so there is no height map to save.' };
+    saveFile(kind === 'png' ? heightPng(ground) : heightRaw(ground), kind === 'png' ? 'image/png' : 'application/octet-stream', heightFileName(world, ground, kind));
+    return { ok: true, message: `Saved the height map with the Ground tool. ${heightInfoText(ground)}` };
+  };
+  mapPng.addEventListener('click', () => say(app.downloadHeightMap('png')));
+  mapRaw.addEventListener('click', () => say(app.downloadHeightMap('r16')));
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   function groundPoint(e) {
-    if (!terrainObj) return null;
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
+    if (!terrainObj) return null;
     const hit = ray.intersectObject(terrainObj, false)[0];
     return hit ? [hit.point.x - terrainObj.position.x, hit.point.z - terrainObj.position.z] : null;
+  }
+  // No ground yet: where the press meets flat height 0, and the ground that would be made around there.
+  const flat = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3();
+  function newGround(e) {
+    groundPoint(e);
+    if (!ray.ray.intersectPlane(flat, spot) || Math.hypot(spot.x, spot.z) > 400) return null;
+    const made = groundOps(app.nlStore().getWorld(), [[spot.x, spot.z]]), [ox, , oz] = originOf(made.terrain);
+    return { point: [spot.x - ox, spot.z - oz], make: () => app.nlStore().apply(made.ops) };
   }
   let stroke = null;
   // Capture on the viewport box so the brush sees the press before OrbitControls and click-to-select do.
   host.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || tool.value === 'off' || stroke) return;
-    const p = groundPoint(e); if (!p) return;
+    const made = app.terrain() ? null : newGround(e);
+    const p = made ? made.point : groundPoint(e); if (!p) return;
     e.stopPropagation(); e.preventDefault();
-    stroke = createStroke(app, { tool: tool.value, radius: Number(radius.value), strength: Number(strength.value), material: material.value });
+    stroke = createStroke(app, { tool: tool.value, radius: Number(radius.value), strength: Number(strength.value), material: material.value, make: made?.make });
     const r = stroke.start(...p);
     if (!r.ok) { say(r); stroke = null; }
   }, true);
   window.addEventListener('pointermove', (e) => { if (!stroke) return; const p = groundPoint(e); if (p) stroke.move(...p); });
-  const finish = () => { if (!stroke) return; const n = stroke.end(); stroke = null; say({ ok: true, message: `Brush stroke done (${n} dabs). Undo takes the whole stroke back.` }); };
+  const finish = () => { if (!stroke) return; const n = stroke.end(); stroke = null; say({ ok: true, message: `Brush stroke done with the Ground tool (${n} dabs). Undo takes the whole stroke back.` }); };
   window.addEventListener('pointerup', finish);
   window.addEventListener('pointercancel', finish);
 

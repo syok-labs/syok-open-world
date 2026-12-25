@@ -441,5 +441,5 @@ export const OP_SHAPES = {
   set_cut_list: '{"op":"set_cut_list","cuts":[{"camera":id,"start":s,"end":s}] (no gaps, from 0 to duration),"duration"?:seconds,"fps"?:n}',
   set_sky: '{"op":"set_sky","hour":0..24 (optional),"weather":"clear"|"overcast"|"rain"|"snow"|"fog" (optional),"amount":0..1 (optional, weather strength)}',
   terrain_create: '{"op":"terrain_create","size":33 (optional, 2..513 vertices per side),"cell":1 (optional metres),"seed":0 (optional),"amplitude":0 (optional, 0..100 metres of hills)}',
-  terrain_brush: '{"op":"terrain_brush","tool":"raise"|"lower"|"smooth"|"flatten"|"paint","x":number,"z":number,"radius":number>0,"strength":number (optional),"material":"grass"|"dirt"|"sand"|"rock"|"snow" (paint only),"height":number (flatten target, optional)}',
+  terrain_brush: '{"op":"terrain_brush","tool":"raise"|"lower"|"smooth"|"flatten"|"paint","x":number,"z":number,"radius":number>0,"strength":number (optional),"material":"grass"|"dirt"|"sand"|"rock"|"snow"|"path" (paint only),"height":number (flatten target, optional),"core":number (optional, full strength inside this many metres)}',
 };

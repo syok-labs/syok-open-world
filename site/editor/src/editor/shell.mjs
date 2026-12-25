@@ -45,7 +45,7 @@ export const ICONS = Object.freeze({
 // The left rail: three labelled groups of icon buttons. `target` is the id of the block the button brings into view inside its group.
 export const RAIL = Object.freeze([
   Object.freeze({ id: 'build', label: 'Build', items: Object.freeze([
-    Object.freeze({ id: 'terrain', icon: 'terrain', label: 'Terrain', name: 'Terrain and sky', group: 'build', target: 'panels' }),
+    Object.freeze({ id: 'terrain', icon: 'terrain', label: 'Ground', name: 'Ground and sky', group: 'build', target: 'panels' }),
     Object.freeze({ id: 'area', icon: 'area', label: 'Area', name: 'Real area and streets', group: 'build', target: 'area-panel' }),
     Object.freeze({ id: 'interiors', icon: 'interiors', label: 'Rooms', name: 'Rooms and interiors', group: 'build', target: 'interiors-panel' }),
     Object.freeze({ id: 'captured', icon: 'captured', label: 'Scan', name: 'Captured places', group: 'build', target: 'captured-panel' }),
