@@ -142,7 +142,7 @@ test('drawings and film slots come from the template itself', () => {
 test('the picture list matches the pictures that are really there', () => {
   const dir = new URL('../site/editor/template-thumbs/', import.meta.url);
   const there = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.webp')).map((n) => n.slice(0, -5)).sort() : [];
-  assert.deepEqual([...C.THUMB_IDS], there, 'run: node scripts/thumb-manifest.mjs && npm run build:site');
+  assert.deepEqual([...C.THUMB_IDS], there, 'run: node scripts/make-template-thumbs.mjs && npm run build:site');
 });
 
 test('the page makes no storage or network calls of its own', () => {

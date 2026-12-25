@@ -23,7 +23,7 @@ import { mountCapturedPanel } from './captured-panel.js';
 import { mountEditExport } from './edit-export.js';
 import { mountSettingsPanel } from './settings-panel.js';
 import { mountAgentPanel } from './agent-panel.js';
-import { isPanelItem } from './src/editor/shoot-panel.mjs';
+import { createWorldDraw } from './src/worlddraw.mjs';
 import { mountRecorder } from './recorder.js';
 import { createFaces } from './faces.js';
 import { createNl } from './src/nl.mjs';
@@ -178,34 +178,13 @@ if (!renderer) {
   host.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x101018);
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 2.2); scene.add(hemi); // colours and strength follow the Sky panel
-  const dl = new THREE.DirectionalLight(0xffffff, 2); dl.position.set(30, 50, 40); scene.add(dl, dl.target);
+  const draw = createWorldDraw(THREE); // the same drawing code View Maker uses
+  const { hemi, sun: dl } = draw.makeLights();
+  scene.add(hemi, dl, dl.target);
   const camera = new THREE.PerspectiveCamera(50, W() / H(), 0.1, 2000);
   const controls = new OrbitControls(camera, renderer.domElement);
   app.viewCentre = () => ({ x: controls.target.x, z: controls.target.z }); // Templates adds a character or animal where the camera looks
 
-  const GEO = {
-    box: new THREE.BoxGeometry(1, 1, 1),
-    cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 24),
-    cone: new THREE.ConeGeometry(0.5, 1, 24),
-    sphere: new THREE.SphereGeometry(0.5, 24, 16),
-    plane: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-  };
-  // One BufferGeometry per distinct mesh: the scene gives the same arrays back while an item is unchanged, so edits elsewhere do not rebuild them.
-  const trimeshGeos = new WeakMap();
-  function trimeshGeometry(t) {
-    let g = trimeshGeos.get(t.positions);
-    if (!g) {
-      g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(t.positions, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(t.normals, 3));
-      g.setIndex(t.indices);
-      g.computeBoundingSphere();
-      trimeshGeos.set(t.positions, g);
-    }
-    return g;
-  }
-  const deg = Math.PI / 180;
   let group = new THREE.Group(); scene.add(group);
 
   function frame() {
@@ -241,25 +220,7 @@ if (!renderer) {
     scene.remove(group);
     group.traverse((o) => o.material?.dispose());
     group = new THREE.Group();
-    for (const m of app.getScene().meshes) {
-      if (m.type === 'terrain') continue; // drawn by panels.js
-      if (isPanelItem(m.layer, m)) continue; // cast, cameras and routes are drawn by shoot-panel.js
-      if (m.type === 'trimesh') { // a loaded building or road
-        const road = m.kind === 'ribbon';
-        const tm = new THREE.Mesh(trimeshGeometry(m.trimesh), new THREE.MeshStandardMaterial({ color: m.colour, roughness: 0.9, polygonOffset: road, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-        tm.position.set(...m.position);
-        tm.userData = { layer: m.layer, id: m.id };
-        group.add(tm);
-        continue;
-      }
-      const mat = new THREE.MeshStandardMaterial({ color: m.colour, side: m.type === 'plane' ? THREE.DoubleSide : THREE.FrontSide, ...(m.material ? { roughness: m.material.roughness, metalness: m.material.metalness } : {}) });
-      const mesh = new THREE.Mesh(GEO[m.type] ?? GEO.box, mat);
-      mesh.position.set(...m.position);
-      mesh.rotation.set(m.rotation[0] * deg, m.rotation[1] * deg, m.rotation[2] * deg);
-      mesh.scale.set(m.size[0] || 1, m.type === 'plane' ? 1 : m.size[1], m.size[2] || 1);
-      mesh.userData = { layer: m.layer, id: m.id };
-      group.add(mesh);
-    }
+    draw.itemsInto(group, app.getScene().meshes);
     scene.add(group);
     if (ev.reframe) frame();
     refreshButtons();

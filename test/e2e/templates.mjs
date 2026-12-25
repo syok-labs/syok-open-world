@@ -2,13 +2,14 @@
 // stand-in modules written here, so every type of landing is proved whatever the content modules hold; the last step loads the real ones.
 import { main } from "./page.mjs";
 import path from "node:path";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const shots = process.env.SHOTS_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), "out");
 const outside = [];
 const STAND_INS = {
   people: `export const ENTRIES = Object.freeze([{ id: 't_baker', name: 'Test baker', type: 'character', category: 'Characters', tags: ['baker'], about: 'A baker and a helper.',
-    cast: () => [{ id: 'a', kind: 'person', label: 'hand_made', position: [0, 0, 0], heading: 0, scale: 1, name: 'Baker', look: { build: 'heavy' } },
+    cast: () => [{ id: 'a', kind: 'person', label: 'hand_made', position: [0, 0, 0], heading: 0, scale: 1, name: 'Baker', look: { build: 'heavy', top: '#d62828', bottomColour: '#d62828' } },
       { id: 'b', kind: 'person', label: 'hand_made', position: [1.5, 0, 0], heading: 90, scale: 1 }] }]);`,
   animals: `export const ENTRIES = Object.freeze([{ id: 't_critter', name: 'Test critter', type: 'animal', category: 'Animals', tags: ['critter'], about: 'A stand-in animal made of a bush.',
     cast: () => [{ id: 'bush', kind: 'bush', label: 'hand_made', position: [0, 0, 0] }] }]);`,
@@ -220,8 +221,9 @@ const steps = [
     await page.click("#undo");
     assert.deepEqual(await readWorld(page), before);
   } },
-  { name: "View Maker gets the template as a world under its own key, and the open world stays", async run({ page, assert }) {
+  { name: "View Maker opens the template and really draws it, a place and a character, and the open world stays", async run({ page, assert }) {
     const before = await readWorld(page);
+    const seen = [];
     for (const [id, name, cast] of [["farm", "Farm", 0], ["t_baker", "Test baker", 2]]) {
       await page.evaluate(() => { window.__writes.length = 0; });
       await use(page, id, "view-maker");
@@ -230,7 +232,27 @@ const steps = [
       assert.equal(value.v, 1); assert.equal(value.name, name);
       const world = JSON.parse(value.world);
       assert.equal(world.name, name); assert.equal(world.layers.cast.items.length, cast);
+      await page.waitForFunction((n) => document.getElementById("vm-canvas").dataset.screen === "world" && document.getElementById("vm-name").textContent === n
+        && document.getElementById("vm-canvas").dataset.state === "ready" && !!document.getElementById("vm-view").dataset.eye, name, { timeout: 60000 });
+      assert.equal(await stored(page, "view-maker:prefill"), null, "View Maker took it");
+      await page.click("#vm-add");
+      const [file] = await Promise.all([page.waitForEvent("download", { timeout: 90000 }), page.click("#vm-png-1")]);
+      const png = fs.readFileSync(await file.path());
+      fs.writeFileSync(path.join(shots, `templates-viewmaker-${id}.png`), png);
+      // the saved picture itself, read back: how many different colours it has, and how much of it is the red the stand-in baker wears
+      seen.push(await page.evaluate(async (data) => {
+        const img = new Image(); img.src = "data:image/png;base64," + data; await img.decode();
+        const c = document.createElement("canvas"); c.width = 480; c.height = 270; const g = c.getContext("2d"); g.drawImage(img, 0, 0, 480, 270);
+        const d = g.getImageData(0, 0, 480, 270).data, set = new Set(); let red = 0;
+        for (let i = 0; i < d.length; i += 4) { set.add((d[i] >> 3) << 10 | (d[i + 1] >> 3) << 5 | (d[i + 2] >> 3)); if (d[i] > 80 && d[i] > 2 * d[i + 1] && d[i] > 2 * d[i + 2]) red++; }
+        return { colours: set.size, red };
+      }, png.toString("base64")));
+      await page.click("#vm-close");
     }
+    const [farm, baker] = seen;
+    assert.ok(farm.colours > 40, `the farm is drawn: ${JSON.stringify(farm)}`);
+    assert.ok(baker.red > 600, `the baker's red clothes are in the picture: ${JSON.stringify(baker)}`);
+    console.log(`     View Maker pictures: ${JSON.stringify(seen)}`);
     assert.deepEqual(await readWorld(page), before);
   } },
   { name: "a film layout opens as the film; a film with work in it is asked about, kept and can be brought back", async run({ page, assert }) {
@@ -281,6 +303,9 @@ const steps = [
     await page.reload({ waitUntil: "load" });
     await goRoute(page, "templates");
     assert.deepEqual(await allPictured(page), []);
+    await page.locator('.tp-card[data-id="farm"]').scrollIntoViewIfNeeded();   // the made pictures load when they come into view
+    await page.waitForFunction(() => { const i = document.querySelector('.tp-card[data-id="farm"] img'); return !!i && i.complete && i.naturalWidth === 480; });
+    await page.screenshot({ path: path.join(shots, "templates-catalogue-pictures.png") });
     assert.deepEqual(await untipped(page), []);
     assert.deepEqual(outside, []);
   } },
