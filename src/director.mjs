@@ -11,6 +11,7 @@
 //   { do:'shots', of?:[ref], shots?:['mcu'|'reverse'|'wide'|'medium'|'close'|'two'], count?, mm?, atEnd? }
 //   { do:'follow', who, shot?, mm?, side?:'behind'|'front'|'left'|'right' }          { do:'reverse', camera? }          { do:'rename', who, name }
 //   { do:'rig', camera, mode?, follow? }      { do:'act', who, text, start?, end? }
+//   { do:'effect', effect, place?, prep?, size?, start?, length? }   fire, smoke, an explosion ... (./effects.mjs; never asked of the model)
 import { weatherIntent, weatherWords } from './weather.mjs';
 import { applyOperations } from './ops.mjs';
 import { castList, cameraList, addCastOps, addCameraOps, addWaypointOps, clearRouteOps, setSpeedOps, routeOf, buildCastPlan, poseAt, previewDuration } from './editor/shoot-panel.mjs';
@@ -21,6 +22,8 @@ import { rerouteAroundBoxes, MAX_COORD, MAX_SPEED } from './routes.mjs';
 import { extractJson } from './words.mjs';
 import { addActionOp } from './actions.mjs';
 import { rigPose } from './camrig.mjs';
+import { effectIntent, effectDef, addEffectOp } from './effects.mjs';
+import { sampleHeight, TERRAIN_ID, TERRAIN_KIND, validateTerrain } from './terrain.mjs';
 
 export const DIRECTOR_PROMPT_MAX = 2000;
 export const PACES = Object.freeze({ sneak: 0.7, stroll: 1, walk: 1.4, jog: 2.5, run: 4, sprint: 6, drive: 8 });
@@ -281,6 +284,8 @@ export function parseIntents(sentence, world) {
   if (typeof sentence !== 'string' || !sentence.trim() || sentence.length > MAX_TEXT) return null;
   const sky = weatherIntent(sentence);
   if (sky) return [{ do: 'weather', ...sky }];
+  const fx = effectIntent(sentence);
+  if (fx) return [{ do: 'effect', ...fx }];
   const out = [];
   for (const c of clauses(sentence)) {
     const it = parseClause(c, world, out[out.length - 1]);
@@ -725,12 +730,68 @@ export function compileIntents(world, intents, context = {}) {
       try { run(batch, { internal: true }); internal = true; } catch (e) { throw new Refuse(/not built yet/.test(e.message) ? `${what} are not built yet.` : `${what} could not be saved: ${e.message}`); }
     };
 
+    // ---- effects: where the words point. A place nobody can find is never invented: the effect goes to the middle of the view and says so. ----
+    const groundY = (x, z) => {
+      const t = w.layers.ground.items.find((g) => g.id === TERRAIN_ID && g.kind === TERRAIN_KIND && !validateTerrain(g));
+      return t ? r3(t.position[1] + sampleHeight(t, x - t.position[0], z - t.position[2])) : 0;
+    };
+    const effect = (it) => {
+      const def = effectDef(it.effect);
+      if (!def) throw new Refuse('There is no effect of that kind.');
+      const centre = context.centre ? [context.centre.x, context.centre.z] : [0, 0];
+      const near = (list) => [...list].sort((a, b) => len(sub(a.at, centre)) - len(sub(b.at, centre)))[0];
+      const prep = it.prep ?? 'by', on = /^(?:on|on top of|above|over)$/.test(prep), inside = /^(?:in|inside|from|at|under)$/.test(prep);
+      let spot = null, where = '';
+      const word = bare(it.place ?? '');
+      const top = /^(?:chimney|roof)(?: of (?:the |a )?(.+))?$/.exec(word);
+      const pronoun = /^(?:here|there|it|this|that|the selected (?:object|thing|one))$/.test(word);
+      const person = !top && word ? (pronoun ? w.layers.cast.items.find((c) => c.id === context.selected && c.position) : findPeople(w, word)[0]) : null;
+      let thing = null;
+      if (top) {
+        const list = top[1] ? findPlaces(w, top[1]).hits : places(w).filter((p) => p.layer === 'build' && /house|cabin|cottage|factory|building|hut|barn/.test(`${p.item.kind} ${p.label}`));
+        thing = near(list.length || top[1] ? list : places(w).filter((p) => p.layer === 'build' && p.box.h >= 2.5));
+        if (thing) { spot = [thing.at[0], (thing.item.position[1] ?? 0) + thing.box.h, thing.at[1]]; where = `on top of the ${thing.label}`; }
+      } else if (pronoun && context.selected) {
+        thing = places(w).find((p) => p.id === context.selected) ?? null;
+      }
+      if (!spot && person) {
+        const h = ((person.heading ?? 0) * Math.PI) / 180, [x, , z] = person.position, y = person.position[1];
+        const ahead = (d) => [r3(x + Math.sin(h) * d), r3(z + Math.cos(h) * d)];
+        if (it.effect === 'sparks') { const [px, pz] = ahead(0.6); spot = [px, y + 1, pz]; }
+        else if (person.kind === 'vehicle') spot = it.effect.includes('explosion') ? [x, y + 0.6, z] : [r3(x + 2), y, z];
+        else if (inside || it.effect === 'sparkle') spot = [x, y, z];
+        else { const [px, pz] = ahead(1.4); spot = [px, y, pz]; }
+        where = `${person.kind === 'vehicle' || !inside ? 'by' : 'at'} ${shownName(person)}`;
+      }
+      if (!spot && !thing && word) thing = near(findPlaces(w, word).hits) ?? null;
+      if (!spot && thing) {
+        const { x0, x1, z0, z1, h } = thing.box, y = thing.item.position[1] ?? 0, gap = 0.5 + 0.5 * (it.size ?? 1);
+        let local, up = 0;
+        if (on) { local = [(x0 + x1) / 2, (z0 + z1) / 2]; up = h + (prep === 'above' || prep === 'over' ? 0.6 : 0); }
+        else if (it.effect === 'sparks') { local = [(x0 + x1) / 2, z1 + 0.15]; up = Math.min(1.1, h); }
+        else if (inside) { local = [(x0 + x1) / 2, (z0 + z1) / 2]; up = it.effect.includes('explosion') ? Math.min(0.5, h / 2) : it.effect === 'fireflies' || it.effect === 'leaves' ? 0 : Math.min(h, 1.2); }
+        else local = prep === 'behind' ? [(x0 + x1) / 2, z0 - gap] : [(x0 + x1) / 2, z1 + gap];
+        const off = turn(local, thing.rot);
+        spot = [thing.at[0] + off[0], y + up, thing.at[1] + off[1]];
+        where = `${on ? 'on' : inside ? prep : prep === 'behind' ? 'behind' : 'beside'} the ${thing.label}`;
+      }
+      if (!spot) {
+        spot = [centre[0], groundY(...centre), centre[1]];
+        where = word ? `in the middle of your view, because I could not find “${word}”` : 'in the middle of your view';
+      }
+      const extra = {};
+      for (const k of ['size', 'start', 'length', 'loop', 'file']) if (it[k] !== undefined) extra[k] = it[k];
+      later([addEffectOp(w, it.effect, spot, extra)], 'Effects');
+      notes.push(`Added ${def.phrase} ${where}${it.start ? `, starting after ${it.start} seconds` : ''}.`);
+    };
+
     intents.forEach((it, i) => {
       if (!it || typeof it !== 'object') throw new Refuse('The director could not read that request.');
       if (it.do === 'move') move(it, i);
       else if (it.do === 'shots') shots(it, i);
       else if (it.do === 'follow') follow(it, i);
       else if (it.do === 'reverse') reverse(it);
+      else if (it.do === 'effect') effect(it);
       else if (it.do === 'weather') {
         const { do: _, ...sky } = it;
         run([{ op: 'set_sky', ...sky }]);

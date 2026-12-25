@@ -10,10 +10,11 @@ import { checkSplatItems } from './splatlayer.mjs';
 import { checkSplatLevels } from './splatlevel.mjs';
 import { checkActionItems } from './actions.mjs';
 import { checkModelItems } from './glbimport.mjs';
+import { checkEffectItems } from './effects.mjs';
 // cast.mjs, shoot.mjs and geo.mjs import from this file too; they only use LAYERS/LABELS inside functions, so the cycle is safe.
 // World file format: one open JSON file, five layers, every layer labelled.
 // Optional Scene Builder fields, all absent by default so older files load unchanged: cast member `role` (cast.mjs), events items
-// `action_row` (actions.mjs), camera `rig` (camrig.mjs, checked with the camera), build items `model` (glbimport.mjs).
+// `action_row` (actions.mjs), events items `effect` (effects.mjs), camera `rig` (camrig.mjs, checked with the camera), build items `model` (glbimport.mjs).
 export const LAYERS = ['ground', 'build', 'cast', 'shoot', 'events'];
 export const LABELS = ['captured', 'map_data', 'generated', 'hand_made'];
 export const FORMAT = 'syok-open-world';
@@ -46,7 +47,7 @@ export function validateWorld(w) {
       if (it.material !== undefined) { const me = MATERIAL_LAYERS.includes(l) ? validateMaterial(it.material) : `materials are only for the ${MATERIAL_LAYERS.join(' and ')} layers`; if (me) errors.push(`item "${it.id}": ${me}`); }
     }
   }
-  errors.push(...checkCastLayer(w.layers.cast), ...checkShootLayer(w.layers.shoot), ...checkMapLayers(w.layers), ...checkSoundItems(w.layers.events), ...checkSplatItems(w.layers), ...checkSplatLevels(w.layers), ...checkActionItems(w.layers.events), ...checkModelItems(w.layers));
+  errors.push(...checkCastLayer(w.layers.cast), ...checkShootLayer(w.layers.shoot), ...checkMapLayers(w.layers), ...checkSoundItems(w.layers.events), ...checkSplatItems(w.layers), ...checkSplatLevels(w.layers), ...checkActionItems(w.layers.events), ...checkModelItems(w.layers), ...checkEffectItems(w.layers.events));
   errors.push(...checkMapCredits(w).filter((e) => !errors.includes(e)));
   if (w.sky !== undefined) { const se = checkSky(w.sky); if (se) errors.push(se); }
   if (w.bible !== undefined) { const be = checkBible(w.bible); if (be) errors.push(be); }   // optional: files without a Bible load unchanged
