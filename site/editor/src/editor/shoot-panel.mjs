@@ -6,6 +6,7 @@
 //   route~<castId>~speed kind "route_speed", position [metres per second, seconds to wait before setting off (0 in older worlds), 0]
 // They are ordinary world items, so Save, Load, Undo and Redo handle them with no change to the world format.
 // A route needs 2 or more waypoints to move the member (sampleRoute in routes.mjs); with fewer it only shows markers.
+import { windOf } from '../weather.mjs';
 import { generateCrowd, isCastKind, MAX_CROWD } from '../cast.mjs';
 import { animalHeight } from '../kinds-animals.mjs';
 import { castLooks, FIGURE_HEIGHT } from '../look.mjs';
@@ -142,7 +143,7 @@ export function buildCastPlan(world) {
   return castList(world).map((m) => {
     const r = routeOf(world, m.id);
     const route = r && !checkRoute(r.points) && !checkSpeed(r.speed) && r.points.some((p, i) => i && (p[0] !== r.points[i - 1][0] || p[1] !== r.points[i - 1][1])) ? r : null;
-    return { id: m.id, kind: m.kind, name: m.name ?? m.id, ...(ground && route && !m.position[1] ? { ground } : {}), scale: m.scale, base: { position: [...m.position], heading: m.heading }, route, people: m.kind === 'crowd' ? crowdLayout(m) : null, ...(m.kind === 'person' ? personLook(m, looks.get(m.id)) : {}), ...(animalHeight(m.kind) ? { height: animalHeight(m.kind) } : {}) };
+    return { id: m.id, kind: m.kind, name: m.name ?? m.id, ...(ground && route && !m.position[1] ? { ground } : {}), scale: m.scale, base: { position: [...m.position], heading: m.heading }, route, people: m.kind === 'crowd' ? crowdLayout(m) : null, ...(m.kind === 'person' ? personLook(m, looks.get(m.id)) : {}), ...(animalHeight(m.kind) ? { height: animalHeight(m.kind) } : {}), ...(m.sway !== undefined ? { sway: m.sway } : {}), ...(windOf(world.sky) ? { wind: windOf(world.sky) } : {}) };
   });
 }
 // { position: [x,y,z], heading } of one plan entry at t seconds. A member with a route waits for its start time, walks it at its speed and stops at the end.

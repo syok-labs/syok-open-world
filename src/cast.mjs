@@ -11,6 +11,7 @@ import { checkRoute, checkBounds, headingOf, MAX_COORD } from './routes.mjs';
 import { validateFace } from './face.mjs';
 import { validateLook } from './look.mjs';
 import { isAnimalKind } from './kinds-animals.mjs';
+import { swayError } from './sway.mjs';
 
 export const CAST_KINDS = ['person', 'vehicle', 'crowd'];
 // A cast member is one of the three above or an animal. Animals have no face, look or count: those checks below are unchanged.
@@ -42,6 +43,10 @@ export function validateCastMember(m) {
   if (m.look !== undefined) {
     if (m.kind !== 'person') return 'look is only for person';
     const le = validateLook(m.look); if (le) return le;
+  }
+  if (m.sway !== undefined) {   // how loose parts sway (sway.mjs): one optional number
+    if (m.kind === 'vehicle' || m.kind === 'crowd') return 'sway is only for a person or an animal';
+    const se = swayError(m.sway); if (se) return se;
   }
   if (m.kind === 'crowd') {
     if (!Number.isInteger(m.count) || m.count < 1 || m.count > MAX_CROWD) return `crowd count must be an integer 1..${MAX_CROWD}`;

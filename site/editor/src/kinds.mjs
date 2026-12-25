@@ -47,7 +47,8 @@ def('road', 'Flat road strip along x with a centre line.', [P('length', 2, 30, 1
 
 def('tree', 'Tree: trunk and round or conical crown.', [P('height', 1, 6, 30), P('crownRadius', 0.5, 2, 10), P('conifer', 0, 0, 1)],
   (p) => { const t = p.height * 0.35; return [cyl(Math.max(0.2, p.height * 0.06), t, 0, 0, 0, C.wood),
-    p.conifer >= 0.5 ? cone(p.crownRadius * 2, p.height - t * 0.6, 0, t * 0.6, 0, C.leaf) : ball(p.crownRadius * 2, 0, t, 0, C.leaf)]; });
+    // the crown may bend in the wind (src/sway.mjs)
+    p.conifer >= 0.5 ? { ...cone(p.crownRadius * 2, p.height - t * 0.6, 0, t * 0.6, 0, C.leaf), loose: 'top', hinge: [0, t * 0.6, 0] } : { ...ball(p.crownRadius * 2, 0, t, 0, C.leaf), loose: 'top', hinge: [0, t, 0] }]; });
 
 def('lighthouse', 'Tapered tower with lamp room and cap.', [P('height', 6, 25, 70), P('radius', 1, 3, 8)],
   (p) => [cone(p.radius * 2, p.height, 0, 0, 0, C.white), cyl(p.radius * 1.2, 1.5, 0, p.height, 0, C.yellow), cone(p.radius * 1.6, 1.5, 0, p.height + 1.5, 0, C.red),
@@ -134,7 +135,7 @@ def('sign', 'Sign board on a post.', [P('width', 0.5, 1.5, 6), P('height', 0.3, 
   (p) => [cyl(0.12, p.postHeight, 0, 0, 0, C.wood), box(p.width, p.height, 0.08, 0, p.postHeight, 0, C.white)]);
 
 def('flag', 'Flag on a pole.', [P('poleHeight', 2, 6, 25), P('flagWidth', 0.5, 1.5, 6)],
-  (p) => [cyl(0.1, p.poleHeight, 0, 0, 0, C.metal), box(p.flagWidth, p.flagWidth * 0.6, 0.03, p.flagWidth / 2 + 0.05, p.poleHeight * 0.75, 0, C.red)]);
+  (p) => [cyl(0.1, p.poleHeight, 0, 0, 0, C.metal), { ...box(p.flagWidth, p.flagWidth * 0.6, 0.03, p.flagWidth / 2 + 0.05, p.poleHeight * 0.75, 0, C.red), loose: 'flag', hinge: [0, p.poleHeight * 0.75, 0] }]);
 
 def('bush', 'Low round bush.', [P('radius', 0.3, 0.8, 4)],
   (p) => [ball(p.radius * 2, 0, 0, 0, C.leaf)]);

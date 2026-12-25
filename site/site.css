@@ -172,6 +172,10 @@ fieldset.irow{min-width:0}
 #insp-name-row[hidden]{display:none}
 .irow #insp-name{width:auto;flex:1;min-width:0;text-align:right}
 .irow #insp-loose{width:auto;margin:0 7px 0 0;vertical-align:-2px}
+#insp-sway-row:not([hidden]){display:block}
+#insp-sway-row label{display:block}
+#insp-sway-row #insp-sway{display:block;width:100%;padding:0 !important;margin:6px 0 0}
+#insp-sway-row .note{margin:4px 0 0}
 #insp-loose-row[hidden]{display:none}
 .irow input:hover,.irow input:focus{border-color:var(--line-2) !important;background:var(--surface) !important}
 .inspector .bar{margin:12px 0 0}

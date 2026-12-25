@@ -18,6 +18,7 @@ export const NATURE_KINDS = Object.freeze([
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) parts.push(oval(dx ? r : r * 0.3, 0.25, dz ? r : r * 0.3, x + (dx * r) / 2, h - 0.15, (dz * r) / 2, C.leaf));
       for (const [dx, dz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) parts.push(oval(r * 0.42, 0.22, r * 0.42, x + dx * r * 0.28, h - 0.05, dz * r * 0.28, C.cane));
       parts.push(oval(0.6, 0.5, 0.6, x, h - 0.2, 0, C.leaf));
+      for (let i = 8; i < parts.length; i++) parts[i] = { ...parts[i], loose: 'top', hinge: [x, h - 0.2, 0] };   // the leaves may bend in the wind (src/sway.mjs)
       return parts; } },
   { name: 'beach_umbrella', description: 'Beach umbrella on a pole with a coloured shade and a towel under it.', params: [P('radius', 0.6, 1.3, 2.5), P('colourIndex', 0, 0, 2)],
     build: (p) => { const c = [C.red, C.blue, C.yellow][Math.round(p.colourIndex)];

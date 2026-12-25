@@ -36,6 +36,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'scenesound.mjs', 'soundmake.mjs', 'soundfilm.mjs', 'musicengines.mjs',
   // seam P8 end
 
+  // sway: loose parts lag and settle
+  'sway.mjs', 'swaywords.mjs',
   // effects picker
   'effects.mjs', 'effects-particles.mjs',
 
