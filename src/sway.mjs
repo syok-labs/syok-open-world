@@ -14,7 +14,7 @@
 export const STEP = 1 / 60;
 export const MAX_TIME = 600;            // seconds: the longest shot a world can hold
 export const SWAY_DEFAULT = 5, SWAY_OFF = 10;
-const BASE_HZ = 1.8, ZETA = 0.3, CAP = 1.3;
+const BASE_HZ = 1.8, ZETA = 0.3, CAP = 1.3, INTO_BODY = 0.05;
 
 export const swayOf = (item) => (Number.isFinite(item?.sway) ? item.sway : SWAY_DEFAULT);
 export const swayError = (v) => (Number.isFinite(v) && v >= 0 && v <= SWAY_OFF ? null : 'sway must be a number from 0 (soft) to 10 (off)');
@@ -70,7 +70,7 @@ export function createSway(rootAt, chains, { sway = SWAY_DEFAULT, wind = 0, phas
   const specs = chains.map((c) => c.segments.map((s) => {
     const rest = sub(s.tip, s.pivot), L = Math.max(0.01, Math.hypot(...rest)), tune = TUNING[c.type] ?? TUNING.cloth;
     const hz = BASE_HZ * 2 ** ((soft - SWAY_DEFAULT) / 4) * Math.min(2.2, Math.max(0.7, Math.sqrt(0.3 / L))), w = 2 * Math.PI * hz;
-    return { pivot: [...s.pivot], rest: norm(rest), L, k: w * w, c: 2 * ZETA * w, max: Math.min(CAP, tune.max * (1.5 - 0.1 * soft)), air: tune.air, wind: tune.wind };
+    return { pivot: [...s.pivot], rest: norm(rest), L, k: w * w, c: 2 * ZETA * w, max: Math.min(CAP, tune.max * (1.5 - 0.1 * soft)), air: tune.air, wind: tune.wind, wall: s.wall ?? null };
   }));
   const count = specs.reduce((n, s) => n + s.length, 0);
   // state: per segment p (3), v (3), joint (3)
@@ -94,6 +94,10 @@ export function createSway(rootAt, chains, { sway = SWAY_DEFAULT, wind = 0, phas
           let dir = norm(sub(p, joint));
           const cos = dot(dir, rest);
           if (cos < Math.cos(s.max)) { const side = norm(sub(dir, mul(rest, cos))); dir = add(mul(rest, Math.cos(s.max)), mul(side, Math.sin(s.max))); }
+          if (s.wall) {   // the body is on this side: swing away from it freely, hardly into it
+            const w = yaw(qrot(Q, s.wall), h), over = dot(dir, w) - dot(rest, w) - INTO_BODY;
+            if (over > 0) dir = norm(sub(dir, mul(w, over)));
+          }
           p = add(joint, mul(dir, s.L));
           v = mul(sub(p, was), 1 / STEP);
         }
@@ -170,7 +174,7 @@ export function personChains(parts) {
     const type = PERSON_LOOSE[p.part];
     if (!type) return;
     const [x, y, z] = p.offset;
-    out.push({ name: p.part, type, segments: [{ pivot: [x, y + p.size[1] * 0.44, z], tip: [x, y - p.size[1] / 2, z], parts: [i] }] });
+    out.push({ name: p.part, type, segments: [{ pivot: [x, y + p.size[1] * 0.44, z], tip: [x, y - p.size[1] / 2, z], parts: [i], ...(type === 'hair' ? { wall: [0, 0, 1] } : {}) }] });   // the head and back are in front of long hair (+z)
   });
   return out;
 }

@@ -12,6 +12,8 @@ import { figureParts, lookFromId } from '../src/look.mjs';
 import { buildCastPlan } from '../src/editor/shoot-panel.mjs';
 import { buildScene, sceneToGlbParts } from '../src/editor/scene.mjs';
 import { pickTool } from '../src/toolpick.mjs';
+import { levelManifest } from '../src/levelexport.mjs';
+import { worldToFragment, fragmentToWorld } from '../src/share.mjs';
 
 const still = () => ({ position: [0, 0, 0], heading: 0 });
 // stands until 1 s, walks along +z at 1.5 m/s for 2 s, then stands again
@@ -76,6 +78,16 @@ test('which animals have which loose parts; they look the same at rest', () => {
   // size scales the joint with the part
   const big = kindDef('animal_dog').build({ size: 2 }).find((p) => p.loose === 'tail'), one = buildKind('animal_dog').find((p) => p.loose === 'tail');
   assert.deepEqual(big.hinge, one.hinge.map((v) => Math.round(v * 2e4) / 1e4));
+});
+test('long hair swings out behind but hardly ever into the head and back, even on a sudden stop', () => {
+  const hair = personChains(figureParts({ ...lookFromId('p'), head: 'long_hair', bottom: 'trousers' }));
+  for (const sway of [0, 5, 9]) {
+    const s = createSway(walk, hair, { sway });
+    let back = 0, forward = 0;
+    for (let t = 0; t <= 5; t += 0.05) { const z = qrot(s.at(t)[0][0], [0, -1, 0])[2]; back = Math.min(back, z); forward = Math.max(forward, z); }
+    assert.ok(back < -0.02, `it trails when she sets off (${sway}: ${back})`);
+    assert.ok(forward < 0.06, `and stays out of the body when she stops (${sway}: ${forward})`);
+  }
 });
 test('people: only what is really on the figure', () => {
   const look = { ...lookFromId('a'), head: 'short_hair', bottom: 'trousers' };
@@ -202,4 +214,14 @@ test('the tool book finds the tool', () => {
 test('compileSway with nothing that can sway says so', () => {
   const r = compileSway(createWorld('x'), { do: 'sway', set: 'off' }, {}, FIND);
   assert.match(r.error, /nothing here/);
+});
+
+test('fits: a share link and a saved copy keep the setting; the level export is the same with or without it', () => {
+  const plain = applyOperations(createWorld('Fit'), [{ op: 'add_cast', id: 'dog-1', kind: 'animal_dog', name: 'Rex', position: [0, 0, 0] }]);
+  const set = applyOperations(plain, [{ op: 'set_sway', layer: 'cast', id: 'dog-1', sway: 8 }], { internal: true });
+  const opened = fragmentToWorld(worldToFragment(set));
+  assert.equal((opened.world ?? opened).layers.cast.items[0].sway, 8);
+  assert.equal(JSON.parse(JSON.stringify(set)).layers.cast.items[0].sway, 8);
+  const level = (w) => levelManifest(w).manifest.spawns;
+  assert.deepEqual(level(set), level(plain));
 });
