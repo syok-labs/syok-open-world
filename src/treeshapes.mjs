@@ -265,7 +265,8 @@ function crownTree(item, ctx, kind) {
       const a = r() * TAU, d = Math.sqrt(r()) * R * 0.95;
       drift.push(facing([Math.cos(a) * d, between(r, t * 0.6, t + R * 0.7), Math.sin(a) * d], [r() - 0.5, 1, r() - 0.5], r() * TAU, between(r, 0.05, 0.085)));
     }
-    meshes.push(copies(falling, drift, box, { kind: SURFACE_PETAL, colour: petals, roughness: 0.7, doubleSide: true }));
+    // finishOnly: they are only picture, so the depth pass and "Show original" leave them out
+    meshes.push({ ...copies(falling, drift, box, { kind: SURFACE_PETAL, colour: petals, roughness: 0.7, doubleSide: true }), finishOnly: true });
   } else {
     const colour = kind === 'autumn' ? AUTUMN_COLOURS[Math.round(p.colour)] : LEAF;
     meshes.push(copies(sprig(best ? 6 : 4, best, r), list(count, 1), box, surface(colour)));

@@ -58,11 +58,14 @@ const FALL = `
   treeWorld.x += treeSize * (0.14 * sin(uTreeTime * 1.3 + treePhase) + uTreeWind * min(treeFall * 0.35, 1.0));
   treeWorld.z += treeSize * 0.12 * cos(uTreeTime * 0.9 + treePhase);
 `;
+// The sun is the scene's first distant light, so night, dusk and the Lighting page's own strength all count.
 const BACKLIGHT = `
-  vec3 treeSunDir = normalize((viewMatrix * vec4(uTreeSun, 0.0)).xyz);
+#if NUM_DIR_LIGHTS > 0
+  vec3 treeSunDir = directionalLights[0].direction;
   float treeBehind = max(0.0, dot(-normal, treeSunDir));
   float treeToward = pow(max(0.0, dot(-geometryViewDir, treeSunDir)), 3.0);
-  reflectedLight.indirectDiffuse += diffuseColor.rgb * uTreeSunColour * (treeBehind * 0.42 + treeToward * 0.38);
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * RECIPROCAL_PI * (treeBehind * 0.55 + treeToward * 0.45);
+#endif
 `;
 
 function swap(text, chunk, by) {
@@ -78,7 +81,6 @@ function surface(THREE, spec, ctx, what) {
   });
   const uniforms = {
     uTreeTime: { value: 0 }, uTreeWind: { value: 0 },
-    uTreeSun: { value: new THREE.Vector3(0.4, 0.8, 0.4) }, uTreeSunColour: { value: new THREE.Color(1, 0.97, 0.9) },
   };
   const before = what === 'leaf' ? FLUTTER : '';
   material.onBeforeCompile = (shader) => {
@@ -86,7 +88,7 @@ function surface(THREE, spec, ctx, what) {
     let v = swap(shader.vertexShader, '#include <common>', `#include <common>${HEAD}`);
     v = swap(v, '#include <begin_vertex>', `#include <begin_vertex>${SPOT}${before}`);
     shader.vertexShader = swap(v, '#include <project_vertex>', PLACE(what === 'petal' ? FALL : ''));
-    let f = swap(shader.fragmentShader, '#include <common>', `#include <common>\nvarying vec3 vTreeTint;${thin ? '\nuniform vec3 uTreeSun;\nuniform vec3 uTreeSunColour;' : ''}`);
+    let f = swap(shader.fragmentShader, '#include <common>', '#include <common>\nvarying vec3 vTreeTint;');
     f = swap(f, '#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= vTreeTint;');
     if (thin) f = swap(f, '#include <lights_fragment_end>', `#include <lights_fragment_end>${BACKLIGHT}`);
     shader.fragmentShader = f;
@@ -96,8 +98,6 @@ function surface(THREE, spec, ctx, what) {
   const tick = (time, env = {}) => {
     uniforms.uTreeTime.value = Number.isFinite(time) ? time : 0;
     uniforms.uTreeWind.value = Number.isFinite(env.wind) ? Math.max(-1, Math.min(1, env.wind)) : 0;
-    if (env.sunDir) uniforms.uTreeSun.value.set(...env.sunDir).normalize();
-    if (env.sunColour) uniforms.uTreeSunColour.value.setRGB(...env.sunColour);
   };
   return { material, tick };
 }
