@@ -42,6 +42,10 @@ export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'worlddraw.mjs', 'editor/app.mj
   'phonepose.mjs',
   'qr.mjs',
   // seam P9b end
+  // templates: nature places
+  'templates/nature.mjs', 'kinds-nature.mjs',
+  // Templates: indoor places
+  'templates/indoor.mjs',
 ];
 const root = new URL('../', import.meta.url);
 
