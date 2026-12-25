@@ -20,6 +20,7 @@ function paintShapes(ctx, width, height, world, view) {
   for (const s of shapes) {
     const [x, y] = worldToScreen(at, width, height, s.x, s.y), w = Math.max(1.5, s.w * at.ppm), h = Math.max(1.5, s.h * at.ppm);
     ctx.save(); ctx.translate(x, y); ctx.rotate(s.turn);
+    ctx.globalAlpha = s.thin ? 0.6 : 1;
     ctx.fillStyle = s.colour; ctx.strokeStyle = 'rgba(20,20,19,.28)'; ctx.lineWidth = 0.75;
     ctx.beginPath();
     if (s.point) { ctx.moveTo(-w / 2, h / 2); ctx.lineTo(0, -h / 2); ctx.lineTo(w / 2, h / 2); ctx.closePath(); }

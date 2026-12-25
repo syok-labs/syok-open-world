@@ -221,6 +221,7 @@ export function drawing(world, view = 'plan') {
     return {
       x: m.position[0], y: front ? -m.position[1] : m.position[2], w: front ? sx * c + sz * s : sx, h: front ? sy : sz,
       turn: front ? 0 : -turn, round: m.type === 'sphere' || (!front && !lying && (m.type === 'cylinder' || m.type === 'cone')), point: front && !lying && m.type === 'cone',
+      thin: !front && !lying && m.type === 'cone',   // a roof or a hill: drawn see-through, so what stands under it still shows
       colour: m.colour, order: front ? m.position[2] : m.position[1] + sy / 2,
     };
   }).sort((a, b) => a.order - b.order);
