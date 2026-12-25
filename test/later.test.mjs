@@ -11,6 +11,8 @@ import { createEditorApp } from '../src/editor/app.mjs';
 import { createAgentApi } from '../src/agentapi.mjs';
 import { memoryAdapter } from '../src/storage.mjs';
 import { parseGlb } from '../src/glbimport.mjs';
+import { shotsOf, cuesInShot, setShotCuesOps, mergeCues } from '../src/soundshots.mjs';
+import { addLineOp, changeLineOp, removeLineOp } from '../src/actions.mjs';
 
 const apply = (w, ops) => applyOperations(w, ops, { internal: true });
 const cam = (id, position, target = [0, 1.2, 0], focalLength = 35, rig) => ({ op: 'add_camera', id, name: id.toUpperCase(), focalLength, keyframes: [{ t: 0, position, target, focalLength }] });
@@ -95,4 +97,30 @@ test('the agent API export puts imported models in the .glb as boxes, and in the
   assert.match(r.message, /1 imported model as a plain box/);
   assert.ok(JSON.parse(api.call('export', { format: 'level' }).text).colliders.some((c) => c.source === 'build/model-1'));
   assert.ok(!names(app.exportGlb().bytes).includes('build/model-1 (box)'), 'the page adds the real models itself, so it must not get boxes too');
+});
+
+// ---- item 7 ----
+test('unsaved Sound cues take in a line edited in a person\'s card, so saving them cannot undo that edit', () => {
+  let w = apply(createWorld('s'), [{ op: 'add_cast', id: 'ana', kind: 'person', name: 'Ana', position: [0, 0, 0] }, cam('c1', [0, 2, 8])]);
+  w = apply(w, [addLineOp(w, 'ana', { t: 1, text: 'Old words' })]);
+  const shot = shotsOf(w)[0], base = cuesInShot(w, shot), id = base[0].id;
+  // in the Sound panel: move the line, add music (not saved)
+  const draft = [{ ...base[0], t: 2 }, { id: 'snd-2', type: 'music', start: 0, end: 3, mood: 'calm' }];
+  // meanwhile the person's card changes the words and adds a second line, which takes the id the draft used
+  w = apply(w, [changeLineOp(w, id, { text: 'New words' })]);
+  w = apply(w, [addLineOp(w, 'ana', { t: 5, text: 'Added in the card' })]);
+  const r = mergeCues(w, base, draft, cuesInShot(w, shot));
+  assert.equal(r.changed, true); assert.deepEqual(r.lost, []);
+  assert.deepEqual(r.draft.map((c) => [c.type, c.text ?? c.mood, c.t ?? c.start]), [['dialogue', 'New words', 2], ['music', 'calm', 0], ['dialogue', 'Added in the card', 5]]);
+  assert.equal(new Set(r.draft.map((c) => c.id)).size, 3, 'no two cues share an id');
+  const saved = setShotCuesOps(w, shot.id, r.draft);
+  assert.equal(saved.ok, true, JSON.stringify(saved.errors));
+  assert.ok(saved.ops[0].items.some((i) => i.text === 'New words' && i.t === 2));
+  // the same field changed in both places: the card (the later, saved edit) wins and it is reported
+  const both = mergeCues(w, base, [{ ...base[0], text: 'Typed here' }], cuesInShot(w, shot));
+  assert.equal(both.draft[0].text, 'New words'); assert.deepEqual(both.lost, [id]);
+  // a line deleted in the card does not come back
+  const gone = apply(w, [removeLineOp(w, id)]);
+  assert.ok(!mergeCues(gone, cuesInShot(w, shot), cuesInShot(w, shot), cuesInShot(gone, shot)).draft.some((c) => c.id === id));
+  assert.equal(mergeCues(w, base, draft, base).draft, draft, 'nothing changed: the draft is left alone');
 });
