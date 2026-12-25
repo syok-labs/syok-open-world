@@ -7,6 +7,7 @@
 //  - The recorder calls scene.userData.setCastTime(t) before each frame so cast positions follow their routes; Preview uses the same function.
 import * as THREE from 'three';
 import { castList, cameraList, previewDuration, addCastOps, removeCastOps, buildCastPlan, poseAt, routeOf, addWaypointOps, removeLastWaypointOps, clearRouteOps, setSpeedOps, DEFAULT_SPEED, MAX_CROWD, MAX_SPEED, MAX_POINTS, addCameraOps, removeCameraOps, keyframeOps, cameraViews, cutRows, cutOps, MAX_DURATION } from './src/editor/shoot-panel.mjs';
+import { isAnimalKind } from './src/kinds-animals.mjs';
 import { BUILDS, BOTTOMS, HEADS, CARRIES, MIN_HEIGHT, MAX_HEIGHT, FIGURE_HEIGHT } from './src/look.mjs';
 import { createWorldDraw, CAST_COLOURS } from './src/worlddraw.mjs';
 
@@ -186,7 +187,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   const label = (m) => m.name ?? m.id;
   function refreshList(w) {
     list.replaceChildren();
-    const items = [...castList(w).map((m) => ({ type: 'cast', id: m.id, text: `${label(m)} (${m.kind}${m.kind === 'crowd' ? `, ${m.count} people` : ''})` })), ...cameraList(w).map((c) => ({ type: 'camera', id: c.id, text: `${label(c)} (camera, ${c.keyframes.length} keyframe${c.keyframes.length === 1 ? '' : 's'})` }))];
+    const items = [...castList(w).map((m) => ({ type: 'cast', id: m.id, text: `${label(m)} (${isAnimalKind(m.kind) ? 'animal' : m.kind}${m.kind === 'crowd' ? `, ${m.count} people` : ''})` })), ...cameraList(w).map((c) => ({ type: 'camera', id: c.id, text: `${label(c)} (camera, ${c.keyframes.length} keyframe${c.keyframes.length === 1 ? '' : 's'})` }))];
     if (!items.length) list.append(el('li', { className: 'note', textContent: 'Nothing yet. Add a person, vehicle, crowd or camera.' }));
     for (const it of items) {
       const on = selected?.type === it.type && selected.id === it.id;

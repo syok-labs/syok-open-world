@@ -6,7 +6,8 @@
 //   route~<castId>~speed kind "route_speed", position [metres per second, seconds to wait before setting off (0 in older worlds), 0]
 // They are ordinary world items, so Save, Load, Undo and Redo handle them with no change to the world format.
 // A route needs 2 or more waypoints to move the member (sampleRoute in routes.mjs); with fewer it only shows markers.
-import { generateCrowd, MAX_CROWD } from '../cast.mjs';
+import { generateCrowd, isCastKind, MAX_CROWD } from '../cast.mjs';
+import { animalHeight } from '../kinds-animals.mjs';
 import { castLooks, FIGURE_HEIGHT } from '../look.mjs';
 import { faceScale, faceWithSkin } from '../face.mjs';
 import { sampleRoute, checkRoute, MAX_POINTS, MAX_COORD, MAX_SPEED } from '../routes.mjs';
@@ -26,9 +27,9 @@ const prefix = (id) => `route~${id}~`;
 
 // True for world items the Shoot panel draws itself (so the editor's plain-box drawing skips them).
 export const isPanelItem = (layer, item) =>
-  (layer === 'cast' && CAST_KINDS.includes(item.kind)) || (layer === 'shoot' && item.kind === 'camera') || (layer === 'events' && (item.kind === ROUTE_POINT || item.kind === ROUTE_SPEED));
+  (layer === 'cast' && isCastKind(item.kind)) || (layer === 'shoot' && item.kind === 'camera') || (layer === 'events' && (item.kind === ROUTE_POINT || item.kind === ROUTE_SPEED));
 
-export const castList = (world) => world.layers.cast.items.filter((i) => CAST_KINDS.includes(i.kind));
+export const castList = (world) => world.layers.cast.items.filter((i) => isCastKind(i.kind));
 export const cameraList = (world) => shootLayer(world).items.filter((i) => i.kind === 'camera');
 export const previewDuration = (world) => shootLayer(world).duration ?? 10;
 
@@ -139,7 +140,7 @@ export function buildCastPlan(world) {
   return castList(world).map((m) => {
     const r = routeOf(world, m.id);
     const route = r && !checkRoute(r.points) && !checkSpeed(r.speed) && r.points.some((p, i) => i && (p[0] !== r.points[i - 1][0] || p[1] !== r.points[i - 1][1])) ? r : null;
-    return { id: m.id, kind: m.kind, name: m.name ?? m.id, scale: m.scale, base: { position: [...m.position], heading: m.heading }, route, people: m.kind === 'crowd' ? crowdLayout(m) : null, ...(m.kind === 'person' ? personLook(m, looks.get(m.id)) : {}) };
+    return { id: m.id, kind: m.kind, name: m.name ?? m.id, scale: m.scale, base: { position: [...m.position], heading: m.heading }, route, people: m.kind === 'crowd' ? crowdLayout(m) : null, ...(m.kind === 'person' ? personLook(m, looks.get(m.id)) : {}), ...(animalHeight(m.kind) ? { height: animalHeight(m.kind) } : {}) };
   });
 }
 // { position: [x,y,z], heading } of one plan entry at t seconds. A member with a route waits for its start time, walks it at its speed and stops at the end.
