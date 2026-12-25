@@ -5,7 +5,7 @@ import { main, openAdvanced, goRoute, reveal } from "./page.mjs";
 
 const HOST = "https://me.example.workers.dev";
 const log = [], outside = [];
-const mode = { state: "working", clip: 200, start: 200, connected: true };
+const mode = { state: "working", clip: 200, start: 200, connected: true, offered: true, id: 1234 };
 let media = null, sent = null;                        // the clip made in the page, and the bytes that were lent
 
 const fakeBridge = () => {
@@ -21,11 +21,11 @@ const beforeGoto = async (page, srv) => {
     if (rq.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     const step = u.pathname.replace("/v1/effects/", ""), json = (o, status = 200) => route.fulfill({ status, headers: cors, contentType: "application/json", body: JSON.stringify(o) });
     log.push({ method: rq.method(), step, body: step === "depth/start" ? rq.postDataJSON() : null });
-    if (step === "depth/engines") return json({ engines: ["fal-ltx2", "ws-ltx2", "ws-vace"].map((id) => ({ id, connected: mode.connected })) });
+    if (step === "depth/engines") return !mode.offered ? json({ error: "not_found" }, 404) : json({ engines: ["fal-ltx2", "ws-ltx2", "ws-vace"].map((id) => ({ id, connected: mode.connected })) });
     if (step === "files") { sent = { ext: u.searchParams.get("ext"), size: rq.postDataBuffer()?.length }; return json({ url: `${HOST}/pub/fx/lent-${u.searchParams.get("ext")}` }); }
-    if (step === "depth/start") { if (mode.start === 0) return route.abort(); return mode.start === 200 ? json({ job: "w.pred1234" }) : json({ error: "Your WaveSpeed account is out of credit." }, mode.start); }
+    if (step === "depth/start") { if (mode.start === 0) return route.abort(); return mode.start === 200 ? json({ job: "w.pred" + mode.id++ }) : json({ error: mode.start === 500 ? "Something went wrong. Please try again." : "Your WaveSpeed account is out of credit." }, mode.start); }
     if (step === "depth/job") return json({ state: mode.state, error: mode.state === "failed" ? "The clip was too dark." : null });
-    if (step === "depth/clip") return mode.clip === 200 ? route.fulfill({ status: 200, headers: cors, contentType: "video/mp4", body: media }) : json({ error: "Couldn't fetch the finished video." }, mode.clip);
+    if (step === "depth/clip") return mode.clip === 200 ? route.fulfill({ status: 200, headers: cors, contentType: mode.type || "video/mp4", body: media }) : json({ error: "Couldn't fetch the finished video." }, mode.clip);
     return json({ error: "not_found" }, 404);
   });
 };
@@ -102,7 +102,43 @@ const steps = [
     mode.state = "failed"; await go(); await says(page, /The clip was too dark/);
     mode.start = 400; await go(); await says(page, /out of credit/);
     mode.start = 0; await go(); await says(page, /may have started, so check your WaveSpeed account/);
-    assert.equal(starts(), 4); assert.equal((await library(page)).length, 2);
+    mode.start = 500; await go(); await says(page, /may have started, so check your WaveSpeed account/);   // a server error is not a refusal
+    assert.equal(starts(), 5); assert.equal((await library(page)).length, 2); mode.start = 200;
+  } },
+  { name: "Stop waiting, then a new send straight away: the new job is followed; another tab cannot start a second one and does not wipe it", async run({ page, assert }) {
+    mode.state = "working"; await page.evaluate(() => { document.getElementById("repaint-panel").dataset.pollMs = "1500"; });
+    await ready(page); await page.check("#repaint-agree");
+    const [two] = await Promise.all([page.waitForEvent("popup"), page.evaluate(() => { window.open("about:blank"); })]); await beforeGoto(two, { url: new URL(page.url()).origin }); await two.addInitScript(fakeBridge);
+    await two.addInitScript(() => localStorage.setItem("syok-open-world:entered", "1")); await two.goto(page.url());   // opened before any job runs
+    await two.waitForFunction(() => document.querySelector("#repaint-clip")?.options.length > 1);
+    await page.bringToFront(); await page.click("#repaint-send"); await says(page, /is working on/);
+    await page.click("#repaint-forget"); await says(page, /Stopped waiting/);
+    await ready(page); await page.check("#repaint-agree"); await page.click("#repaint-send"); await page.waitForFunction(() => document.getElementById("repaint-panel").dataset.job === "waiting");
+    await says(page, /is working on/);
+    const n = starts();
+    await two.evaluate(() => {   // the second tab still thinks nothing is running
+      const set = (id, v, e) => { const x = document.getElementById(id); if (v === true) x.checked = true; else x.value = v; x.dispatchEvent(new Event(e)); };
+      set("repaint-clip", [...document.getElementById("repaint-clip").options].find((o) => o.textContent === "Cave walk").value, "change"); set("repaint-prompt", "Another cave", "input"); set("repaint-agree", true, "change");
+      document.getElementById("repaint-panel").dataset.pollMs = "80"; document.getElementById("repaint-send").click();
+    });
+    await two.waitForFunction(() => document.getElementById("repaint-panel").dataset.job === "waiting"); assert.equal(starts(), n);
+    await two.close(); mode.state = "done"; await says(page, /in your Library as take-/); assert.equal((await library(page)).length, 3);
+  } },
+  { name: "a finished video the Library cannot keep can still be saved to the computer, and is not forgotten", async run({ page, assert }) {
+    const good = media; media = Buffer.from("not a video the page can read"); mode.type = "video/x-odd";
+    await ready(page); await page.check("#repaint-agree"); await page.click("#repaint-send"); await says(page, /the Library could not keep it/);
+    const [d] = await Promise.all([page.waitForEvent("download"), page.click("#repaint-rescue")]); assert.match(d.suggestedFilename(), /finished video/);
+    assert.equal(await page.evaluate(() => document.getElementById("repaint-panel").dataset.job), "waiting");
+    await page.click("#repaint-forget"); assert.equal(await page.isVisible("#repaint-rescue"), false); media = good; mode.type = null; assert.equal((await library(page)).length, 3);
+  } },
+  { name: "a second clip with the same price takes the tick back; a router without the engines keeps the button off", async run({ page, assert }) {
+    await page.setInputFiles("#library-file", { name: "Second clip.mp4", mimeType: "video/mp4", buffer: media });
+    if (!(await page.evaluate(() => document.getElementById("library-box").open))) await page.click("#library-box > summary");
+    await page.click("#library-add"); await page.waitForFunction(() => [...document.getElementById("repaint-clip").options].some((o) => o.textContent === "Second clip"));
+    await ready(page); await page.check("#repaint-agree"); await page.selectOption("#repaint-clip", { label: "Second clip" });
+    assert.match(await text(page, "#repaint-cost"), /US\$0\.15/); assert.equal(await page.isChecked("#repaint-agree"), false);
+    mode.offered = false; await page.evaluate(() => window.dispatchEvent(new Event("focus"))); await page.waitForFunction(() => /does not offer/.test(document.getElementById("repaint-key").textContent));
+    await page.check("#repaint-agree"); assert.equal(await page.isDisabled("#repaint-send"), true); mode.offered = true;
   } },
   { name: "no key saved: the button stays off and says so; the token is nowhere in this browser; no outside host was called", async run({ page, assert }) {
     mode.connected = false; mode.start = 200;
@@ -114,4 +150,4 @@ const steps = [
     assert.deepEqual(outside, []);
   } },
 ];
-await main(steps, { screenshot: "depthengine-end.png", initScript: fakeBridge, beforeGoto, expectedFailures: [/me\.example\.workers\.dev/, /Failed to load resource: (the server responded with a status of (400|502)|net::ERR_FAILED)/] });
+await main(steps, { screenshot: "depthengine-end.png", initScript: fakeBridge, beforeGoto, expectedFailures: [/me\.example\.workers\.dev/, /Failed to load resource: (the server responded with a status of (400|404|500|502)|net::ERR_FAILED)/] });

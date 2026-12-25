@@ -30,6 +30,7 @@ test('which clips can be sent, in plain words', () => {
   assert.match(D.clipProblem(clip({ type: 'video/webm' })), /MP4 or MOV/); assert.match(D.clipProblem(clip({ size: 21 * 1048576 })), /21\.0 MB/);
   assert.match(D.clipProblem(clip({ duration: undefined })), /could not be read/); assert.match(D.clipProblem(clip({ duration: 0.4 })), /shortest/);
   assert.equal(D.clipProblem(clip({ duration: 12 }), [], ltx), ''); assert.match(D.clipProblem(clip({ duration: 12 }), [], vace), /10 s at most/);
+  assert.match(D.clipProblem(clip({ width: 2000, height: 500 })), /shape cannot be sent/); assert.match(D.clipProblem(clip({ width: 40, height: 40 })), /shape/);
   assert.equal(D.pictureProblem(null), ''); assert.match(D.pictureProblem({ type: 'image/gif', size: 1 }), /PNG/);
   assert.match(D.promptProblem('  '), /Describe/); assert.match(D.promptProblem('x'.repeat(2001)), /2001/); assert.equal(D.promptProblem('a cave'), '');
 });

@@ -14,7 +14,7 @@ export const DEPTH_ENGINES = Object.freeze([
 ]);
 export const MAX_SEND_BYTES = 20 * 1024 * 1024;   // the router's limit for a file it hosts for an hour
 export const MAX_PROMPT = 2000;
-export const ASSUMED_FPS = 30;                    // what the recorder makes; only used for the fal.ai estimate
+export const FAL_FPS = 30;                    // what the router asks of fal.ai, whatever the clip has (router FAL_FPS); fal.ai charges per picture
 export const POLL_MS = 5000, POLL_FOR_MS = 20 * 60 * 1000;
 export const JOB_KEY = 'depth-engine:job';        // the job that is running or whose video is not kept yet, so closing the page never loses a paid video
 const PICTURES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }, VIDEOS = { 'video/mp4': 'mp4', 'video/quicktime': 'mov' };
@@ -32,6 +32,7 @@ export function clipProblem(clip, tags = [], engine = DEPTH_ENGINES[0]) {
   if (!VIDEOS[clip.type]) return 'The clip must be an MP4 or MOV video.';
   if (clip.size > MAX_SEND_BYTES) return `The clip is ${(clip.size / 1048576).toFixed(1)} MB; the most that can be sent is ${MAX_SEND_BYTES / 1048576} MB.`;
   if (!(clip.duration > 0) || !(clip.width > 0) || !(clip.height > 0)) return 'The length or size of this clip could not be read.';
+  if (Math.min(clip.width, clip.height) < 64 || Math.max(clip.width, clip.height) > 8192 || Math.max(clip.width, clip.height) / Math.min(clip.width, clip.height) > 3) return `The clip is ${clip.width} by ${clip.height}; that shape cannot be sent.`;
   if (clip.duration < engine.minSeconds) return `The clip is ${clip.duration.toFixed(1)} s; the shortest is ${engine.minSeconds} s.`;
   if (clip.duration > engine.maxSeconds) return `The clip is ${clip.duration.toFixed(1)} s; this engine takes ${engine.maxSeconds} s at most. Cut it in the Film Editor and export the piece first.`;
   return '';
@@ -56,8 +57,8 @@ export function depthEstimate({ engine, resolution, clip }) {
   const e = engineById(engine); if (!e || !e.resolutions.includes(resolution)) throw new Error('Choose an engine and a size.');
   let cents, how;
   if (e.id === 'fal-ltx2') {
-    const s = falSize(clip.width, clip.height, resolution), frames = Math.ceil(clip.duration * ASSUMED_FPS) + 1;
-    cents = Math.ceil((s.width * s.height * frames) / 1e6) * 0.08; how = `${frames} pictures of ${s.width} by ${s.height}, at ${ASSUMED_FPS} pictures a second; a clip with more pictures a second costs more`;
+    const s = falSize(clip.width, clip.height, resolution), frames = Math.ceil(clip.duration * FAL_FPS) + 1;
+    cents = Math.ceil((s.width * s.height * frames) / 1e6) * 0.08; how = `${frames} pictures of ${s.width} by ${s.height}, at ${FAL_FPS} pictures a second`;
   } else if (e.id === 'ws-ltx2') {
     const s = Math.max(5, Math.ceil(clip.duration)); cents = s * (resolution === '720p' ? 4 : 3); how = `charged as ${s} s at ${resolution}`;
   } else {
