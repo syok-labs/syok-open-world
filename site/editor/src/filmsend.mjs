@@ -124,7 +124,7 @@ export function sendEstimate(request, freeSecondsLeft) {
   }
   if (request.sendEngine === SEND_ENGINE_VIDEOEDIT) {
     const v = videoeditEstimate({ seconds: request.seconds, resolution: request.resolution });
-    return { ...v, text: `${usd(v.lowUsd)} for ${v.billedSeconds} s at ${v.resolution}. ${RATE_NOTE} (${ESTIMATE_LABEL}).` };
+    return { ...v, text: `${usd(v.lowUsd)} for ${v.billedSeconds} billed s at ${v.resolution} (${v.seconds} s of clip in plus ${v.seconds} s out). ${RATE_NOTE} (${ESTIMATE_LABEL}).` };
   }
   const e = estimateCost({ seconds: request.seconds, engine: SEND_ENGINE, retakes: 0, ...(freeSecondsLeft === undefined ? {} : { freeSecondsLeft }) });
   return { ...e, text: `${usd(e.lowUsd)} to ${usd(e.highUsd)} for ${e.billedSeconds} s (${ESTIMATE_LABEL}). The first ${Math.min(50, e.billedSeconds)} s may be free, once, if your Alibaba account is still inside its free part (not checked).` };

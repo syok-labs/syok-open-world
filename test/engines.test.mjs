@@ -10,7 +10,7 @@ import { createShot, transition, buildJobPackage, ENGINE_IDS, DEFAULT_ENGINE, EN
 import * as S from '../src/filmsend.mjs';
 import * as M from '../src/filmsend-modal.mjs';
 import { setSuccessorRuntime } from '../src/successor.mjs';
-import { ADAPTERS, adapterById, adapterFor, canEverSend, firstSendable, engineOptions, saveFinishedClip } from '../src/engines.mjs';
+import { ADAPTERS, adapterById, adapterFor, canEverSend, firstSendable, engineOptions } from '../src/engines.mjs';
 import { composeShotPrompt, visibleCast, lookWords, colourName } from '../src/shotprompt.mjs';
 
 const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==', PNG = 'data:image/png;base64,iVBORw0KGgo=';
@@ -31,7 +31,7 @@ test('registry: every adapter has the same shape, ids are unique, and only the d
 });
 test('registry: the depth-guided entry is disabled, last in the list, and cannot build or send', () => {
   const d = adapterById(M.DEPTH_GUIDED_ID), list = engineOptions(ENGINE_IDS);
-  assert.deepEqual(list[list.length - 1], { id: M.DEPTH_GUIDED_ID, label: 'depth-guided (not built)', disabled: true });
+  assert.deepEqual(list[list.length - 1], { id: M.DEPTH_GUIDED_ID, label: 'Modal depth-guided (not built)', disabled: true });
   assert.deepEqual(list.filter((o) => o.disabled).map((o) => o.id), [M.DEPTH_GUIDED_ID]);
   assert.equal(d.canSend({ signedIn: true }).ok, false);
   assert.match(d.canSend({}).reasons[0], /^Not built/);
@@ -44,7 +44,7 @@ test('registry: a new shot gets an engine that can send, and the list puts it fi
   const list = engineOptions(ENGINE_IDS);
   assert.equal(list[0].id, M.MODAL_ID);
   for (const o of list.filter((x) => !x.disabled)) if (!canEverSend(o.id)) assert.match(o.label, /not built yet/, o.id);
-  assert.deepEqual(list.map((o) => canEverSend(o.id)), [true, true, false, false, false]);
+  assert.deepEqual(list.map((o) => canEverSend(o.id)), [true, true, true, true, true, false, false, false]);
   assert.equal(shotsFromWorld(worldWithShoot().getWorld(), [], firstSendable())[0].engine, M.MODAL_ID);
 });
 test('registry: the Alibaba routes map to their adapters and build the same requests as before', () => {
@@ -148,16 +148,6 @@ test('estimate: labelled an estimate, with the GPU rate, its source and date', (
   assert.match(lines, /your shot is 4 s; the engine only makes 3 s or 5 s/); assert.match(lines, /not guaranteed/); assert.match(lines, /Words sent: A dog\./);
   assert.ok(lines.includes(S.SEND_RULE));
   assert.equal(ENGINES[M.MODAL_ID].usdPerClipSecond.value, null);
-});
-
-test('saveFinishedClip: nothing happens without a clip store; with one it gets the clip', () => {
-  const blob = new Blob(['x']);
-  assert.equal(saveFinishedClip(null, {}, { blob, name: 'a.mp4' }), null);
-  assert.equal(saveFinishedClip(undefined, {}, { blob, name: 'a.mp4' }), null);
-  let got; const keeper = (store, clip) => { got = [store, clip]; return 'kept'; };
-  assert.equal(saveFinishedClip(keeper, 'store', { blob: null }), null);
-  assert.equal(saveFinishedClip(keeper, 'store', { blob, name: 'a.mp4', note: 'n' }), 'kept');
-  assert.deepEqual(got, ['store', { blob, name: 'a.mp4', type: 'take', note: 'n' }]);
 });
 
 function worldWithShoot() {

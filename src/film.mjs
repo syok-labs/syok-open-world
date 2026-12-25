@@ -8,6 +8,7 @@ import { CLIP_NAME, DEPTH_NAME, PATH_NAME } from './recorder-ui.mjs';
 import { buildPrompt } from './package.mjs';
 import { LTX_ENGINE, LTX_ID, getLtxRuntime, ltxMissing, buildLtxJob, ltxEstimate } from './ltx.mjs';
 import { MODAL_ID, MODAL_ENGINE, MODAL_PROMPT_MAX, modalEstimate } from './filmsend-modal.mjs';
+import { DEPTH_ENGINES, DEPTH_IDS, DEPTH_PROMPT_MAX, depthEstimate, DEPTH_NOTE } from './filmsend-depth.mjs';
 import { composeShotPrompt } from './shotprompt.mjs';
 import { SUCCESSOR_ENGINE, SUCCESSOR_ID, SUCCESSOR_WARNING, getSuccessorRuntime, successorMissing, successorEstimate } from './successor.mjs';
 export { UPSCALE_TARGETS, UPSCALE_METHODS, UPSCALE_LABEL, DEFAULT_UPSCALE_TARGET, DEFAULT_UPSCALE_METHOD, planUpscale, upscaleNotes, upscaleDataText, upscaleFromData, defaultFpsFor } from './upscale.mjs';
@@ -74,6 +75,19 @@ export const ENGINES = Object.freeze({
     missing: [NOT_BUILT, 'The repainting call for wan2.1-vace-plus is not built yet.', 'No Alibaba key is connected.'],
   }),
   [MODAL_ID]: MODAL_ENGINE,
+  ...Object.fromEntries(DEPTH_ENGINES.map((d) => [d.id, Object.freeze({
+    id: d.id,
+    name: `${d.label}: depth-guided repaint (your own ${d.provider} key)`,
+    route: 'hosted-own-key-depth',
+    isDefault: false,
+    uiNote: DEPTH_NOTE,
+    draftSize: { width: 1280, height: 720, unverified: true, source: 'The size the router asks for follows the clip and the chosen resolution.' },
+    maxClipSeconds: U(d.maxSeconds, 'The engine\'s own page, read 25 Dec 2026.'),
+    freeAllowance: U('none', 'No free allowance is claimed.'),
+    usdPerClipSecond: U(null, `Priced by ${d.provider} per job: see the estimate.`),
+    needs: [`Your own ${d.provider} key, saved in your Syok account`, 'A router that offers the depth-guided engines (router update #685)'],
+    missing: ['Make draft sends nothing: press Make it real.', 'The estimate and your tick are needed before anything is sent.'],
+  })])),
 });
 export const ENGINE_IDS = Object.keys(ENGINES);
 // The optional LTX engine is kept out of ENGINES and ENGINE_IDS on purpose: it is off by default and is listed only while the owner has switched it on
@@ -111,6 +125,11 @@ export function estimateCost({ seconds, engine = DEFAULT_ENGINE, retakes = 0, fr
   if (e.id === MODAL_ID) {   // billed by GPU second, not by clip second: one run costs about the same for a 3 s or a 5 s shot
     const m = modalEstimate({ retakes });
     out.lowUsd = m.lowUsd; out.highUsd = m.highUsd; notes.push(m.text);
+    return out;
+  }
+  if (DEPTH_IDS.includes(e.id)) {   // priced per job by the engine's own rule; the size here is the recorder's usual 1280 by 720, the send step uses the real clip's
+    const d = depthEstimate({ engine: e.id, resolution: DEPTH_ENGINES.find((x) => x.id === e.id).resolutions[0], clip: { seconds, width: 1280, height: 720 } });
+    out.lowUsd = out.highUsd = Math.round(d.usd * (1 + retakes) * 100) / 100; notes.push(d.text);
     return out;
   }
   const price = e.usdPerClipSecond.value;
@@ -227,7 +246,7 @@ export function shotsFromWorld(world, previous = [], engine = DEFAULT_ENGINE) {
 export function buildJobPackage(shot, { world } = {}) {
   const e = engineOf(shot.engine);
   const own = shot.prompt.trim() ? { text: shot.prompt.trim(), warnings: [] } : (() => { const r = buildPrompt({ subject: `Shot from ${shot.cameraName}`, durationSeconds: shot.seconds }, 'generic'); return { text: r.prompt, warnings: r.warnings }; })();
-  const words = composeShotPrompt({ world, shot, sentence: own.text, limit: e.id === MODAL_ID ? MODAL_PROMPT_MAX : PROMPT_LIMIT });
+  const words = composeShotPrompt({ world, shot, sentence: own.text, limit: e.id === MODAL_ID ? MODAL_PROMPT_MAX : DEPTH_IDS.includes(e.id) ? DEPTH_PROMPT_MAX : PROMPT_LIMIT });
   const prompt = { text: words.text, warnings: [...own.warnings, ...(words.left ? [`${words.left} note${words.left === 1 ? '' : 's'} about people did not fit the engine's character limit and ${words.left === 1 ? 'was' : 'were'} left out. Your sentence was kept whole.`] : [])] };
   const est = estimateCost({ seconds: shot.seconds, engine: shot.engine });
   const size = { width: e.draftSize.width, height: e.draftSize.height };

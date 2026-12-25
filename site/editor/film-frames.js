@@ -3,6 +3,7 @@
 // page is closed. Nothing is uploaded or sent from here; the Film panel sends them only after the estimate and the tick.
 import { MODAL_RESOLUTIONS, DEFAULT_MODAL_RESOLUTION } from './src/filmsend-modal.mjs';
 import { MODAL_NOTE } from './src/engines.mjs';
+import { libraryFile } from './film-library.js';
 
 const MAX_FILE = 20 * 1024 * 1024, MAX_SIDE = 1280;
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -23,7 +24,7 @@ async function readPicture(file) {
 export function createFramesBox({ onChange, say }) {
   const pictures = new Map();   // shot id -> { start, end }
   const frames = new Map();     // shot id -> { key, first, last }
-  let shown = '';
+  let shown = '', library = [];   // library: the pictures kept in the Library
   const resolution = el('select', { id: 'film-modal-resolution' }); resolution.setAttribute('aria-label', 'Quality');
   for (const r of MODAL_RESOLUTIONS) resolution.append(el('option', { value: r, textContent: r === '480p' ? '480p (cheapest)' : '720p' }));
   resolution.value = DEFAULT_MODAL_RESOLUTION;
@@ -39,9 +40,16 @@ export function createFramesBox({ onChange, say }) {
       catch (e) { const p = { ...pictures.get(shot) }; delete p[which]; pictures.set(shot, p); say(false, e.message); }
       file.value = ''; draw(); onChange();
     });
+    const kept = el('select', { id: `film-picture-${which}-library` }, el('option', { value: '', textContent: 'Choose one' }));
+    kept.addEventListener('change', async () => {
+      const c = library.find((x) => x.id === kept.value), shot = shown; if (!c || !shot) return;
+      try { const blob = await libraryFile(c.clip.id); if (!blob) throw new Error(`${c.title} is no longer in this browser.`); const data = await readPicture(new File([blob], c.title, { type: c.clip.type })); pictures.set(shot, { ...pictures.get(shot), [which]: data }); }
+      catch (e) { const p = { ...pictures.get(shot) }; delete p[which]; pictures.set(shot, p); say(false, e.message); }
+      kept.value = ''; draw(); onChange();
+    });
     const node = el('div', { className: 'film-slot' }, el('strong', { textContent: label }),
-      el('div', { className: 'film-pair' }, frame, picture), save, el('label', { textContent: 'Realistic picture ' }, file));
-    return { which, node, frame, picture, save };
+      el('div', { className: 'film-pair' }, frame, picture), save, el('label', { textContent: 'Realistic picture ' }, file), el('label', { textContent: 'or from your Library ' }, kept));
+    return { which, node, frame, picture, save, kept };
   });
   const node = el('div', { id: 'film-modal-box', hidden: true },
     el('p', { className: 'note', textContent: MODAL_NOTE }),
@@ -59,6 +67,7 @@ export function createFramesBox({ onChange, say }) {
   }
   return {
     node,
+    setLibrary(list) { library = list; for (const s of slots) s.kept.replaceChildren(el('option', { value: '', textContent: list.length ? 'Choose one' : 'No pictures kept yet' }), ...list.map((c) => el('option', { value: c.id, textContent: c.title }))); },
     show(shotId) { if (shown !== shotId) { shown = shotId; draw(); } },
     pictures: (shotId) => ({ startPicture: pictures.get(shotId)?.start ?? '', endPicture: pictures.get(shotId)?.end ?? '' }),
     resolution: () => resolution.value,

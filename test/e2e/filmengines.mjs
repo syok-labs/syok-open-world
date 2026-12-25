@@ -75,7 +75,7 @@ const steps = [
     assert.equal(await page.inputValue("#film-engine"), "modal-ltx-frames");
     const opts = await page.$$eval("#film-engine option", (o) => o.map((x) => ({ value: x.value, label: x.textContent, off: x.disabled })));
     assert.equal(opts[0].value, "modal-ltx-frames");
-    assert.deepEqual(opts[opts.length - 1], { value: "modal-ltx-depth", label: "depth-guided (not built)", off: true });
+    assert.deepEqual(opts[opts.length - 1], { value: "modal-ltx-depth", label: "Modal depth-guided (not built)", off: true });
     assert.equal(await page.isEnabled("#film-real"), true);
     assert.match(await text(page, "#film-engine-note"), /camera move between the two pictures is NOT guaranteed/);
     assert.equal(log.length, 0);
@@ -165,7 +165,7 @@ const steps = [
     assert.equal((await dl).suggestedFilename(), "Finished clip.mp4");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.clipChecked !== "");   // the clip check ran on the result
     // the finished clip is also kept in the Library (record in this browser's storage, the file in its database)
-    await page.waitForFunction(() => /"title":"Finished clip"/.test(localStorage.getItem("syok-open-world:library") || Object.values(localStorage).join("")));
+    await page.waitForFunction(() => /finished video/.test(localStorage.getItem("syok-open-world:library") || Object.values(localStorage).join("")));
   } },
   { name: "no token in any address or body, no picture or token stored, no real host called", async run({ page, assert }) {
     for (const l of log) assert.ok(!l.url.includes(TOKEN) && !l.body.includes(TOKEN), l.url);

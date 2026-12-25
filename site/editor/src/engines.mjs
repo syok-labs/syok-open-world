@@ -6,6 +6,7 @@
 //   finalError(error), pollOptions, confirmLines(request, sent) }
 import { ENGINE_IDS, DEFAULT_ENGINE, engineInfo, PROMPT_LIMIT } from './film.mjs';
 import { sendProblems, buildSendRequest, sendEstimate, confirmSummary, buildStartCall, buildPollCall, parseStart, parsePoll, checkResultVideo, shotEngineFor, maxSecondsFor, minSecondsFor, resolutionsFor, SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, MAX_CLIP_BYTES, SEND_RULE } from './filmsend.mjs';
+import { DEPTH_ENGINES, depthClipProblem, lookProblem, depthPromptProblem, depthEstimate, depthStartCall, parseDepthStart, depthJobCall, parseDepthJob, offerProblem, DEPTH_PROMPT_MAX, DEPTH_DONE, DEPTH_POLL_FOR_MS, MAX_SEND_BYTES } from './filmsend-depth.mjs';
 import { MODAL_ID, DEPTH_GUIDED_ID, DEPTH_GUIDED_LABEL, DEPTH_GUIDED_WHY, MODAL_MAX_SECONDS, MODAL_PROMPT_MAX, MODAL_RESOLUTIONS, MODAL_SIZES, GPU_RATE, modalProblems, modalEstimate, buildModalRequest, buildModalStart, parseModalStart, buildModalPoll, parseModalPoll, modalFinalError, durationFor } from './filmsend-modal.mjs';
 
 const verdict = (reasons) => ({ ok: reasons.length === 0, reasons });
@@ -54,6 +55,52 @@ const modal = Object.freeze({
   ],
 });
 
+// Depth-guided repaint on the person's own fal.ai or WaveSpeed key, through their router (needs router update #685).
+// ctx: { shot, signedIn, offered, clip: { from, type, bytes, seconds, width, height }, clipTags, look: { from, type, bytes } | null, pkg, resolution }
+// clip = null with fromShot true means "this shot, not recorded yet".
+function depth(e) {
+  const reasons = (ctx) => {
+    const s = ctx.shot;
+    if (!s) return ['There is no shot selected.'];
+    const out = [...signIn(ctx)];
+    if (s.engine !== e.id) out.push(`Pick ${e.label} under Engine.`);
+    if (s.status !== 'draft' || !s.takes?.length) out.push('Make a draft first: the package is what gets sent.');
+    const offer = offerProblem(ctx.offered, e); if (offer) out.push(offer);
+    if (!ctx.clip && ctx.fromShot) { if (s.seconds > e.maxSeconds || s.seconds < e.minSeconds) out.push(`This shot is ${s.seconds} s; the engine takes ${e.minSeconds} to ${e.maxSeconds} s.`); else out.push('Press Make it real to record this shot.'); }
+    else { const c = depthClipProblem(ctx.clip, ctx.clipTags, e); if (c) out.push(c); }
+    const look = lookProblem(ctx.look); if (look) out.push(look);
+    return out;
+  };
+  return Object.freeze({
+    id: e.id, engine: e.id, route: null, label: `${e.label}: depth-guided repaint`, provider: e.provider, built: true, depth: true,
+    needs: { account: 'Syok AI sign-in', key: e.provider === 'fal.ai' ? 'fal' : 'wavespeed' },
+    limits: { minSeconds: e.minSeconds, maxSeconds: e.maxSeconds, wholeSeconds: false, sizes: [...e.resolutions], maxClipBytes: MAX_SEND_BYTES, promptChars: DEPTH_PROMPT_MAX, accepts: { clip: true, depth: false, firstFrame: false, lastFrame: false, pictures: 1 } },
+    resultKinds: ['router-mp4'],
+    canSend: (ctx) => verdict(reasons(ctx)),
+    estimate: (shot, options = {}) => depthEstimate({ engine: e.id, resolution: options.resolution ?? e.resolutions[0], clip: options.clip ?? { seconds: shot.seconds, width: 1280, height: 720 } }),
+    buildRequest: (shot, ctx) => {
+      const bad = reasons({ ...ctx, shot }); if (bad.length) throw new Error(bad[0]);
+      const resolution = e.resolutions.includes(ctx.resolution) ? ctx.resolution : e.resolutions[0];
+      const prompt = String(ctx.pkg?.prompt ?? '').trim(), words = depthPromptProblem(prompt); if (words) throw new Error(words);
+      const { from, type, bytes, seconds, width, height } = ctx.clip;
+      return { engine: e.id, shotId: shot.id, take: shot.takes.length, resolution, prompt, clip: { from, type, bytes, seconds, width, height }, look: ctx.look ? { from: ctx.look.from, type: ctx.look.type, bytes: ctx.look.bytes } : null };
+    },
+    start: depthStartCall,                       // the request plus videoUrl (and imageUrl) once the files are lent
+    parseStart: (answer) => { const job = parseDepthStart(answer); return { taskId: job, job, done: null }; },
+    pollCall: (task) => depthJobCall(task.job),
+    parseStatus: parseDepthJob,
+    finalError: () => false,
+    pollOptions: { provider: e.provider, where: `your ${e.provider} account`, timeoutMs: DEPTH_POLL_FOR_MS, check: (u) => (u === DEPTH_DONE ? '' : 'no video') },
+    confirmLines: (request, sent) => [
+      `Repaint one ${Math.round(request.clip.seconds * 10) / 10} s clip (${request.clip.from === 'shot' ? 'this shot, recorded just now' : 'the clip you chose from your Library'}) with ${e.label} on your own ${e.provider} key, through your own Syok router, at ${request.resolution}.`,
+      `The clip${request.look ? ', your look picture' : ''} and the words below are sent: your router lends the file${request.look ? 's' : ''} to ${e.provider} for an hour.`,
+      `Words sent: ${request.prompt}`,
+      `Cost: ${depthEstimate({ engine: e.id, resolution: request.resolution, clip: request.clip }).text}`,
+      'Nothing is spent until you tick the box and press Send to engine.',
+      `${SEND_RULE} Sends that started a job in this tab and did not fail: ${sent}. A failed send is not counted.`,
+    ],
+  });
+}
 // Listed so it is visible what is missing. It cannot be picked, built or sent.
 const depthGuided = Object.freeze({
   id: DEPTH_GUIDED_ID, engine: null, route: null, label: DEPTH_GUIDED_LABEL, provider: 'Modal', built: false, disabledReason: DEPTH_GUIDED_WHY,
@@ -70,6 +117,7 @@ export const ADAPTERS = Object.freeze([
   alibaba(SEND_ENGINE_VACE, 'Alibaba wan2.1-vace-plus (depth control)', { clip: true, depth: false, firstFrame: false, lastFrame: false, pictures: 0 }),
   alibaba(SEND_ENGINE_VIDEOEDIT, 'Alibaba wan2.7-videoedit', { clip: true, depth: false, firstFrame: false, lastFrame: false, pictures: 1 }),
   alibaba(SEND_ENGINE_WAN30, 'Alibaba wan3.0-video (successor test entry)', { clip: true, depth: false, firstFrame: false, lastFrame: false, pictures: 1 }),
+  ...DEPTH_ENGINES.map(depth),
   depthGuided,
 ]);
 export const adapterById = (id) => ADAPTERS.find((a) => a.id === id) ?? null;
@@ -87,10 +135,4 @@ export function engineOptions(ids = ENGINE_IDS) {
   return [...real.map((id) => ({ id, label: engineInfo(id).name, disabled: false })), { id: DEPTH_GUIDED_ID, label: DEPTH_GUIDED_LABEL, disabled: true }];
 }
 
-// Puts a finished clip into the Library through its keeper (site/editor/clip-keeper.js, keepClip) when the page has one. Without a clip
-// store this does nothing and returns null, so hooking it up later is one line in the panel.
-export function saveFinishedClip(keeper, adapterStore, { blob, name, note } = {}) {
-  if (typeof keeper !== 'function' || !blob) return null;
-  return keeper(adapterStore, { blob, name, type: 'take', ...(note ? { note } : {}) });
-}
 export const MODAL_NOTE = `Character pictures cannot go along separately: put your characters into the start and end pictures (Picture Maker takes reference pictures). GPU price read at ${GPU_RATE.source} on ${GPU_RATE.read}.`;

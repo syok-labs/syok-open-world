@@ -13,7 +13,7 @@ test('the new pure modules are copied into the site byte for byte, through film.
 });
 test('the Film panel keeps its import list; the upscale option and the engine note touch no network, no file and no run', () => {
   const js = read('site/editor/film-panel.js');
-  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/film.mjs', './src/filmsend.mjs', './src/shotchecks.mjs', './src/clipcheck.mjs', './clip-reader.js', './src/clipupload.mjs', './src/engines.mjs', './src/filmsend-modal.mjs', './film-frames.js', './clip-keeper.js']); // updated: the Film panel also imports the engine registry, the Modal limits, the frame-picture box and the Library's clip keeper
+  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/film.mjs', './src/filmsend.mjs', './src/shotchecks.mjs', './src/clipcheck.mjs', './clip-reader.js', './src/clipupload.mjs', './src/engines.mjs', './src/filmsend-depth.mjs', './src/filmjob.mjs', './film-depth.js', './film-library.js', './src/filmsend-modal.mjs', './film-frames.js', './clip-keeper.js']); // updated: the Film panel also imports the engine registry, the Modal and depth-guided limits, the two picker boxes, the kept-job record and the Library's clip keeper
   const a = js.indexOf('function drawUpscale'), b = js.indexOf('// ---- earlier takes');
   assert.ok(a > 0 && b > a);
   const body = js.slice(a, b).replace(/\/\/.*$/gm, '');

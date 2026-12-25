@@ -128,7 +128,7 @@ export function mountRecorder({ app, scene }) {
       if (!codec) throw new Error(codecMessage(null));
       const clip = await encodePass(mb, codec, 'Shot clip', shoot, states, size, null);
       say(`Recorded this shot only: ${states.length} frames.`);
-      return { blob: new Blob([clip], { type: 'video/mp4' }), name: CLIP_NAME, frames: states.length, fps: shoot.fps, seconds: states.length / shoot.fps };
+      return { blob: new Blob([clip], { type: 'video/mp4' }), name: CLIP_NAME, frames: states.length, fps: shoot.fps, seconds: states.length / shoot.fps, width: size.width, height: size.height };
     } finally { lock(false); }
   }
   document.addEventListener('syok-shot-render', (e) => { const d = e.detail; if (d && d.shot) d.promise = renderShot(d); });

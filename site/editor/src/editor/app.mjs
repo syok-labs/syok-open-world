@@ -61,6 +61,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       try { store.replace(world); return { ok: true, message: `Restored "${store.getWorld().name}". Press Undo to go back.` }; }
       catch (e) { return fail(e); }
     },
+    lasting: () => adapter?.lasting !== false,   // false when this browser blocks storage and notes last only until the page closes
     // Small notes the panels keep on this device through the same storage as Save (the Film panel's shot states). Never throws; text only.
     async keepGet(name) { try { const v = await adapter?.get(name); return typeof v === 'string' ? v : null; } catch { return null; } },
     async keepPut(name, text) { try { await adapter.put(name, String(text)); return true; } catch { return false; } },
