@@ -35,7 +35,7 @@ const steps = [
       assert.ok(m.side.over <= 0 && m.side.wide <= 0, `${width}x${height} sidebar ${JSON.stringify(m.side)}`);
       assert.ok(m.rail.over <= 0 && m.rail.wide <= 0, `${width}x${height} rail ${JSON.stringify(m.rail)}`);
       assert.deepEqual([m.sideOut, m.railOut], [[], []], `${width}x${height}`);
-      assert.equal(m.entries, 12, "My worlds, eight tools and three workspace pages"); // updated: the Connectors page
+      assert.equal(m.entries, 13, "My worlds, eight tools and four workspace pages"); // updated: the Connectors page, then the Templates page
       assert.equal(await page.isVisible("#key-status"), false, "the key card folds into the account row");
       await page.click("#side-account");
       assert.equal(await page.isVisible("#acct-key"), true);
