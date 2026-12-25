@@ -170,6 +170,7 @@ export function mountViewTools({ app, say }) {
           else if (mover.object) mover.detach();
         }
         const hidden = toggles.icons ? scene.children.filter((o) => o.userData.helper && !o.userData.viewTool && o.visible) : [];
+        if (toggles.original) scene.traverse((o) => { if (o.userData.finishOnly && o.visible) hidden.push(o); }); // light of the Look is not part of the original
         for (const o of hidden) o.visible = false;
         if (toggles.original) scene.overrideMaterial = plain;
         try { draw(); } finally { if (toggles.original) scene.overrideMaterial = null; for (const o of hidden) o.visible = true; }

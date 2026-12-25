@@ -1,6 +1,8 @@
 // How a world is turned into three.js objects. One copy, used by the Scene Builder view (editor.js, panels.js, shoot-panel.js) and by View Maker,
 // so a world looks the same in both. The caller hands in its own THREE; nothing here touches the page, a renderer or the network.
 //  - scene meshes come from buildScene (editor/scene.mjs): items (itemsInto), the height grid (terrainObject), sun and fog (applySky).
+//  - the Look (finish.mjs): with `finish` = { style, level, wear? } above 'plain', detailed shapes (richdraw.mjs) and surfaces (surfaces.mjs) are used.
+//    With no `finish`, or level 'plain', everything is drawn exactly as before.
 //  - cast comes from buildCastPlan (editor/shoot-panel.mjs): castObject makes one member, poseCast places it at a time.
 import { isPanelItem, poseAt } from './editor/shoot-panel.mjs';
 import { terrainMesh, MATERIAL_COLOURS } from './terrain.mjs';
@@ -10,6 +12,10 @@ import { animatePose, poseAngles, phaseOf } from './animate.mjs';
 import { BODY_HEIGHT, NECK_Y, HEAD_CENTRE, DEFAULT_SKIN } from './face.mjs';
 import { createSway, animalChains, personChains, scaleChains, phaseOf as windPhase, angleOf, SWAY_DEFAULT } from './sway.mjs';
 import { isAnimalKind } from './kinds-animals.mjs';
+import { richFor, seedOf } from './richdraw.mjs';
+import { surfaceMaterial, partGeometry, partSurface } from './surfaces.mjs';
+import { DEFAULT_STYLE, DEFAULT_WEAR } from './finish.mjs';
+import './richkinds.mjs';
 
 export const CAST_COLOURS = Object.freeze({ vehicle: 0xffb000, crowd: 0x7cff4f, selected: 0xff2d55 });
 const HEIGHT = 1.7, RADIUS = 0.25;   // one person of a crowd
@@ -39,8 +45,66 @@ export function createWorldDraw(THREE) {
     }
     return g;
   }
+  // ---- the Look: detailed shapes ----
+  const isRich = (finish) => !!finish && !!finish.level && finish.level !== 'plain';
+  const lookOf = (finish) => ({ level: finish.level, style: finish.style ?? DEFAULT_STYLE, wear: finish.wear ?? DEFAULT_WEAR });
+  // What the drawer of an item made, as geometries. Kept while the item's id, kind, params, material and the look stay the same.
+  function builder() {
+    let kept = new Map(), used = new Map(), copies = [];
+    return {
+      made(item, finish) {
+        const drawer = richFor(item.kind);
+        if (!drawer) return null;
+        const look = lookOf(finish), key = JSON.stringify([item.layer, item.id, item.kind, item.params, item.material ?? null, look]);
+        let entry = used.get(key) ?? kept.get(key);
+        if (!entry || entry.drawer !== drawer) {
+          const out = drawer.build(item, { ...look, seed: seedOf(item.id) });
+          entry = { drawer, look, meshes: out ? out.meshes.map((r) => ({ ...r, geometry: richGeometry(r) })) : null };
+        }
+        used.set(key, entry);
+        return entry.meshes ? entry : null;
+      },
+      // one three.js object for one mesh of a RichObject
+      object(r, look, userData, selected) {
+        const made = selected // a selected thing turns the selection colour, as its plain parts do
+          ? { material: new THREE.MeshStandardMaterial({ color: CAST_COLOURS.selected, side: r.surface.doubleSide ? THREE.DoubleSide : THREE.FrontSide }) }
+          : surfaceMaterial(THREE, r.surface, { ...look, vertexColors: !!r.colors, instanced: !!r.instances, sway: !!r.sway });
+        let obj;
+        if (r.instances) {
+          obj = new THREE.InstancedMesh(r.geometry, made.material, r.instances.length / 16);
+          obj.instanceMatrix.array.set(r.instances);
+          copies.push(obj);
+        } else obj = new THREE.Mesh(r.geometry, made.material);
+        obj.userData = { ...userData, rich: true, ...(r.finishOnly ? { finishOnly: true } : {}), ...(made.tick ? { tick: made.tick } : {}) };
+        return obj;
+      },
+      // drops what the last drawing no longer uses; call before drawing again
+      begin() { for (const c of copies) c.dispose(); copies = []; used = new Map(); },
+      end() {
+        for (const [key, entry] of kept) if (used.get(key) !== entry) for (const r of entry.meshes ?? []) r.geometry.dispose();
+        kept = used;
+      },
+    };
+  }
+  function richGeometry(r) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(r.positions, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(r.normals, 3));
+    if (r.colors) g.setAttribute('color', new THREE.BufferAttribute(r.colors, 3));
+    if (r.uvs) g.setAttribute('uv', new THREE.BufferAttribute(r.uvs, 2));
+    if (r.sway) g.setAttribute('sway', new THREE.BufferAttribute(r.sway, 1));
+    g.setIndex(new THREE.BufferAttribute(r.indices, 1));
+    g.computeBoundingSphere();
+    return g;
+  }
+  const items = builder(), extras = builder();
+  const place = (obj, item) => { obj.position.set(...item.position); obj.rotation.set(0, item.rotationY * deg, 0); obj.scale.setScalar(item.scale); };
+
   // Every item of the scene into `group`. The height grid and the cast, cameras and routes are drawn separately.
-  function itemsInto(group, meshes) {
+  // Every object added is a direct child of `group` with userData { layer, id }, so picking, moving and falling work on it.
+  function itemsInto(group, meshes, { finish } = {}) {
+    const rich = isRich(finish), done = new Map(); // "layer/id" -> drawn as one detailed shape
+    items.begin();
     for (const m of meshes) {
       if (m.type === 'terrain') continue;
       if (isPanelItem(m.layer, m)) continue;
@@ -53,20 +117,35 @@ export function createWorldDraw(THREE) {
         group.add(tm);
         continue;
       }
-      const mat = new THREE.MeshStandardMaterial({ color: m.colour, side: m.type === 'plane' ? THREE.DoubleSide : THREE.FrontSide, ...(m.material ? { roughness: m.material.roughness, metalness: m.material.metalness } : {}) });
-      const mesh = new THREE.Mesh(GEO[m.type] ?? GEO.box, mat);
+      if (rich && m.item) {
+        const key = `${m.layer}/${m.id}`;
+        if (!done.has(key)) {
+          const entry = items.made(m.item, finish);
+          done.set(key, !!entry);
+          for (const r of entry?.meshes ?? []) { const obj = items.object(r, entry.look, { layer: m.layer, id: m.id }, m.selected); place(obj, m.item); group.add(obj); }
+        }
+        if (done.get(key)) continue;
+      }
+      let geometry = GEO[m.type] ?? GEO.box, made;
+      if (rich) {
+        const ctx = { ...lookOf(finish), seed: seedOf(m.id) };
+        geometry = partGeometry(THREE, m, ctx) ?? geometry;
+        made = surfaceMaterial(THREE, partSurface(m, ctx), { ...ctx, vertexColors: false, instanced: false, sway: false });
+      } else made = { material: new THREE.MeshStandardMaterial({ color: m.colour, side: m.type === 'plane' ? THREE.DoubleSide : THREE.FrontSide, ...(m.material ? { roughness: m.material.roughness, metalness: m.material.metalness } : {}) }) };
+      const mesh = new THREE.Mesh(geometry, made.material);
       mesh.position.set(...m.position);
       mesh.rotation.set(m.rotation[0] * deg, m.rotation[1] * deg, m.rotation[2] * deg);
       mesh.scale.set(m.size[0] || 1, m.type === 'plane' ? 1 : m.size[1], m.size[2] || 1);
-      mesh.userData = { layer: m.layer, id: m.id };
+      mesh.userData = { layer: m.layer, id: m.id, ...(made.tick ? { tick: made.tick } : {}) };
       group.add(mesh);
     }
+    items.end();
   }
 
   // ---- the height grid ----
   const colours = MATERIAL_COLOURS.map((h) => new THREE.Color(h));
-  // m is the scene mesh of type 'terrain'.
-  function terrainObject(m) {
+  // m is the scene mesh of type 'terrain'. Above level 'plain' its material is the surface of kind 'ground' (vertex colours).
+  function terrainObject(m, { finish } = {}) {
     const mesh = terrainMesh({ kind: 'heightgrid', ...m.terrain });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(mesh.positions, 3));
@@ -76,11 +155,36 @@ export function createWorldDraw(THREE) {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setIndex(mesh.indices);
     g.computeBoundingSphere();
+    const made = isRich(finish)
+      ? surfaceMaterial(THREE, { colour: '#ffffff', roughness: 0.95, kind: 'ground' }, { ...lookOf(finish), vertexColors: true, instanced: false, sway: false })
+      : { material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }) };
     // polygonOffset pushes the terrain back a little so flat roads and ponds of a template draw over flat ground.
-    const obj = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, wireframe: m.label === 'captured' })); // a captured collision proxy is drawn as a wire so the splat stays visible
+    Object.assign(made.material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, wireframe: m.label === 'captured' }); // a captured collision proxy is drawn as a wire so the splat stays visible
+    const obj = new THREE.Mesh(g, made.material);
     obj.userData.ground = true;   // weather-view.js darkens or whitens it in rain and snow
+    if (made.tick) obj.userData.tick = made.tick;
     obj.position.set(...m.position);
     return obj;
+  }
+  // What the drawer registered for 'heightgrid' adds on top of the ground (grass tufts, pebbles): an Object3D, or null. It is not picked or brushed.
+  function terrainExtras(m, { finish } = {}) {
+    extras.begin();
+    const entry = isRich(finish) && m?.item ? extras.made(m.item, finish) : null;
+    let holder = null;
+    if (entry) {
+      holder = new THREE.Group();
+      place(holder, m.item);
+      for (const r of entry.meshes) holder.add(extras.object(r, entry.look, { layer: m.layer, id: m.id, ground: true }, false));
+    }
+    extras.end();
+    return holder;
+  }
+
+  // Runs the ticks of everything in `group` for this time. Returns how many ran (0 = nothing moves).
+  function tick(group, time, env) {
+    let n = 0;
+    group.traverse((o) => { if (o.userData.tick) { o.userData.tick(time, env); n++; } });
+    return n;
   }
 
   // ---- sun, sky colour and fog ----
@@ -239,5 +343,5 @@ export function createWorldDraw(THREE) {
     object.position.set(p.position[0], p.position[1] + bob, p.position[2]); object.rotation.set(0, p.heading * deg, 0);
     return { position: p.position, anim: null, ...(rig?.loose ? { sway: swing(e, rig, time) } : {}) };
   }
-  return { itemsInto, terrainObject, makeLights, applySky, castObject, poseCast };
+  return { itemsInto, terrainObject, terrainExtras, tick, makeLights, applySky, castObject, poseCast };
 }

@@ -22,7 +22,7 @@ export function mountSway({ app, scene, say }) {
     let moved = null;
     for (const mesh of items.size ? group.children : []) {
       const found = items.get(`${mesh.userData.layer}/${mesh.userData.id}`);
-      if (!found) continue;
+      if (!found || mesh.userData.rich) continue;   // a detailed shape of the Look is not one mesh per part; its surface moves it
       const part = found.parts[found.n++];   // one mesh per part, in the kind's order
       const rest = mesh.userData.sway;
       const pose = part && windPose(part, wind, found.it.rotationY, time, phaseOf(found.it.id));
