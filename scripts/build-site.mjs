@@ -38,6 +38,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
 
   // the Look: how a world is drawn (styles, levels, detailed shapes and surfaces)
   'finish.mjs', 'richdraw.mjs', 'richkinds.mjs', 'surfaces.mjs',
+  // Look: water
+  'water.mjs', 'water-surface.mjs',
 
   // sway: loose parts lag and settle
   'sway.mjs', 'swaywords.mjs',

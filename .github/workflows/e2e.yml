@@ -238,6 +238,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node finish.mjs
+      - name: Run Look water e2e (pond and fountain as water at a forced level and flat at plain, same frames twice, rain, sea bed, click and Undo; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node water.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

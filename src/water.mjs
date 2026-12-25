@@ -49,7 +49,8 @@ export function hash2(x, z) {
   return [fract((a + b) * c), fract((a + c) * b)];
 }
 // The bright net on the bed of sunlit water: the borders between drifting cells. 0 (dark) .. 1 (bright line).
-export function caustic(x, z, t) {
+export function caustic(u, v0, t) {
+  const x = u + 0.22 * Math.sin(v0 * 2.3 + t * 0.7), z = v0 + 0.22 * Math.sin(u * 1.9 - t * 0.6);   // bends the cell borders into curves
   const cx = Math.floor(x), cz = Math.floor(z);
   let near = 8, next = 8;
   for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) {
@@ -58,8 +59,8 @@ export function caustic(x, z, t) {
     const d = Math.hypot(px - x, pz - z);
     if (d < near) { next = near; near = d; } else if (d < next) next = d;
   }
-  const v = clamp(1 - (next - near) / 0.28, 0, 1);
-  return v * v;
+  const v = clamp(1 - (next - near) / 0.34, 0, 1);
+  return v * v * v;
 }
 // How strong the dancing light is: needs a high sun and a clear enough sky. sunUp = the up part of the direction to the sun
 // (-1..1); weather and amount (0..1) as in world.sky. 0 at night and under full cloud, rain or snow.
