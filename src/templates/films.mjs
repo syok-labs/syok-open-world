@@ -1,9 +1,10 @@
 // Templates catalogue: film layouts for the Film Editor (src/timeline.mjs). A layout holds no media at all.
 // The timeline has no "empty slot" item, so a slot is shown with words the timeline does have:
 //   Titles layer:      title cards that stay in the film (opening words, names, the last card), with words to change.
-//   Shot notes layer:  one note per shot ("Shot 2: the product. 5 s") over an EMPTY stretch of the Video layer, where the clip goes.
-//   Voice ideas and Music ideas layers: hidden picture layers, so their notes show on the timeline but never in the picture.
-// Sound items need a real file, so the Voice and Music layers themselves stay empty. Pure and deterministic.
+//   Shot notes layer:  a guide layer, one note per shot ("Shot 2: the product. 5 s") over an EMPTY stretch of the Video layer, where the clip goes.
+//   Voice ideas and Music ideas layers: guide layers too, hidden to start with, so they do not crowd the preview. Guide notes are never in the saved film.
+// Sound items need a real file, and a guide layer holds titles only, so these ideas cannot sit on the Voice and Music sound layers. Those stay empty and
+// ordinary (a guide flag there would leave the person's own recordings out of the film). Pure and deterministic.
 import { createFilm, validateFilm } from '../timeline.mjs';
 
 const FPS = 24;
@@ -11,15 +12,15 @@ const NOTE_SIZE = 4.5, CARD_SIZE = 9;
 // spec: { shots: [[seconds, label, what to film]], cards: [[at, seconds, words, 'middle'|'low']], voice: [[at, seconds, words]], music: [[at, seconds, words]] }
 function build({ shots, cards = [], voice = [], music = [] }) {
   const film = createFilm({ width: 1280, height: 720, fps: FPS });
-  film.tracks = film.tracks.map((t) => (t.id === 'over' ? { ...t, name: 'Shot notes (hide before saving)' } : t));
-  const note = (id, name) => ({ id, kind: 'picture', name, muted: false, hidden: true });
-  const at = film.tracks.findIndex((t) => t.id === 'voice');
-  film.tracks.splice(at, 0, note('layer-1', 'Voice ideas (notes only)'), note('layer-2', 'Music ideas (notes only)'));
+  const guide = (id, name, hidden) => ({ id, kind: 'picture', name, muted: false, hidden, guide: true });
+  const before = (id) => film.tracks.findIndex((t) => t.id === id);
+  film.tracks.splice(before('over'), 0, guide('layer-3', 'Shot notes', false));
+  film.tracks.splice(before('voice'), 0, guide('layer-1', 'Voice ideas', true), guide('layer-2', 'Music ideas', true));
   let n = 0;
   const title = (track, start, seconds, name, text, y, size) => film.items.push({ id: `item-${++n}`, track, kind: 'title', name, start: Math.round(start * FPS), length: Math.round(seconds * FPS),
     offset: 0, fadeIn: 0, fadeOut: 0, text, size, color: '#ffffff', font: 'Inter', backing: true, x: 50, y });
   let t = 0;
-  shots.forEach(([seconds, label, what], i) => { title('over', t, seconds, `Shot ${i + 1}: ${label}`, `Shot ${i + 1}: ${label} (${seconds} s)\n${what}`, 84, NOTE_SIZE); t += seconds; });
+  shots.forEach(([seconds, label, what], i) => { title('layer-3', t, seconds, `Shot ${i + 1}: ${label}`, `Shot ${i + 1}: ${label} (${seconds} s)\n${what}`, 84, NOTE_SIZE); t += seconds; });
   cards.forEach(([start, seconds, words, where = 'middle'], i) => title('titles', start, seconds, `Title ${i + 1}`, words, where === 'low' ? 66 : 45, where === 'low' ? 6 : CARD_SIZE));
   voice.forEach(([start, seconds, words], i) => title('layer-1', start, seconds, `Voice ${i + 1}`, `Voice: ${words}`, 20, NOTE_SIZE));
   music.forEach(([start, seconds, words], i) => title('layer-2', start, seconds, `Music ${i + 1}`, `Music: ${words}`, 10, NOTE_SIZE));

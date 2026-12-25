@@ -16,7 +16,7 @@ const shade = (page, x = 0.5, y = 0.5) => page.evaluate(([px, py]) => { const c 
 const near = (a, b, by = 10) => a.every((v, i) => Math.abs(v - b[i]) <= by);
 async function waitShade(page, want, by = 10, y = 0.5) {
   for (let i = 0; i < 60; i++) { if (near(await shade(page, 0.5, y), want, by)) return; await page.waitForTimeout(100); }
-  throw new Error(`the preview shows ${await shade(page)}, expected ${want}`);
+  throw new Error(`the preview shows ${await shade(page, 0.5, y)} at height ${y}, expected ${want}`);
 }
 // frame i of clip c is one flat colour: its own channel carries 60 + 3 * i
 const colour = (c, i) => [0, 1, 2].map((k) => (k === c ? 60 + 3 * i : 20));
@@ -191,6 +191,43 @@ const steps = [
     await page.evaluate(() => { document.getElementById("fe-export").click(); document.getElementById("fe-export-stop").click(); });
     await page.waitForFunction(() => /Export stopped/.test(document.getElementById("fe-export-text").textContent));
     assert.equal(await page.isDisabled("#fe-export"), false);
+  } },
+  { name: "a film layout from Templates: its guide notes show in the preview and are never in the saved film; the real title is", async run({ page, assert }) {
+    await page.evaluate(async () => {
+      const { ENTRIES } = await import("./editor/src/templates/films.mjs");
+      localStorage.setItem("syok-open-world:film-editor:film", JSON.stringify(ENTRIES.find((e) => e.id === "film_advert_15").film()));
+    });
+    await page.reload(); await page.waitForSelector("#route-film-editor[data-ready]");
+    assert.equal(await page.locator('.fe-track[data-guide="true"]').count(), 3);
+    assert.equal(await page.locator('[data-track="layer-3"] .fe-guide').innerText(), "Guide: not in the saved film");
+    // in the preview: frame 30 holds only the first shot note (white words and a yellow dashed outline, in the lower part)
+    await seek(page, 30);
+    await page.waitForFunction(() => {
+      const c = document.getElementById("fe-canvas"), d = c.getContext("2d").getImageData(0, Math.floor(c.height * 0.7), c.width, Math.floor(c.height * 0.3)).data;
+      let white = 0, yellow = 0; for (let i = 0; i < d.length; i += 4) { if (d[i] > 200 && d[i + 1] > 200 && d[i + 2] > 200) white++; if (d[i] > 200 && d[i + 1] > 170 && d[i + 2] < 90) yellow++; }
+      return white > 100 && yellow > 100;
+    });
+    const [d] = await Promise.all([page.waitForEvent("download", { timeout: 180000 }), page.click("#fe-export")]);
+    const bytes = [...fs.readFileSync(await d.path())];
+    // the exported MP4: how many bright or yellow pixels each chosen frame has, in the middle (the title card) and in the lower part (where the notes were)
+    const r = await page.evaluate(async ([bytes, frames]) => {
+      const mb = await import("./vendor/mediabunny/mediabunny.min.mjs");
+      const input = new mb.Input({ source: new mb.BlobSource(new Blob([new Uint8Array(bytes)])), formats: mb.ALL_FORMATS });
+      const v = await input.getPrimaryVideoTrack(), sink = new mb.CanvasSink(v), out = { packets: (await v.computePacketStats()).packetCount, frames: [] };
+      for (const n of frames) {
+        const { canvas } = await sink.getCanvas((n + 0.5) / 24), g = new OffscreenCanvas(canvas.width, canvas.height).getContext("2d"); g.drawImage(canvas, 0, 0);
+        const count = (from, to) => { const px = g.getImageData(0, Math.floor(canvas.height * from), canvas.width, Math.floor(canvas.height * (to - from))).data; let lit = 0; for (let i = 0; i < px.length; i += 4) if (px[i] > 60 || px[i + 1] > 60) lit++; return lit; };
+        out.frames.push({ n, middle: count(0.3, 0.6), notes: count(0.7, 1) });
+      }
+      return out;
+    }, [bytes, [0, 30, 150, 263, 300, 359]]);
+    assert.equal(r.packets, 360);
+    for (const f of r.frames) { assert.equal(f.notes, 0, `a guide note is in exported frame ${f.n}`); assert.ok(f.n < 264 ? f.middle === 0 : f.middle > 500, `frame ${f.n}: ${f.middle} lit pixels in the middle`); }
+    // with the title card gone there are only notes left: nothing is exported, and the page says why
+    const card = await page.locator('[data-track="titles"] .fe-item').getAttribute("data-item");
+    await page.evaluate((id) => document.getElementById(`fe-${id}`).focus(), card); await page.keyboard.press("Delete");
+    await page.click("#fe-export");
+    await page.waitForFunction(() => /only guide notes/.test(document.getElementById("fe-export-text").textContent));
   } },
 ];
 main(steps, { screenshot: "filmeditor.png", timeout: 30000 });

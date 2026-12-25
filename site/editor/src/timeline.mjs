@@ -1,6 +1,8 @@
 // Film timeline: the rules of the multi-layer Film Editor. Pure: no DOM, no storage, no network, no media. Every function returns a new film and never changes its input.
 // All times are whole frames at the film's own frame rate, so a cut never drifts. A film has layers ("tracks"), listed from the top of the picture down to the
 // lowest sound. Two items on one layer never overlap; to mix two pictures or two sounds, put them on two layers.
+// A picture layer may be a GUIDE (`guide: true`): notes for the person making the film. It holds titles only, it shows on the page, and it is never part of the
+// saved film: picturesAt leaves it out unless asked, and exportLength does not count it.
 import { isClipId } from './clips.mjs';
 
 export const FILM_FORMAT = 'syok-open-world-film';
@@ -63,15 +65,18 @@ export function validateFilm(film) {
   if (!Array.isArray(film.tracks) || !film.tracks.length || film.tracks.length > MAX_TRACKS) return `a film has 1 to ${MAX_TRACKS} layers`;
   const tracks = new Map();
   for (const t of film.tracks) {
-    if (!t || !/^[a-z0-9-]{1,40}$/.test(t.id) || tracks.has(t.id) || !['picture', 'sound'].includes(t.kind) || typeof t.name !== 'string' || t.name.length > MAX_NAME || typeof t.muted !== 'boolean' || typeof t.hidden !== 'boolean') return 'a layer is not valid';
+    if (!t || !/^[a-z0-9-]{1,40}$/.test(t.id) || tracks.has(t.id) || !['picture', 'sound'].includes(t.kind) || typeof t.name !== 'string' || t.name.length > MAX_NAME || typeof t.muted !== 'boolean' || typeof t.hidden !== 'boolean'
+      || (t.guide !== undefined && typeof t.guide !== 'boolean') || (t.guide && t.kind !== 'picture')) return 'a layer is not valid';
     tracks.set(t.id, t);
   }
+  if (film.tracks.some((t) => t.guide) && !film.tracks.some((t) => t.kind === 'picture' && !t.guide)) return 'a film keeps at least one picture layer that is not a guide';
   if (!Array.isArray(film.items) || film.items.length > MAX_ITEMS) return `a film has at most ${MAX_ITEMS} items`;
   const seen = new Set();
   for (const it of film.items) {
     const e = checkItem(it); if (e) return e;
     if (seen.has(it.id)) return `${it.id} is used twice`; seen.add(it.id);
     if (tracks.get(it.track)?.kind !== trackKindFor(it.kind)) return `${it.id}: it is on the wrong kind of layer`;
+    if (tracks.get(it.track).guide && it.kind !== 'title') return 'A guide layer holds notes only. Put clips and pictures on another layer.';
     if (it.start + it.length > maxFrames(film)) return `The film can be at most ${MAX_MINUTES} minutes long.`;
   }
   for (const id of tracks.keys()) {
@@ -88,6 +93,8 @@ export function fromJson(text) { let v; try { v = JSON.parse(text); } catch { fa
 export const endOf = (it) => it.start + it.length;
 export const itemsOn = (film, trackId) => film.items.filter((i) => i.track === trackId).sort((a, b) => a.start - b.start);
 export const filmLength = (film) => film.items.reduce((n, i) => Math.max(n, endOf(i)), 0);
+// How long the saved film is: guide notes do not count.
+export const exportLength = (film) => { const guides = new Set(film.tracks.filter((t) => t.guide).map((t) => t.id)); return filmLength({ ...film, items: film.items.filter((i) => !guides.has(i.track)) }); };
 export const findItem = (film, id) => film.items.find((i) => i.id === id) ?? null;
 export const usesAsset = (film, asset) => film.items.some((i) => i.asset === asset);
 export const framesOf = (film, seconds) => Math.max(1, Math.floor(seconds * film.fps + 1e-3));
@@ -101,13 +108,13 @@ export function opacityAt(it, frame) {
   if (k < 0 || k >= it.length) return 0;
   return Math.min(1, (k + 1) / (it.fadeIn + 1), (it.length - k) / (it.fadeOut + 1));
 }
-// The pictures of one film frame, lowest layer first. `time` is the second to show from the item's own file (the middle of the frame, so rounding cannot pick a neighbour).
-export function picturesAt(film, frame) {
+// The pictures of one film frame, lowest layer first. Guide notes come only when `guides` is true (the page's own preview); they are marked `guide: true`. `time` is the second to show from the item's own file (the middle of the frame, so rounding cannot pick a neighbour).
+export function picturesAt(film, frame, { guides = false } = {}) {
   const out = [];
   for (const t of [...film.tracks].reverse()) {
-    if (t.kind !== 'picture' || t.hidden) continue;
+    if (t.kind !== 'picture' || t.hidden || (t.guide && !guides)) continue;
     const item = film.items.find((i) => i.track === t.id && frame >= i.start && frame < endOf(i));
-    if (item) out.push({ item, opacity: opacityAt(item, frame), time: (item.offset + frame - item.start + 0.5) / film.fps });
+    if (item) out.push({ item, opacity: opacityAt(item, frame), time: (item.offset + frame - item.start + 0.5) / film.fps, ...(t.guide ? { guide: true } : {}) });
   }
   return out;
 }
@@ -222,7 +229,7 @@ export function addTrack(film, kind) {
 export function removeTrack(film, id) {
   const t = mustTrack(film, id);
   if (film.items.some((i) => i.track === id)) fail(`"${t.name}" is not empty. Move or delete what is on it first.`);
-  if (film.tracks.filter((x) => x.kind === t.kind).length < 2) fail('A film keeps at least one picture layer and one sound layer.');
+  if (!t.guide && film.tracks.filter((x) => x.kind === t.kind && !x.guide).length < 2) fail('A film keeps at least one picture layer and one sound layer.');
   return checked({ ...film, tracks: film.tracks.filter((x) => x.id !== id) });
 }
 export function setTrack(film, id, patch) {
