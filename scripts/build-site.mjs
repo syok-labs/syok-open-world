@@ -4,7 +4,27 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'editor/app.mjs', 'editor/store.mjs', 'editor/selection.mjs', 'editor/scene.mjs', 'editor/ui-nl.mjs', 'editor/guide.mjs', 'editor/keys.mjs', 'editor/panels.mjs', 'editor/shoot-panel.mjs', 'nl.mjs', 'nl-bridge.mjs', 'voice.mjs', 'templates.mjs', 'glb.mjs', 'storage.mjs', 'world.mjs', 'recorder-ui.mjs', 'zip.mjs', 'city-search.mjs', 'film.mjs', 'filmsend.mjs', 'share.mjs', 'library.mjs', 'editexport.mjs', 'charsheet.mjs', 'shotcheck.mjs', 'clipupload.mjs', 'soundplan.mjs', 'soundshots.mjs', 'soundgen.mjs', 'levelexport.mjs', 'capturegate.mjs', 'advsettings.mjs', 'versions.mjs', 'bible.mjs', 'animate.mjs', 'shotchecks.mjs', 'clarify.mjs', 'videoedit.mjs', 'clipcheck.mjs', 'agentapi.mjs', 'tour.mjs', 'bibleref.mjs', 'splatlayer.mjs', 'frontdoor.mjs', 'splatjob.mjs', 'streetsearch.mjs', 'entrygate.mjs', 'editor/shell.mjs', 'activity.mjs', 'editor/frame.mjs', 'editor/viewtools.mjs', 'picturemaker.mjs', 'viewmaker.mjs', 'lighting.mjs', 'meshmaker.mjs', 'splatview.mjs', 'workspace.mjs', 'layoutbuilder.mjs', 'keepclear.mjs', 'timeline.mjs', 'engines.mjs', 'filmjob.mjs'];
+export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'editor/app.mjs', 'editor/store.mjs', 'editor/selection.mjs', 'editor/scene.mjs', 'editor/ui-nl.mjs', 'editor/guide.mjs', 'editor/keys.mjs', 'editor/panels.mjs', 'editor/shoot-panel.mjs', 'nl.mjs', 'nl-bridge.mjs', 'voice.mjs', 'templates.mjs', 'glb.mjs', 'storage.mjs', 'world.mjs', 'recorder-ui.mjs', 'zip.mjs', 'city-search.mjs', 'film.mjs', 'filmsend.mjs', 'share.mjs', 'library.mjs', 'editexport.mjs', 'charsheet.mjs', 'shotcheck.mjs', 'clipupload.mjs', 'soundplan.mjs', 'soundshots.mjs', 'soundgen.mjs', 'levelexport.mjs', 'capturegate.mjs', 'advsettings.mjs', 'versions.mjs', 'bible.mjs', 'animate.mjs', 'shotchecks.mjs', 'clarify.mjs', 'videoedit.mjs', 'clipcheck.mjs', 'agentapi.mjs', 'tour.mjs', 'bibleref.mjs', 'splatlayer.mjs', 'frontdoor.mjs', 'splatjob.mjs', 'streetsearch.mjs', 'entrygate.mjs', 'editor/shell.mjs', 'activity.mjs', 'editor/frame.mjs', 'editor/viewtools.mjs', 'picturemaker.mjs', 'viewmaker.mjs', 'lighting.mjs', 'meshmaker.mjs', 'splatview.mjs', 'workspace.mjs', 'layoutbuilder.mjs', 'keepclear.mjs', 'timeline.mjs', 'engines.mjs', 'filmjob.mjs',
+  // seam P1 begin
+  'actions.mjs',
+  // seam P1 end
+
+  // seam P2 begin
+  'director.mjs',
+  // seam P2 end
+
+  // seam P3 begin
+  'multicam.mjs',
+  // seam P3 end
+
+  // seam P4 begin
+  'camrig.mjs',
+  // seam P4 end
+
+  // seam P5 begin
+  'glbimport.mjs',
+  // seam P5 end
+];
 const root = new URL('../', import.meta.url);
 
 // Every module reachable from ENTRY through relative imports, sorted.

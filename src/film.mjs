@@ -6,10 +6,10 @@
 // once approved, because most first attempts are retaken or dropped.
 import { CLIP_NAME, DEPTH_NAME, PATH_NAME } from './recorder-ui.mjs';
 import { buildPrompt } from './package.mjs';
+import { castPieces, castPromptFor, fitCastPrompt } from './actions.mjs';
 import { LTX_ENGINE, LTX_ID, getLtxRuntime, ltxMissing, buildLtxJob, ltxEstimate } from './ltx.mjs';
 import { MODAL_ID, MODAL_ENGINE, MODAL_PROMPT_MAX, modalEstimate } from './filmsend-modal.mjs';
 import { DEPTH_ENGINES, DEPTH_IDS, DEPTH_PROMPT_MAX, depthEstimate, DEPTH_NOTE } from './filmsend-depth.mjs';
-import { composeShotPrompt } from './shotprompt.mjs';
 import { SUCCESSOR_ENGINE, SUCCESSOR_ID, SUCCESSOR_WARNING, getSuccessorRuntime, successorMissing, successorEstimate } from './successor.mjs';
 export { UPSCALE_TARGETS, UPSCALE_METHODS, UPSCALE_LABEL, DEFAULT_UPSCALE_TARGET, DEFAULT_UPSCALE_METHOD, planUpscale, upscaleNotes, upscaleDataText, upscaleFromData, defaultFpsFor } from './upscale.mjs';
 
@@ -231,13 +231,15 @@ export function shotsFromWorld(world, previous = [], engine = DEFAULT_ENGINE) {
   const cams = (layer.items ?? []).filter((i) => i.kind === 'camera');
   const total = layer.duration ?? 10, cuts = layer.cuts ?? [];
   const old = new Map(previous.map((s) => [s.cameraId, s]));
+  // castText: the words about the people this shot sees (./actions.mjs), worked out again on every call; it is never stored.
+  const people = (shot) => { const { castText, ...rest } = shot, pieces = castPieces(world, rest); return pieces.length ? { ...rest, castText: pieces } : rest; };
   return cams.map((c) => {
     const mine = cuts.filter((k) => k.camera === c.id);
     const start = mine.length ? Math.min(...mine.map((k) => k.start)) : 0;
     const end = mine.length ? Math.max(...mine.map((k) => k.end)) : total;
     const prev = old.get(c.id);
-    if (prev) return { ...prev, cameraName: c.name ?? c.id, start, end, seconds: Math.round((end - start) * 1000) / 1000, whiteboxClips: [{ ...prev.whiteboxClips[0], start, end }] };
-    return createShot({ id: `shot-${c.id}`, cameraId: c.id, cameraName: c.name ?? c.id, start, end, engine });
+    if (prev) return people({ ...prev, cameraName: c.name ?? c.id, start, end, seconds: Math.round((end - start) * 1000) / 1000, whiteboxClips: [{ ...prev.whiteboxClips[0], start, end }] });
+    return people(createShot({ id: `shot-${c.id}`, cameraId: c.id, cameraName: c.name ?? c.id, start, end, engine }));
   });
 }
 
@@ -245,9 +247,10 @@ export function shotsFromWorld(world, previous = [], engine = DEFAULT_ENGINE) {
 // world (optional): when given, the people in frame and their written actions and lines follow the sentence, within the engine's limit.
 export function buildJobPackage(shot, { world } = {}) {
   const e = engineOf(shot.engine);
-  const own = shot.prompt.trim() ? { text: shot.prompt.trim(), warnings: [] } : (() => { const r = buildPrompt({ subject: `Shot from ${shot.cameraName}`, durationSeconds: shot.seconds }, 'generic'); return { text: r.prompt, warnings: r.warnings }; })();
-  const words = composeShotPrompt({ world, shot, sentence: own.text, limit: e.id === MODAL_ID ? MODAL_PROMPT_MAX : DEPTH_IDS.includes(e.id) ? DEPTH_PROMPT_MAX : PROMPT_LIMIT });
-  const prompt = { text: words.text, warnings: [...own.warnings, ...(words.left ? [`${words.left} note${words.left === 1 ? '' : 's'} about people did not fit the engine's character limit and ${words.left === 1 ? 'was' : 'were'} left out. Your sentence was kept whole.`] : [])] };
+  const prompt = shot.prompt.trim() ? { text: shot.prompt.trim(), warnings: [] } : (() => { const r = buildPrompt({ subject: `Shot from ${shot.cameraName}`, durationSeconds: shot.seconds }, 'generic'); return { text: r.prompt, warnings: r.warnings }; })();
+  const limit = e.id === MODAL_ID ? MODAL_PROMPT_MAX : DEPTH_IDS.includes(e.id) ? DEPTH_PROMPT_MAX : PROMPT_LIMIT;
+  const cast = world ? castPromptFor(world, shot, limit, prompt.text) : fitCastPrompt(prompt.text, shot.castText, limit); prompt.text = cast.text;
+  if (cast.left) prompt.warnings = [...prompt.warnings, `${cast.left} note${cast.left === 1 ? '' : 's'} about people did not fit the engine's character limit and ${cast.left === 1 ? 'was' : 'were'} left out. Your sentence was kept whole.`];
   const est = estimateCost({ seconds: shot.seconds, engine: shot.engine });
   const size = { width: e.draftSize.width, height: e.draftSize.height };
   return {

@@ -11,7 +11,6 @@ import * as S from '../src/filmsend.mjs';
 import * as M from '../src/filmsend-modal.mjs';
 import { setSuccessorRuntime } from '../src/successor.mjs';
 import { ADAPTERS, adapterById, adapterFor, canEverSend, firstSendable, engineOptions } from '../src/engines.mjs';
-import { composeShotPrompt, visibleCast, lookWords, colourName } from '../src/shotprompt.mjs';
 
 const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==', PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const MP4 = 'data:video/mp4;base64,' + Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0]).toString('base64');
@@ -167,39 +166,17 @@ test('one shot\'s frames: that camera only, its own time span, shoot time kept f
   assert.throws(() => shotFrames(createWorld('x'), {}), /no shoot layer|Add cameras|cut list/);
 });
 
-test('words: colour and look in plain words', () => {
-  assert.equal(colourName('#d62828'), 'red'); assert.equal(colourName('nonsense'), '');
-  assert.equal(lookWords(null), '');
-  assert.match(lookWords({ build: 'slim', top: '#1d4ed8', head: 'short_hair', headColour: '#1c1c1c' }), /slim build, blue top, black short hair/);
-});
-test('prompt: the sentence stays first and whole, visible people follow with name, role, look and action, within the limit', () => {
-  const store = worldWithShoot();
-  const cam = store.getWorld().layers.shoot.items.find((i) => i.kind === 'camera');
-  const r = P.addCastOps(store.getWorld(), 'person', { at: [0, 0] }); store.apply(r.ops);
-  const world = structuredClone(store.getWorld());
-  Object.assign(world.layers.cast.items[0], { name: 'Mei', role: 'the baker', action: 'kneads dough' });
-  const s = { cameraId: cam.id, start: 0, end: 3 };
-  assert.ok(visibleCast(world, s).length === 1, 'the starter camera sees a person at the origin');
-  const got = composeShotPrompt({ world, shot: s, sentence: 'Morning light in the shop.', limit: PROMPT_LIMIT });
-  assert.ok(got.text.startsWith('Morning light in the shop. '));
-  for (const bit of ['Mei (the baker', 'Mei: kneads dough.']) assert.ok(got.text.includes(bit), got.text);
-  assert.equal(got.left, 0);
-  const tight = composeShotPrompt({ world, shot: s, sentence: 'x'.repeat(700), limit: 705 });
-  assert.equal(tight.text, 'x'.repeat(700)); assert.ok(tight.left > 0);
-  const over = composeShotPrompt({ world, shot: s, sentence: 'y'.repeat(900), limit: 800 });
-  assert.equal(over.text, 'y'.repeat(900));                                  // never cut: the send step refuses an over-long sentence instead
-  world.layers.cast.items[0].position = [500, 0, 500];
-  assert.equal(composeShotPrompt({ world, shot: s, sentence: 'Empty street.' }).text, 'Empty street.');
-  assert.equal(composeShotPrompt({ shot: s, sentence: 'No world.' }).text, 'No world.');
-});
 test('prompt: the draft package carries the words and says when notes were left out', () => {
   const store = worldWithShoot();
   const cam = store.getWorld().layers.shoot.items.find((i) => i.kind === 'camera');
   store.apply(P.addCastOps(store.getWorld(), 'person', { at: [0, 0] }).ops);
   const world = structuredClone(store.getWorld());
-  Object.assign(world.layers.cast.items[0], { name: 'Mei', action: 'waves' });
+  Object.assign(world.layers.cast.items[0], { name: 'Mei', role: 'the baker' });
+  world.layers.events.items.push({ id: 'act-1', kind: 'action_row', label: 'hand_made', position: [0, 0, 0], cast: world.layers.cast.items[0].id, start: 0, end: 3, text: 'waves' });
   const base = { id: 's1', cameraId: cam.id, cameraName: 'Wide', start: 0, end: 3, engine: M.MODAL_ID };
-  assert.match(buildJobPackage({ ...createShot(base), prompt: 'A quiet shop.' }, { world }).prompt, /^A quiet shop\. .*Mei: waves\./);
+  assert.match(buildJobPackage({ ...createShot(base), prompt: 'A quiet shop.' }, { world }).prompt, /^A quiet shop\. Mei \(the baker.*Mei: waves\./);
+  // each engine takes its own number of characters: the Modal limit is longer than the send routes' 800
+  assert.ok(buildJobPackage({ ...createShot(base), prompt: 'z'.repeat(795) }, { world }).prompt.length > PROMPT_LIMIT);
   const full = buildJobPackage({ ...createShot({ ...base, engine: S.SEND_ENGINE }), prompt: 'z'.repeat(795) }, { world });
   assert.equal(full.prompt, 'z'.repeat(795)); assert.ok(full.warnings.some((w) => /did not fit/.test(w)), full.warnings.join(' '));
 });

@@ -1,5 +1,7 @@
 // Shoot: cameras with lens settings, per-camera keyframe timelines, a cut list, and time-to-state evaluation.
 // Pure functions, no DOM, no network. Units: millimetres for lens values, metres for positions, seconds for time.
+import { validateRig } from './camrig.mjs';
+
 export const FOCAL_MIN = 8, FOCAL_MAX = 400;      // mm
 export const SENSOR_MIN = 4, SENSOR_MAX = 70;     // mm (sensor width)
 export const ASPECT_MIN = 0.5, ASPECT_MAX = 4;    // width / height
@@ -35,12 +37,16 @@ export function parseAperture(label) {
 }
 
 // Lens values are clamped into range; the FOVs are derived and always recomputed, never trusted from input.
-export function createCamera({ id, name, focalLength = 35, sensorWidth = SENSOR_36, aspect = 16 / 9, aperture = 'f/2.8', near = 0.1, far = 1000, interpolation = 'linear', keyframes = [] } = {}) {
+export function createCamera({ id, name, focalLength = 35, sensorWidth = SENSOR_36, aspect = 16 / 9, aperture = 'f/2.8', near = 0.1, far = 1000, interpolation = 'linear', keyframes = [], rig } = {}) {
   if (typeof id !== 'string' || !id) throw new Error('camera id must be a non-empty string');
   if (!INTERPOLATIONS.includes(interpolation)) throw new Error(`interpolation must be one of ${INTERPOLATIONS.join(', ')}`);
   const lens = lensOf({ focalLength, sensorWidth, aspect, aperture, near, far });
   const cam = { id, name: typeof name === 'string' && name ? name : id, ...lens, interpolation, keyframes: [] };
   cam.keyframes = normaliseKeyframes(keyframes);
+  if (rig !== undefined) {   // optional camera feel (camrig.mjs); kept through every rebuild of the camera, such as set_camera
+    const re = validateRig(rig); if (re) throw new Error(re);
+    cam.rig = { ...rig };
+  }
   return cam;
 }
 
@@ -67,6 +73,7 @@ export function validateCamera(c) {
   if (!Number.isFinite(c.far) || c.far <= c.near || c.far > FAR_MAX) return `camera ${c.id}: far must be greater than near and at most ${FAR_MAX}`;
   const ref = lensOf(c);
   if (Math.abs(ref.hfov - c.hfov) > 1e-9 || Math.abs(ref.vfov - c.vfov) > 1e-9) return `camera ${c.id}: hfov/vfov do not match the lens`;
+  if (c.rig !== undefined) { const re = validateRig(c.rig); if (re) return `camera ${c.id}: ${re}`; }
   if (!Array.isArray(c.keyframes)) return `camera ${c.id}: keyframes must be an array`;
   for (let i = 0; i < c.keyframes.length; i++) {
     const k = c.keyframes[i];

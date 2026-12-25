@@ -121,5 +121,5 @@ only in `src/filmsend-alibaba.mjs` (`POST /v1/qwen/repaint`, poll `GET /v1/qwen/
 - A paid Modal or depth-guided job is remembered in this browser until its video is in the Library (`src/filmjob.mjs`), and only one is kept at a time. A start that may have gone through is never sent again by itself.
 - "Modal depth-guided (not built)" is listed, disabled: depth guidance on the person's own Modal account needs new work there.
 - The Alibaba routes record the one shot being sent, not the whole shoot.
-- The words sent are the person's sentence first, then who is in frame (name, role, look) and any written action or line, within the engine's character limit (`src/shotprompt.mjs`).
+- The words sent are the person's sentence first, then who is in frame (name, role, look) and any written action or line, within the engine's character limit (`castPromptFor` in `src/actions.mjs`).
 - Nothing was run against a real engine: every test uses fakes. Timings and cost are estimates.

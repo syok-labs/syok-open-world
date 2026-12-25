@@ -130,6 +130,30 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node captured.mjs
+      # seam P3 begin
+      - name: Run Multicam e2e (software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node multicam.mjs
+      # seam P3 end
+
+      # seam P4 begin
+      - name: Run Camera feel e2e (software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node camrig.mjs
+      # seam P4 end
+
+      # seam P5 begin
+      - name: Run GLB import e2e (software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node glbimport.mjs
+      # seam P5 end
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -337,6 +361,22 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node layoutbuilder.mjs
+      # seam P1 begin
+      - name: Run People rows e2e (software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node people.mjs
+      # seam P1 end
+
+      # seam P2 begin
+      - name: Run Director e2e (software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node director.mjs
+      # seam P2 end
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
