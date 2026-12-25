@@ -26,6 +26,10 @@ export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'editor/app.mjs', 'editor/store
   'glbmerge.mjs',
   // seam P5 end
 
+  // seam P8 begin
+  'scenesound.mjs', 'soundmake.mjs', 'soundfilm.mjs', 'musicengines.mjs',
+  // seam P8 end
+
   // seam P9b begin
   'livelink.mjs',
   'phonepose.mjs',

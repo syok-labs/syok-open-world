@@ -38,6 +38,10 @@ const SEAM_FILES = [
   'glbimport-panel.js',
   // seam P5 end
 
+  // seam P8 begin
+  'filmsound-panel.js', 'soundmake-render.js',
+  // seam P8 end
+
   // seam P9b begin
   'live-panel.js',
   'phone-page.js',
