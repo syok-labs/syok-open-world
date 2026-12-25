@@ -65,6 +65,56 @@ const steps = [
       }
     }
   } },
+  { name: "the step pills touch no other floating control from 701x800 to 1920x1080, and the narrow-desktop start card is not a cramped column", async run({ page, assert }) {
+    const sizes = [[701, 800], [760, 800], [900, 800], [1211, 908], [1366, 768], [1920, 1080]];
+    const look = (id, pill) => page.evaluate(([r, sel]) => {
+      const root = document.getElementById("route-" + r), own = root.querySelector(sel), canvas = root.getBoundingClientRect();
+      const box = (n) => { const q = n.getBoundingClientRect(); return { id: n.id || n.getAttribute("class"), left: q.left, top: q.top, right: q.right, bottom: q.bottom, width: q.width }; };
+      const seen = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== "hidden";
+      const all = root.querySelectorAll(".fl, .export-btn, .side-panel, .front-door, .lb-fl, .lb-topright, .sv-left, .sv-right, .sv-float");
+      return { pill: box(own), canvas: box(root), set: own.getAttribute("style") || "", short: own.hasAttribute("data-compact"), others: [...all].filter((n) => n !== own && !own.contains(n) && seen(n)).map(box) };
+    }, [id, pill]);
+    const clear = async (id, pill, at) => {
+      await frames(page); await frames(page); await frames(page);
+      const m = await look(id, pill), p = m.pill;
+      const hit = m.others.filter((f) => p.left < f.right && p.right > f.left && p.top < f.bottom && p.bottom > f.top).map((f) => f.id);
+      assert.deepEqual(hit, [], `${at}: the pill ${JSON.stringify(p)} lies over ${JSON.stringify(m.others.filter((f) => hit.includes(f.id)))}`);
+      assert.ok(p.left >= m.canvas.left && p.right <= m.canvas.right && p.top >= m.canvas.top, `${at}: the pill is inside the canvas`);
+      return m;
+    };
+    await fresh(page, { width: 1920, height: 1080 });
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      const size = `${width}x${height}`;
+      await openCard(page, "scene-builder", ".front-door");
+      await clear("scene-builder", "#steps", `scene-builder with its start card at ${size}`);
+      const card = await page.locator("#front-door").boundingBox();
+      if (width <= 760) assert.ok(card.width >= 320, `${size}: the start card is ${card.width} wide`);
+      await page.screenshot({ path: path.join(OUT, `frame-pill-start-${width}.png`) });
+      await page.locator("#door-skip").click();
+      const m = await clear("scene-builder", "#steps", `scene-builder at ${size}`);
+      if (width >= 1211) { assert.equal(m.set, "", `${size}: with room nothing is set on the pill`); assert.equal(m.short, false); assert.ok(Math.abs(m.pill.left + m.pill.right - m.canvas.left - m.canvas.right) <= 2, `${size}: centred`); }
+      assert.equal(await shown(page, "#undo"), true, `${size}: the tools are back once the card is closed`);
+      await page.screenshot({ path: path.join(OUT, `frame-pill-scene-${width}.png`) });
+      await page.locator('#steps .step[data-step="shoot"]').click();
+      await clear("scene-builder", "#steps", `scene-builder with a section open at ${size}`);
+      assert.equal(await page.locator('#steps .step[data-step="shoot"]').innerText().then((t) => /Shoot/.test(t)), true, `${size}: the current step keeps its words`);
+      await page.locator('#steps .step[data-step="film"]').click();
+      await page.locator("#side-close").click();
+      for (const [id, pill] of [["layout-builder", ".lb-pill"], ["splat-viewer", ".sv-pill"]]) {
+        await page.evaluate((r) => { location.hash = "#/" + r; }, id);
+        await page.waitForFunction((r) => document.documentElement.dataset.route === r, id);
+        await page.locator(`#route-${id} ${pill}`).waitFor({ state: "visible" });
+        const got = await clear(id, pill, `${id} at ${size}`);
+        if (width >= 1366) assert.equal(got.set, "", `${id} at ${size}: with room nothing is set on the pill`);
+      }
+      await page.evaluate(() => { location.hash = "#/layout-builder"; });
+      await page.locator("#lb-step-picture").click();
+      await clear("layout-builder", ".lb-pill", `layout-builder, Picture step, at ${size}`);
+      await clear("layout-builder", ".lb-picbar", `layout-builder, the picture bar, at ${size}`);
+      await page.locator("#lb-step-layout").click();
+    }
+  } },
   { name: "every route opens from the sidebar and the breadcrumb names it", async run({ page, assert }) {
     await fresh(page, { width: 1536, height: 864 });
     assert.equal(await route(page), "scene-builder", "the default route");
