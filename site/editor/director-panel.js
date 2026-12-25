@@ -80,7 +80,7 @@ export function mountDirectorPanel({ app, nlCtl }) {
   // a new sentence in the words box drops an unanswered question (before the words box handles it)
   document.getElementById('nl-form').addEventListener('submit', close, true);
 
-  const context = () => ({ last, selected: app.selectedItem()?.id ?? null });
+  const context = () => ({ last, selected: app.selectedItem()?.id ?? null, centre: app.viewCentre?.() ?? null });
   function finish(sentence, intents, r, panel) {
     if (r.ask) { showQuestion({ sentence, intents, ask: r.ask, panel }); emit({ phase: 'idle', message: 'The director has one question.', applied: 0 }); return { ok: false, asked: true }; }
     if (!r.ok) { emit({ phase: 'error', message: r.message, applied: 0 }); return { ok: false }; }

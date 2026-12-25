@@ -37,7 +37,7 @@ test('every route exists, every page has an entry, and every op named exists', (
 test('every control named in the book is in the page markup or made by an editor file', () => {
   const dir = new URL('../site/', import.meta.url);
   const html = readFileSync(new URL('index.html', dir), 'utf8');
-  const js = ['weather-view', 'panels', 'area-panel', 'cities-box', 'interiors-panel', 'captured-panel', 'bible-panel', 'glbimport-panel', 'picture-panel', 'shoot-panel', 'actions-panel', 'director-panel', 'camrig-panel', 'multicam-panel', 'phonecam-panel', 'live-panel', 'film-panel', 'sound-panel', 'filmsound-panel', 'share-panel', 'recorder', 'settings-panel', 'talk-panel', 'page-film-editor']
+  const js = ['weather-view', 'panels', 'area-panel', 'cities-box', 'interiors-panel', 'captured-panel', 'bible-panel', 'glbimport-panel', 'effects-panel', 'picture-panel', 'shoot-panel', 'actions-panel', 'director-panel', 'camrig-panel', 'multicam-panel', 'phonecam-panel', 'live-panel', 'film-panel', 'sound-panel', 'filmsound-panel', 'share-panel', 'recorder', 'settings-panel', 'talk-panel', 'page-film-editor']
     .map((f) => readFileSync(new URL(`editor/${f}.js`, dir), 'utf8')).join('\n');
   for (const t of TOOLS_BOOK) if (t.where.control) assert.ok(html.includes(`id="${t.where.control}"`) || js.includes(`'${t.where.control}'`), `${t.id}: no control #${t.where.control}`);
 });
@@ -67,6 +67,7 @@ const REACH = [
   ['furnish a room', 'interiors'],
   ['add my scan to the world', 'captured'],
   ['open the story bible', 'story-bible'],
+  ['add fire', 'effects'], ['make an explosion', 'effects'], ['add a campfire', 'effects'], ['open effects', 'effects'], ['smoke', 'effects'],
   ['bring in a model', 'glb-import'], ['import my glb', 'glb-import'],
   ['start from a picture', 'start-picture'], ['build from a photo', 'start-picture'],
   ['show the cast', 'cast'], ['draw a walking route', 'cast'],

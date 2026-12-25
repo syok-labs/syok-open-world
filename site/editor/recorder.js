@@ -59,6 +59,7 @@ export function mountRecorder({ app, scene }) {
     if (depth) { scene.background = new THREE.Color(0x000000); scene.fog = null; scene.overrideMaterial = depthMaterial(depth.near, depth.far); }
     return {
       canvas,
+      ready: () => scene.userData.prepareEffects?.(renderer), // sample effects must be loaded before the first frame
       draw(s, shootCam) {
         scene.userData.setCastTime?.(s.t); // the Shoot panel puts the cast where its routes say at this frame's time
         cam.fov = s.vfov; cam.near = shootCam.near; cam.far = shootCam.far; cam.updateProjectionMatrix();
@@ -71,6 +72,7 @@ export function mountRecorder({ app, scene }) {
         scene.background = saved.bg; scene.overrideMaterial = saved.override; scene.fog = saved.fog;
         for (const o of hidden) o.visible = true;
         scene.userData.recording = false; scene.userData.restoreCast?.();
+        scene.userData.releaseEffects?.(renderer);
         renderer.dispose();
       }
     };
@@ -90,6 +92,7 @@ export function mountRecorder({ app, scene }) {
   async function encodePass(mb, codec, label, shoot, states, size, depth) {
     const drawer = makeDrawer(size.width, size.height, !depth, depth);
     try {
+      await drawer.ready();
       const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() });
       const source = new mb.CanvasSource(drawer.canvas, { codec, quality: mb.QUALITY_HIGH });
       output.addVideoTrack(source, { frameRate: shoot.fps });
@@ -119,6 +122,7 @@ export function mountRecorder({ app, scene }) {
       if (want === 'ends') {
         const drawer = makeDrawer(size.width, size.height, true, null);
         try {
+          await drawer.ready();
           drawer.draw(states[0], camera); const first = drawer.canvas.toDataURL('image/png');
           drawer.draw(states[states.length - 1], camera); const last = drawer.canvas.toDataURL('image/png');
           say('Drew the first and last frame of this shot.');
@@ -173,6 +177,7 @@ export function mountRecorder({ app, scene }) {
       const drawer = makeDrawer(size.width, size.height, true, null);
       const files = [];
       try {
+        await drawer.ready();
         for (const f of states) {
           drawer.draw(f, shoot.cameras.find((c) => c.id === f.camera));
           const blob = await new Promise((res, rej) => drawer.canvas.toBlob((b) => (b ? res(b) : rej(new Error('could not make a PNG'))), 'image/png'));
