@@ -173,7 +173,7 @@ export function mountFilmPanel({ app, say }) {
     checksNote, checksList, overrideBox, clipBox,
     el('div', { className: 'bar' }, make, approve, retake, drop, send), missing, takesList, sendBox, out);
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Film: shots to finished video' }),
-    el('p', { className: 'note', textContent: 'One shot per camera. Make draft only builds the package that would be sent. Sending is built for the Alibaba route only, needs your confirmation first, and is limited to 2 sends per session.' }),
+    el('p', { className: 'note', textContent: 'One shot per camera, or one per cut once there is a cut list. Make draft only builds the package that would be sent. Sending is built for the Alibaba route only, needs your confirmation first, and is limited to 2 sends per session.' }),
     list, detail, sizes, upBox, status));
 
   const cur = () => shots.find((s) => s.id === selected) ?? null;
@@ -196,7 +196,7 @@ export function mountFilmPanel({ app, say }) {
     persist();
     root.dataset.shots = String(shots.length);
     root.dataset.clipName = clip && typeof clip.name === 'string' && clip.name ? clip.name : (lastClip && typeof lastClip.name === 'string' ? lastClip.name : '');   // the clip file the owner chose, else the one the recorder just made: the Edit export names it in the files
-    root.dataset.dropped = JSON.stringify(shots.filter((x) => x.status === 'dropped').map((x) => x.cameraId));
+    root.dataset.dropped = JSON.stringify(shots.filter((x) => x.status === 'dropped').map((x) => x.dropKey ?? x.cameraId));
     document.dispatchEvent(new CustomEvent('syok-film-changed'));
     const s = cur();
     detail.hidden = !s; upBox.hidden = !s;

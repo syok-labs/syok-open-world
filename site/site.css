@@ -424,9 +424,50 @@ html[data-gate="open"]{overflow:hidden}
 /* seam P1 end */
 
 /* seam P2 begin: styles of the director package only */
+#director-form label{flex:1 1 100%}
+#director-input{flex:1 1 9rem;min-width:0}
+#director-examples{gap:6px}
+#director-examples .director-example{font-size:12px;padding:4px 10px;text-align:left}
+.director-q{font-weight:600;margin:6px 0}
+#director-choices{flex-wrap:wrap;gap:8px}
+#director-status:empty{display:none}
+#nl-clarify-skip[hidden]{display:none}
 /* seam P2 end */
 
 /* seam P3 begin: styles of the multicam package only */
+#multicam-view{position:absolute;inset:0;z-index:30;overflow:auto;padding:12px 16px 24px;background:var(--bg)}
+#multicam-view[hidden]{display:none}
+#multicam-view .mc-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#multicam-view h2{margin:0 8px 0 0;font:500 21px var(--font-head)}
+#multicam-view h3{margin:14px 0 6px;font-size:14px}
+#multicam-view #multicam-scrub{flex:1 1 140px;min-width:100px;height:6px;padding:0;border:0;border-radius:3px;background:var(--line);appearance:none;-webkit-appearance:none}
+#multicam-scrub::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border:0;border-radius:50%;background:var(--accent)}
+#multicam-scrub::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:var(--accent)}
+#multicam-view #multicam-time{margin:0;min-width:56px}
+#multicam-view .primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+#multicam-view .primary:hover:not(:disabled){background:var(--accent-text)}
+#multicam-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:1040px}
+#multicam-grid .mc-tile{display:block;padding:0;overflow:hidden;text-align:left;border-radius:12px}
+#multicam-grid .mc-tile[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent)}
+#multicam-grid canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;background:var(--tile-2)}
+#multicam-grid .mc-label{display:flex;align-items:center;gap:6px;padding:5px 8px;font-size:12px;min-width:0}
+#multicam-grid .mc-key{flex:none;min-width:18px;border:1px solid var(--line-2);border-radius:5px;text-align:center;font-family:var(--font-mono)}
+#multicam-grid .mc-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#multicam-grid .mc-lens{flex:none;color:var(--muted)}
+#multicam-grid .mc-live{display:none;flex:none;padding:1px 6px;border-radius:6px;background:var(--accent-soft);color:var(--accent-text);font-weight:600}
+#multicam-grid .mc-tile[aria-pressed="true"] .mc-live{display:inline}
+#multicam-strip{position:relative;max-width:1040px}
+#multicam-track{display:flex;height:32px;border-radius:8px;overflow:hidden;background:var(--tile-2)}
+#multicam-track button{flex:none;min-width:0;padding:0;border:0;border-right:2px solid var(--surface);border-radius:0;background:var(--accent-soft)}
+#multicam-track button[data-tone="1"]{background:var(--ok-bg)}
+#multicam-track button[data-tone="2"]{background:var(--warn-bg)}
+#multicam-track button[aria-current="true"]{box-shadow:inset 0 0 0 2px var(--accent)}
+#multicam-head{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--fg);pointer-events:none}
+#multicam-cuts{margin:8px 0 0;padding:0;list-style:none;max-width:1040px}
+#multicam-cuts li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 6px}
+#multicam-cuts input{width:84px}
+#multicam-cuts .note{margin:0;flex:1 1 160px}
+@media (max-width:640px){#multicam-view{padding:10px 10px 24px}#multicam-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#multicam-grid .mc-live{display:none!important}}
 /* seam P3 end */
 
 /* seam P4 begin: styles of the camera feel package only */

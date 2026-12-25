@@ -1,12 +1,127 @@
-// Scene Builder package P2: the director stage of the words box.
-// Seam stub: it marks its box as mounted and draws nothing.
-import { wants } from './src/director.mjs';
+// Scene Builder package P2: the director stage of the words box, and its own small box in the Shoot group.
+// A sentence about movement or shots goes to the director (./src/director.mjs); every other sentence goes to the words box unchanged.
+// Common requests are read on this device with no model. The rest use the same model route as the words box (the page bridge).
+// Every change is one apply, so one Undo takes it back. When a name or place is not clear it asks one short question.
+import { wants, parseIntents, compileIntents, answer, askModel, people, places } from './src/director.mjs';
+import { applyOperations } from './src/ops.mjs';
+import { createBridgeComplete } from './src/nl-bridge.mjs';
+
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const NO_MODEL = ' Without signing in I can still do: "give me three shots", "reverse shot of camera 1", "NAME walks to the PLACE" and "follow NAME".';
 
 // mountDirectorPanel({ app, say, nlCtl }): mounts into #director-panel and returns the words controller the page uses.
-// A later version wraps submit() so that sentences wants() accepts go to the director; it keeps subscribe, listen and voiceSupported.
-export function mountDirectorPanel({ nlCtl }) {
+export function mountDirectorPanel({ app, nlCtl }) {
   const root = document.getElementById('director-panel');
-  if (root) root.dataset.mounted = 'true';
-  void wants;
-  return nlCtl;
+  const complete = createBridgeComplete(window.SyokOpenWorldBridge);
+  const listeners = new Set();
+  let busy = false, last = null, pending = null;
+
+  // ---- the box in the Shoot group ----
+  const input = el('input', { id: 'director-input', type: 'text', maxLength: 500, placeholder: 'e.g. three shots' });
+  const go = el('button', { id: 'director-go', type: 'submit' }, 'Direct');
+  const status = el('p', { id: 'director-status', className: 'note' });
+  status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+  const examples = el('div', { id: 'director-examples', className: 'bar' });
+  const question = el('p', { id: 'director-question', className: 'director-q' });
+  const choices = el('div', { id: 'director-choices', className: 'bar' });
+  const ask = el('div', { id: 'director-ask', hidden: true }, question, choices);
+  ask.setAttribute('role', 'group'); ask.setAttribute('aria-label', 'A question from the director');
+  const form = el('form', { id: 'director-form', className: 'bar', autocomplete: 'off' }, el('label', { htmlFor: 'director-input' }, 'Say who moves or what to film'), input, go);
+  if (root) {
+    root.append(el('fieldset', { className: 'panel' }, el('legend', {}, 'Director'),
+      el('p', { className: 'note' }, 'Say it in your own words here or in the box under the view. One Undo takes back each answer.'),
+      form, examples, ask, status));
+    root.dataset.mounted = 'true';
+  }
+  // example sentences made from who and what is in the scene; pressing one only fills the box
+  const drawExamples = () => {
+    const world = app.nlStore().getWorld();
+    const who = people(world)[0], place = places(world).find((p) => p.layer === 'build' && !/road/.test(p.label));
+    const list = ['Give me three shots', ...(who && place ? [`${who.name || who.id} walks to the ${place.label}`] : []), ...(who ? [`Follow ${who.name || who.id} with a medium shot`] : []), ...(world.layers.shoot.items.length ? ['Reverse shot of camera 1'] : [])];
+    examples.textContent = '';
+    for (const text of list) { const b = el('button', { type: 'button', className: 'director-example' }, text); b.addEventListener('click', () => { input.value = text; input.focus(); }); examples.append(b); }
+  };
+  app.subscribe(drawExamples); drawExamples();
+
+  // ---- state shown under both boxes ----
+  const emit = (st) => { status.textContent = st.message; status.dataset.state = st.phase; go.disabled = input.disabled = st.phase === 'working'; for (const f of listeners) f({ ...st }); };
+
+  // ---- the one short question, shown by the words box (the same place as its own quick question) and in this box ----
+  const bar = document.getElementById('nl-clarify'), barText = document.getElementById('nl-clarify-question'), barList = document.getElementById('nl-clarify-choices'), barSkip = document.getElementById('nl-clarify-skip');
+  const close = () => {
+    if (!pending) return;
+    const panel = pending.panel;
+    pending = null; ask.hidden = true; choices.textContent = '';
+    if (panel) return;   // the words box's own question, if one is up, is not ours to close
+    bar.hidden = true; barList.textContent = ''; bar.dataset.rule = ''; barSkip.hidden = false;
+  };
+  const showQuestion = (p) => {
+    pending = p;
+    const buttons = () => [...p.ask.choices.map((c, i) => ({ text: c.label, d: String(i) })), { text: 'Build it as a normal change instead', d: 'build' }].map((c) => {
+      const b = el('button', { type: 'button' }, c.text); b.dataset.d = c.d; return b;
+    });
+    question.textContent = p.ask.question;
+    choices.textContent = ''; choices.append(...buttons()); ask.hidden = false;
+    // asked from this box: the question stays here. Asked from the words box: it is shown there too.
+    if (p.panel) return void ask.scrollIntoView({ block: 'nearest' });
+    barText.textContent = p.ask.question;
+    barList.textContent = ''; barList.append(...buttons()); barSkip.hidden = true; bar.dataset.rule = 'director'; bar.hidden = false;
+  };
+  const picked = (e) => {
+    const d = e.target.closest('button[data-d]')?.dataset.d;
+    if (d === undefined || !pending) return;
+    const p = pending; close();
+    if (d === 'build') return void nlCtl.submit(p.sentence);
+    const intents = answer(p.intents, p.ask, p.ask.choices[Number(d)].value);
+    if (!intents) return void emit({ phase: 'idle', message: 'Left as it was.', applied: 0 });
+    finish(p.sentence, intents, compileIntents(app.nlStore().getWorld(), intents, context()), p.panel);
+  };
+  choices.addEventListener('click', picked); barList.addEventListener('click', picked);
+  // a new sentence in the words box drops an unanswered question (before the words box handles it)
+  document.getElementById('nl-form').addEventListener('submit', close, true);
+
+  const context = () => ({ last, selected: app.selectedItem()?.id ?? null });
+  function finish(sentence, intents, r, panel) {
+    if (r.ask) { showQuestion({ sentence, intents, ask: r.ask, panel }); emit({ phase: 'idle', message: 'The director has one question.', applied: 0 }); return { ok: false, asked: true }; }
+    if (!r.ok) { emit({ phase: 'error', message: r.message, applied: 0 }); return { ok: false }; }
+    try {
+      const store = app.nlStore();
+      if (r.internal) { const done = app.restoreWorld(applyOperations(store.getWorld(), r.ops, { internal: true })); if (!done.ok) throw new Error(done.message); } else store.apply(r.ops);
+    } catch (e) { emit({ phase: 'error', message: `The director could not make that change: ${e.message}`, applied: 0 }); return { ok: false }; }
+    last = r.last ?? last;
+    input.value = '';
+    emit({ phase: 'done', message: `${r.message} Undo reverses it.`, applied: r.ops.length });
+    return { ok: true, applied: r.ops.length };
+  }
+  async function direct(sentence, panel = false) {
+    if (busy) return { ok: false, ignored: true };
+    close();
+    const text = typeof sentence === 'string' ? sentence.trim() : '';
+    if (!text) { emit({ phase: 'error', message: 'Please type or say who moves or what to film.', applied: 0 }); return { ok: false }; }
+    const world = app.nlStore().getWorld();
+    const local = parseIntents(text, world);
+    if (local) return finish(text, local, compileIntents(world, local, context()), panel);
+    busy = true;
+    emit({ phase: 'working', message: 'The director is working on it…', applied: 0 });
+    try {
+      const r = await askModel(text, world, complete, context());
+      if (!r.ok && !r.ask && /sign in|paid Syok|connection is not available/.test(r.message)) r.message += NO_MODEL;
+      // the world may have changed while the model was thinking: compile the same intents against the world as it is now
+      return finish(text, r.intents, r.intents ? compileIntents(app.nlStore().getWorld(), r.intents, context()) : r, panel);
+    } finally { busy = false; }
+  }
+  form.addEventListener('submit', (e) => { e.preventDefault(); direct(input.value, true); });
+
+  return {
+    voiceSupported: nlCtl.voiceSupported,
+    state: () => nlCtl.state(),
+    subscribe(f) { listeners.add(f); const off = nlCtl.subscribe(f); return () => { listeners.delete(f); off(); }; },
+    listen() { close(); return nlCtl.listen(); },
+    // true for a sentence the director takes, so the words box does not ask its own question about it first
+    handles: (sentence) => wants(typeof sentence === 'string' ? sentence.trim() : '', app.nlStore().getWorld()),
+    submit(sentence) {
+      close();
+      return this.handles(sentence) ? direct(sentence) : nlCtl.submit(sentence);
+    },
+  };
 }

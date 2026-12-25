@@ -5,6 +5,7 @@
 // here a cue's times are LOCAL (seconds from the start of its shot), so a shot that moves in the cut list can be re-timed by the owner.
 import { validateSoundItem, estimateSpeechSeconds, MOODS, AMBIENCES, MAX_LINE_CHARS, MAX_CUES } from './soundplan.mjs';
 import { CAST_KINDS } from './cast.mjs';
+import { shotSegments } from './multicam.mjs';
 
 export const TYPES = Object.freeze(['dialogue', 'music', 'ambience']);
 const KIND = Object.freeze({ dialogue: 'sound_dialogue', music: 'sound_music', ambience: 'sound_ambience' });
@@ -13,15 +14,9 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const r2 = (x) => Math.round(x * 100) / 100;
 const EPS = 1e-6;
 
-// One shot per camera of the shoot, the same rule as the Film panel (first cut start to last cut end; no cuts = the whole clip).
+// The same shots as the Film panel (shotSegments in multicam.mjs): one per cut, or with no cut list one per camera for the whole clip.
 export function shotsOf(world) {
-  const layer = world?.layers?.shoot; if (!layer) return [];
-  const total = isNum(layer.duration) ? layer.duration : 10, cuts = Array.isArray(layer.cuts) ? layer.cuts : [];
-  return (layer.items ?? []).filter((i) => i && i.kind === 'camera').map((c) => {
-    const mine = cuts.filter((k) => k && k.camera === c.id && isNum(k.start) && isNum(k.end));
-    const start = mine.length ? Math.min(...mine.map((k) => k.start)) : 0, end = mine.length ? Math.max(...mine.map((k) => k.end)) : total;
-    return { id: `shot-${c.id}`, cameraId: c.id, name: c.name ?? c.id, start: r2(start), end: r2(end), length: r2(end - start) };
-  });
+  return shotSegments(world).map((s) => ({ id: s.id, cameraId: s.cameraId, name: s.name, start: r2(s.start), end: r2(s.end), length: r2(s.end - s.start) }));
 }
 
 const soundItems = (world) => (world?.layers?.events?.items ?? []).filter((it) => it && typeof it.kind === 'string' && TYPE_OF[it.kind]);
