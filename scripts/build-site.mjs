@@ -40,6 +40,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'sway.mjs', 'swaywords.mjs',
   // effects picker
   'effects.mjs', 'dig.mjs', 'effects-particles.mjs',
+  // real trees: the three extra kinds, their sentences, their shapes and how they are drawn
+  'kinds-trees.mjs', 'treewords.mjs', 'treeshapes.mjs', 'treesurfaces.mjs',
 
   // plan item 9: talk to build
   'talk.mjs',
