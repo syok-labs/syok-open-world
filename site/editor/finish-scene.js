@@ -10,7 +10,7 @@ const DOME_VERTEX = `varying vec3 vDir;
 void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 // Colours arrive and leave in linear light. The clouds are value noise on the direction looked at: no time, so they hold still.
 const DOME_FRAGMENT = `uniform vec3 uHorizon, uZenith, uGround, uSunDir, uSunColour, uCloud;
-uniform float uSun, uCover, uShift;
+uniform float uSun, uCover, uShift, uLow;
 varying vec3 vDir;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -20,6 +20,8 @@ void main() {
   float up = max(d.y, 0.0);
   vec3 colour = mix(uHorizon, uZenith, pow(up, 0.55));
   float toSun = max(dot(d, uSunDir), 0.0);
+  float side = max(dot(normalize(d.xz + 1e-5), normalize(uSunDir.xz + 1e-5)), 0.0);   // toward the sun's side of the sky
+  colour = mix(colour, vec3(1.0, 0.27, 0.06), uLow * (0.25 + 0.65 * side * side) * pow(1.0 - min(up * 2.4, 1.0), 2.0));
   colour += uSunColour * uSun * (pow(toSun, 8.0) * 0.12 + pow(toSun, 160.0) * 0.5 + smoothstep(0.99925, 0.99965, toSun) * 9.0);
   if (d.y > 0.0 && uCover > 0.0) {
     vec2 p = d.xz / (d.y + 0.18) * 1.6 + uShift;
@@ -36,22 +38,24 @@ export function skyColours(THREE, sky) {
   const lin = (c) => new THREE.Color().setRGB(clamp(c[0], 0, 1), clamp(c[1], 0, 1), clamp(c[2], 0, 1), THREE.SRGBColorSpace).toArray();
   const base = sky.background ?? [0.42, 0.62, 0.92], day = clamp((sky.elevationDeg + 6) / 24, 0, 1);
   const bright = clamp((base[0] + base[1] + base[2]) / 1.96, 0.03, 1);
-  const horizon = mix(base, [bright, bright, bright], 0.38);                                  // paler where the sky meets the land
-  const zenith = [base[0] * 0.62, base[1] * 0.74, base[2] * 0.96];
+  const low = clamp(1 - Math.abs(sky.elevationDeg) / 22, 0, 1);                                // how much of a sunrise or sunset this is
+  const night = 1 - clamp((sky.elevationDeg + 10) / 16, 0, 1);
+  const horizon = mix(mix(base, [bright, bright, bright], 0.38 * day * (1 - low)), [0.07, 0.1, 0.18], night); // paler where the sky meets the land
+  const zenith = mix([base[0] * 0.62, base[1] * 0.74, base[2] * 0.96], [0.025, 0.04, 0.11], night);
   const cover = { clear: 0.42, overcast: 0.82, rain: 0.9, snow: 0.86, fog: 0 }[sky.weather] ?? 0.4;
   const snowy = sky.weather === 'snow' ? clamp(sky.amount ?? 1, 0, 1) : 0;
-  const land = mix([0.40, 0.46, 0.30], [0.86, 0.88, 0.92], snowy).map((v) => v * (0.12 + 0.88 * bright));
+  const land = mix([0.40, 0.46, 0.30], [0.86, 0.88, 0.92], snowy).map((v) => v * (0.3 + 0.7 * bright));
   const cloud = mix([0.34, 0.36, 0.44], [0.97, 0.97, 0.98], day).map((v) => v * (sky.weather === 'clear' ? 1 : 0.55 + 0.3 * bright) * (0.1 + 0.9 * bright));
   const clearSky = sky.weather === 'clear' ? 1 : Math.max(0, 1 - (sky.amount ?? 1) * 1.2);
   return {
     horizon: lin(horizon), zenith: lin(zenith), land: lin(land), cloud: lin(cloud), sunColour: lin(sky.sunColor ?? [1, 0.97, 0.9]),
-    sun: sky.elevationDeg > -2 ? clearSky : 0, cover, shift: Math.floor(sky.hour ?? 12) * 3.7,
+    sun: sky.elevationDeg > -2 ? clearSky : 0, low: low * clearSky, cover, shift: Math.floor(sky.hour ?? 12) * 3.7,
   };
 }
 
 export function createSceneLook(THREE, renderer) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({
-    uniforms: { uHorizon: { value: new THREE.Vector3() }, uZenith: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColour: { value: new THREE.Vector3() }, uCloud: { value: new THREE.Vector3() }, uSun: { value: 1 }, uCover: { value: 0.4 }, uShift: { value: 0 } },
+    uniforms: { uHorizon: { value: new THREE.Vector3() }, uZenith: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColour: { value: new THREE.Vector3() }, uCloud: { value: new THREE.Vector3() }, uSun: { value: 1 }, uCover: { value: 0.4 }, uShift: { value: 0 }, uLow: { value: 0 } },
     vertexShader: DOME_VERTEX, fragmentShader: DOME_FRAGMENT, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
   }));
   dome.renderOrder = -1000; dome.frustumCulled = false; dome.raycast = () => {}; dome.userData.finishOnly = true; dome.name = 'finish-sky';
@@ -63,6 +67,9 @@ export function createSceneLook(THREE, renderer) {
   const envScene = new THREE.Scene(), envDome = new THREE.Mesh(dome.geometry, dome.material);
   envDome.frustumCulled = false; envScene.add(envDome);
   function environment(colours) {
+    // greyer than the sky that is seen: pure sky blue would paint every shaded wall blue
+    const soft = (c) => { const g = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15; return mix(c, [g * 1.06, g, g * 0.96], 0.55); };
+    colours = { ...colours, horizon: soft(colours.horizon), zenith: soft(colours.zenith), cloud: soft(colours.cloud), land: colours.land.map((v) => v * 1.5) }; // light thrown back up from the ground
     const key = JSON.stringify([colours.horizon, colours.zenith, colours.land, colours.cover].map((v) => (Array.isArray(v) ? v.map((x) => Math.round(x * 200)) : v)));
     if (key === envKey && envTarget) return envTarget.texture;
     envKey = key;
@@ -76,7 +83,7 @@ export function createSceneLook(THREE, renderer) {
   function setDome(c, sunDir, disc) {
     const u = dome.material.uniforms;
     u.uHorizon.value.fromArray(c.horizon); u.uZenith.value.fromArray(c.zenith); u.uGround.value.fromArray(c.land); u.uCloud.value.fromArray(c.cloud); u.uSunColour.value.fromArray(c.sunColour);
-    u.uCover.value = c.cover; u.uShift.value = c.shift; u.uSun.value = disc ? c.sun : 0;
+    u.uCover.value = c.cover; u.uShift.value = c.shift; u.uLow.value = c.low; u.uSun.value = disc ? c.sun : 0;
     if (sunDir) u.uSunDir.value.fromArray(sunDir).normalize();
   }
 
@@ -128,7 +135,7 @@ export function createSceneLook(THREE, renderer) {
     const s = sun.shadow, cam = s.camera;
     if (s.mapSize.x !== mapSize) { s.mapSize.set(mapSize, mapSize); s.map?.dispose(); s.map = null; }
     cam.left = -r; cam.right = r; cam.top = r; cam.bottom = -r; cam.near = 1; cam.far = r * 4 + 80; cam.updateProjectionMatrix();
-    s.bias = -0.0002; s.normalBias = Math.max(0.02, texel * 1.5); s.radius = 2.5;
+    s.bias = -0.0002; s.normalBias = Math.max(0.02, texel * 1.5); s.radius = 4; s.intensity = 0.85;
   }
 
   // Meshes other modules add (imported models, carved rock) cast and catch shadows too.
@@ -164,11 +171,11 @@ export function createSceneLook(THREE, renderer) {
     }
     scene.background = null;
     scene.environment = env;
-    scene.environmentIntensity = night ? 0.9 : 0.75;
+    scene.environmentIntensity = night ? 2.2 : 0.85;
     scene.fog = new THREE.FogExp2(new THREE.Color().fromArray(colours.horizon), Math.max(sky.fogDensity ?? 0, 0) + 0.0022);
-    if (hemi) hemi.intensity = saved.hemi * 0.3;   // the sky light above does most of its work
+    if (hemi) hemi.intensity = saved.hemi * 0.5;   // the sky light above does much of its work
     if (sun) {
-      if (moon) { sun.color.setRGB(...moon.colour); sun.intensity = moon.intensity; } else sun.intensity = saved.sun.intensity * 1.05;
+      if (moon) { sun.color.setRGB(...moon.colour); sun.intensity = moon.intensity; } else sun.intensity = saved.sun.intensity * 1.15;
       sun.castShadow = sun.intensity > 0.05;
       fitShadow(sun, camera, direction, level === 'best' ? 4096 : 2048);
     }

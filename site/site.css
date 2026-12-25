@@ -616,3 +616,7 @@ html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wra
 .play-pad{display:grid;grid-template-columns:repeat(4,56px);gap:8px}
 .play-pad button{width:56px;height:48px;font-size:22px;touch-action:none;user-select:none}
 
+
+/* The Look box (site/editor/panels.js): three equal choices, the one in use marked */
+#look-styles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}
+#look-styles button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);outline:1px solid var(--accent)}

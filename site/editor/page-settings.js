@@ -1,6 +1,7 @@
 /* Settings page: a left list and one section at a time (#/settings/<section>). Advanced settings holds the existing panel that editor.js mounts
    (moved here with every id kept). Nothing on this page asks for, shows or holds a key. The only call it can make is the account's own /v1/me
    through the page bridge, to show who is signed in. */
+import { QUALITIES, QUALITY_KEY } from './src/finish.mjs';
 import { SETTINGS_GROUPS, SETTINGS_SECTIONS, sectionLabel, subRoute, usageRows, dateText } from './src/workspace.mjs';
 import { TEMPLATE_NAMES, buildTemplate } from './src/templates.mjs';
 import { ACTIVITY_KEY, parseLog } from './src/activity.mjs';
@@ -30,6 +31,15 @@ export function mountPage({ root, frame }) {
   let asked = false;
   const motionRow = row('Reduce motion', 'Keeps animations still. Saved in this browser.', motionSeg);
   motionRow.prepend(square(ICONS.pulse));
+  // how much of the Look is drawn: a choice of this browser, never saved in a world (finish.js reads it)
+  const quality = el('select', { id: 'set-picture-quality', tip: 'Choose how much this computer draws for shadows and glow.' },
+    ...[['auto', 'Auto'], ['low', 'Low'], ['high', 'High']].map(([value, textContent]) => el('option', { value, textContent })));
+  try { const q = window.localStorage.getItem(QUALITY_KEY); quality.value = QUALITIES.includes(q) ? q : 'auto'; } catch (e) { quality.value = 'auto'; }
+  quality.addEventListener('change', () => {
+    try { window.localStorage.setItem(QUALITY_KEY, quality.value); } catch (e) { /* no storage: the choice cannot be kept */ }
+    document.dispatchEvent(new CustomEvent('syok:picture-quality'));
+  });
+  const qualityRow = row('Picture quality', 'Auto suits most computers. Saved in this browser.', quality);
   redraw.profile = () => {
     const on = signed();
     if (!asked || !on) { who.textContent = on ? 'Signed in to Syok' : 'Not signed in'; mail.textContent = on ? '' : 'Sign in to use words, voice and film sending.'; }
@@ -50,7 +60,7 @@ export function mountPage({ root, frame }) {
     card(el('div', { className: 'ws-row' }, el('span', { className: 'ws-avatar' }), el('div', {}, who, mail), el('span', { className: 'ws-space' }), side),
       el('div', { className: 'ws-row' }, square(NAV_ICONS.security), el('div', {}, el('b', { textContent: 'Sign in' }), how), el('span', { className: 'ws-space' }), badge)),
     el('h3', { textContent: 'Display preferences' }), note('Saved in this browser and used on every page.'),
-    card(motionRow));
+    card(motionRow, qualityRow));
 
   /* ---- Security, Members, Billing ---- */
   section('security', note('Signing in, your password and the security of your account are handled by your Syok account. This page has no sign-in of its own and keeps no password or key.'),

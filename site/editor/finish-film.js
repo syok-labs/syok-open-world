@@ -18,7 +18,7 @@ const FILM = {
 void main() {
   vec4 t = texture2D(tDiffuse, vUv);
   float light = dot(t.rgb, vec3(0.2126, 0.7152, 0.0722));
-  vec3 c = t.rgb * mix(vec3(0.90, 0.98, 1.12), vec3(1.07, 1.0, 0.91), smoothstep(0.04, 0.55, light));
+  vec3 c = t.rgb * mix(vec3(0.95, 0.99, 1.06), vec3(1.07, 1.0, 0.92), smoothstep(0.04, 0.55, light));
   c = 0.18 * pow(max(c, 0.0) / 0.18, vec3(1.08));
   vec2 d = vUv - 0.5;
   c *= 1.0 - 0.28 * smoothstep(0.4, 0.75, length(d));

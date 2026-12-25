@@ -238,6 +238,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node finish.mjs
+      - name: Run film look e2e (soft shadows, sky and film colours at a forced level on tiny worlds, plain gives the old picture)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node film-look.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

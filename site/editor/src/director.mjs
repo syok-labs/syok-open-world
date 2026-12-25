@@ -28,6 +28,7 @@ import { parseFall, compileFall } from './falling.mjs';
 import { parseSway, compileSway } from './swaywords.mjs';
 import { effectIntent, effectDef, addEffectOp } from './effects.mjs';
 import { parseGround, compileGround } from './ground.mjs';
+import { parseFinish, finishOf } from './finish.mjs';
 import { digIntent, compileDig, isDigItem, shapesIn } from './dig.mjs';
 import { sampleHeight, TERRAIN_ID, TERRAIN_KIND, validateTerrain } from './terrain.mjs';
 
@@ -291,6 +292,8 @@ function parseClause(raw, world, prev) {
 // The intents of a sentence the director can read with no model, or null when it cannot read all of it.
 export function parseIntents(sentence, world) {
   if (typeof sentence !== 'string' || !sentence.trim() || sentence.length > MAX_TEXT) return null;
+  const lk = parseFinish(sentence);      // the Look: "make it look like a film", "plain look"; drawing only, never asked of the model
+  if (lk) return [{ do: 'look', ...lk }];
   const shape = parseGround(sentence);   // the Ground tool: "make the ground snowy" paints the ground, it is not the weather
   if (shape) return [shape];
   const sky = weatherIntent(sentence);
@@ -831,6 +834,12 @@ export function compileIntents(world, intents, context = {}) {
         notes.push(r.message);
       }
       else if (it.do === 'effect') effect(it);
+      else if (it.do === 'look') {
+        const wear = it.wear ?? (it.wearStep === undefined ? undefined : Math.round(Math.min(1, Math.max(0, finishOf(w).wear + it.wearStep)) * 100) / 100);
+        later([{ op: 'set_finish', ...(it.style ? { style: it.style } : {}), ...(wear === undefined ? {} : { wear }) }], 'Look settings');
+        notes.push(it.style ? `Look: ${it.style}. Undo takes it back.`
+          : `Look: surfaces set to ${wear === 0 ? 'brand new' : it.wearStep > 0 ? 'older' : 'newer'}. It shows on detailed surfaces. Undo takes it back.`);
+      }
       else if (it.do === 'ground') {
         const all = places(w);
         const r = compileGround(w, it, { find: (word) => findPlaces(w, word).hits, all, selected: context.selected, centre: context.centre ? [context.centre.x, context.centre.z] : [0, 0] });

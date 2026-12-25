@@ -220,3 +220,51 @@ test('a drawer for the height grid adds extras on top of the ground', () => bare
 test('seedOf is the same every time', () => {
   assert.equal(seedOf('tree-1'), seedOf('tree-1')); assert.notEqual(seedOf('tree-1'), seedOf('tree-2')); assert.equal(seedOf(''), 2166136261);
 });
+
+// ---- the film pipeline's own numbers and sentences ----
+import { exposureFor, shadowRadiusFor, moonFor, pixelRatioFor, createPace, parseFinish as readLook, SKIP_FRAMES } from '../src/finish.mjs';
+import { parseIntents, compileIntents } from '../src/director.mjs';
+import { pickTool } from '../src/toolpick.mjs';
+import { createWorld as newWorld } from '../src/world.mjs';
+import { applyOperations as applyAll } from '../src/ops.mjs';
+
+test('exposure rises toward night, shadows stay a sensible size, the moon is up and cool', () => {
+  assert.ok(exposureFor(70) < exposureFor(10) && exposureFor(10) < exposureFor(-20));
+  assert.ok(Math.abs(exposureFor(NaN) - 1) < 1e-9);
+  assert.equal(shadowRadiusFor(1), 12); assert.equal(shadowRadiusFor(500), 60); assert.equal(shadowRadiusFor(40), 30);
+  const m = moonFor({ direction: [0, -0.9, 0.4], lightMultiplier: 0.5 });
+  assert.ok(m.direction[1] > 0.4 && m.colour[2] > m.colour[0] && m.intensity === 0.75);
+  assert.ok(Math.abs(Math.hypot(...m.direction) - 1) < 1e-9);
+});
+
+test('good is held to 1.25 pixels per page pixel, best to 2, plain keeps what the view had', () => {
+  assert.equal(pixelRatioFor('good', 2), 1.25); assert.equal(pixelRatioFor('best', 3), 2); assert.equal(pixelRatioFor('plain', 1.5), 1.5); assert.equal(pixelRatioFor('good', 1), 1);
+});
+
+test('Auto steps down after slow seconds, up after a long quick run, and never up again once down', () => {
+  const run = (pace, ms, level, n) => { for (let i = 0; i < n; i++) { const r = pace.sample(ms, level); if (r) return [r, i + 1]; } return null; };
+  const slow = createPace();
+  assert.deepEqual(run(slow, 100, 'best', 200), ['good', SKIP_FRAMES + 30]);          // three seconds of 100 ms frames
+  assert.deepEqual(run(slow, 400, 'good', 200), ['plain', SKIP_FRAMES + 10]);         // never on fewer than ten frames
+  assert.equal(run(slow, 400, 'plain', 200), null);
+  const quick = createPace();
+  assert.deepEqual(run(quick, 16, 'good', 300), ['best', SKIP_FRAMES + 90]);
+  assert.equal(run(quick, 100, 'best', 100)[0], 'good');
+  assert.equal(run(quick, 16, 'good', 600), null);
+  assert.equal(run(createPace(), 5000, 'good', 100), null);                            // a sleeping tab is not a slow computer
+});
+
+test('look sentences are read with no model, change only world.finish, and one Undo step is one op', () => {
+  let w = newWorld('t');
+  const say = (s) => { const r = compileIntents(w, parseIntents(s, w), {}); assert.equal(r.ok, true, `${s}: ${r.message}`); assert.equal(r.ops.length, 1, s); assert.match(r.message, /^Look: /); w = applyAll(w, r.ops, { internal: true }); };
+  const layers = JSON.stringify(w.layers);
+  say('natural look'); assert.deepEqual(w.finish, { style: 'natural' });
+  say('please make everything look older'); assert.deepEqual(w.finish, { style: 'natural', wear: 0.6 });
+  say('make it look newer'); assert.deepEqual(w.finish, { style: 'natural' });
+  say('make it look brand new'); assert.deepEqual(w.finish, { style: 'natural', wear: 0 });
+  say('turn off the film look'); assert.equal(w.finish.style, 'plain');
+  say('make it look like a film'); assert.deepEqual(w.finish, { style: 'film', wear: 0 });
+  assert.equal(JSON.stringify(w.layers), layers);
+  for (const s of ['add a house', 'make the man look older', 'make it look old fashioned', 'make it night']) assert.equal(readLook(s), null, s);
+  assert.equal(pickTool('change the look').tool.id, 'look');
+});
