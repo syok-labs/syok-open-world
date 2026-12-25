@@ -35,7 +35,7 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   // seam P8 end
 
   // effects picker
-  'effects.mjs', 'effects-particles.mjs',
+  'effects.mjs', 'dig.mjs', 'effects-particles.mjs',
 
   // plan item 9: talk to build
   'talk.mjs',

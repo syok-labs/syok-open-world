@@ -8,6 +8,7 @@ import { mountPanels } from './panels.js';
 import { mountWeatherView } from './weather-view.js';
 import { mountEffectsView } from './effects-view.js';
 import { mountEffectsPanel } from './effects-panel.js';
+import { mountDigPanel } from './dig-panel.js';
 import { mountPicturePanel } from './picture-panel.js';
 import { mountAreaPanel } from './area-panel.js';
 import { flyTo } from './src/streetsearch.mjs';
@@ -268,6 +269,8 @@ if (!renderer) {
   // effects: fire, smoke, water and the rest, in the view and in the recording, and the box that places them
   const effectsView = mountEffectsView({ app, scene, invalidate, say });
   mountEffectsPanel({ app, scene, say, player: effectsView.player, renderer });
+  // rock blocks: caves, tunnels and overhangs, carved by hand on the view or by a ready shape
+  mountDigPanel({ app, THREE, scene, camera, renderer, host, say, invalidate, group: () => group });
   scene.userData.beforeRecord = async () => {
     await walking.crowdsReady(app.nlStore().getWorld(), scene.userData.refreshCast); // a moving crowd must be walking person by person first
     await physics.ensure(); physics.pose(group, 0); // loose things have their baked motion and stand where the shot starts

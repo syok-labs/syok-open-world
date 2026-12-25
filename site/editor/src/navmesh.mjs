@@ -68,7 +68,7 @@ function rect(cx, cz, w, d, deg, grow = 0) {
 }
 
 // ---- what is in the way ----
-const kindWords = (it) => (it.kind === 'extrusion' ? 'building' : it.kind === 'model' ? 'model' : String(it.kind).replace(/^animal_/, '').replace(/_/g, ' '));
+const kindWords = (it) => (it.kind === 'extrusion' ? 'building' : it.kind === 'model' ? 'model' : it.kind === 'dig_block' ? 'rock' : String(it.kind).replace(/^animal_/, '').replace(/_/g, ' '));
 // The footprint of what stands on the ground: the kind's parts that begin below head height (as ./director.mjs footprint does).
 function feetOf(it, position, rot) {
   let parts; try { parts = buildKind(it.kind, it.params); } catch { return null; }

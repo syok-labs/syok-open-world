@@ -3,6 +3,7 @@
 // bodies added in world order: the same world gives the same numbers every time.
 import { buildKind } from './kinds.mjs';
 import { levelManifest } from './levelexport.mjs';
+import { digItems, digSurface, toWorld } from './dig.mjs';
 import { TERRAIN_KIND, terrainMesh, sampleHeight, validateTerrain } from './terrain.mjs';
 import { looseItems, motionKey, turnVector, MOTION_RATE, MOTION_VERSION, MAX_LOOSE, MAX_SECONDS } from './motion.mjs';
 
@@ -112,10 +113,22 @@ export function bakeMotion(J, world, seconds) {
     const still = { ...world, layers: { ...world.layers } };
     for (const l of ['ground', 'build']) still.layers[l] = { ...world.layers[l], items: world.layers[l].items.filter((i) => i.loose !== true) };
     const level = levelManifest(still);
+    const rocks = digItems(still);
     for (const c of level.ok ? level.manifest.colliders : []) {
+      if (rocks.some((r) => c.source === `build/${r.id}`)) continue;   // a rock block is its real surface, below, not the boxes
       if (c.shape !== 'box' || !near(c.center[0], c.center[2], Math.hypot(c.size[0], c.size[2]) / 2)) continue;
       const half = c.size.map((v) => Math.max(0.02, v / 2)), a = rad(c.rotationY ?? 0) / 2;
       add(new J.BoxShapeSettings(made(new J.Vec3(...half)), Math.min(0.02, Math.min(...half) * 0.2)), c.center, [0, Math.sin(a), 0, Math.cos(a)], null);
+    }
+    // rock blocks: the carved surface itself, so a thing can roll into a cave or land on top of the rock
+    for (const rock of rocks) {
+      if (!near(rock.position[0], rock.position[2], Math.hypot(rock.size[0], rock.size[2]) / 2)) continue;
+      const mesh = digSurface(rock), list = new J.TriangleList();
+      if (!mesh.indices.length) { J.destroy(list); continue; }
+      const point = (i) => made(new J.Vec3(...toWorld(rock, mesh.positions[i * 3], mesh.positions[i * 3 + 1], mesh.positions[i * 3 + 2])));
+      for (let i = 0; i < mesh.indices.length; i += 3) list.push_back(made(new J.Triangle(point(mesh.indices[i]), point(mesh.indices[i + 1]), point(mesh.indices[i + 2]))));
+      add(new J.MeshShapeSettings(list), [0, 0, 0], [0, 0, 0, 1], null);
+      J.destroy(list);
     }
     // a hill marker is not a wall for a walker, but a ball has to roll down it: its mound is solid here
     for (const item of world.layers.ground?.items ?? []) {

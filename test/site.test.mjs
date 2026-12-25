@@ -59,6 +59,8 @@ const SEAM_FILES = [
 
   // effects picker: the panel, the effects in the view and recording, and the player for sample and own effect files
   'effects-panel.js', 'effects-view.js', 'effects-runtime.js',
+  // dig
+  'dig-panel.js',
 
   // walking routes (Recast): loads the pinned library on first use
   'walking.js',
