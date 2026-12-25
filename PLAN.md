@@ -144,7 +144,7 @@ Each package edits only its own block below. "Not started" means only the empty 
 <!-- seam P3 begin -->
 | Item | Status | Evidence |
 |---|---|---|
-| Multicam (camera views, keys 1 to 9, auto cut) | not started | stub src/multicam.mjs |
+| Multicam (camera views, keys 1 to 9, auto cut) | built | src/multicam.mjs, multicam-panel.js; Film, sound cues and edit files take one shot per cut; test/multicam.test.mjs, test/e2e/multicam.mjs |
 <!-- seam P3 end -->
 
 <!-- seam P4 begin -->

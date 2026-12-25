@@ -120,7 +120,7 @@ export function expectedFromShot({ world, shot, wholeShoot = false } = {}) {
   let expectAudio = false;
   try {
     const all = shotsOf(world);
-    expectAudio = wholeShoot ? all.some((s) => cuesInShot(world, s).length > 0) : (() => { const s = all.find((x) => x.cameraId === shot?.cameraId); return !!s && cuesInShot(world, s).length > 0; })();
+    expectAudio = wholeShoot ? all.some((s) => cuesInShot(world, s).length > 0) : (() => { const s = all.find((x) => x.id === shot?.id) ?? all.find((x) => x.cameraId === shot?.cameraId); return !!s && cuesInShot(world, s).length > 0; })();
   } catch { expectAudio = false; }
   const total = world?.layers?.shoot?.duration;
   return { seconds: wholeShoot ? (isNum(total) ? total : null) : (isNum(shot?.seconds) ? shot.seconds : null), aspect: isNum(cam?.aspect) && cam.aspect > 0 ? cam.aspect : null, expectAudio };
