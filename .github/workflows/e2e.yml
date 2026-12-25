@@ -191,6 +191,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node library.mjs
+      - name: Run Library files e2e (a recording is kept by itself and survives a reload, play, download, add a picture and a sound, delete removes the bytes; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node clips.mjs
       - name: Run Versions and takes e2e (save a version, change the world, restore, reload; no network)
         working-directory: test/e2e
         env:

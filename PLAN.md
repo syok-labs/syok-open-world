@@ -117,3 +117,8 @@ Later list (branch laterlist, 24 Dec 2026; details in the docs named):
 | VACE successor route entry (Alibaba `wan3.0-video`), behind its own switch in Settings > Advanced | built; Send to engine wired to the router engine wan30 (480P first, estimate and confirm first), still never run | src/successor.mjs, src/film.mjs, src/filmsend.mjs, docs/film-successor.md sections 8 and 9, test/successor.test.mjs, test/wan30send.test.mjs, test/e2e/filmnext.mjs, test/e2e/filmwan30.mjs. Names and parameters re-read on Alibaba's pages (23 and 24 Dec 2026). Open: no free quota is stated on the model pages (an earlier reading said 30 s), the page's host for the Singapore region differs from the router's, and no clip was ever sent (the router engine wan30 exists since router change 680). |
 | LTX send design | design only | docs/ltx-send-design.md: relay through the owner's Worker (router pull request first) is recommended over widening the page's content rule; the client was not built because it needs more than the existing Film Send plumbing. |
 
+## Film tools (branches clip-library, film-editor)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Library keeps real files: the recorder's colour and depth clips land there by themselves, files from the computer can be added, each can be played, downloaded and deleted, and they are still there after the page is closed | built, on branch clip-library, not merged | src/clips.mjs (rules), site/editor/clipstore.js (the browser's own database, nothing uploaded), site/editor/clip-keeper.js, site/editor/library-panel.js; test/clips.test.mjs, test/e2e/clips.mjs. Limit: files live in one browser on one computer and go when its site data is cleared. Results that come back from an engine are not kept by themselves yet. |

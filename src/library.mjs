@@ -3,6 +3,7 @@
 // window.localStorage (see src/storage.mjs): { get(key), put(key, text), remove?(key) }, each may return a promise.
 // Records are small plain objects; the library is a plain JSON value. Every function returns a new library and never changes its input.
 import { saveWorld, loadWorld } from './world.mjs';
+import { isClipId } from './clips.mjs';
 
 export const FORMAT = 'syok-open-world-library';
 export const VERSION = 1;
@@ -35,6 +36,7 @@ export function checkItem(it) {
   if (it.tags !== undefined) {
     if (!Array.isArray(it.tags) || it.tags.length > MAX_TAGS || !it.tags.every((t) => isStr(t) && t.trim() && t.length <= MAX_TAG)) return `${it.id}: tags must be at most ${MAX_TAGS} short words`;
   }
+  if (it.clip !== undefined && (!isClipId(it.clip) || it.type === 'version')) return `${it.id}: clip must be the id of a kept media file`;
   if (it.payload !== undefined) {
     if (it.type !== 'version') return `${it.id}: only a saved version carries a payload`;
     if (!isStr(it.payload) || it.payload.length > MAX_PAYLOAD) return `${it.id}: the saved world is too big (at most ${MAX_PAYLOAD} characters)`;
@@ -61,7 +63,7 @@ export function validateLibrary(lib) {
   return errors;
 }
 const must = (lib) => { const e = validateLibrary(lib); if (e.length) throw new LibraryError('invalid', e[0]); };
-const clean = (it) => { const o = { id: it.id, type: it.type, title: it.title.trim(), stars: it.stars, createdAt: it.createdAt }; for (const k of ['note', 'source', 'tags', 'payload']) if (it[k] !== undefined) o[k] = k === 'tags' ? [...it[k]] : it[k]; return o; };
+const clean = (it) => { const o = { id: it.id, type: it.type, title: it.title.trim(), stars: it.stars, createdAt: it.createdAt }; for (const k of ['note', 'source', 'tags', 'clip', 'payload']) if (it[k] !== undefined) o[k] = k === 'tags' ? [...it[k]] : it[k]; return o; };
 
 function nextId(lib, type) {
   const used = new Set(lib.items.map((i) => i.id));
@@ -69,7 +71,7 @@ function nextId(lib, type) {
   return `${type}-${n}`;
 }
 
-// input: { type, title, id?, stars?, note?, source?, tags?, payload?, createdAt? }. Returns { library, id }.
+// input: { type, title, id?, stars?, note?, source?, tags?, clip?, payload?, createdAt? }. clip = the id of the media file kept for it (src/clips.mjs). Returns { library, id }.
 export function addItem(lib, input, now = new Date()) {
   must(lib);
   if (lib.items.length >= MAX_ITEMS) throw new LibraryError('full', `The library is full (${MAX_ITEMS} records). Delete some first.`);
@@ -84,7 +86,7 @@ export function removeItem(lib, id) {
   if (!lib.items.some((i) => i.id === id)) throw new LibraryError('not_found', `No record "${id}".`);
   return { ...lib, items: lib.items.filter((i) => i.id !== id) };
 }
-// patch may change title, stars, note, source, tags. Type, id, date and payload cannot change.
+// patch may change title, stars, note, source, tags. Type, id, date, clip and payload cannot change.
 export function updateItem(lib, id, patch) {
   must(lib);
   const cur = lib.items.find((i) => i.id === id);
