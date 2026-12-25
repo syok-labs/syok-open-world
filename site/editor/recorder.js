@@ -122,6 +122,7 @@ export function mountRecorder({ app, scene }) {
       document.dispatchEvent(new CustomEvent('syok-clip-ready', { detail: { blob: new Blob([clip], { type: 'video/mp4' }), name: CLIP_NAME } }));
       const depthClip = await encodePass(mb, codec, 'Depth clip', shoot, states, size, depth);
       await nextTurn(); download(DEPTH_NAME, depthClip, 'video/mp4');
+      document.dispatchEvent(new CustomEvent('syok-depth-ready', { detail: { blob: new Blob([depthClip], { type: 'video/mp4' }), name: DEPTH_NAME } }));   // the Library keeps it
       const cp = cameraPathFile(shoot);
       await nextTurn(); download(PATH_NAME, cp.text, 'application/json');
       document.documentElement.dataset.recorded = JSON.stringify({ codec, frames: states.length, fps: shoot.fps, width: size.width, height: size.height, clipBytes: clip.length, depthBytes: depthClip.length, depthNear: depth.near, depthFar: depth.far });
