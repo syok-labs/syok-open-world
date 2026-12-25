@@ -41,6 +41,10 @@ const SEAM_FILES = [
   // seam P5 begin
   'glbimport-panel.js',
   // seam P5 end
+
+  // seam P8 begin
+  'filmsound-panel.js', 'soundmake-render.js',
+  // seam P8 end
 ];
 const URL_RE = /(?:https?:)?\/\/[^\s"')<>]+/g;
 const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;
