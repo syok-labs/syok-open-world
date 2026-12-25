@@ -1,4 +1,5 @@
-// e2e for the entry gate: a first visitor sees a black full-window gate with one ENTER ring, Enter reveals the front door as a glass card
+// updated: light theme only (owner decision), so the gate is cream, not black.
+// e2e for the entry gate: a first visitor sees a light full-window gate with one ENTER ring, Enter reveals the front door as a glass card
 // over the gradient backdrop, a reload skips the gate, ?gate=off skips it, and nothing is wider than the window at 1280x800 and 390x844.
 // No account, no network beyond this site. Screenshots go to test/e2e/out/ (gate-*.png). This is the one test that runs WITHOUT the
 // "already entered" key the harness sets for every other test (gate: true).
@@ -14,18 +15,28 @@ const fresh = async (page, size, query = "") => {
   await page.waitForSelector("html[data-gate-ready=true]");
   await page.evaluate(() => window.scrollTo(0, 0));
 };
+const lum = (rgb) => { const [r, g, b] = rgb.match(/\d+/g).slice(0, 3).map(Number).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const contrast = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
 const shot = (page, name) => page.screenshot({ path: path.join(OUT, name) });
 const noSideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 const gateBox = (page) => page.locator("#gate").boundingBox();
 
 const checkSize = (size) => ({ name: `${size.width}x${size.height}: the gate fills the window, ENTER reveals the card with the three ways, a reload skips the gate`, async run({ page, assert }) {
   await fresh(page, size);
-  // the gate: full window, near black, one named ring button, focus on it
+  // the gate: full window, light, one named ring button, focus on it
   assert.equal(await page.locator("#gate").isVisible(), true);
   const b = await gateBox(page);
   assert.ok(Math.abs(b.x) < 1 && Math.abs(b.y) < 1 && Math.abs(b.width - size.width) < 1 && Math.abs(b.height - size.height) < 1, "gate covers the window: " + JSON.stringify(b));
-  const bg = await page.$eval("#gate", (n) => getComputedStyle(n).backgroundColor);
-  const [r, g, bl] = bg.match(/\d+/g).map(Number); assert.ok(r < 24 && g < 24 && bl < 24, "near black: " + bg);
+  // updated: was "near black"; the owner decided light only. Exact colours, and contrast of the ring and both texts against the background.
+  const look = await page.$eval("#gate", (n) => { const c = (s, p) => getComputedStyle(n.querySelector(s))[p]; return { bg: getComputedStyle(n).backgroundColor, fg: getComputedStyle(n).color, ring: c("#gate-enter", "borderTopColor"), ringWidth: c("#gate-enter", "borderTopWidth"), ringText: c(".gate-ring-text", "color"), line: c(".gate-line", "color") }; });
+  assert.equal(look.bg, "rgb(250, 249, 245)", "cream background");
+  assert.equal(look.fg, "rgb(20, 20, 19)", "dark text");
+  assert.equal(look.ringText, "rgb(20, 20, 19)", "dark ENTER");
+  assert.equal(look.ring, "rgb(20, 20, 19)", "dark ring border");
+  assert.equal(look.ringWidth, "2px");
+  assert.ok(contrast(look.ring, look.bg) >= 3, "ring contrast " + contrast(look.ring, look.bg));
+  assert.ok(contrast(look.line, look.bg) >= 4.5, "small line contrast " + contrast(look.line, look.bg));
+  assert.equal(await page.$eval(".gate-mark", (n) => getComputedStyle(n).color), "rgb(20, 20, 19)");
   assert.equal(await page.locator("#gate .gate-mark").innerText(), "Syok Open World");
   assert.equal(await page.locator("#gate button").count(), 1, "one button only");
   assert.equal(await page.getAttribute("#gate-enter", "aria-label"), "Enter the world");

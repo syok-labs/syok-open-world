@@ -25,7 +25,46 @@ const TOOL_PAGES = [["view-maker", "View Maker"], ["layout-builder", "Layout Bui
 const WORK_PAGES = [["library", "Library"], ["activity", "Activity"]];
 const DEV = [["quickstart", "Quickstart"], ["docs", "Docs"], ["api-keys", "API keys"], ["operations", "Operations"], ["playground", "Playground"]];
 
+// The start card of each tool page and every floating group that is on its canvas, in window coordinates.
+const cardAndFloats = (page, id) => page.evaluate((r) => {
+  const root = document.getElementById("route-" + r), card = root.querySelector(".front-door, .vm-card:not([hidden]), .lt-card");
+  const box = (n) => { const q = n.getBoundingClientRect(); return { id: n.id || n.getAttribute("class"), left: q.left, top: q.top, right: q.right, bottom: q.bottom, width: q.width, height: q.height }; };
+  const floats = [...root.querySelectorAll(".fl, .lt-fl, .export-btn, .vm-float, .lt-export")].filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden" && !card.contains(n)).map(box);
+  return { card: box(card), floats, canvas: box(root), set: card.getAttribute("style") || "" };
+}, id);
+const CARD_ROUTES = [["scene-builder", ".front-door"], ["view-maker", ".vm-card"], ["lighting", ".lt-card"]];
+const openCard = async (page, id, sel) => {
+  await page.evaluate((r) => { location.hash = "#/" + r; }, id);
+  await page.waitForFunction((r) => document.documentElement.dataset.route === r, id);
+  if (id === "scene-builder") await page.evaluate(() => document.dispatchEvent(new CustomEvent("syok:show-start")));
+  await page.locator(`#route-${id} ${sel}`).first().waitFor({ state: "visible" });
+  await frames(page); await frames(page);
+};
+
 const steps = [
+  { name: "the start cards keep clear of the floating tools at 1211x908, 1366x768, 1920x1080 and narrower, stay centred when there is room, and are left alone on a phone", async run({ page, assert }) {
+    await fresh(page, { width: 1920, height: 1080 });
+    for (const size of [[1920, 1080], [1366, 768], [1211, 908], [960, 700], [760, 800], [1920, 1080], [390, 844]]) {
+      await page.setViewportSize({ width: size[0], height: size[1] });
+      for (const [id, sel] of CARD_ROUTES) {
+        const at = `${id} at ${size.join("x")}`;
+        await openCard(page, id, sel);
+        const { card, floats, canvas, set } = await cardAndFloats(page, id);
+        if (size[0] === 390) { assert.equal(set, "", `${at}: nothing is set on a phone`); continue; }
+        assert.ok(floats.length > 0, `${at}: there are floating groups to keep clear of`);
+        const under = floats.filter((f) => card.left < f.right && card.right > f.left && card.top < f.bottom && card.bottom > f.top).map((f) => f.id);
+        assert.deepEqual(under, [], `${at}: the card ${JSON.stringify(card)} lies under or over a floating group`);
+        assert.ok(card.left >= canvas.left && card.right <= canvas.right + 0.5 && card.top >= canvas.top && card.bottom <= canvas.bottom + 0.5, `${at}: the card is inside the canvas`);
+        assert.ok(card.width >= 200, `${at}: still wide enough to read (${card.width})`);
+        if (size[0] === 1920) {
+          assert.equal(set, "", `${at}: with room to spare nothing is set on the card`);
+          assert.ok(Math.abs((card.left + card.right) - (canvas.left + canvas.right)) <= 2, `${at}: centred`);
+          assert.ok(Math.abs(card.width - (id === "view-maker" ? 680 : 640)) < 1, `${at}: full width ${card.width}`);
+        }
+        if (size[0] === 1211 || size[0] === 1366) await page.screenshot({ path: path.join(OUT, `frame-card-${id}-${size[0]}.png`) });
+      }
+    }
+  } },
   { name: "every route opens from the sidebar and the breadcrumb names it", async run({ page, assert }) {
     await fresh(page, { width: 1536, height: 864 });
     assert.equal(await route(page), "scene-builder", "the default route");
