@@ -235,6 +235,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node workspace.mjs
+      - name: Run Connectors page e2e (real page bridge, pretend router inside the test, no real service called)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node connectors.mjs
       - name: Run Share and remix e2e (link round trip; proxy proves the fragment is never sent; no network)
         working-directory: test/e2e
         env:

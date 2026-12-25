@@ -16,10 +16,11 @@ import { mountPage as splatViewer } from './page-splat-viewer.js';
 import { mountPage as filmEditor } from './page-film-editor.js';
 import { mountPage as library } from './page-library.js';
 import { mountPage as activity } from './page-activity.js';
+import { mountPage as connectors, takeSignInReturn } from './page-connectors.js';
 import { mountPage as settings } from './page-settings.js';
 import { mountPage as developer } from './page-developer.js';
 
-const PAGES = { 'view-maker': viewMaker, 'layout-builder': layoutBuilder, 'picture-maker': pictureMaker, lighting, 'mesh-maker': meshMaker, 'splat-viewer': splatViewer, 'film-editor': filmEditor, library, activity, settings, developer };
+const PAGES = { 'view-maker': viewMaker, 'layout-builder': layoutBuilder, 'picture-maker': pictureMaker, lighting, 'mesh-maker': meshMaker, 'splat-viewer': splatViewer, 'film-editor': filmEditor, library, activity, connectors, settings, developer };
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const attrs = (n, list) => { for (const [k, v] of Object.entries(list)) n.setAttribute(k, v); return n; };
@@ -307,6 +308,7 @@ export function mountFrame({ adapter, bridge = null }) {
     paused = motionPaused(await read(MOTION_NAME)); drawMotion();
   })();
   drawSide();
+  takeSignInReturn(); // back from an app's sign-in (Connectors): the address is cleaned and opens that page
   apply(parseRoute(location.hash) ? location.hash : '');
   keepStartCardsClear($('app-main'));
   return { api, menus, setApp, navigate };

@@ -2,7 +2,7 @@
    sidebar state and the small own line icons. The browser layer (site/editor/frame.js) only draws this. */
 
 export const DEFAULT_ROUTE = 'scene-builder';
-export const ROUTES = Object.freeze(['scene-builder', 'view-maker', 'layout-builder', 'picture-maker', 'lighting', 'mesh-maker', 'splat-viewer', 'film-editor', 'library', 'activity', 'settings', 'developer']);
+export const ROUTES = Object.freeze(['scene-builder', 'view-maker', 'layout-builder', 'picture-maker', 'lighting', 'mesh-maker', 'splat-viewer', 'film-editor', 'library', 'activity', 'connectors', 'settings', 'developer']);
 export const DEV_PAGES = Object.freeze(['quickstart', 'docs', 'api-keys', 'operations', 'playground']);
 export const SIDEBAR_NAME = 'frame:sidebar';
 export const MOTION_NAME = 'frame:motion';
@@ -18,7 +18,7 @@ export const TOOLS = Object.freeze([
   item('splat-viewer', 'Splat Viewer', 'lens'),
   item('film-editor', 'Film Editor', 'film'),
 ]);
-export const WORKSPACE = Object.freeze([item('library', 'Library', 'library'), item('activity', 'Activity', 'activity')]);
+export const WORKSPACE = Object.freeze([item('library', 'Library', 'library'), item('activity', 'Activity', 'activity'), item('connectors', 'Connectors', 'plug')]);
 const dev = (sub, label, icon) => Object.freeze({ route: 'developer', sub, label, icon });
 export const DEV_MAIN = Object.freeze([dev('quickstart', 'Quickstart', 'bolt'), dev('docs', 'Docs', 'doc')]);
 export const DEV_RESOURCES = Object.freeze([dev('api-keys', 'API keys', 'key'), dev('operations', 'Operations', 'ops'), dev('playground', 'Playground', 'playg')]);
@@ -73,6 +73,7 @@ export const ICONS = Object.freeze({
   lens: circle(12, 12, 8) + circle(12, 12, 3),
   library: 'M5 4v16M9 4v16M13 5h6v14h-6z',
   activity: circle(12, 12, 8) + 'M12 8v4l3 2',
+  plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 01-12 0zM12 17v4',
   key: circle(8, 15, 4) + 'M11 12l9-9M16 7l3 3',
   sideL: 'M3 5h18v14H3zM9 5v14',
   sideR: 'M3 5h18v14H3zM15 5v14',
