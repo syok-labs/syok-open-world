@@ -26,6 +26,13 @@ export function createStore(initialWorld, { limit = 200 } = {}) {
       emit();
       return structuredClone(world);
     },
+    // Adds operations to the step just applied, with no undo step of its own (a walking route refined once the walking map has loaded).
+    amend(ops, opts = {}) {
+      world = applyOperations(world, ops, opts);
+      future = [];
+      emit();
+      return structuredClone(world);
+    },
     // Swaps in a whole other world as ONE undo step (used by "Restore" in the Library). Checked first; a bad world changes nothing.
     replace(next) {
       const errs = validateWorld(next);

@@ -10,7 +10,7 @@ const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(d
 const NO_MODEL = ' Without signing in I can still do: "give me three shots", "reverse shot of camera 1", "NAME walks to the PLACE" and "follow NAME".';
 
 // mountDirectorPanel({ app, say, nlCtl }): mounts into #director-panel and returns the words controller the page uses.
-export function mountDirectorPanel({ app, nlCtl }) {
+export function mountDirectorPanel({ app, nlCtl, walking = null }) {
   const root = document.getElementById('director-panel');
   const complete = createBridgeComplete(window.SyokOpenWorldBridge);
   const listeners = new Set();
@@ -67,20 +67,27 @@ export function mountDirectorPanel({ app, nlCtl }) {
     barText.textContent = p.ask.question;
     barList.textContent = ''; barList.append(...buttons()); barSkip.hidden = true; bar.dataset.rule = 'director'; bar.hidden = false;
   };
-  const picked = (e) => {
+  const picked = async (e) => {
     const d = e.target.closest('button[data-d]')?.dataset.d;
     if (d === undefined || !pending) return;
     const p = pending; close();
     if (d === 'build') return void nlCtl.submit(p.sentence);
     const intents = answer(p.intents, p.ask, p.ask.choices[Number(d)].value);
     if (!intents) return void emit({ phase: 'idle', message: 'Left as it was.', applied: 0 });
-    finish(p.sentence, intents, compileIntents(app.nlStore().getWorld(), intents, context()), p.panel);
+    finish(p.sentence, intents, await compile(intents), p.panel);
   };
   choices.addEventListener('click', picked); barList.addEventListener('click', picked);
   // a new sentence in the words box drops an unanswered question (before the words box handles it)
   document.getElementById('nl-form').addEventListener('submit', close, true);
 
-  const context = () => ({ last, selected: app.selectedItem()?.id ?? null, centre: app.viewCentre?.() ?? null });
+  const context = () => ({ last, selected: app.selectedItem()?.id ?? null, centre: app.viewCentre?.() ?? null, ...(walking ? { walk: (world, [a, b]) => walking.leg(world, a, b) } : {}) });
+  // compile once; when a path needs the walking map and it is not loaded yet, load it and compile again
+  async function compile(intents) {
+    const r = compileIntents(app.nlStore().getWorld(), intents, context());
+    if (!r.needsWalkMap) return r;
+    await walking.load();
+    return compileIntents(app.nlStore().getWorld(), intents, context());
+  }
   function finish(sentence, intents, r, panel) {
     if (r.ask) { showQuestion({ sentence, intents, ask: r.ask, panel }); emit({ phase: 'idle', message: 'The director has one question.', applied: 0 }); return { ok: false, asked: true }; }
     if (!r.ok) { emit({ phase: 'error', message: r.message, applied: 0 }); return { ok: false }; }
@@ -90,7 +97,8 @@ export function mountDirectorPanel({ app, nlCtl }) {
     } catch (e) { emit({ phase: 'error', message: `The director could not make that change: ${e.message}`, applied: 0 }); return { ok: false }; }
     last = r.last ?? last;
     input.value = '';
-    emit({ phase: 'done', message: `${r.message} Undo reverses it.`, applied: r.ops.length });
+    const walk = app.takeRouteNote(), message = walk && !r.message.includes(walk) ? `${r.message} ${walk}` : r.message;
+    emit({ phase: 'done', message: `${message} Undo reverses it.`, applied: r.ops.length });
     return { ok: true, applied: r.ops.length };
   }
   async function direct(sentence, panel = false) {
@@ -100,14 +108,14 @@ export function mountDirectorPanel({ app, nlCtl }) {
     if (!text) { emit({ phase: 'error', message: 'Please type or say who moves or what to film.', applied: 0 }); return { ok: false }; }
     const world = app.nlStore().getWorld();
     const local = parseIntents(text, world);
-    if (local) return finish(text, local, compileIntents(world, local, context()), panel);
+    if (local) return finish(text, local, await compile(local), panel);
     busy = true;
     emit({ phase: 'working', message: 'The director is working on it…', applied: 0 });
     try {
       const r = await askModel(text, world, complete, context());
       if (!r.ok && !r.ask && /sign in|paid Syok|connection is not available/.test(r.message)) r.message += NO_MODEL;
       // the world may have changed while the model was thinking: compile the same intents against the world as it is now
-      return finish(text, r.intents, r.intents ? compileIntents(app.nlStore().getWorld(), r.intents, context()) : r, panel);
+      return finish(text, r.intents, r.intents ? await compile(r.intents) : r, panel);
     } finally { busy = false; }
   }
   form.addEventListener('submit', (e) => { e.preventDefault(); direct(input.value, true); });

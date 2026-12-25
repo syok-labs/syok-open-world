@@ -320,3 +320,10 @@ Effekseer for WebGL 1.80.8, MIT, Copyright (c) 2011 Effekseer Project (site/vend
 (site/vendor/effekseer/samples/), unchanged from the official release archive EffekseerForWebGL1.80.8.zip; the sample sounds are not included. Loaded only when a world has a sample effect
 or a person's own Effekseer file. The WebAssembly was compiled with Emscripten, so it also holds parts of the Emscripten runtime (MIT or University of Illinois/NCSA), musl (MIT) and
 libc++ (Apache-2.0 with LLVM exception); those three are stated from the toolchain, not read from the archive.
+
+recast-navigation-js 0.44.0 by Isaac Mason, MIT (site/vendor/recast/LICENSE), https://github.com/isaac-mason/recast-navigation-js.
+It holds Recast and Detour, Copyright (c) 2009 Mikko Mononen memon@inside.org, zlib licence (site/vendor/recast/LICENSE-RECAST),
+https://github.com/recastnavigation/recastnavigation, compiled to WebAssembly. The build also holds the FastLZ compressor used by Detour's
+tile cache (MIT, Copyright (C) 2007 Ariya Hidayat) and the Emscripten runtime (MIT or University of Illinois/NCSA, Copyright the Emscripten authors).
+site/vendor/recast/recast-core.mjs (from @recast-navigation/core) and recast-navigation.wasm-compat.js (from @recast-navigation/wasm) are the
+unmodified files of the npm packages. Used only to find walking routes; loaded only when one is first needed.

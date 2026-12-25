@@ -352,6 +352,7 @@ html[data-door-open="true"] .route[data-sheet="true"] .view-menu,html[data-door-
   .side-key{display:none}            /* the account row already says who is signed in; the rest of the card is in its menu */
   .side-account{padding-top:3px;padding-bottom:3px}
   #acct-key{display:block}
+  .view-menu .vm{height:30px;margin:0}   /* the view menu has six entries: closer together, it stays clear of the panel switches below it */
   html[data-sidebar="collapsed"] .side-list nav{padding-top:3px;margin-top:2px}
   html[data-sidebar="collapsed"] .nav-it{min-height:28px}
 }
