@@ -131,6 +131,10 @@ html[data-tour-open="true"] .start-wrap{display:none}
 .step{display:flex;gap:8px;align-items:center;padding:6px 13px;border:0;border-radius:18px;background:transparent;color:var(--fg-2)}
 .step-n{font-weight:400;opacity:.75}
 .step[aria-current="step"],.step[aria-current="step"]:hover{background:var(--accent);color:var(--accent-ink)}
+/* short labels, set by editor/keepclear.js when the full ones do not fit between the side tools: numbers, and the current step in words */
+.steps[data-compact] .step:not([aria-current]){font-size:0;gap:0}
+.steps[data-compact] .step:not([aria-current]) .step-n{font-size:14px}
+.route[data-pill-row="2"] .side-panel{top:var(--under-pill);max-height:calc(100% - var(--under-pill) - 14px)}
 .export-btn{position:absolute;z-index:10;right:14px;top:14px;display:inline-flex;gap:8px;align-items:center;height:36px;padding:0 16px;border:0;background:var(--accent);color:var(--accent-ink);font-weight:600}
 .export-btn:hover:not(:disabled){background:var(--accent-text)}
 html[data-door-open="true"] .export-btn{opacity:.5}
@@ -315,6 +319,10 @@ html[data-reduce-motion="true"] *,html[data-reduce-motion="true"] *::before,html
   .front-door{container:start-card / inline-size}
   @container start-card (max-width:380px){.door-ways,.door-cols{grid-template-columns:minmax(0,1fr)}.door-way .door-pic{height:56px}}
 }
+/* narrow desktop (editor/keepclear.js sets data-sheet): the start card takes the canvas beside the rail, as it does on a phone */
+.route[data-sheet="true"] .start-wrap{padding:68px 6px 14px 92px}
+.route[data-sheet="true"]:has(#editor[data-rail="off"]) .start-wrap{padding-left:6px}
+html[data-door-open="true"] .route[data-sheet="true"] .view-menu,html[data-door-open="true"] .route[data-sheet="true"] .pair,html[data-door-open="true"] .route[data-sheet="true"] .histbar,html[data-door-open="true"] .route[data-sheet="true"] .export-btn{display:none}
 @media (max-height:760px){.rail-btn{padding:5px 0}.start-wrap{padding-top:64px}.door-way .door-pic{height:56px;margin-bottom:2px}.door-way .door-pic .ic{width:30px;height:30px}.door-walk .door-pic{height:36px;width:60px}}
 
 /* ===== narrower windows ===== */

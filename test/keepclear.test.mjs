@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GAP, MIN_WIDTH, overlaps, sideOf, placeAcross, placeBelowTop } from '../src/keepclear.mjs';
+import { GAP, MIN_WIDTH, overlaps, sideOf, placeAcross, placeBelowTop, placePill, freeAcross, SHEET_GAP } from '../src/keepclear.mjs';
 
 const r = (left, top, right, bottom) => ({ left, top, right, bottom });
 const canvas = r(260, 54, 1199, 896);                       // the Scene Builder canvas in a 1211x908 window
@@ -35,4 +35,23 @@ test('with no room beside the column the card goes below it, never under it', ()
 });
 test('a top-row group over the card pushes it down', () => {
   assert.equal(placeBelowTop({ canvas, card: r(410, 68, 1050, 774), floats }), undo.bottom + GAP);
+});
+
+test('a top pill that touches nothing is left alone', () => {
+  assert.equal(placePill({ canvas, pill: steps, compact: 200, floats: [rail, undo] }), null);
+});
+test('a top pill that would touch the side groups goes to the middle of the free gap, then shortens, then drops a row', () => {
+  const box = r(260, 54, 888, 896), left = r(359, 69, 440, 113), right = r(771, 69, 873, 105), pill = r(412, 69, 736, 111);
+  assert.deepEqual(placePill({ canvas: box, pill: r(400, 69, 700, 111), compact: 200, floats: [left, right] }), { left: left.right + GAP + (759 - 452 - 300) / 2, top: 69, compact: false });
+  assert.deepEqual(placePill({ canvas: box, pill, compact: 200, floats: [left, right] }), { left: 452 + (307 - 200) / 2, top: 69, compact: true });
+  const tight = r(260, 54, 689, 896), far = r(572, 69, 674, 105);
+  const at = placePill({ canvas: tight, pill: r(312, 69, 636, 111), compact: 200, floats: [left, far] });
+  assert.ok(at.top >= far.bottom + GAP, 'below the top groups');
+  assert.equal(at.compact, false);
+  assert.equal(at.left, (260 + 689 - 324) / 2);
+});
+test('the free width between the columns decides when the start card takes the whole canvas', () => {
+  const box = r(260, 54, 689, 896), col = [r(275, 69, 345, 658), r(359, 119, 403, 323), r(630, 450, 674, 531)];
+  assert.ok(freeAcross({ canvas: box, floats: col }) < SHEET_GAP);
+  assert.ok(freeAcross({ canvas, floats: [rail, toggles] }) > SHEET_GAP);
 });

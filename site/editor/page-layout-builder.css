@@ -69,6 +69,8 @@
 #route-layout-builder .lb-step:hover { background: var(--hover, #efede4); }
 #route-layout-builder .lb-step.on { background: var(--accent, #d97757); color: #fff; }
 #route-layout-builder .lb-picbar { left: 50%; top: 66px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; padding: 6px 8px 6px 14px; white-space: nowrap; }
+#route-layout-builder .lb-pill[data-compact] .lb-step .lb-ic, #route-layout-builder .lb-pill[data-compact] .lb-step:not(.on) .lb-step-name { display: none; }
+#route-layout-builder .lb-picbar[data-wrap] { flex-wrap: wrap; justify-content: center; white-space: normal; width: max-content; }
 #route-layout-builder .lb-picframe { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(72%, calc((100vh - 320px) * 1.7778), 960px); min-width: 240px; aspect-ratio: 16 / 9; border: 2px solid var(--accent, #d97757); border-radius: 4px; box-shadow: 0 0 0 4000px rgba(20, 20, 19, .28); pointer-events: none; }
 
 /* top right */
