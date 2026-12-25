@@ -1,11 +1,765 @@
-// Scene Builder package P2 (director): a second stage for the words box, chosen by intent before any model call, with its own prompt.
+// Scene Builder package P2 (director): the second stage of the words box, chosen by intent before any model call, with its own prompt.
 // words.mjs is not part of it. Pure: no DOM, no three.js, no network.
-// Seam stub: wants() is always false, so every sentence still goes the usual way.
-export const DIRECTOR_PROMPT_MAX = 2000;
+//
+// The flow: wants(sentence) picks the stage; parseIntents(sentence) reads the common requests with no model; anything else goes to the
+// model with directorPrompt(world); either way compileIntents(world, intents) turns the intents into ordinary checked operations.
+// Intents name people, places and cameras by id or by the words the person used. A word that cannot be matched to exactly one thing
+// is never guessed: compileIntents returns a short question with choices, and answer(intents, ask, value) fills the choice in.
+//
+// Intent shapes:
+//   { do:'move', who, to:[ref | [x,z] | { dir:'left'|'right'|'forward'|'back', metres }], from?, pace?, seconds?, then? }
+//   { do:'shots', of?:[ref], shots?:['mcu'|'reverse'|'wide'|'medium'|'close'|'two'], count?, mm?, atEnd? }
+//   { do:'follow', who, shot?, mm? }          { do:'reverse', camera? }          { do:'rename', who, name }
+//   { do:'rig', camera, mode }                { do:'act', who, text, start?, end? }
+import { applyOperations } from './ops.mjs';
+import { castList, cameraList, addCastOps, addCameraOps, addWaypointOps, clearRouteOps, setSpeedOps, routeOf, buildCastPlan, poseAt, previewDuration } from './editor/shoot-panel.mjs';
+import { buildKind, kindDef, ALIASES } from './kinds.mjs';
+import { FIGURE_HEIGHT } from './look.mjs';
+import { fovDegrees, SENSOR_36, MAX_DURATION } from './shoot.mjs';
+import { rerouteAroundBoxes, MAX_COORD, MAX_SPEED } from './routes.mjs';
+import { extractJson } from './words.mjs';
 
+export const DIRECTOR_PROMPT_MAX = 2000;
+export const PACES = Object.freeze({ sneak: 0.7, stroll: 1, walk: 1.4, jog: 2.5, run: 4, sprint: 6, drive: 8 });
+export const SHOT_TYPES = Object.freeze({
+  // lens in millimetres; frame = height of the picture at the person, as a share of their height; aim = height looked at, same share
+  wide: { mm: 28, frame: 1.7, aim: 0.55, label: 'wide' },
+  medium: { mm: 35, frame: 0.68, aim: 0.7, label: 'medium shot' },
+  mcu: { mm: 50, frame: 0.46, aim: 0.8, label: 'medium close-up' },
+  close: { mm: 85, frame: 0.27, aim: 0.9, label: 'close-up' },
+  two: { mm: 40, frame: 1.05, aim: 0.6, label: 'two shot' },
+});
+export const MAX_SHOTS = 4;
+const MAX_INTENTS = 8, MAX_TEXT = 500, EYE = 0.92, ANGLE = (28 * Math.PI) / 180;
+const DIRS = { left: [-1, 0], right: [1, 0], forward: [0, 1], back: [0, -1] };
+
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const r3 = (v) => Math.round(v * 1000) / 1000 || 0;
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const norm = (s) => String(s ?? '').toLowerCase().replace(/[_~-]+/g, ' ').replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+const bare = (s) => norm(s).replace(/^(?:the|a|an|that|this)\s+/, '');
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k];
+const len = (a) => Math.hypot(a[0], a[1]);
+const unit = (a) => { const l = len(a); return l > 1e-9 ? [a[0] / l, a[1] / l] : [0, 1]; };
+const shownName = (m) => m.name || m.id;
+
+// ---- what is in the world ----
+export const people = (world) => castList(world);
+const PRONOUNS = { he: 'male', him: 'male', his: 'male', she: 'female', her: 'female', they: null, them: null };
+const GROUP = /^(?:them|they|the two(?: of them)?|two of them|both(?: of them)?|the pair|everyone|them both)$/;
+// Words that name a thing, not a person: "the road goes to the house" is a build request.
+const THINGS = new Set(['road', 'river', 'path', 'street', 'bridge', 'wall', 'fence', 'line', 'house', 'tree', 'tower', 'water', 'sea', 'city', 'town', 'village', 'world', 'sun', 'sky', 'camera', 'light', 'it', 'building', 'object']);
+const isThing = (s) => { const last = bare(s).split(' ').pop() ?? ''; return THINGS.has(last) || THINGS.has(last.replace(/s$/, '')) || !!kindDef(last) || !!kindDef(last.replace(/s$/, '')) || !!ALIASES[last]; };
+
+function peopleAliases(world) {
+  return people(world).map((m) => ({ m, names: [...new Set([m.name, m.role, m.id, m.kind === 'vehicle' ? 'vehicle' : null].filter(Boolean).map(bare))] }));
+}
+// Every cast member the word could mean (id, name or role). Empty when none.
+export function findPeople(world, ref) {
+  const q = bare(ref);
+  if (!q) return [];
+  const all = peopleAliases(world);
+  const byId = people(world).filter((m) => m.id === ref);
+  if (byId.length) return byId;
+  for (const pick of [(m) => m.name, (m) => m.role, (m) => m.id]) { const hit = people(world).filter((m) => pick(m) && bare(pick(m)) === q); if (hit.length) return hit; }
+  if (/^(?:car|van|truck|bus|bike|vehicle)$/.test(q)) return people(world).filter((m) => m.kind === 'vehicle');
+  return all.filter((a) => a.names.includes(q)).map((a) => a.m);
+}
+
+// ---- places: things on the ground that have a position, with the words that can name them ----
+function footprint(item) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, h = 0;
+  if (Array.isArray(item.ring)) for (const [x, z] of item.ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); h = item.y1 ?? 3; }
+  else {
+    let parts = [];
+    try { if (kindDef(item.kind)) parts = buildKind(item.kind, item.params); } catch { parts = []; }
+    for (const p of parts) {
+      if (p.shape === 'plane') continue;
+      const [sx, sy, sz] = p.size, [ox, oy, oz] = p.offset;
+      h = Math.max(h, oy + sy / 2);
+      if (oy - sy / 2 >= 1.8) continue;   // a roof or a tree crown overhead is not in the way of feet or of an eye-level camera
+      x0 = Math.min(x0, ox - sx / 2); x1 = Math.max(x1, ox + sx / 2); z0 = Math.min(z0, oz - sz / 2); z1 = Math.max(z1, oz + sz / 2);
+    }
+  }
+  if (!(x1 > x0)) { x0 = -0.5; x1 = 0.5; z0 = -0.5; z1 = 0.5; h = h || 1; }
+  return { x0, x1, z0, z1, h };
+}
+const turn = ([x, z], deg) => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return [x * c + z * s, -x * s + z * c]; };
+export function places(world) {
+  const out = [];
+  for (const layer of ['build', 'ground']) for (const it of world.layers[layer]?.items ?? []) {
+    if (!Array.isArray(it.position) || it.kind === 'terrain' || it.kind === 'splat') continue;
+    const model = it.model?.name ? String(it.model.name).replace(/\.[a-z0-9]+$/i, '') : null;
+    const full = norm(it.id), stem = full.replace(/(?: \d+)+$/, '');
+    const name = it.name || model || null;
+    const kind = it.kind === 'extrusion' ? 'building' : it.kind === 'ribbon' ? 'road' : it.kind === 'model' ? null : norm(it.kind);
+    out.push({
+      id: it.id, layer, item: it, at: [it.position[0], it.position[2]], rot: Number(it.rotationY) || 0, box: footprint(it),
+      label: name || (stem && stem !== kind && !/^(?:g|b|c|m|item|obj|e)$/.test(stem) && /[a-z]{3}/.test(stem) ? stem : kind || stem),
+      exact: [name, it.id, full].filter(Boolean).map(bare), loose: [...new Set([stem, kind, ...Object.entries(ALIASES).filter(([, v]) => v === it.kind).map(([k]) => k)].filter(Boolean))],
+    });
+  }
+  return out;
+}
+const PART = /(?:^| )(?:mouth|entrance|door|doorway|front|gate|edge|side|end|steps)$/;
+const FRONT = /(?:mouth|entrance|door|doorway|front|gate|steps)$/;
+// The places the words could mean, best kind of match first. front = the words name the front of it ("the cave mouth").
+export function findPlaces(world, ref) {
+  const q = bare(ref), all = places(world);
+  const byId = all.filter((p) => p.id === ref);
+  if (byId.length) return { hits: byId, front: false };
+  if (!q) return { hits: [], front: false };
+  const match = (w) => { for (const f of [(p) => p.exact.includes(w), (p) => p.loose.includes(w) || p.loose.includes(w.replace(/s$/, ''))]) { const hit = all.filter(f); if (hit.length) return hit; } return []; };
+  let hits = match(q);
+  if (hits.length) return { hits, front: false };
+  const short = q.replace(PART, '').replace(/^(?:front|entrance|door|edge|side|mouth) of (?:the )?/, '').trim();
+  if (short && short !== q) { hits = match(short); if (hits.length) return { hits, front: FRONT.test(q) || /^(?:front|entrance|door|mouth) of /.test(q) }; }
+  const head = q.split(' ').pop();   // "old stone house" -> house, only when there is just one
+  if (head !== q && !PART.test(q)) { hits = match(head); if (hits.length === 1) return { hits, front: false }; }
+  return { hits: [], front: false };
+}
+const whereWords = ([x, z]) => [x < -2 ? 'left' : x > 2 ? 'right' : '', z < -2 ? 'back' : z > 2 ? 'front' : ''].filter(Boolean).join(', ') || 'middle';
+
+// ---- intent check and the no-model reading ----
+const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+const VERBS = { walk: 'walk', walks: 'walk', run: 'run', runs: 'run', jog: 'jog', jogs: 'jog', stroll: 'stroll', strolls: 'stroll', wander: 'stroll', wanders: 'stroll', sneak: 'sneak', sneaks: 'sneak', creep: 'sneak', creeps: 'sneak', sprint: 'sprint', sprints: 'sprint', rush: 'run', rushes: 'run', hurry: 'run', hurries: 'run', dash: 'run', dashes: 'run', drive: 'drive', drives: 'drive', go: 'walk', goes: 'walk', head: 'walk', heads: 'walk', come: 'walk', comes: 'walk', move: 'walk', moves: 'walk', march: 'walk', marches: 'walk', approach: 'walk', approaches: 'walk' };
+const VERB = Object.keys(VERBS).join('|');
+const PERSON_ONLY = 'walk|run|jog|stroll|sneak|sprint|send';   // verbs that open a command about a person even when the name is not known
+const ACTS = 'waves|sits|stands|waits|looks|points|bows|nods|laughs|cries|jumps|dances|sleeps|reads|phones|shouts';
+// "wide" and "reverse" are shot names only when nothing else follows them: "add a wide road" is a building request
+const SHOT_NOUN = '(?:shots?|cameras?|angles?|close[- ]?ups?|two[- ]?shots?|mcus?|(?:wides?|reverse)(?=\\s*$|\\s*,\\s*(?:and\\s+)?(?:a|an|one|two|the|reverse|medium|close)\\b|\\s+(?:shots?|angles?|of|on|and|at|camera|cam-)\\b))';
+const BUILD_VERB = /^(?:add|put|place|build|make|create|remove|delete|clear|turn|change|paint|raise|lower|scale|rotate|set)\b/;
+const lead = (s) => s.replace(/^\s*(?:(?:please|now|then|and|also|can you|could you)\s+)+/i, '').replace(/[.!?]+\s*$/, '').trim();
+
+// Splits "Along runs to the cave mouth and then give me three shots" into clauses; "A and B" inside one request stays together.
+function clauses(sentence) {
+  const starts = `(?:then\\b|follow\\b|track\\b|give me\\b|show me\\b|film\\b|shoot\\b|reverse\\b|${VERB}\\b\\s+(?:to|towards|over|back|up)\\b)`;
+  return String(sentence).split(new RegExp(`\\s*(?:[.;!?]+\\s+|,?\\s+(?=then\\b)|,?\\s+and\\s+(?=${starts})|,\\s+(?=follow\\b|give me\\b))`, 'i')).map((c) => c.trim()).filter(Boolean);
+}
+const SHOT_ASK = new RegExp(`^(?:(?:give|show|get|make|create|add|set up|put|i want|i need|let me have|can i have|cut)\\s+(?:me\\s+)?)?(?:(?:a|an|the|some|another|one|two|three|four|five|six|\\d+|\\d{2,3}\\s*mm)\\s+){0,2}(?:(?:new|more|wide|medium|close|reverse|over-the-shoulder|matching|different)\\s+){0,3}(?:\\d{2,3}\\s*mm\\s+)?${SHOT_NOUN}\\b`, 'i');
+
+function shotTypes(s) {
+  const found = [];
+  const re = /(two|three|four|2|3|4)?\s*(medium close[- ]?ups?|mcus?|reverse(?: shot| angle)?s?|medium(?: shot)?s?|close[- ]?ups?|close shots?|wides?(?: shot| angle)?s?|two[- ]shots?|establishing shots?)/gi;
+  let m;
+  while ((m = re.exec(s))) {
+    const w = m[2].toLowerCase();
+    const type = /^medium close|^mcu/.test(w) ? 'mcu' : /^reverse/.test(w) ? 'reverse' : /^medium/.test(w) ? 'medium' : /^close/.test(w) ? 'close' : /^two/.test(w) ? 'two' : 'wide';
+    if (/s$/.test(w) && m[1]) for (let i = 1; i < (NUM[m[1].toLowerCase()] ?? Number(m[1])); i++) found.push(type);
+    found.push(type);
+  }
+  return found;
+}
+function knownIn(s, world) {
+  const low = ` ${norm(s)} `;
+  const found = [];
+  for (const { m, names } of peopleAliases(world)) {
+    let at = -1;
+    for (const n of names) { const i = low.indexOf(` ${n} `); if (i >= 0 && (at < 0 || i < at)) at = i; }
+    if (at >= 0) found.push({ at, id: m.id });
+  }
+  return found.sort((a, b) => a.at - b.at).map((f) => f.id);
+}
+function subjects(s, world) {
+  if (/\b(?:(?:the )?two of them|them|both(?: of them)?|the pair|the two)\b/i.test(s)) return ['them'];
+  const known = knownIn(s, world);
+  const pro = /\b(?:of|on|at|for|film|shoot)\s+(him|her)\b/i.exec(s);
+  if (pro) known.push(pro[1].toLowerCase());
+  const of = /\b(?:of|on)\s+(.+?)(?:\s+(?:talking|chatting|speaking|with|at|from|when)\b.*)?$/i.exec(s);
+  if (!of) return known;
+  const parts = of[1].split(/\s+and\s+|\s*,\s*/i).map((p) => p.trim()).filter(Boolean);
+  const out = [];
+  for (const p of parts) {
+    if (knownIn(p, world).length || /^(?:him|her)$/i.test(p)) continue;
+    if (/^(?:\p{Lu}[\p{L}'-]*)(?:\s\p{Lu}[\p{L}'-]*)?$/u.test(p)) out.push(p);   // a capitalised name nobody here has: ask
+  }
+  return [...known, ...out];
+}
+
+const TO = '(?:over |back |up |off |on )?(?:to|towards?|into|up to|over to)';
+function parseDestination(rest, intent) {
+  let r = ` ${rest.trim()}`;
+  const secs = /\s+(?:in|over|within)\s+(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)\b/i.exec(r);
+  if (secs) { intent.seconds = Number(secs[1]); r = r.replace(secs[0], ''); }
+  const slow = /\s+(slowly|quickly|fast)\b/i.exec(r);
+  if (slow) { intent.pace = slow[1].toLowerCase() === 'slowly' ? 'stroll' : 'run'; r = r.replace(slow[0], ''); }
+  r = r.trim();
+  let m;
+  if ((m = /^(-?\d+(?:\.\d+)?)\s*(?:m|metres?|meters?|steps?)\s+(?:to the\s+)?(left|right|forwards?|back(?:wards?)?)$/i.exec(r))) return intent.to = [{ dir: dirWord(m[2]), metres: Number(m[1]) }];
+  if ((m = /^(?:to the\s+)?(left|right|forwards?|back(?:wards?)?)(?:\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?|steps?))?$/i.exec(r))) return intent.to = [{ dir: dirWord(m[1]), metres: m[2] ? Number(m[2]) : 5 }];
+  m = new RegExp(`^(?:from\\s+(.+?)\\s+)?${TO}\\s+(.+)$`, 'i').exec(r) ?? /^from\s+(.+?)\s+()(.+)$/i.exec(r);
+  if (!m) return null;
+  if (m[1]) intent.from = m[1].trim();
+  const dest = m[2].trim();
+  const xz = /^\(?\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*\)?$/.exec(dest);
+  return intent.to = [xz ? [Number(xz[1]), Number(xz[2])] : dest];
+}
+const dirWord = (w) => (w.toLowerCase().startsWith('forward') ? 'forward' : w.toLowerCase().startsWith('back') ? 'back' : w.toLowerCase());
+const looksPerson = (who, world) => findPeople(world, who).length > 0 || Object.hasOwn(PRONOUNS, who.toLowerCase()) || (who.split(/\s+/).length <= 3 && !isThing(who));
+
+function parseClause(raw, world, prev) {
+  let s = lead(raw);
+  if (!s) return null;
+  const known = (w) => findPeople(world, w).length > 0 || Object.hasOwn(PRONOUNS, w.toLowerCase());
+  let m;
+  // names: "call person 1 Along", "rename Person 2 to Mei", "Person 1 is called Along"
+  if ((m = /^(?:rename|call|name)\s+(.+)$/i.exec(s))) {
+    const words = m[1].split(/\s+/);
+    for (let i = words.length - 1; i > 0; i--) {   // the longest start of the words that is somebody here; the rest is the new name
+      const who = words.slice(0, i).join(' ').replace(/\s+(?:to|as)$/i, ''), name = words.slice(i).join(' ').replace(/^(?:to|as)\s+/i, '').replace(/^["“]|["”]$/g, '');
+      if (name && findPeople(world, who).length) return { do: 'rename', who, name };
+    }
+    return null;
+  }
+  if ((m = /^(.+?)\s+is\s+(?:called|named)\s+["“]?([^"”]+?)["”]?$/i.exec(s)) && findPeople(world, m[1]).length) return { do: 'rename', who: m[1], name: m[2] };
+  // camera feel: "make camera 2 handheld"
+  if ((m = /^(?:make\s+|put\s+|set\s+)?(camera\s*\d+|cam-\d+|the camera)\s+(?:on a\s+|to\s+|be\s+)?(handheld|gimbal|tripod|smooth|shaky)$/i.exec(s))) return { do: 'rig', camera: m[1], mode: m[2].toLowerCase() === 'smooth' ? 'gimbal' : m[2].toLowerCase() === 'shaky' ? 'handheld' : m[2].toLowerCase() };
+  // follow: "follow her with a medium shot"
+  if ((m = /^(?:(?:a\s+)?(wide|medium close[- ]?up|medium|close[- ]?up)(?:\s+shot)?\s+)?(?:follow(?:ing)?|track(?:ing)?(?:\s+shot\s+of)?)\s+(.+?)(?:\s+with\s+(?:a\s+|an\s+)?(.+?))?(?:\s+camera)?$/i.exec(s)) && looksPerson(m[2], world)) {
+    const t = shotTypes(`${m[1] ?? ''} ${m[3] ?? ''}`)[0];
+    const mm = /(\d{2,3})\s*mm/i.exec(s);
+    return { do: 'follow', who: m[2], ...(t ? { shot: t } : {}), ...(mm ? { mm: Number(mm[1]) } : {}) };
+  }
+  // shots
+  const film = /^(?:film|shoot)\s+(.+)$/i.exec(s);
+  if (SHOT_ASK.test(s) || (film && (knownIn(film[1], world).length || /^(?:them|him|her|both|the two)\b/i.test(film[1])))) {
+    const types = shotTypes(s);
+    const n = new RegExp(`\\b(a|an|one|two|three|four|five|six|\\d+)\\s+(?:(?:new|more|different|matching|camera)\\s+)*(?:shots|cameras|angles)\\b`, 'i').exec(s);
+    const mm = /(\d{2,3})\s*mm/i.exec(s);
+    const count = n ? (NUM[n[1].toLowerCase()] ?? Number(n[1])) : undefined;
+    const onlyReverse = types.length === 1 && types[0] === 'reverse' && !count;
+    if (onlyReverse) {
+      const of = /\b(?:of|for|to)\s+(camera\s*\d+|cam-\d+|the last (?:camera|shot|one)|that (?:camera|shot|one))\b/i.exec(s);
+      if (of || !subjects(s, world).length) return { do: 'reverse', ...(of ? { camera: of[1] } : {}) };
+    }
+    if (!types.length && !count && !/\b(?:shot|camera|angle)\b/i.test(s) && !film) return null;
+    // only a name, a number or a shot word tells us enough; "add a camera" alone stays with the words box
+    if (!types.length && !count && !subjects(s, world).length && /\bcameras?\b/i.test(s)) return null;
+    const of = subjects(s, world);
+    return { do: 'shots', ...(of.length ? { of } : {}), ...(types.length && (!count || types.length >= count) ? { shots: types } : {}), ...(count ? { count } : types.length ? {} : { count: 1 }), ...(mm ? { mm: Number(mm[1]) } : {}), ...(/\b(?:when (?:they|he|she) arrives?|at the end)\b/i.test(s) ? { atEnd: true } : {}) };
+  }
+  // movement
+  const then = /^\s*(?:and\s+)?then\b/i.test(raw);
+  s = s.replace(/^(?:make|have|let|get)\s+(?=.+?\s+(?:walk|run|jog|stroll|sneak|sprint|drive|go|head|come|move)\b)/i, '');
+  let who = null, verb = null, rest = null;
+  if ((m = new RegExp(`^(?:(slowly|quickly)\\s+)?(${VERB})\\s+(.*)$`, 'i').exec(s)) && prev?.do === 'move' && parseDestination(m[3], {})) { who = prev.who; verb = m[2]; rest = `${m[3]} ${m[1] ?? ''}`; }
+  else if ((m = new RegExp(`^(${PERSON_ONLY}|move|drive|bring)\\s+(.+?)\\s+((?:${TO}|from)\\s+.+|-?\\d+(?:\\.\\d+)?\\s*(?:m|metres?|meters?|steps?)\\s+.+|(?:to the )?(?:left|right|forwards?|back(?:wards?)?)(?:\\s+by.+)?)$`, 'i').exec(s))) {
+    who = m[2]; verb = m[1].toLowerCase(); rest = m[3];
+    if (!known(who) && (!new RegExp(`^(?:${PERSON_ONLY})$`, 'i').test(verb) || !looksPerson(who, world))) return null;
+    if (verb === 'send' || verb === 'bring') verb = 'walk';
+  } else if ((m = new RegExp(`^(.+?)\\s+(?:(slowly|quickly)\\s+)?(${VERB})\\b\\s*(.*)$`, 'i').exec(s))) {
+    who = m[1]; verb = m[3]; rest = `${m[4]} ${m[2] ?? ''}`;
+    if (!known(who) && (!looksPerson(who, world) || BUILD_VERB.test(who.toLowerCase()))) return null;
+  }
+  if (who !== null) {
+    const intent = { do: 'move', who, pace: VERBS[verb.toLowerCase()] ?? 'walk', ...(then ? { then: true } : {}) };
+    if (parseDestination(rest, intent)) return intent;
+    return null;
+  }
+  // written actions: "Along waves from 2 to 4 seconds"
+  if ((m = new RegExp(`^(.+?)\\s+((?:${ACTS})\\b.*?)(?:\\s+from\\s+(\\d+(?:\\.\\d+)?)\\s*(?:s|seconds?)?\\s+to\\s+(\\d+(?:\\.\\d+)?)\\s*(?:s|seconds?)?)?$`, 'i').exec(s)) && known(m[1])) return { do: 'act', who: m[1], text: m[2], ...(m[3] ? { start: Number(m[3]), end: Number(m[4]) } : {}) };
+  return null;
+}
+// The intents of a sentence the director can read with no model, or null when it cannot read all of it.
+export function parseIntents(sentence, world) {
+  if (typeof sentence !== 'string' || !sentence.trim() || sentence.length > MAX_TEXT) return null;
+  const out = [];
+  for (const c of clauses(sentence)) {
+    const it = parseClause(c, world, out[out.length - 1]);
+    if (!it) return null;
+    const last = out[out.length - 1];
+    if (it.do === 'move' && it.then && last?.do === 'move' && bare(last.who) === bare(it.who)) { last.to.push(...it.to); continue; }
+    const both = it.do === 'move' && !findPeople(world, it.who).length ? it.who.split(/\s+and\s+|\s*,\s*/i) : [];
+    if (both.length > 1 && both.every((w) => findPeople(world, w).length)) out.push(...both.map((who) => ({ ...it, who, to: [...it.to] })));   // "Along and Mei walk to the tree"
+    else out.push(it);
+  }
+  return out.length && out.length <= MAX_INTENTS ? out : null;
+}
 // True when the sentence asks for movement or shots that the director handles.
-export function wants() { return false; }
-// The director's own system prompt for this world; must stay within DIRECTOR_PROMPT_MAX characters.
-export function directorPrompt() { return ''; }
-// Turns the model's intents into checked operations: { ok, ops, message }.
-export function compileIntents() { return { ok: false, ops: [], message: 'not built yet' }; }
+export function wants(sentence, world) {
+  if (typeof sentence !== 'string' || !sentence.trim() || sentence.length > MAX_TEXT) return false;
+  if (parseIntents(sentence, world)) return true;
+  const s = lead(sentence);
+  if (SHOT_ASK.test(s) && /\b(?:shots?|angles?|close[- ]?ups?|reverse|two[- ]?shot|wide)\b/i.test(s)) return true;
+  if (BUILD_VERB.test(s.toLowerCase()) && !/^(?:make|set)\s+(?:him|her|them)\b/i.test(s) && !(/^make\s/i.test(s) && findPeople(world, s.slice(5).split(/\s+/)[0]).length)) return false;
+  const person = knownIn(s, world).length > 0 || /\b(?:him|her|them|he|she|they)\b/i.test(s);
+  return person && /\b(?:walks?|runs?|jogs?|goes|go|heads?|circles?|follows?|chases?|moves?|sneaks?|strolls?|drives?|paces?|turns? back|path|route|film|shot)\b/i.test(s);
+}
+
+// ---- compiling ----
+class Ask { constructor(question, choices, path) { this.ask = { question, choices: choices.slice(0, 4), path }; } }
+class Refuse { constructor(message) { this.message = message; } }
+
+const heightOf = (e) => (e.look?.height ?? FIGURE_HEIGHT) * e.scale;
+const distanceFor = (type, H, mm) => { const t = SHOT_TYPES[type]; return (t.frame * H) / 2 / Math.tan((fovDegrees(SENSOR_36 / (16 / 9), t.mm) * Math.PI) / 360) * (mm ? mm / t.mm : 1); };
+
+// How many things stand between the camera and what it looks at (0 = a clear view).
+function blocked(boxes, from, to) {
+  let n = 0;
+  for (const b of boxes) {
+    for (let i = 0; i <= 20; i++) {
+      const u = i / 24;   // stop short of the subject, who may stand right beside a wall
+      const x = from[0] + (to[0] - from[0]) * u, y = from[1] + (to[1] - from[1]) * u, z = from[2] + (to[2] - from[2]) * u;
+      const [lx, lz] = turn([x - b.at[0], z - b.at[1]], -b.rot);
+      if (y < b.box.h && lx > b.box.x0 && lx < b.box.x1 && lz > b.box.z0 && lz < b.box.z1) { n++; break; }
+    }
+  }
+  return n;
+}
+const solids = (world) => places(world).filter((p) => p.box.h > 0.9 && p.item.kind !== 'ribbon');
+
+export function compileIntents(world, intents, context = {}) {
+  try {
+    if (!Array.isArray(intents) || !intents.length || intents.length > MAX_INTENTS) throw new Refuse('The director could not read that request.');
+    let w = world;
+    const ops = [], notes = [];
+    let last = context.last ?? null, internal = false;
+    const run = (batch, opts) => { w = applyOperations(w, batch, opts); ops.push(...batch); };
+
+    const person = (ref, path) => {
+      if (ref && typeof ref === 'object' && ref.add) {
+        const spot = [0, 0];
+        while (people(w).some((m) => len(sub([m.position[0], m.position[2]], spot)) < 1)) spot[0] += 1.5;
+        const { id, ops: o } = addCastOps(w, 'person', { at: spot });
+        o[0].name = String(ref.add).slice(0, 60);
+        run(o); notes.push(`Added ${o[0].name}.`);
+        return people(w).find((m) => m.id === id);
+      }
+      const word = String(ref ?? '').trim();
+      const low = word.toLowerCase();
+      const all = people(w);
+      const choose = (list, q) => new Ask(q, list.map((m) => ({ label: m.role ? `${shownName(m)}, ${m.role}` : shownName(m), value: m.id })), path);
+      if (!all.length) {
+        if (word && !Object.hasOwn(PRONOUNS, low)) throw new Ask(`There is nobody in the scene yet. Add ${word}?`, [{ label: `Add ${word}`, value: { add: word } }, { label: 'No, leave it', value: null }], path);
+        throw new Refuse('There is nobody in the scene yet. Add a person in the Shoot panel first.');
+      }
+      if (Object.hasOwn(PRONOUNS, low)) {
+        const g = PRONOUNS[low];
+        const fits = (m) => !g || !m.face || m.face.gender === g;
+        const selected = all.find((m) => m.id === context.selected);
+        const had = all.find((m) => m.id === last);
+        const only = all.filter((m) => m.kind === 'person' && fits(m));
+        const pick = (had && fits(had) && had) || (selected && fits(selected) && selected) || (only.length === 1 && only[0]);
+        if (pick) return pick;
+        throw choose(only.length > 1 ? only : all, `Who do you mean by “${word}”?`);
+      }
+      const hits = findPeople(w, word);
+      if (hits.length === 1) return hits[0];
+      if (hits.length > 1) throw choose(hits, `Which “${word}” do you mean?`);
+      const addable = /^\p{Lu}[\p{L}'-]*(?:\s\p{Lu}[\p{L}'-]*)?$/u.test(word);
+      const list = choose(all.slice(0, addable ? 3 : 4), `There is nobody called “${word}”. Who do you mean?`);
+      if (addable) list.ask.choices.push({ label: `Add a new person called ${word}`, value: { add: word } });
+      else if (all.length === 1) list.ask.choices.push({ label: 'Add a new person', value: { add: word || 'Person' } });
+      throw list;
+    };
+
+    // a place or person to go to: { at:[x,z], label, place? }
+    const spot = (ref, from, mover, path) => {
+      if (Array.isArray(ref)) {
+        if (ref.length !== 2 || !ref.every((v) => isNum(v) && Math.abs(v) <= MAX_COORD)) throw new Refuse('That position is not on the ground.');
+        return { at: [ref[0], ref[1]], label: `${r3(ref[0])}, ${r3(ref[1])}` };
+      }
+      if (ref && typeof ref === 'object') {
+        if (ref.dir && DIRS[ref.dir] && isNum(ref.metres) && ref.metres !== 0 && Math.abs(ref.metres) <= 1000) return { at: add(from, DIRS[ref.dir], ref.metres), label: `${Math.abs(ref.metres)} m ${ref.dir === 'back' ? 'back' : ref.dir}` };
+        throw new Refuse('The director could not read where to go.');
+      }
+      const word = String(ref ?? '').trim();
+      if (/^(?:here|there|it|this|that|the selected (?:object|thing|one))$/i.test(word)) {
+        const p = places(w).find((x) => x.id === context.selected);
+        if (p) return approach(p, from, false);
+      }
+      const other = findPeople(w, word).filter((m) => m.id !== mover.id);
+      const pro = Object.hasOwn(PRONOUNS, word.toLowerCase());
+      if (other.length === 1 || pro) {
+        const m = other.length === 1 ? other[0] : people(w).filter((x) => x.id !== mover.id && x.kind === 'person')[0];
+        if (!m || (pro && people(w).filter((x) => x.id !== mover.id && x.kind === 'person').length > 1)) throw new Ask(`Who do you mean by “${word}”?`, people(w).filter((x) => x.id !== mover.id).map((x) => ({ label: shownName(x), value: x.id })), path);
+        const e = buildCastPlan(w).find((x) => x.id === m.id);
+        const at = poseAt(e, MAX_DURATION).position;
+        const goal = [at[0], at[2]];
+        return { at: add(goal, unit(sub(from, goal)), 1.2), label: shownName(m), person: m.id };
+      }
+      const { hits, front } = findPlaces(w, word);
+      if (hits.length === 1) return approach(hits[0], from, front);
+      const near = (list) => [...list].sort((a, b) => len(sub(a.at, from)) - len(sub(b.at, from)));
+      if (hits.length > 1) throw new Ask(`Which ${bare(word)}?`, near(hits).map((p) => ({ label: `${p.label} (${whereWords(p.at)})`, value: p.id })), path);
+      const seen = new Set();
+      const list = near(places(w)).filter((p) => !seen.has(p.label) && seen.add(p.label)).slice(0, 3).map((p) => ({ label: `${p.label} (${whereWords(p.at)})`, value: p.id }));
+      const sel = places(w).find((x) => x.id === context.selected);
+      if (sel) list.unshift({ label: `The selected ${sel.label}`, value: sel.id });
+      list.splice(3);
+      list.push({ label: 'The middle of the world', value: [0, 0] });
+      throw new Ask(`I cannot find “${bare(word)}” in this scene. Where should ${shownName(mover)} go?`, list, path);
+    };
+    // where to stop beside an object: just outside it, at its front when the words name the front, else on the side you come from
+    const approach = (p, from, front) => {
+      const { x0, x1, z0, z1 } = p.box, gap = 0.7;
+      let local;
+      if (front) local = [(x0 + x1) / 2, z1 + gap];
+      else {
+        const f = turn(sub(from, p.at), -p.rot);
+        const c = [(x0 + x1) / 2, (z0 + z1) / 2], d = unit(sub(f, c));
+        const hx = (x1 - x0) / 2 + gap, hz = (z1 - z0) / 2 + gap;
+        const k = Math.min(Math.abs(d[0]) > 1e-9 ? hx / Math.abs(d[0]) : Infinity, Math.abs(d[1]) > 1e-9 ? hz / Math.abs(d[1]) : Infinity);
+        local = add(c, d, k);
+      }
+      return { at: add(p.at, turn(local, p.rot)), label: front ? `the front of the ${p.label}` : `the ${p.label}`, place: p.id };
+    };
+
+    const move = (it, i) => {
+      const m = person(it.who, [i, 'who']);
+      last = m.id;
+      if (!Array.isArray(it.to) || !it.to.length || it.to.length > 20) throw new Refuse('The director needs to know where to go.');
+      const old = routeOf(w, m.id);
+      const keep = it.then && old;
+      let from = keep ? old.points[old.points.length - 1] : [m.position[0], m.position[2]];
+      if (it.from !== undefined && !keep) from = spot(it.from, from, m, [i, 'from']).at;
+      const points = [from.map(r3)];
+      const goals = [];
+      for (let j = 0; j < it.to.length; j++) {
+        const g = spot(it.to[j], points[points.length - 1], m, [i, 'to', j]);
+        goals.push(g);
+        let leg = [points[points.length - 1], g.at.map(r3)];
+        if (len(sub(leg[1], leg[0])) < 0.05) continue;
+        const boxes = solids(w).map((p) => {
+          const c = [[p.box.x0, p.box.z0], [p.box.x1, p.box.z0], [p.box.x1, p.box.z1], [p.box.x0, p.box.z1]].map((v) => add(p.at, turn(v, p.rot)));
+          return { minX: Math.min(...c.map((v) => v[0])), maxX: Math.max(...c.map((v) => v[0])), minZ: Math.min(...c.map((v) => v[1])), maxZ: Math.max(...c.map((v) => v[1])) };
+        }).filter((b) => b.maxX - b.minX < 40 && b.maxZ - b.minZ < 40).slice(0, 200);
+        try { leg = rerouteAroundBoxes(leg, boxes, { margin: 0.3 }); } catch { notes.push('Something may be in the way of the path.'); }
+        points.push(...leg.slice(1).map((v) => v.map(r3)));
+      }
+      if (points.length < 2) throw new Refuse(`${shownName(m)} is already there.`);
+      if (points.some((v) => v.some((n) => Math.abs(n) > MAX_COORD))) throw new Refuse('That is outside the world.');
+      let total = 0;
+      for (let j = 1; j < points.length; j++) total += len(sub(points[j], points[j - 1]));
+      let speed = PACES[it.pace] ?? PACES.walk;
+      if (it.seconds !== undefined) {
+        if (!isNum(it.seconds) || it.seconds <= 0 || it.seconds > MAX_DURATION) throw new Refuse('Say how many seconds, for example "in 6 seconds".');
+        speed = Math.min(MAX_SPEED, Math.max(0.01, r3(total / it.seconds)));
+      } else if (keep) speed = old.speed;
+      if (old) run(clearRouteOps(w, m.id));
+      for (const p of points) run(addWaypointOps(w, m.id, p));
+      run(setSpeedOps(w, m.id, speed));
+      const secs = total / speed;
+      const verb = { walk: 'walks', run: 'runs', jog: 'jogs', stroll: 'strolls', sneak: 'sneaks', sprint: 'sprints', drive: 'drives' }[it.pace] ?? 'walks';
+      const towards = it.to.every((g) => g && g.dir) ? goals.map((g) => g.label).join(', then ') : `${total.toFixed(1)} m to ${goals.map((g) => g.label).join(', then ')}`;
+      notes.push(`${shownName(m)} ${verb} ${towards} in ${secs.toFixed(1)} s${old && !keep ? ' (this replaces the old path)' : ''}.`);
+      if (secs > previewDuration(w) + 0.05) notes.push(`The clip is ${previewDuration(w)} s long, so it ends before they arrive.`);
+    };
+
+    // ---- cameras ----
+    const entry = (id) => buildCastPlan(w).find((e) => e.id === id);
+    const at2 = (e, t) => { const p = poseAt(e, t).position; return [p[0], p[2]]; };
+    const addCam = (title, keys, interpolation) => {
+      const { id, ops: o } = addCameraOps(w, { position: keys[0].position, target: keys[0].target });
+      o[0].name = `${o[0].name}: ${title}`.slice(0, 60);
+      o[0].keyframes = keys.map((k) => ({ t: k.t, position: k.position.map(r3), target: k.target.map(r3), focalLength: k.focalLength }));
+      o[0].focalLength = keys[0].focalLength;
+      if (interpolation) o[0].interpolation = interpolation;
+      run(o);
+      return id;
+    };
+    const still = (title, position, target, mm) => addCam(title, [{ t: 0, position, target, focalLength: mm }]);
+    // the side of the line between two people that the cameras stay on (the 180 degree rule)
+    const sideOfLine = (a, b, type) => {
+      const u = unit(sub(b, a)), n = [-u[1], u[0]], mid = add(a, sub(b, a), 0.5), d = len(sub(b, a));
+      for (const c of cameraList(w)) {   // a camera already filming them fixes the side
+        const k = c.keyframes[0];
+        if (!k || len(sub([k.target[0], k.target[2]], mid)) > d / 2 + 0.6) continue;
+        const s = (k.position[0] - mid[0]) * n[0] + (k.position[2] - mid[1]) * n[1];
+        if (Math.abs(s) > 0.3) return Math.sign(s);
+      }
+      const boxes = solids(w);
+      const score = (sg) => blocked(boxes, [mid[0] + n[0] * sg * 3.5, 1.6, mid[1] + n[1] * sg * 3.5], [mid[0], 1, mid[1]]) * 10 - (n[1] * sg);   // ties: the front of the world
+      return score(1) <= score(-1) ? 1 : -1;
+    };
+
+    const pair = (refs, i) => {
+      const all = people(w).filter((m) => m.kind === 'person');
+      if (refs.length === 1 && typeof refs[0] === 'object' && refs[0].pair) refs = refs[0].pair;
+      if (!refs.length || (refs.length === 1 && GROUP.test(String(refs[0]).toLowerCase()))) {
+        if (all.length === 2) return all;
+        if (all.length < 2) throw new Refuse(`A shot of two people needs two people in the scene. There ${all.length ? 'is one' : 'are none'} now; add ${2 - all.length} in the Shoot panel.`);
+        const list = [];
+        const had = all.find((m) => m.id === last);
+        for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) if (!had || all[a] === had || all[b] === had) list.push({ label: `${shownName(all[a])} and ${shownName(all[b])}`, value: { pair: [all[a].id, all[b].id] } });
+        throw new Ask('Which two people?', list, [i, 'of']);
+      }
+      return refs.map((r, j) => person(r, [i, 'of', j]));
+    };
+
+    const shots = (it, i) => {
+      let types = Array.isArray(it.shots) ? it.shots.filter((t) => t === 'reverse' || Object.hasOwn(SHOT_TYPES, t)) : [];
+      const count = it.count ?? (types.length || 1);
+      if (!Number.isInteger(count) || count < 1 || count > MAX_SHOTS) throw new Refuse(`The director makes 1 to ${MAX_SHOTS} shots at a time.`);
+      if (it.mm !== undefined && !(isNum(it.mm) && it.mm >= 8 && it.mm <= 400)) throw new Refuse('A lens is 8 to 400 mm.');
+      const refs = Array.isArray(it.of) ? it.of : [];
+      const all = people(w).filter((m) => m.kind === 'person');
+      const group = refs.length === 1 && (typeof refs[0] === 'object' || GROUP.test(String(refs[0]).toLowerCase()));
+      const needTwo = group || refs.length > 1 || types.includes('reverse') || types.includes('two') || (!refs.length && all.length >= 2);
+      let subs;
+      if (needTwo) {
+        subs = pair(refs, i);
+        if (subs.length === 1) subs = [subs[0], ...all.filter((m) => m !== subs[0])].slice(0, 2);
+        if (subs.length < 2) throw new Refuse('A shot of two people needs two people in the scene. Add another person in the Shoot panel first.');
+      } else subs = refs.length ? [person(refs[0], [i, 'of', 0])] : all.length === 1 ? all : null;
+      if (!subs) throw new Refuse('There is nobody to film yet. Add a person in the Shoot panel first.');
+      let two = subs.length > 1;
+      if (!types.length) types = two ? [['wide'], ['mcu', 'reverse'], ['mcu', 'reverse', 'wide'], ['mcu', 'reverse', 'wide', 'two']][count - 1] : [['mcu'], ['wide', 'close'], ['wide', 'medium', 'close'], ['wide', 'medium', 'mcu', 'close']][count - 1];
+      const t = it.atEnd ? MAX_DURATION : 0;
+      // one person with somebody next to them is filmed from that side, as in a conversation, so that a reverse shot matches
+      const named = [...subs];
+      if (!two && types.every((x) => ['mcu', 'close', 'medium'].includes(x))) {
+        const me = at2(entry(subs[0].id), t);
+        const partner = all.filter((m) => m !== subs[0]).map((m) => ({ m, d: len(sub(at2(entry(m.id), t), me)) })).filter((x) => x.d >= 0.3 && x.d <= 4).sort((x, y) => x.d - y.d)[0];
+        if (partner) { subs = [subs[0], partner.m]; two = true; }
+      }
+      const [A, B] = [entry(subs[0].id), two ? entry(subs[1].id) : null];
+      const a = at2(A, t), b = B ? at2(B, t) : null;
+      const HA = heightOf(A), HB = B ? heightOf(B) : 0;
+      if (two && len(sub(b, a)) < 0.3) {
+        // people added one after another often stand on the same spot: offer to stand them face to face (never done without a yes)
+        const why = `${shownName(subs[0])} and ${shownName(subs[1])} are standing in the same spot.`;
+        if (it.apart !== true || A.route || B.route) {
+          if (A.route || B.route) throw new Refuse(`${why} Move one of them first, then ask again.`);
+          throw new Ask(`${why} Stand them 1.5 metres apart, face to face?`, [{ label: 'Yes, stand them apart', value: true }, { label: 'No, leave them', value: null }], [i, 'apart']);
+        }
+        run([{ op: 'set_cast', id: subs[0].id, heading: 90 }, { op: 'set_cast', id: subs[1].id, position: [r3(a[0] + 1.5), subs[1].position[1], r3(a[1])], heading: 270 }]);
+        notes.push(`Stood ${shownName(subs[1])} 1.5 m from ${shownName(subs[0])}.`);
+        return shots(it, i);
+      }
+      const made = [];
+      let lastSingle = null;
+      if (two) {
+        const u = unit(sub(b, a)), d = len(sub(b, a)), side = sideOfLine(a, b), n = [-u[1] * side, u[0] * side], mid = add(a, u, d / 2);
+        // the camera for one person looks from the other person's side; the reverse is its mirror across the middle of the line
+        const single = (type, first) => {
+          const me = first ? a : b, H = first ? HA : HB, toOther = first ? u : [-u[0], -u[1]], spec = SHOT_TYPES[type];
+          const angle = Math.max(ANGLE, Math.asin(Math.min(0.87, 0.5 / d)));   // far enough round that the other person is not in the way
+          const dist = distanceFor(type, (HA + HB) / 2, it.mm);
+          const p = add(add(me, toOther, dist * Math.cos(angle)), n, dist * Math.sin(angle));
+          return still(`${shownName(subs[first ? 0 : 1])} ${spec.label}`, [p[0], EYE * ((HA + HB) / 2), p[1]], [me[0], spec.aim * H, me[1]], it.mm ?? spec.mm);
+        };
+        for (const type of types) {
+          if (type === 'reverse') { const base = lastSingle ?? { type: 'mcu', first: true }; if (!lastSingle) made.push(single('mcu', true)); made.push(single(base.type, !base.first)); lastSingle = { type: base.type, first: !base.first }; continue; }
+          if (type === 'wide' || type === 'two') {
+            const spec = SHOT_TYPES[type], mm = it.mm ?? spec.mm, H = Math.max(HA, HB);
+            const hfov = (fovDegrees(SENSOR_36, mm) * Math.PI) / 180, vfov = (fovDegrees(SENSOR_36 / (16 / 9), mm) * Math.PI) / 180;
+            const dist = Math.max((d + (type === 'wide' ? 2.5 : 1)) / 2 / Math.tan(hfov / 2), (spec.frame * H) / 2 / Math.tan(vfov / 2));
+            const p = add(mid, n, dist);
+            made.push(still(`${shownName(subs[0])} and ${shownName(subs[1])}, ${spec.label}`, [p[0], type === 'wide' ? 1.7 : EYE * H, p[1]], [mid[0], spec.aim * H, mid[1]], mm));
+            continue;
+          }
+          const first = lastSingle && lastSingle.type === type ? !lastSingle.first : true;
+          made.push(single(type, first)); lastSingle = { type, first };
+        }
+        last = subs[0].id;
+      } else {
+        const m = subs[0], h = (poseAt(A, t).heading * Math.PI) / 180, boxes = solids(w);
+        let k = 0;
+        for (const type of types) {
+          const spec = SHOT_TYPES[type] ?? SHOT_TYPES.mcu;
+          const dist = distanceFor(type, HA, it.mm);
+          let best = null;
+          for (const off of [[25, -25, 0][k % 3], -30, 45, -70, 90, -90, 150]) {
+            const g = h + (off * Math.PI) / 180, p = add(a, [Math.sin(g), Math.cos(g)], dist);
+            const score = blocked(boxes, [p[0], EYE * HA, p[1]], [a[0], spec.aim * HA, a[1]]);
+            if (!best || score < best.score) best = { p, score };
+            if (!score) break;
+          }
+          k++;
+          made.push(still(`${shownName(m)} ${spec.label}`, [best.p[0], type === 'wide' ? 1.7 : EYE * HA, best.p[1]], [a[0], spec.aim * HA, a[1]], it.mm ?? spec.mm));
+        }
+        last = m.id;
+      }
+      const names = named.map(shownName).join(' and ');
+      notes.push(`Added ${made.length} camera${made.length === 1 ? '' : 's'} on ${names}: ${made.map((id) => cameraList(w).find((c) => c.id === id).name).join('; ')}.`);
+      if (subs.some((m) => routeOf(w, m.id))) notes.push(`They are framed where they are at the ${it.atEnd ? 'end' : 'start'} of the clip.`);
+      const boxes = solids(w);
+      if (made.some((id) => { const k = cameraList(w).find((c) => c.id === id).keyframes[0]; return blocked(boxes, k.position, k.target); })) notes.push('Something may block one of the views, so check it in the preview.');
+      cutsFor(made);
+    };
+    // a new scene has no cut list, so Record would have nothing to show: the new cameras share the clip. An existing cut list is left alone.
+    const cutsFor = (ids, seconds) => {
+      const layer = w.layers.shoot;
+      if (layer.cuts?.length) return void notes.push('Your cut list is unchanged.');
+      const total = Math.min(MAX_DURATION, Math.max(layer.duration ?? 10, seconds ?? 0));
+      const fps = layer.fps ?? 24;
+      const edge = (k) => (k === ids.length ? r3(total) : r3(Math.round((total * k * fps) / ids.length) / fps));
+      run([{ op: 'set_cut_list', cuts: ids.map((camera, k) => ({ camera, start: edge(k), end: edge(k + 1) })), duration: r3(total) }]);
+    };
+
+    const follow = (it, i) => {
+      const m = person(it.who, [i, 'who']);
+      last = m.id;
+      const type = Object.hasOwn(SHOT_TYPES, it.shot) && it.shot !== 'two' ? it.shot : 'medium';
+      const spec = SHOT_TYPES[type], mm = it.mm ?? spec.mm;
+      if (!(isNum(mm) && mm >= 8 && mm <= 400)) throw new Refuse('A lens is 8 to 400 mm.');
+      const e = entry(m.id), H = m.kind === 'person' ? heightOf(e) : FIGURE_HEIGHT * e.scale;
+      const dist = distanceFor(type, H, it.mm) * 1.5;   // a little further back than a still shot, so a moving person stays in frame
+      const times = [0];
+      let dir;
+      if (e.route) {
+        let t = 0;
+        const pts = e.route.points;
+        for (let j = 1; j < pts.length; j++) { t += len(sub(pts[j], pts[j - 1])) / e.route.speed; const v = r3(Math.min(t, MAX_DURATION)); if (v > times[times.length - 1]) times.push(v); }
+        dir = unit(sub(pts[pts.length - 1], pts[0]));
+      } else { const h = (poseAt(e, 0).heading * Math.PI) / 180; dir = [-Math.sin(h), -Math.cos(h)]; }
+      const boxes = solids(w);
+      const keys = (side) => times.map((t) => {
+        const p = at2(e, t), a = (35 * Math.PI) / 180;
+        const off = [-dir[0] * Math.cos(a) - dir[1] * side * Math.sin(a), -dir[1] * Math.cos(a) + dir[0] * side * Math.sin(a)];
+        const c = add(p, off, dist);
+        return { t, position: [c[0], EYE * H, c[1]], target: [p[0], spec.aim * H, p[1]], focalLength: mm };
+      });
+      const score = (ks) => ks.reduce((n, k) => n + blocked(boxes, k.position, k.target), 0);
+      const one = keys(1), other = keys(-1);
+      const id = addCam(`follow ${shownName(m)}, ${spec.label}`, score(one) <= score(other) ? one : other, 'linear');
+      notes.push(e.route ? `Added a ${spec.label} camera that follows ${shownName(m)} for ${times[times.length - 1].toFixed(1)} s.` : `Added a ${spec.label} camera on ${shownName(m)}. They have no path yet, so the camera does not move; give them a path and ask again.`);
+      cutsFor([id], times[times.length - 1]);
+    };
+
+    const cameraRef = (ref) => {
+      const cams = cameraList(w);
+      if (!cams.length) throw new Refuse('There is no camera yet. Ask for a shot first.');
+      const word = norm(ref ?? '');
+      const n = /(?:camera|cam) ?(\d+)/.exec(word);
+      if (n) {
+        const c = cams.find((x) => x.id === `cam-${n[1]}`) ?? cams.find((x) => new RegExp(`^camera ${n[1]}\\b`, 'i').test(x.name)) ?? cams[Number(n[1]) - 1];
+        if (!c) throw new Refuse(`There is no camera ${n[1]}.`);
+        return c;
+      }
+      const byName = cams.find((x) => x.id === ref || norm(x.name) === word);
+      if (byName) return byName;
+      return cams.find((x) => x.id === context.selected) ?? cams[cams.length - 1];
+    };
+
+    const reverse = (it) => {
+      const c = cameraRef(it.camera);
+      const k0 = c.keyframes[0];
+      if (!k0) throw new Refuse(`${c.name} has no keyframe yet.`);
+      const plan = buildCastPlan(w).filter((e) => e.kind === 'person');
+      if (plan.length < 2) throw new Refuse('A reverse shot needs two people in the scene.');
+      const t = [k0.target[0], k0.target[2]];
+      const byNear = (p) => [...plan].sort((x, y) => len(sub(at2(x, k0.t), p)) - len(sub(at2(y, k0.t), p)));
+      const A = byNear(t)[0];
+      const B = byNear(at2(A, k0.t)).find((e) => e !== A);
+      const a = at2(A, k0.t), b = at2(B, k0.t), d = len(sub(b, a));
+      if (d < 0.3) throw new Refuse(`${A.name} and ${B.name} are standing in the same spot. Move one of them first.`);
+      const u = unit(sub(b, a)), mid = add(a, u, d / 2), rise = heightOf(B) - heightOf(A);
+      const toB = len(sub(t, a)) <= len(sub(t, b));
+      // mirrored across the middle of the line between the two people: the other end, the same side of the line
+      const flip = (p) => { const along = (p[0] - mid[0]) * u[0] + (p[2] - mid[1]) * u[1]; return [p[0] - 2 * along * u[0], p[1], p[2] - 2 * along * u[1]]; };
+      const keys = c.keyframes.map((k) => {
+        const position = flip(k.position), target = flip(k.target);
+        target[1] += (toB ? rise : -rise) * 0.8;
+        return { t: k.t, position, target, focalLength: k.focalLength };
+      });
+      if (len([keys[0].target[0] - k0.target[0], keys[0].target[2] - k0.target[2]]) < 0.25) throw new Refuse(`${c.name} looks at both of them from the middle, so its reverse would be the same picture. Name a camera on one person.`);
+      const title = `reverse of ${c.name.replace(/:.*$/, '')}`;
+      const id = addCam(title, keys, c.interpolation);
+      notes.push(`Added ${cameraList(w).find((x) => x.id === id).name}: it looks at ${(toB ? B : A).name} from the same side of the line.`);
+      cutsFor([id]);
+    };
+
+    const later = (batch, what) => {
+      try { run(batch, { internal: true }); internal = true; } catch (e) { throw new Refuse(/not built yet/.test(e.message) ? `${what} are not built yet.` : `${what} could not be saved: ${e.message}`); }
+    };
+
+    intents.forEach((it, i) => {
+      if (!it || typeof it !== 'object') throw new Refuse('The director could not read that request.');
+      if (it.do === 'move') move(it, i);
+      else if (it.do === 'shots') shots(it, i);
+      else if (it.do === 'follow') follow(it, i);
+      else if (it.do === 'reverse') reverse(it);
+      else if (it.do === 'rename') {
+        const m = person(it.who, [i, 'who']);
+        const name = String(it.name ?? '').trim();
+        if (!name || name.length > 60) throw new Refuse('A name is 1 to 60 characters.');
+        run([{ op: 'set_cast', id: m.id, name }]);
+        last = m.id;
+        notes.push(`${shownName(m)} is now called ${name}.`);
+      } else if (it.do === 'rig') {
+        const c = cameraRef(it.camera);
+        if (!['tripod', 'handheld', 'gimbal'].includes(it.mode)) throw new Refuse('Camera feel is tripod, handheld or gimbal.');
+        later([{ op: 'set_rig', id: c.id, mode: it.mode }], 'Handheld, gimbal and tripod');
+        notes.push(`${c.name} is now ${it.mode}.`);
+      } else if (it.do === 'act') {
+        const m = person(it.who, [i, 'who']);
+        const text = String(it.text ?? '').trim().slice(0, 200);
+        const start = it.start ?? 0, end = it.end ?? Math.min(previewDuration(w), start + 3);
+        const rows = w.layers.events.items.filter((x) => x.kind === 'action_row').map(({ label, position, ...row }) => row);
+        let n = 1; while (w.layers.events.items.some((x) => x.id === `act-${n}`)) n++;
+        later([{ op: 'set_actions', items: [...rows, { id: `act-${n}`, kind: 'action_row', cast: m.id, start, end, text }] }], 'Written actions');
+        last = m.id;
+        notes.push(`${shownName(m)}: “${text}” from ${start} to ${end} s.`);
+      } else throw new Refuse('The director cannot do that yet. It makes paths, shots, follow cameras and reverse shots.');
+    });
+    if (!ops.length) return { ok: false, ops: [], message: 'Nothing to change.' };
+    return { ok: true, ops, message: notes.join(' '), last, internal };
+  } catch (e) {
+    if (e instanceof Ask) {
+      if (e.ask.choices.length < 2) return { ok: false, ops: [], message: e.ask.question };
+      return { ok: false, ops: [], message: e.ask.question, ask: e.ask };
+    }
+    if (e instanceof Refuse) return { ok: false, ops: [], message: e.message };
+    return { ok: false, ops: [], message: `The director could not do that: ${e.message}` };
+  }
+}
+
+// The intents with the picked choice put where the question was. Returns null for "leave it".
+export function answer(intents, ask, value) {
+  if (value === null) return null;
+  const out = structuredClone(intents);
+  const [i, field, j] = ask.path;
+  if (field === 'of') {
+    if (value && value.pair) out[i].of = [...value.pair];
+    else { const list = out[i].of ?? []; list[j ?? 0] = value; out[i].of = list; }
+  } else if (j !== undefined) out[i][field][j] = value;
+  else out[i][field] = value;
+  return out;
+}
+
+// ---- the model stage ----
+const SYSTEM = `You direct a 3D scene. Turn the request into ONLY a JSON array of intents, no other text.
+{"do":"move","who":ID,"to":[PLACE_ID or PERSON_ID or [x,z], ...],"pace":"walk|run|jog|stroll|sneak","seconds":n (optional)}
+{"do":"shots","of":[ID] or [ID,ID],"shots":["mcu"|"reverse"|"wide"|"medium"|"close"|"two"] (max 4),"mm":lens (optional)}
+{"do":"follow","who":ID,"shot":"medium"}
+{"do":"reverse","camera":ID}
+{"do":"rig","camera":ID,"mode":"handheld|gimbal|tripod"}
+{"do":"act","who":ID,"text":str,"start":s,"end":s}
+{"do":"rename","who":ID,"name":str}
+Use only ids listed below. x is right, z is towards the front, metres. If the request uses a name or place that is not listed, put the person's own words there instead of an id; never pick another one. If the request is not about movement, people or cameras, answer [].`;
+
+export function directorPrompt(world) {
+  const q = (s) => `"${String(s).replace(/["\n]/g, ' ').slice(0, 30)}"`;
+  const xz = (x, z) => `${Math.round(x * 10) / 10},${Math.round(z * 10) / 10}`;
+  const lines = [['People (id "name" role x,z):', people(world).map((m) => `${m.id} ${q(shownName(m))}${m.role ? ` ${q(m.role)}` : ''} ${xz(m.position[0], m.position[2])}`)],
+    ['Cameras (id "name"):', cameraList(world).map((c) => `${c.id} ${q(c.name)}`)],
+    ['Places (id "name" x,z):', places(world).map((p) => `${p.id} ${q(p.label)} ${xz(...p.at)}`)]];
+  let text = SYSTEM;
+  for (const [head, rows] of lines) {
+    let block = `\n${head}`;
+    for (const row of rows) { if (text.length + block.length + row.length + 2 > DIRECTOR_PROMPT_MAX) break; block += `\n${row}`; }
+    if (text.length + block.length <= DIRECTOR_PROMPT_MAX) text += block;
+  }
+  return text;
+}
+// Asks the model (complete(messages) -> text) for intents and compiles them; one retry with the reason when the reply cannot be read.
+export async function askModel(sentence, world, complete, context = {}) {
+  const messages = [{ role: 'system', content: directorPrompt(world) }, { role: 'user', content: String(sentence).slice(0, MAX_TEXT) }];
+  let why = '';
+  for (let n = 0; n < 2; n++) {
+    let reply;
+    try { reply = await complete(messages.map((m) => ({ ...m }))); } catch (e) { return { ok: false, ops: [], message: e?.friendly ? e.message : 'The director could not reach Syok AI. Please try again.' }; }
+    let intents;
+    try { intents = extractJson(reply); if (!Array.isArray(intents)) intents = intents?.intents ?? (intents?.do ? [intents] : null); if (!Array.isArray(intents)) throw new Error('not a JSON array'); } catch (e) {
+      why = e.message;
+      messages.push({ role: 'assistant', content: String(reply).slice(0, 800) }, { role: 'user', content: `That failed: ${why}. Answer with ONLY the JSON array.` });
+      continue;
+    }
+    if (!intents.length) return { ok: false, ops: [], message: 'The director makes paths and shots. That request is not one of them.' };
+    return { ...compileIntents(world, intents, context), intents };
+  }
+  return { ok: false, ops: [], message: `The director could not read the answer (${why}). Please try again.` };
+}

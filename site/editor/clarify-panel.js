@@ -18,7 +18,7 @@ export function mountClarify({ root, nlCtl, input }) {
   return {
     go(sentence) {
       const text = typeof sentence === 'string' ? sentence.trim() : '';
-      const q = text ? clarify(text) : null;
+      const q = text && !nlCtl.handles?.(text) ? clarify(text) : null;   // a director request is not asked the words box's question
       if (!q) return send(sentence);
       pending = { text, q };
       question.textContent = q.question;
