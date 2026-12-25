@@ -65,3 +65,20 @@
   #route-film-editor .fe-screen{height:40vh;flex:none}
   #route-film-editor .fe-left{max-height:240px}
 }
+/* Sound for this film (filmsound-panel.js). */
+#route-film-editor .sf-panel{flex:none}
+#route-film-editor .sf-panel>summary{cursor:pointer;font-weight:600;font-size:14px}
+#route-film-editor .sf-panel[open]>summary{margin-bottom:8px}
+#route-film-editor .sf-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px;align-items:start}
+#route-film-editor .sf-group{display:flex;flex-direction:column;gap:8px;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg)}
+#route-film-editor .sf-field{display:flex;flex-direction:column;gap:3px;margin:0;font-size:12px;font-weight:400;color:var(--muted);min-width:0;max-width:100%}
+#route-film-editor .sf-field :is(input,select){max-width:100%}
+#route-film-editor .sf-check{display:inline;margin:0;font-size:13px;font-weight:400}
+#route-film-editor .sf-check input{width:auto;min-height:0;margin:0;vertical-align:middle;padding:0}
+#route-film-editor .sf-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px;overflow-wrap:anywhere}
+#route-film-editor #sf-engines .fe-hint{display:block}
+#route-film-editor .sf-free{margin:0;font-size:13px;color:var(--ok)}
+#route-film-editor .sf-bad{margin:0;color:var(--bad);font-size:12px}
+#route-film-editor .sf-estimate{border:1px solid var(--accent);border-radius:10px;background:var(--accent-soft);padding:10px;font-size:13px;display:flex;flex-direction:column;gap:6px}
+#route-film-editor .sf-estimate p{margin:0}
+@media (max-width:1000px){#route-film-editor .sf-grid{grid-template-columns:1fr}}
