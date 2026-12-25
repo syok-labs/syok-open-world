@@ -176,14 +176,15 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   // ---- time: Preview and the recorder share one function ----
   const recorded = { calls: 0, times: new Set(), first: null, last: null };
   function showTime(time) { timeText.textContent = `${time.toFixed(2)} s`; scrub.value = String(time); }
-  function applyPreview() { placeCast(t); placeCameras(t); showTime(t); }
+  function applyPreview() { placeCast(t); placeCameras(t); scene.userData.poseMotion?.(t); showTime(t); }
   scene.userData.setCastTime = (time) => { // recorder: cast at the frame's time
     placeCast(time);
+    scene.userData.poseMotion?.(time);
     recorded.calls++; recorded.times.add(time);
     const m = plan[0]; if (m) { const p = poseAt(m, time).position; recorded.first ??= { id: m.id, position: p }; recorded.last = { id: m.id, position: p }; }
     root.dataset.castRender = JSON.stringify({ calls: recorded.calls, distinctTimes: recorded.times.size, first: recorded.first, last: recorded.last });
   };
-  scene.userData.restoreCast = () => { placeCast(t); };
+  scene.userData.restoreCast = () => { placeCast(t); scene.userData.poseMotion?.(t); };
 
   // ---- list and detail ----
   const label = (m) => m.name ?? m.id;
@@ -335,8 +336,15 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   // ---- preview ----
   scene.userData.previewPlaying = () => playing; // the view keeps drawing while the preview runs
   scene.userData.previewTime = () => (playing || t > 0 ? t : null); // effects show the moment the preview is at
-  scrub.addEventListener('input', () => { t = Number(scrub.value); if (!scene.userData.recording) applyPreview(); });
-  play.addEventListener('click', () => {
+  scrub.addEventListener('input', () => {
+    t = Number(scrub.value); if (!scene.userData.recording) applyPreview();
+    scene.userData.prepareMotion?.();   // loose things with no motion yet get it now
+  });
+  let preparing = false;
+  play.addEventListener('click', async () => {
+    if (preparing) return;
+    const wait = playing ? null : scene.userData.prepareMotion?.();
+    if (wait) { preparing = true; try { await wait; } finally { preparing = false; } t = 0; }   // new motion plays from its start
     playing = !playing; play.textContent = playing ? 'Pause preview' : 'Play preview'; play.setAttribute('aria-pressed', String(playing));
     if (playing) { last = performance.now(); requestAnimationFrame(tick); }
   });

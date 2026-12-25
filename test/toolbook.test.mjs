@@ -75,6 +75,7 @@ const REACH = [
   ['write what people do', 'people-actions'], ['name the people', 'people-actions'],
   ['open the director', 'director'], ['direct my scene', 'director'],
   ['camera shake settings', 'camera-feel'], ['make the camera steady', 'camera-feel'],
+  ['turn on gravity', 'falling'], ['add physics', 'falling'],
   ['show all cameras at once', 'multicam'], ['switch between cameras', 'multicam'],
   ['record a video', 'record'], ['record a clip', 'record'],
   ['use my phone as a camera', 'phone-camera'], ['connect my phone', 'phone-camera'],

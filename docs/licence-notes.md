@@ -133,3 +133,11 @@ The `ResourceData` and `TestData` submodules were not read.
   kept in `site/vendor/recast/LICENSE-RECAST`. The zlib licence asks that altered sources be marked; these files are not altered.
 - Also compiled in, not separately labelled in the npm files (my reading of how Recast's tile cache and Emscripten builds are made, not checked
   inside the binary): FastLZ (`MIT`) and the Emscripten runtime (`MIT` / `NCSA`). Both are permissive; named in NOTICE.
+
+## Jolt Physics (vendored 26 Dec 2026). Fact note, not legal advice
+
+- Package: npm `jolt-physics` 1.1.2, integrity `sha512-rkwIYyagu1O7Kl4LbeUcfoYDKAHXcBl6KuJEXjGLcPWTrWO81sCB5IOMnMkiIjpgr+HnVqcAySAKnYlVW5mKXg==` (checked against the downloaded tarball with openssl).
+- SPDX: MIT. Read: the `LICENSE` file inside the package ("Copyright (c) 2022-2024 Jorrit Rouwe", MIT text), the `license` field of its `package.json`, and the licence of the core library, https://raw.githubusercontent.com/jrouwe/JoltPhysics/master/LICENSE ("Copyright 2021 Jorrit Rouwe", MIT text). No other licence file is inside the package.
+- Shipped, unchanged: `LICENSE`, `dist/jolt-physics.wasm.js`, `dist/jolt-physics.wasm.wasm` (the single-thread build with a separate WebAssembly file). Not shipped: the multi-thread, asm.js and embedded builds, type files, README.
+- The compiled files also hold Emscripten's runtime and the C and C++ libraries it links (see NOTICE). Their texts are not inside the npm package; I did not read them for this build.
+

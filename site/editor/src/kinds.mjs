@@ -6,6 +6,7 @@ import { ANIMAL_KINDS } from './kinds-animals.mjs';
 // Stated bound for every kind at any clamped params: |x| <= 60, |z| <= 60, 0 <= y <= 80 (units: metres).
 import { NATURE_KINDS } from './kinds-nature.mjs';
 import { registerIndoorKinds } from './kinds-indoor.mjs';
+import { registerPhysicsKinds } from './kinds-physics.mjs';
 export const BOUND = { x: 60, z: 60, yMin: 0, yMax: 80 };
 export const SHAPES = ['box', 'cylinder', 'cone', 'sphere', 'plane'];
 import { URBAN_KINDS } from './kinds-urban.mjs';
@@ -257,6 +258,7 @@ Object.assign(HIDDEN_KINDS, ANIMAL_KINDS); // the Templates animals (src/kinds-a
 for (const [name, k] of Object.entries(URBAN_KINDS)) def(name, k.description, k.params, k.build, true); // urban templates (hidden)
 for (const k of NATURE_KINDS) def(k.name, k.description, k.params, k.build, true);   // nature templates (src/kinds-nature.mjs), hidden
 registerIndoorKinds({ def, P, part, box, cyl, ball, C });   // indoor kinds for src/templates/indoor.mjs (hidden)
+registerPhysicsKinds({ def, P, box, ball, C });   // one crate and one ball for falling and colliding (hidden)
 
 export const KIND_NAMES = Object.keys(KINDS);
 // Names already used elsewhere in the repo that are not parametric kinds themselves.

@@ -171,6 +171,8 @@ fieldset.irow{min-width:0}
 .irow input{width:56px;padding:2px 4px !important;font-size:14px !important;border-color:transparent !important;background:transparent !important}
 #insp-name-row[hidden]{display:none}
 .irow #insp-name{width:auto;flex:1;min-width:0;text-align:right}
+.irow #insp-loose{width:auto;margin:0 7px 0 0;vertical-align:-2px}
+#insp-loose-row[hidden]{display:none}
 .irow input:hover,.irow input:focus{border-color:var(--line-2) !important;background:var(--surface) !important}
 .inspector .bar{margin:12px 0 0}
 

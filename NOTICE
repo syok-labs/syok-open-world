@@ -327,3 +327,9 @@ https://github.com/recastnavigation/recastnavigation, compiled to WebAssembly. T
 tile cache (MIT, Copyright (C) 2007 Ariya Hidayat) and the Emscripten runtime (MIT or University of Illinois/NCSA, Copyright the Emscripten authors).
 site/vendor/recast/recast-core.mjs (from @recast-navigation/core) and recast-navigation.wasm-compat.js (from @recast-navigation/wasm) are the
 unmodified files of the npm packages. Used only to find walking routes; loaded only when one is first needed.
+
+Jolt Physics, compiled for the browser as JoltPhysics.js 1.1.2 (MIT). Copyright 2021 Jorrit Rouwe (Jolt Physics, https://github.com/jrouwe/JoltPhysics) and
+Copyright (c) 2022-2024 Jorrit Rouwe (JoltPhysics.js, https://github.com/jrouwe/JoltPhysics.js); licence text in site/vendor/jolt/LICENSE. site/vendor/jolt/jolt-physics.wasm.js
+and jolt-physics.wasm.wasm are the unmodified files of the npm package jolt-physics@1.1.2 (dist/). They are built with Emscripten, so they also contain parts of the
+Emscripten runtime (MIT or University of Illinois/NCSA) and of its C library, musl (MIT), and C++ library (Apache-2.0 with LLVM exception). Loaded only when a shot has
+something that falls or collides, from this site's own folder.

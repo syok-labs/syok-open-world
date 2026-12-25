@@ -50,6 +50,7 @@ import { mountActionsPanel } from './actions-panel.js';
 
 // seam P2 begin
 import { mountDirectorPanel } from './director-panel.js';
+import { mountPhysics } from './physics-panel.js';
 // seam P2 end
 
 // seam P3 begin
@@ -143,10 +144,12 @@ mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a bu
 mountPicturePanel({ app }); // "Start from a picture": nothing is sent before its button is pressed
 
 // ---- words and voice (the model call goes only through window.SyokOpenWorldBridge) ----
-const wordsCtl = createNlController({
-  nl: createNl({ store: app.nlStore(), complete: createBridgeComplete(window.SyokOpenWorldBridge) }),
+const physics = mountPhysics({ app, say });   // falling and colliding: subscribes before the view, so it knows of a change first
+app.physics = physics;
+const wordsCtl = physics.wordsController(createNlController({
+  nl: createNl({ store: physics.storeForWords(app.nlStore()), complete: createBridgeComplete(window.SyokOpenWorldBridge) }),
   voice: createVoice({ root: window }),
-});
+}));
 // seam P2 begin
 const directorCtl = mountDirectorPanel({ app, say, nlCtl: wordsCtl, walking });
 // seam P2 end
@@ -258,12 +261,16 @@ if (!renderer) {
   mountPanels({ app, scene, camera, controls, renderer, host, hemi, sun: dl, say });
   const weatherView = mountWeatherView({ app, scene, invalidate, say });
   scene.userData.walking = walking; // moving crowds walk person by person
+  app.viewFrom = () => camera.position.toArray(); // a push comes from the side the person looks from
+  scene.userData.poseMotion = (time) => physics.pose(group, time);
+  scene.userData.prepareMotion = () => physics.ensure();
   mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces });
   // effects: fire, smoke, water and the rest, in the view and in the recording, and the box that places them
   const effectsView = mountEffectsView({ app, scene, invalidate, say });
   mountEffectsPanel({ app, scene, say, player: effectsView.player, renderer });
   scene.userData.beforeRecord = async () => {
     await walking.crowdsReady(app.nlStore().getWorld(), scene.userData.refreshCast); // a moving crowd must be walking person by person first
+    await physics.ensure(); physics.pose(group, 0); // loose things have their baked motion and stand where the shot starts
     if (app.needsHeads()) await faces.ensure(); // heads must be real before frames are drawn
   };
   mountFilmPanel({ app, say });

@@ -207,7 +207,7 @@ export function inflate(input, maxBytes = MAX_UNPACKED_BYTES) {
 export function worldToFragment(world) {
   const errors = validateWorld(world);
   if (errors.length) throw new ShareError('bad_world', `This world cannot be shared because it is not valid: ${errors[0]}`);
-  const { [NOTICE_KEY]: _old, ...rest } = world;           // an old notice never lingers once the map data (or captured place) is gone
+  const { [NOTICE_KEY]: _old, motion: _motion, ...rest } = world;   // an old notice never lingers once the map data (or captured place) is gone; baked motion is left out to keep links short and is worked out again
   const notice = noticeFor(world);
   const packed = notice ? { ...rest, [NOTICE_KEY]: notice } : rest;
   const bytes = new TextEncoder().encode(JSON.stringify(packed));

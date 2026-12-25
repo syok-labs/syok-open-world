@@ -10,6 +10,7 @@ import { checkSplatItems } from './splatlayer.mjs';
 import { checkSplatLevels } from './splatlevel.mjs';
 import { checkActionItems } from './actions.mjs';
 import { checkModelItems } from './glbimport.mjs';
+import { checkMotion } from './motion.mjs';
 import { checkEffectItems } from './effects.mjs';
 // cast.mjs, shoot.mjs and geo.mjs import from this file too; they only use LAYERS/LABELS inside functions, so the cycle is safe.
 // World file format: one open JSON file, five layers, every layer labelled.
@@ -51,6 +52,7 @@ export function validateWorld(w) {
   errors.push(...checkMapCredits(w).filter((e) => !errors.includes(e)));
   if (w.sky !== undefined) { const se = checkSky(w.sky); if (se) errors.push(se); }
   if (w.bible !== undefined) { const be = checkBible(w.bible); if (be) errors.push(be); }   // optional: files without a Bible load unchanged
+  checkMotion(w, errors);   // optional: loose things and their baked motion
   for (const k of Object.keys(w.layers)) if (!LAYERS.includes(k)) errors.push(`unknown layer "${k}"`);
   return errors;
 }

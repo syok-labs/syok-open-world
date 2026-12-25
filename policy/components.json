@@ -16,6 +16,7 @@
     {"name": "lora-font", "kind": "font", "licence": "OFL-1.1", "version": "5.3.1", "note": "Lora latin 400, 500 and 600 (woff2) from @fontsource, unchanged, in site/vendor/fonts (policy/vendor.json)"},
     {"name": "effekseer", "kind": "library", "licence": "MIT", "version": "1.80.8", "note": "Effekseer for WebGL runtime and three of its sample effects, vendored unchanged in site/vendor/effekseer (policy/vendor.json); loaded only when a world has a sample effect or a person's own effect file"},
     { "name": "recast-navigation-js", "kind": "library", "licence": "MIT", "version": "0.44.0", "note": "browser build of Recast Navigation, vendored unchanged in site/vendor/recast (policy/vendor.json); loaded only when a walking route first meets something or the Walking map is pressed" },
-    { "name": "recast", "kind": "library", "licence": "Zlib", "version": "0.44.0", "note": "Recast and Detour by Mikko Mononen, compiled into the WebAssembly of recast-navigation-js (the version shown is that package's)" }
+    { "name": "recast", "kind": "library", "licence": "Zlib", "version": "0.44.0", "note": "Recast and Detour by Mikko Mononen, compiled into the WebAssembly of recast-navigation-js (the version shown is that package's)" },
+    { "name": "jolt-physics", "kind": "library", "licence": "MIT", "version": "1.1.2", "note": "Jolt Physics compiled to WebAssembly (single thread), vendored unchanged in site/vendor/jolt (policy/vendor.json); loaded only when something has to fall or collide" }
   ]
 }
