@@ -205,14 +205,36 @@ function unpinch(f, g) {
   }
 }
 
+// The block with its strokes applied, before unpinching. Strokes are applied one after another, so a list that only had strokes
+// added starts from the one before and applies the new ones: the same numbers as doing all of them, and much quicker.
+const applied = [];   // newest first: { size, strokes: each written out, f }
+function carved(item) {
+  const size = item.size.join(), each = item.strokes.map((s) => s.join());
+  let from = null;
+  for (const a of applied) if (a.size === size && a.strokes.length <= each.length && (!from || a.strokes.length > from.strokes.length) && a.strokes.every((s, i) => s === each[i])) from = a;
+  const { rock, rough } = baseOf(item.size), g = gridOf(item.size), f = Float64Array.from(from ? from.f : rock);
+  for (let i = from ? from.strokes.length : 0; i < item.strokes.length; i++) applyStroke(f, rough, item.size, g, item.strokes[i]);
+  applied.unshift({ size, strokes: each, f });
+  applied.length = Math.min(applied.length, 6);
+  return f;
+}
+
 const fields = new Map();   // content -> { f, g }
-const contentKey = (item) => JSON.stringify([item.size, item.strokes]);
+// Writing the strokes out costs real time when it is asked for thousands of spots, so it is done once per list. A list is only ever
+// replaced or added to, never edited in place, so its length and the size tell whether it still stands.
+const keys = new WeakMap();
+function contentKey(item) {
+  const size = item.size.join(), got = keys.get(item.strokes);
+  if (got && got.n === item.strokes.length && got.size === size) return got.key;
+  const key = JSON.stringify([item.size, item.strokes]);
+  keys.set(item.strokes, { n: item.strokes.length, size, key });
+  return key;
+}
 export function fieldOf(item) {
   const key = contentKey(item);
   let got = fields.get(key);
   if (got) return got;
-  const g = gridOf(item.size), { rock, rough } = baseOf(item.size), f = Float64Array.from(rock);
-  for (const s of item.strokes) applyStroke(f, rough, item.size, g, s);
+  const g = gridOf(item.size), { rough } = baseOf(item.size), f = Float64Array.from(carved(item));
   unpinch(f, g);
   got = { f, g };
   if (fields.size >= 6) fields.delete(fields.keys().next().value);

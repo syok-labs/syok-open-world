@@ -343,3 +343,14 @@ test('play: a walker is stopped by the rock and walks right through a tunnel and
   const free = freeStart(worldWith(block()), 0, 0, 0);
   assert.equal(rockAt(worldWith(block()), free.x, 1, free.z), null, 'play never starts inside the rock');
 });
+
+test('adding strokes one at a time gives exactly the numbers of working them all out at once', () => {
+  const size = [9, 5, 11], strokes = [...shapeStrokes('cave', size), [CARVE, 1.5, -2, 4, 1], [FILL, 2, 0, 1, 0], [CARVE, 1, 3, 2, -3, -3, 2, 3]];
+  const numbers = (list) => JSON.stringify([...fieldOf(block({ size, strokes: list })).f]);
+  const atOnce = numbers(strokes);
+  // forget everything about this size, then build the same list up stroke by stroke
+  for (let i = 0; i < 8; i++) fieldOf(block({ size: [6 + i, 4, 6] }));
+  let last;
+  for (let n = 0; n <= strokes.length; n++) last = numbers(strokes.slice(0, n));
+  assert.equal(last, atOnce);
+});
