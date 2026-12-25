@@ -1,7 +1,7 @@
 // Cast: stand-in characters, vehicles and crowds, stored as items of the world file's `cast` layer.
 // Item shape (same conventions as other layers: id, kind, label, position [x,y,z] metres, y up):
 //   { id, kind: 'person'|'vehicle'|'crowd', label, position:[x,y,z], heading: degrees [0,360) (0 = +z, 90 = +x),
-//     scale: number in [MIN_SCALE, MAX_SCALE], name?: string up to 60 chars, count?: integer 1..MAX_CROWD (crowd only),
+//     scale: number in [MIN_SCALE, MAX_SCALE], name?: string up to 60 chars, role?: string up to 60 chars, count?: integer 1..MAX_CROWD (crowd only),
 //     face?: head settings (person only, see face.mjs); the editor then draws a real human head instead of a simple one,
 //     look?: height, build, clothes, hair or hat, skin, carried item (person only, see look.mjs); unset fields come from the id }
 // Stated bounds: |x|,|z| <= 100000, -1000 <= y <= 1000, crowds 1..60, crowd radius 0.1..10 m, rectangle/route area <= 1e6 m2.
@@ -16,6 +16,7 @@ export const MAX_CROWD = 60;
 export const MIN_SCALE = 0.1;
 export const MAX_SCALE = 10;
 const MAX_NAME = 60;
+export const MAX_ROLE = 60;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
 // Returns null when valid, otherwise a plain error message.
@@ -30,6 +31,7 @@ export function validateCastMember(m) {
   if (!isNum(m.heading) || m.heading < 0 || m.heading >= 360) return 'heading must be a number of degrees from 0 up to (not including) 360';
   if (!isNum(m.scale) || m.scale < MIN_SCALE || m.scale > MAX_SCALE) return `scale must be ${MIN_SCALE}..${MAX_SCALE}`;
   if (m.name !== undefined && (typeof m.name !== 'string' || m.name.length > MAX_NAME)) return `name must be a string of at most ${MAX_NAME} characters`;
+  if (m.role !== undefined && (typeof m.role !== 'string' || m.role.length > MAX_ROLE)) return `role must be a string of at most ${MAX_ROLE} characters`;
   if (m.face !== undefined) {
     if (m.kind !== 'person') return 'face is only for person';
     const fe = validateFace(m.face); if (fe) return fe;

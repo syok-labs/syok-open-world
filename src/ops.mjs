@@ -17,6 +17,9 @@ import { checkSetCaptured, SPLAT_KIND } from './splatlayer.mjs';
 import { checkProxyTerrain } from './splatproxy.mjs';
 import { checkLevelFields } from './splatlevel.mjs';
 import { validateMaterial, MATERIAL_LAYERS, MATERIAL_NAMES } from './materials.mjs';
+import { ACTION_ROW, checkSetActions, applySetActions } from './actions.mjs';
+import { checkSetRig, applySetRig } from './camrig.mjs';
+import { checkPlaceModel, applyPlaceModel } from './glbimport.mjs';
 
 // Each check returns true (ok), false (generic "bad fields") or a string (specific reason, fed back to the model).
 // Parameter policy (same style as clampParams / terrain amplitude): a number outside a documented range is CLAMPED
@@ -102,9 +105,15 @@ const checkSetLook = (o) => {
 const checkSetBible = (o) => unknownMsg(o, ['bible']) || checkBible(o.bible) || true;
 // set_captured (splatlayer.mjs): INTERNAL like set_bible. Puts the one captured splat item (file name, scale, credit; never the splat itself) in the ground layer, or removes it with item null. One op = one Undo step.
 const checkSetCapturedFull = (o) => checkSetCaptured(o) || (o.item ? checkLevelFields(o.item) : null) || (o.terrain ? checkProxyTerrain(o.terrain) : null) || true;   // terrain: the collision proxy (src/splatproxy.mjs), a height grid labelled captured
-const INTERNAL_OPS = { set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, set_bible: checkSetBible, furnish_room: checkFurnishRoom };
+const INTERNAL_OPS = { set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, set_bible: checkSetBible, furnish_room: checkFurnishRoom,
+  // Scene Builder packages: each check and apply function lives in the package's own module.
+  set_actions: checkSetActions, set_rig: checkSetRig, place_model: checkPlaceModel };
+const PACKAGE_APPLY = { set_actions: applySetActions, set_rig: applySetRig, place_model: applyPlaceModel };
+// A removed cast member takes their spoken lines and action rows with them, however they were removed (one undo step). Otherwise a new
+// member that gets the same id would inherit the old one's words.
+const dropCastText = (w, id) => { const ev = w.layers.events; ev.items = ev.items.filter((x) => !((x.kind === 'sound_dialogue' || x.kind === ACTION_ROW) && x.cast === id)); };
 // Cast and shoot operations (cast.mjs, shoot.mjs). Fields are whitelisted; values are validated by those modules when applied.
-const CAST_FIELDS = ['kind', 'label', 'position', 'heading', 'scale', 'name', 'count'];
+const CAST_FIELDS = ['kind', 'label', 'position', 'heading', 'scale', 'name', 'role', 'count'];
 const CAMERA_FIELDS = ['name', 'focalLength', 'sensorWidth', 'aspect', 'aperture', 'near', 'far', 'interpolation'];
 const unknownMsg = (o, allowed) => { const u = Object.keys(o).filter((k) => k !== 'op' && k !== 'id' && !allowed.includes(k)); return u.length ? `unknown field "${u[0]}" (allowed: ${allowed.join(', ')})` : null; };
 const castFor = (w, id, i) => { const it = w.layers.cast.items.find((x) => x.id === id); if (!it) throw new Error(`operation ${i}: no cast member "${id}"`); return it; };
@@ -196,6 +205,7 @@ export function applyOperations(world, ops, opts = {}) {
   for (const [i, o] of ops.entries()) {
     const err = checkOperation(o, opts);
     if (err) throw new Error(`operation ${i}: ${err}`);
+    if (Object.hasOwn(PACKAGE_APPLY, o.op)) { PACKAGE_APPLY[o.op](w, o, i); continue; }
     if (o.op === 'set_sky') {
       const prev = w.sky ?? { hour: 12, weather: 'clear', amount: 1 };
       w.sky = { hour: o.hour === undefined ? prev.hour : Math.min(24, Math.max(0, o.hour)), weather: o.weather ?? prev.weather,
@@ -237,6 +247,7 @@ export function applyOperations(world, ops, opts = {}) {
       } else if (o.op === 'remove_cast') {
         castFor(w, o.id, i);
         w.layers.cast.items = items.filter((x) => x.id !== o.id);
+        dropCastText(w, o.id);
       } else {
         const at = items.indexOf(castFor(w, o.id, i));
         const { op, id, ...fields } = o;
@@ -334,6 +345,7 @@ export function applyOperations(world, ops, opts = {}) {
       const n = layer.items.length;
       layer.items = layer.items.filter((x) => x.id !== o.id);
       if (layer.items.length === n) throw new Error(`operation ${i}: no item "${o.id}"`);
+      if (o.layer === 'cast') dropCastText(w, o.id);
     } else if (o.op === 'set_label') layer.label = o.label;
     else if (o.op === 'move_item') {
       const it = layer.items.find((x) => x.id === o.id);

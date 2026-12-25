@@ -402,3 +402,18 @@ html[data-gate="open"]{overflow:hidden}
   @keyframes gate-turn{to{transform:rotate(360deg)}}
   @keyframes gate-pulse{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.5);opacity:0}}
 }
+
+/* seam P1 begin: styles of the people rows package only */
+/* seam P1 end */
+
+/* seam P2 begin: styles of the director package only */
+/* seam P2 end */
+
+/* seam P3 begin: styles of the multicam package only */
+/* seam P3 end */
+
+/* seam P4 begin: styles of the camera feel package only */
+/* seam P4 end */
+
+/* seam P5 begin: styles of the GLB import package only */
+/* seam P5 end */

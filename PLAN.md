@@ -124,3 +124,37 @@ Later list (branch laterlist, 24 Dec 2026; details in the docs named):
 |---|---|---|
 | Library keeps real files: the recorder's colour and depth clips land there by themselves, files from the computer can be added, each can be played, downloaded and deleted, and they are still there after the page is closed | built, on branch clip-library, not merged | src/clips.mjs (rules), site/editor/clipstore.js (the browser's own database, nothing uploaded), site/editor/clip-keeper.js, site/editor/library-panel.js; test/clips.test.mjs, test/e2e/clips.mjs. Limit: files live in one browser on one computer and go when its site data is cleared. Results that come back from an engine are not kept by themselves yet. |
 | Film Editor: videos, pictures, titles, voice, music and sound effects on layers; move, trim, split, duplicate, delete, fades, volume, size and position, hide and mute, undo and redo, preview, export as one MP4 | built, on branch film-editor, not merged | src/timeline.mjs (rules, whole frames), site/editor/page-film-editor.js, film-draw.js and film-sound.js (one drawing and one mixing function for preview and export), film-player.js, film-export.js (vendored Mediabunny); test/timeline.test.mjs, test/e2e/filmeditor.mjs. Limits: one film at a time, at most 15 minutes; no speed change, no cross-dissolve on one layer (use two layers and a fade); where the browser cannot write AAC the sound is Opus. Not timed on a real weak laptop. |
+
+## Scene Builder next: five packages on a shared seam
+
+Each package edits only its own block below. "Not started" means only the empty stub is wired in.
+
+<!-- seam P1 begin -->
+| Item | Status | Evidence |
+|---|---|---|
+| People rows (role, written actions, shot prompt) | not started | stub src/actions.mjs |
+<!-- seam P1 end -->
+
+<!-- seam P2 begin -->
+| Item | Status | Evidence |
+|---|---|---|
+| Director (movement and shots from words) | not started | stub src/director.mjs |
+<!-- seam P2 end -->
+
+<!-- seam P3 begin -->
+| Item | Status | Evidence |
+|---|---|---|
+| Multicam (camera views, keys 1 to 9, auto cut) | not started | stub src/multicam.mjs |
+<!-- seam P3 end -->
+
+<!-- seam P4 begin -->
+| Item | Status | Evidence |
+|---|---|---|
+| Camera feel (follow, handheld, gimbal) | not started | stub src/camrig.mjs |
+<!-- seam P4 end -->
+
+<!-- seam P5 begin -->
+| Item | Status | Evidence |
+|---|---|---|
+| GLB import into the main scene | not started | stub src/glbimport.mjs |
+<!-- seam P5 end -->
