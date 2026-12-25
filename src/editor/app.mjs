@@ -31,6 +31,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
   let link = null;   // live link (src/livelink.mjs): set while building with friends
   const open = (world) => hookStore(createStore(world), () => link);
   let store = open(buildTemplate(template));
+  const startText = JSON.stringify(store.getWorld());   // the world this page began with, to tell whether there is anything to lose
   let currentTemplate = template;
   const selection = createSelection();
   const listeners = new Set();
@@ -49,6 +50,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     // A store-shaped view of the CURRENT world (it follows template/load swaps), for createNl. One apply = one undo step.
     nlStore: () => ({ getWorld: () => store.getWorld(), apply: (ops) => store.apply(ops) }),
     template: () => currentTemplate,
+    isStartingWorld: () => JSON.stringify(store.getWorld()) === startText,
     worldName: () => store.getWorld().name,
     getScene: () => buildScene(store.getWorld(), selection.get()),
     newFromTemplate(id) {
@@ -61,9 +63,17 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       catch (e) { return fail(e); }
     },
     // Replaces the current world with another one as one undo step (the Undo button brings the old world back).
-    restoreWorld(world) {
-      try { store.replace(world); return { ok: true, message: `Restored "${store.getWorld().name}". Press Undo to go back.` }; }
+    restoreWorld(world, { reframe = false } = {}) {
+      try { store.replace(world); if (reframe) emit(true); return { ok: true, message: `Restored "${store.getWorld().name}". Press Undo to go back.` }; }
       catch (e) { return fail(e); }
+    },
+    // ---- a character or animal from Templates (src/templatecatalog.mjs castOps makes the operations). ONE undo step; nothing is replaced. ----
+    // Narrow on purpose (internal operations are allowed here): only new cast members, checked by the cast validators, and the look and face of those members.
+    addFromTemplate(ops) {
+      const added = new Set(Array.isArray(ops) ? ops.filter((o) => o?.op === 'add_cast').map((o) => o.id) : []);
+      if (!added.size || !ops.every((o) => ['add_cast', 'set_look', 'set_face'].includes(o?.op) && added.has(o.id))) return { ok: false, message: 'Only new characters and animals can be added this way.' };
+      try { store.apply(ops, { internal: true }); } catch (e) { return fail(e); }
+      return { ok: true, message: 'Added. Undo takes it back.' };
     },
     lasting: () => adapter?.lasting !== false,   // false when this browser blocks storage and notes last only until the page closes
     // Small notes the panels keep on this device through the same storage as Save (the Film panel's shot states). Never throws; text only.

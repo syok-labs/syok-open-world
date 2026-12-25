@@ -4,7 +4,7 @@ import { ROUTES, DEFAULT_ROUTE, DEV_PAGES, TOOLS, WORKSPACE, DEV_MAIN, DEV_RESOU
 import { outlineItems, itemName, kindName, typedNumber, shortNumber, flyStep, lookStep } from '../src/editor/viewtools.mjs';
 
 test('routes: the agreed names, each parses back to itself', () => {
-  assert.deepEqual(ROUTES, ['scene-builder', 'view-maker', 'layout-builder', 'picture-maker', 'lighting', 'mesh-maker', 'splat-viewer', 'film-editor', 'library', 'activity', 'connectors', 'settings', 'developer']); // updated: the Connectors page
+  assert.deepEqual(ROUTES, ['scene-builder', 'view-maker', 'layout-builder', 'picture-maker', 'lighting', 'mesh-maker', 'splat-viewer', 'film-editor', 'library', 'templates', 'activity', 'connectors', 'settings', 'developer']); // updated: the Connectors page, then the Templates page
   for (const r of ROUTES) assert.equal(parseRoute(routeHash(r)).route, r);
   assert.equal(routeHash('settings', 'usage'), '#/settings/usage'); assert.deepEqual(parseRoute('#/settings/usage'), { route: 'settings', sub: 'usage' });
   assert.equal(routeHash('nope'), '#/scene-builder');
@@ -22,7 +22,7 @@ test('developer pages: quickstart is the default, the mode follows the route', (
 });
 test('sidebar lists in the agreed order, every one with an own icon', () => {
   assert.deepEqual(TOOLS.map((t) => t.label), ['View Maker', 'Layout Builder', 'Picture Maker', 'Lighting', 'Scene Builder', 'Mesh Maker', 'Splat Viewer', 'Film Editor']);
-  assert.deepEqual(WORKSPACE.map((t) => t.label), ['Library', 'Activity', 'Connectors']); // updated: the Connectors page
+  assert.deepEqual(WORKSPACE.map((t) => t.label), ['Library', 'Templates', 'Activity', 'Connectors']); // updated: the Connectors page, then the Templates page
   for (const t of [...TOOLS, ...WORKSPACE, ...DEV_MAIN, ...DEV_RESOURCES]) assert.ok(ICONS[t.icon], t.label);
   for (const d of Object.values(ICONS)) assert.ok(!/\/\/|https?:/.test(d));
 });

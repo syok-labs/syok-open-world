@@ -189,6 +189,7 @@ if (!renderer) {
   scene.add(hemi, dl, dl.target);
   const camera = new THREE.PerspectiveCamera(50, W() / H(), 0.1, 2000);
   const controls = new OrbitControls(camera, renderer.domElement);
+  app.viewCentre = () => ({ x: controls.target.x, z: controls.target.z }); // Templates adds a character or animal where the camera looks
 
   let group = new THREE.Group(); scene.add(group);
 

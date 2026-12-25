@@ -42,10 +42,14 @@ export function mountVersionsPanel({ app, say }) {
     }
     root.dataset.count = String(store.versions.length);
   }
+  // The one way a version is saved: the button below, and any page that must keep the world before replacing it.
+  async function keepNow(as) {
+    try { const r = saveVersion(store, world(), as); await write(r.store); render(); tell(true, `Saved ${r.id}.`); logRow(app, { task: 'Version saved', status: 'Succeeded', detail: `${r.id}: ${r.store.versions.at(-1).name}`, route: 'activity' }); return { ok: true, message: `Saved ${r.id}.` }; }
+    catch (e) { tell(false, e.message); logRow(app, { task: 'Version saved', status: 'Failed', detail: e.message, route: 'activity' }); return { ok: false, message: e.message }; }
+  }
   save.addEventListener('click', async () => {
     if (!ready) { tell(false, 'Still loading your versions. Try again in a moment.'); return; }
-    try { const r = saveVersion(store, world(), name.value); await write(r.store); render(); name.value = ''; tell(true, `Saved ${r.id}.`); logRow(app, { task: 'Version saved', status: 'Succeeded', detail: `${r.id}: ${r.store.versions.at(-1).name}`, route: 'activity' }); }
-    catch (e) { tell(false, e.message); logRow(app, { task: 'Version saved', status: 'Failed', detail: e.message, route: 'activity' }); }
+    if ((await keepNow(name.value)).ok) name.value = '';
   });
   list.addEventListener('click', async (e) => {
     const b = e.target.closest('button[data-act]'); if (!b) return;
@@ -57,9 +61,19 @@ export function mountVersionsPanel({ app, say }) {
     } catch (err) { tell(false, err.message); }
   });
   render();
-  Promise.resolve(app.keepGet(VERSIONS_NAME)).then((raw) => {
-    const r = parseVersions(raw); store = r.store; ready = true; render();
+  let damaged = false;
+  const loaded = Promise.resolve(app.keepGet(VERSIONS_NAME)).then((raw) => {
+    const r = parseVersions(raw); store = r.store; ready = true; damaged = r.damaged; render();
     if (r.damaged) { root.dataset.damaged = 'true'; tell(false, 'The saved versions on this device could not be read, so none are shown. Saving a new one replaces them.'); }
     else if (r.ignored) tell(false, `${r.ignored} saved version${r.ignored === 1 ? ' was' : 's were'} damaged and ignored.`);
+  });
+  // detail: { name }. The listener puts detail.done, a promise of { ok, message }. ok only when the version will still be there after a reload.
+  // An unreadable store is not written over without the person pressing Save themself.
+  document.addEventListener('syok:keep-version', (e) => {
+    e.detail.done = loaded.then(() => {
+      if (!app.lasting()) return { ok: false, message: 'This browser blocks storage, so nothing can be kept after the page closes.' };
+      if (damaged && !store.versions.length) return { ok: false, message: 'The versions already saved on this device could not be read, so nothing was written over them.' };
+      return keepNow(e.detail.name);
+    });
   });
 }

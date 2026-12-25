@@ -22,7 +22,7 @@ const fresh = async (page, size) => { // a returning visitor to the site with no
 };
 
 const TOOL_PAGES = [["view-maker", "View Maker"], ["layout-builder", "Layout Builder"], ["picture-maker", "Picture Maker"], ["lighting", "Lighting"], ["scene-builder", "Scene Builder"], ["mesh-maker", "Mesh Maker"], ["splat-viewer", "Splat Viewer"], ["film-editor", "Film Editor"]];
-const WORK_PAGES = [["library", "Library"], ["activity", "Activity"]];
+const WORK_PAGES = [["library", "Library"], ["templates", "Templates"], ["activity", "Activity"]]; // updated: the Templates page
 const DEV = [["quickstart", "Quickstart"], ["docs", "Docs"], ["api-keys", "API keys"], ["operations", "Operations"], ["playground", "Playground"]];
 
 // The start card of each tool page and every floating group that is on its canvas, in window coordinates.

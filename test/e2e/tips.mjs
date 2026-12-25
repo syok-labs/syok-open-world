@@ -87,6 +87,14 @@ const steps = [
     await press(page, "#vm-add"); await page.waitForSelector("#vm-cameras li"); await frames(page); await sweep(page, "view maker with a world and a camera");
     await press(page, "#vm-close");
 
+    await goRoute(page, "templates"); await frames(page);
+    for (const type of ["place", "character", "animal", "film"]) {
+      await press(page, `#route-templates .tp-card[data-type="${type}"] .tp-use`); await page.waitForSelector("#tp-dialog");
+      await sweep(page, "templates chooser for a " + type); await press(page, "#tp-cancel");
+    }
+    await press(page, '#route-templates .tp-card[data-type="place"] .tp-use'); await press(page, '.tp-tool[data-route="scene-builder"]');
+    await page.waitForSelector("#tp-confirm"); await sweep(page, "templates question before replacing a world"); await press(page, "#tp-cancel");
+
     assert.ok(seen > 200, "the sweep looked at " + seen + " controls");
     assert.deepEqual([...found].map(([what, where]) => `[${where}] ${what}`), [], found.size + " controls without a proper description");
   } },
