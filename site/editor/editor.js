@@ -6,6 +6,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
 import { mountPanels } from './panels.js';
 import { mountWeatherView } from './weather-view.js';
+import { mountEffectsView } from './effects-view.js';
+import { mountEffectsPanel } from './effects-panel.js';
 import { mountPicturePanel } from './picture-panel.js';
 import { mountAreaPanel } from './area-panel.js';
 import { flyTo } from './src/streetsearch.mjs';
@@ -257,6 +259,9 @@ if (!renderer) {
   const weatherView = mountWeatherView({ app, scene, invalidate, say });
   scene.userData.walking = walking; // moving crowds walk person by person
   mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces });
+  // effects: fire, smoke, water and the rest, in the view and in the recording, and the box that places them
+  const effectsView = mountEffectsView({ app, scene, invalidate, say });
+  mountEffectsPanel({ app, scene, say, player: effectsView.player, renderer });
   scene.userData.beforeRecord = async () => {
     await walking.crowdsReady(app.nlStore().getWorld(), scene.userData.refreshCast); // a moving crowd must be walking person by person first
     if (app.needsHeads()) await faces.ensure(); // heads must be real before frames are drawn
@@ -305,7 +310,7 @@ if (!renderer) {
     views?.step(now);
     controls.update(); // fires "change" while the camera is still moving
     if (scene.userData.recording) { invalidate(); return; }
-    if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < (weatherView.animating() ? 33 : 500)) return;
+    if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < (weatherView.animating() || effectsView.animating() ? 33 : 500)) return;
     if (stale) stale--;
     drawnAt = now;
     // seam P3 begin

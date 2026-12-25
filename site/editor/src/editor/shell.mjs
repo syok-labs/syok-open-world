@@ -13,7 +13,7 @@ export const STEPS = Object.freeze([
 
 // Every existing panel or control block, by the group of the right-hand column that holds it. Ids are the page's own ids; none is renamed.
 export const GROUPS = Object.freeze({
-  build: Object.freeze(['guide', 'guide-again', 'picture-panel', 'panels', 'area-panel', 'city-box', 'interiors-panel', 'captured-panel', 'bible-panel', 'glbimport-panel']),
+  build: Object.freeze(['guide', 'guide-again', 'picture-panel', 'panels', 'area-panel', 'city-box', 'interiors-panel', 'captured-panel', 'bible-panel', 'glbimport-panel', 'effects-panel']),
   edit: Object.freeze(['edit-tools', 'selection', 'delete', 'edit-export']),
   shoot: Object.freeze(['record-bar', 'starter-shoot', 'record', 'shoot-panel', 'actions-panel', 'director-panel', 'multicam-panel', 'camrig-panel']),
   film: Object.freeze(['film-panel', 'sound-panel']),

@@ -193,6 +193,11 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: node picture.mjs
       # package P9a end
+      - name: Run Effects e2e (added from the box and by sentence, seen in the recorded frames, the same time twice gives the same frame, one Undo, Save and Load, sample effect and own effect file, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node effects.mjs
       - name: Run Walking routes e2e (people and animals go around buildings and through doors, one Undo, Walking map switch, blocked library file, zero outside requests; software GL)
         working-directory: test/e2e
         env:
