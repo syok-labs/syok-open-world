@@ -42,6 +42,12 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'phonepose.mjs',
   'qr.mjs',
   // seam P9b end
+  // Templates: urban places
+  'templates/urban.mjs',
+  // templates: nature places
+  'templates/nature.mjs', 'kinds-nature.mjs',
+  // Templates: indoor places
+  'templates/indoor.mjs',
 ];
 const root = new URL('../', import.meta.url);
 

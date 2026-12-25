@@ -33,7 +33,7 @@ import { isActionRow, validateActionRow } from './actions.mjs';
 export const FORMAT = 'syok-level';
 export const VERSION = 1;
 export const CAPS = Object.freeze({ spawns: 500, cameras: 100, colliders: 2000, walkable: 50, holes: 500, events: 1000, polygonPoints: 200 });
-const FLAT_KINDS = new Set(['road', 'pond', 'hill_marker']);   // never solid blocks (a pond is a hole, a road is walking surface); a bridge is deck, rails and end piers (src/colliderkinds.mjs)
+const FLAT_KINDS = new Set(['road', 'pond', 'hill_marker', 'sea_water', 'rail_track', 'railway_track']);   // never solid blocks (a pond is a hole, a road is walking surface); a bridge is deck, rails and end piers (src/colliderkinds.mjs)
 const POND_SIDES = 16;
 const DEFAULT_PAD = 5;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -153,6 +153,9 @@ export function levelManifest(world) {
         let r = 5; try { r = Math.max(...buildKind('pond', it.params).map((p) => p.size[0])) / 2; } catch { /* default radius */ }
         const b = baseOf(it);
         obstacles.push({ source: `ground/${it.id}`, polygon: Array.from({ length: POND_SIDES }, (_, i) => { const a = (i / POND_SIDES) * 2 * Math.PI; return [r4(b[0] + Math.cos(a) * r), r4(b[2] - Math.sin(a) * r)]; }) });
+      } else if (it.kind === 'sea_water') {   // open water is a hole in the walkable ground, like a pond
+        const [w, , d] = buildKind('sea_water', it.params)[0].size, b = baseOf(it);
+        obstacles.push({ source: `ground/${it.id}`, polygon: rectPoly(b[0], b[2], w, d, isNum(it.rotationY) ? it.rotationY : 0) });
       } else if (it.kind === 'hill_marker') hill = true;
     }
     for (const layer of ['build', 'ground']) for (const it of items(world, layer)) {
