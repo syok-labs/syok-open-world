@@ -32,6 +32,8 @@ export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'editor/app.mjs', 'editor/store
   'scenesound.mjs', 'soundmake.mjs', 'soundfilm.mjs', 'musicengines.mjs',
   // seam P8 end
 
+  // plan item 9: talk to build
+  'talk.mjs',
   // seam P9b begin
   'livelink.mjs',
   'livemsg.mjs',

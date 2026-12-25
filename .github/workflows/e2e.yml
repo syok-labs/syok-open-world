@@ -200,6 +200,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node nl-words.mjs
+      - name: Run Talk to build e2e (fake speech and fake bridge inside the page, hands-free turns, undo and stop by voice, no listening while speaking or building, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node talk.mjs
       - name: Run first-run tour e2e (no account, no network)
         working-directory: test/e2e
         env:

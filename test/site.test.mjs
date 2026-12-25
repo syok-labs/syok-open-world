@@ -46,6 +46,8 @@ const SEAM_FILES = [
   'filmsound-panel.js', 'soundmake-render.js',
   // seam P8 end
 
+  // plan item 9: talk to build
+  'talk-panel.js',
   // seam P9b begin
   'live-panel.js',
   'phone-page.js',

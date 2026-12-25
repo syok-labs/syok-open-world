@@ -31,6 +31,7 @@ import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { createVoice } from './src/voice.mjs';
 import { createNlController } from './src/editor/ui-nl.mjs';
 import { mountClarify } from './clarify-panel.js';
+import { mountTalk } from './talk-panel.js';
 import { localStorageAdapter, memoryAdapter } from './src/storage.mjs';
 import { startTemplate } from './src/workspace.mjs';
 import { mountSharePanel } from './share-panel.js';
@@ -149,6 +150,7 @@ nlCtl.subscribe((st) => {
   if (st.phase === 'done') nlInput.value = '';
 });
 const clarifier = mountClarify({ root: $('nl-clarify'), nlCtl, input: nlInput }); // one short question when the words are too vague; Skip sends them as typed
+mountTalk({ app, nlCtl, clarifier, input: nlInput, mic: nlMic }); // hands-free: listen, build the same way, answer aloud, listen again
 $('nl-form').addEventListener('submit', (e) => { e.preventDefault(); clarifier.go(nlInput.value); });
 nlMic.addEventListener('click', async () => {
   const r = await nlCtl.listen();
