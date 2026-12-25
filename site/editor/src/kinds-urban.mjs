@@ -39,7 +39,7 @@ export const URBAN_KINDS = Object.freeze({
   raised_ground: { description: 'Raised flat block: a terrace, platform or quay (tone 0 stone, 1 grass, 2 earth).', params: [P('width', 0.4, 10, 100), P('depth', 0.4, 6, 100), P('height', 0.2, 1, 12), P('tone', 0, 0, 2)],
     build: (p) => [box(p.width, p.height - 0.1, p.depth, 0, 0, 0, '#8d877c'), box(p.width, 0.1, p.depth, 0, p.height - 0.1, 0, pick(RAISED_TONES, p.tone))] },
 
-  rail_track: { description: 'Railway track along x: gravel bed, sleepers and two rails.', params: [P('length', 4, 40, 110)],
+  railway_track: { description: 'Railway track along x: gravel bed, sleepers and two rails.', params: [P('length', 4, 40, 110)],
     build: (p) => { const n = Math.floor(p.length / 1.5); const parts = [box(p.length, 0.12, 3, 0, 0, 0, '#7d776d')];
       for (let i = 0; i < n; i++) parts.push(box(0.35, 0.08, 2.4, -p.length / 2 + (i + 0.5) * (p.length / n), 0.12, 0, '#5a4330'));
       parts.push(box(p.length, 0.14, 0.12, 0, 0.2, 0.75, C.steel), box(p.length, 0.14, 0.12, 0, 0.2, -0.75, C.steel));
