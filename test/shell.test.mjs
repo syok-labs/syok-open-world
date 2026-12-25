@@ -52,7 +52,7 @@ test('every existing panel and control has one place, and the page markup puts i
 // Settings is a route), and there is no theme switch.
 test('the page keeps the entry screen markup exactly and holds the shell pieces: four step buttons, the top bar menus, a help button, the 3D view first', () => {
   assert.match(html, /<section id="front-door" class="front-door" aria-labelledby="door-title" hidden><\/section>/);
-  assert.match(html, /<button id="door-again" class="linklike" type="button" hidden>About this page<\/button>/);
+  assert.match(html, /<button id="door-again" class="linklike" type="button" hidden data-tip="Shows what this page can and cannot do yet\.">About this page<\/button>/);
   assert.equal((html.match(/class="step"/g) || []).length, 4);
   for (const s of STEPS) assert.match(html, new RegExp(`data-step="${s.id}"[^>]*aria-controls="side-panel"[^>]*aria-expanded="false"><span class="step-n" aria-hidden="true">${s.number}</span> ${s.label}</button>`));
   for (const [id, menu] of [['crumb-session', 'menu-world'], ['act-share', 'menu-share'], ['act-help', 'menu-help'], ['act-export', 'menu-export']]) assert.match(html, new RegExp(`<button id="${id}"[^>]*data-menu="${menu}"[^>]*aria-haspopup="true"[^>]*aria-expanded="false"`));

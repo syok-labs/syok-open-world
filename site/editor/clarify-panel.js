@@ -26,6 +26,7 @@ export function mountClarify({ root, nlCtl, input }) {
       q.choices.forEach((c, i) => {
         const b = document.createElement('button');
         b.type = 'button'; b.dataset.i = String(i); b.textContent = c.label;
+        b.dataset.tip = `Answers the question with: ${c.label}.`;
         list.append(b);
       });
       root.dataset.rule = q.rule; root.hidden = false;

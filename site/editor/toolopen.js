@@ -1,0 +1,61 @@
+// Opens a tool of the tool book when the words box or Talk asks for one, and shows the "What can I do here?" list. DOM only.
+// It goes to the page and brings the tool into view by giving a control the focus. It never clicks a button, so nothing is sent or spent.
+import { TOOLS_BOOK } from './src/toolbook.mjs';
+import { HELP_ID } from './src/toolpick.mjs';
+
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const FOCUSABLE = 'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), summary, a[href], [tabindex="0"]';
+const PREFILL = 'picture-maker:prefill';   // the one tool with a documented way to receive words (site/editor/page-picture-maker.js)
+const NOTE_MS = 9000, WAIT_MS = 100, TRIES = 50;
+
+export function createToolOpener({ frame }) {
+  const note = el('p', { id: 'tool-opened', className: 'tool-opened', hidden: true });
+  note.setAttribute('role', 'status'); note.setAttribute('aria-live', 'polite');
+  const title = el('h2', { id: 'toolbook-title', textContent: 'What can I do here?' });
+  const list = el('ul', { id: 'toolbook-list' });
+  const close = el('button', { id: 'toolbook-close', type: 'button', textContent: 'Close' });
+  close.dataset.tip = 'Closes this list and goes back to the page.';
+  const dialog = el('dialog', { id: 'toolbook-dialog', className: 'toolbook-dialog' }, title,
+    el('p', { textContent: 'Press a name to open it, or say what you want in the words box.' }), list, close);
+  dialog.setAttribute('aria-labelledby', 'toolbook-title');
+  document.body.append(note, dialog);
+  close.addEventListener('click', () => dialog.close());
+
+  let timer = 0;
+  function tell(message) {
+    note.textContent = message; note.hidden = false;
+    clearTimeout(timer); timer = setTimeout(() => { note.hidden = true; }, NOTE_MS);
+  }
+  // Waits for the block to exist (some pages build themselves when first opened), then moves to it.
+  function reveal(id, tries = TRIES) {
+    const block = document.getElementById(id);
+    const target = block && (block.matches(FOCUSABLE) ? block : block.querySelector(FOCUSABLE));
+    if (!target) { if (tries > 0) setTimeout(() => reveal(id, tries - 1), WAIT_MS); return; }
+    if (block.tagName === 'DETAILS') block.open = true;
+    target.focus();
+    if (document.activeElement !== target && tries > 0) { setTimeout(() => reveal(id, tries - 1), WAIT_MS); return; }
+    target.scrollIntoView({ block: 'nearest' });
+  }
+  function go(tool) {
+    const { route, sub, control } = tool.where;
+    if (frame.current().route !== route) frame.navigate(route, sub);
+    if (control) setTimeout(() => reveal(control), WAIT_MS);
+  }
+  list.replaceChildren(...TOOLS_BOOK.filter((t) => t.id !== HELP_ID).map((t) => {
+    const link = el('a', { href: `#/${t.where.route}${t.where.sub ? `/${t.where.sub}` : ''}`, textContent: t.name });
+    link.dataset.tip = t.tip; link.dataset.tool = t.id;
+    link.addEventListener('click', (e) => { e.preventDefault(); dialog.close(); go(t); });
+    return el('li', {}, link, el('span', { textContent: `: ${t.does}` }));
+  }));
+
+  async function open(tool, sentence = '') {
+    if (tool.id === HELP_ID) { if (!dialog.open) dialog.showModal(); return; }
+    tell(`Opened ${tool.name}: ${tool.does}`);
+    // a plain "open ..." is not a description of a picture
+    if (tool.id === 'picture-maker' && !/^(open|show|go|take)\b/i.test(sentence)) {
+      try { await frame.keep.put(PREFILL, sentence); } catch { /* storage blocked: the page just opens empty */ }
+    }
+    go(tool);
+  }
+  return { open };
+}

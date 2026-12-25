@@ -10,7 +10,7 @@ import { readCentres, buildProxy, proxyIsCurrent, CELL_CHOICES, MODES, MAX_PROXY
 import { getSplatRuntime, buildSplatJob, describeJob, splatMissing, laplacianVariance, fitLongSide, MAX_PHOTOS, MIN_PHOTOS, ITERATIONS, LONG_SIDE, MATCHERS, DEFAULT_MATCHER, SPLAT_ENDPOINT_NAME } from './src/splatjob.mjs';
 
 const SPARK = '../vendor/spark/spark.module.min.js';
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
 export function mountCapturedPanel({ app, scene, camera, controls, renderer, host, say }) {
   const root = document.getElementById('captured-panel');
@@ -27,24 +27,24 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
 
   const status = el('p', { id: 'captured-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const info = el('p', { id: 'captured-info', className: 'note' });
-  const file = el('input', { id: 'captured-file', type: 'file', accept: '.ply,.splat,.spz' }); file.setAttribute('aria-label', 'Captured place file (.ply, .splat or .spz)');
-  const source = el('input', { id: 'captured-source', type: 'text', value: DEFAULT_CREDIT.source, maxLength: 300 }); source.setAttribute('aria-label', 'Credit: who captured it');
-  const licence = el('input', { id: 'captured-licence', type: 'text', value: DEFAULT_CREDIT.licence, maxLength: 300 }); licence.setAttribute('aria-label', 'Credit: licence or terms');
-  const pick = el('button', { id: 'captured-pick', type: 'button', textContent: 'Pick two points', disabled: true });
-  const known = el('input', { id: 'captured-known', type: 'number', min: 0.05, max: 1000, step: 'any', placeholder: 'metres', disabled: true }); known.setAttribute('aria-label', 'Real distance between the two points, in metres');
-  const apply = el('button', { id: 'captured-scale', type: 'button', textContent: 'Set real scale', disabled: true });
-  const hide = el('input', { id: 'captured-hide', type: 'checkbox', disabled: true }); hide.setAttribute('aria-label', 'Hide the captured place');
-  const remove = el('button', { id: 'captured-remove', type: 'button', textContent: 'Remove', disabled: true });
+  const file = el('input', { tip: 'Choose a 3D scan of a real place.', id: 'captured-file', type: 'file', accept: '.ply,.splat,.spz' }); file.setAttribute('aria-label', 'Captured place file (.ply, .splat or .spz)');
+  const source = el('input', { tip: 'Type who made this scan.', id: 'captured-source', type: 'text', value: DEFAULT_CREDIT.source, maxLength: 300 }); source.setAttribute('aria-label', 'Credit: who captured it');
+  const licence = el('input', { tip: 'Type what you are allowed to do with it.', id: 'captured-licence', type: 'text', value: DEFAULT_CREDIT.licence, maxLength: 300 }); licence.setAttribute('aria-label', 'Credit: licence or terms');
+  const pick = el('button', { tip: 'Click two spots whose real distance you know.', id: 'captured-pick', type: 'button', textContent: 'Pick two points', disabled: true });
+  const known = el('input', { tip: 'Type the real distance between those two spots.', id: 'captured-known', type: 'number', min: 0.05, max: 1000, step: 'any', placeholder: 'metres', disabled: true }); known.setAttribute('aria-label', 'Real distance between the two points, in metres');
+  const apply = el('button', { tip: 'Resizes the scan so distances are true.', id: 'captured-scale', type: 'button', textContent: 'Set real scale', disabled: true });
+  const hide = el('input', { tip: 'Hides the scan without removing it.', id: 'captured-hide', type: 'checkbox', disabled: true }); hide.setAttribute('aria-label', 'Hide the captured place');
+  const remove = el('button', { tip: 'Takes the scan out of this world.', id: 'captured-remove', type: 'button', textContent: 'Remove', disabled: true });
   const measuredOut = el('span', { id: 'captured-measured', className: 'note', textContent: '' });
-  const lvPick = el('button', { id: 'captured-level-pick', type: 'button', textContent: 'Pick ground points', disabled: true });
-  const lvPoints = el('button', { id: 'captured-level-points', type: 'button', textContent: 'Level from clicked points', disabled: true });
-  const up = ['x', 'y', 'z'].map((a, k) => { const n = el('input', { id: `captured-up-${a}`, type: 'number', step: 'any', size: 5, placeholder: ['0', '1', '0'][k], disabled: true }); n.setAttribute('aria-label', `Up direction ${a}`); return n; });
-  const lvUp = el('button', { id: 'captured-level-up', type: 'button', textContent: 'Level from typed up direction', disabled: true });
+  const lvPick = el('button', { tip: 'Click spots on the floor to mark flat ground.', id: 'captured-level-pick', type: 'button', textContent: 'Pick ground points', disabled: true });
+  const lvPoints = el('button', { tip: 'Tilts the scan so the clicked floor is flat.', id: 'captured-level-points', type: 'button', textContent: 'Level from clicked points', disabled: true });
+  const up = ['x', 'y', 'z'].map((a, k) => { const n = el('input', { tip: `Set how far up points along ${a}.`, id: `captured-up-${a}`, type: 'number', step: 'any', size: 5, placeholder: ['0', '1', '0'][k], disabled: true }); n.setAttribute('aria-label', `Up direction ${a}`); return n; });
+  const lvUp = el('button', { tip: 'Tilts the scan using the direction you typed.', id: 'captured-level-up', type: 'button', textContent: 'Level from typed up direction', disabled: true });
   const lvOut = el('span', { id: 'captured-level-info', className: 'note', textContent: '' });
-  const cell = el('select', { id: 'captured-cell', disabled: true }, ...CELL_CHOICES.map((c) => el('option', { value: String(c), textContent: `${c} m`, selected: c === 0.5 }))); cell.setAttribute('aria-label', 'Collision proxy cell size in metres');
-  const pmode = el('select', { id: 'captured-mode', disabled: true }, ...Object.entries(MODES).map(([k, v]) => el('option', { value: k, textContent: v.text }))); pmode.setAttribute('aria-label', 'Collision proxy surface');
-  const proxyBtn = el('button', { id: 'captured-proxy', type: 'button', textContent: 'Make collision proxy', disabled: true });
-  const proxyRemove = el('button', { id: 'captured-proxy-remove', type: 'button', textContent: 'Remove proxy', disabled: true });
+  const cell = el('select', { tip: 'Choose how fine the invisible solid shape is.', id: 'captured-cell', disabled: true }, ...CELL_CHOICES.map((c) => el('option', { value: String(c), textContent: `${c} m`, selected: c === 0.5 }))); cell.setAttribute('aria-label', 'Collision proxy cell size in metres');
+  const pmode = el('select', { tip: 'Choose which surfaces things can stand on.', id: 'captured-mode', disabled: true }, ...Object.entries(MODES).map(([k, v]) => el('option', { value: k, textContent: v.text }))); pmode.setAttribute('aria-label', 'Collision proxy surface');
+  const proxyBtn = el('button', { tip: 'Builds an invisible solid shape of the place.', id: 'captured-proxy', type: 'button', textContent: 'Make collision proxy', disabled: true });
+  const proxyRemove = el('button', { tip: 'Removes the invisible solid shape.', id: 'captured-proxy-remove', type: 'button', textContent: 'Remove proxy', disabled: true });
   const proxyInfo = el('p', { id: 'captured-proxy-info', className: 'note' });
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Captured place (ground layer)' }),
     el('p', { className: 'note', textContent: 'Pick a splat file (.ply, .splat or .spz) from your own device. It is read in this page and not sent anywhere. The world file remembers its name, point count, scale and credit, but NOT the splat itself: after you reload the page, pick the same file again. Untested on real phone captures.' }),
@@ -229,10 +229,10 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
   // ---- optional "From photos" section (src/splatjob.mjs). Shown ONLY while Settings > Advanced has it switched on AND an endpoint named SPLAT is saved. ----
   // It checks the photos on this device (size, sharpness) with the capture gate and shows the job it would send. There is NO send button: this page's content rules
   // do not allow the endpoint's address, and sending is not built (same decision as LTX). Nothing leaves the page, nothing is spent.
-  const phFiles = el('input', { id: 'photos-files', type: 'file', multiple: true, accept: 'image/jpeg,image/png' }); phFiles.setAttribute('aria-label', 'Photos of the place (JPEG or PNG)');
-  const phIter = el('input', { id: 'photos-iterations', type: 'number', min: ITERATIONS.min, max: ITERATIONS.max, step: 1, value: ITERATIONS.default, style: 'min-width:0;width:6em' }); phIter.setAttribute('aria-label', 'Training steps');
-  const phSide = el('input', { id: 'photos-side', type: 'number', min: LONG_SIDE.min, max: LONG_SIDE.max, step: 1, value: LONG_SIDE.default, style: 'min-width:0;width:6em' }); phSide.setAttribute('aria-label', 'Longest side in pixels');
-  const phMatch = el('select', { id: 'photos-matcher', style: 'min-width:0' }, ...MATCHERS.map((m) => el('option', { value: m, textContent: m, selected: m === DEFAULT_MATCHER }))); phMatch.setAttribute('aria-label', 'How photos are matched');
+  const phFiles = el('input', { tip: 'Choose many photos of the same place.', id: 'photos-files', type: 'file', multiple: true, accept: 'image/jpeg,image/png' }); phFiles.setAttribute('aria-label', 'Photos of the place (JPEG or PNG)');
+  const phIter = el('input', { tip: 'Set how long the 3D place is worked on.', id: 'photos-iterations', type: 'number', min: ITERATIONS.min, max: ITERATIONS.max, step: 1, value: ITERATIONS.default, style: 'min-width:0;width:6em' }); phIter.setAttribute('aria-label', 'Training steps');
+  const phSide = el('input', { tip: 'Set the largest photo size to use.', id: 'photos-side', type: 'number', min: LONG_SIDE.min, max: LONG_SIDE.max, step: 1, value: LONG_SIDE.default, style: 'min-width:0;width:6em' }); phSide.setAttribute('aria-label', 'Longest side in pixels');
+  const phMatch = el('select', { tip: 'Choose how photos are lined up with each other.', id: 'photos-matcher', style: 'min-width:0' }, ...MATCHERS.map((m) => el('option', { value: m, textContent: m, selected: m === DEFAULT_MATCHER }))); phMatch.setAttribute('aria-label', 'How photos are matched');
   const phProgress = el('p', { id: 'photos-progress', className: 'note', role: 'status' }); phProgress.setAttribute('aria-live', 'polite');
   const phGate = el('ul', { id: 'photos-gate' }); phGate.setAttribute('aria-label', 'Photo check');
   const phLines = el('ul', { id: 'photos-lines' }); phLines.setAttribute('aria-label', 'What the job would do');

@@ -6,7 +6,7 @@ import { SAVE_NAME } from './src/editor/app.mjs';
 import { hasShare } from './src/share.mjs';
 import { DOOR_KEY, PRODUCT, START, WAYS, FACTS, PRIVACY, LINKS, parseDoor, serializeDoor, shouldShowDoor, dismissDoor, reopenDoor, shareFragmentOf } from './src/frontdoor.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const labelled = (n, name, value) => { n.setAttribute(name, value); return n; };
 const list = (items) => el('ul', { className: 'door-list' }, ...items.map((f) => el('li', { textContent: f.text, id: `door-fact-${f.id}` })));
 
@@ -38,35 +38,35 @@ export async function mountFrontDoor({ adapter }) {
       el('div', { className: 'door-cols' },
         el('div', { id: 'door-works' }, el('h4', { textContent: 'Works today' }), list(FACTS.works)),
         el('div', { id: 'door-notyet' }, el('h4', { textContent: 'Not yet, or with limits' }), list(FACTS.notYet)))), 'aria-labelledby', 'door-facts-title');
-    const privacy = el('details', { id: 'door-privacy', className: 'door-privacy' }, el('summary', { textContent: 'Privacy: what this page sends, and where' }), list(PRIVACY));
-    const links = el('p', { id: 'door-links', className: 'door-links' }, ...LINKS.flatMap((l, i) => [i ? ' · ' : '', el('a', { href: l.href, textContent: l.label })]));
+    const privacy = el('details', { id: 'door-privacy', className: 'door-privacy' }, el('summary', { tip: 'Shows what this page sends and where it goes.', textContent: 'Privacy: what this page sends, and where' }), list(PRIVACY));
+    const links = el('p', { id: 'door-links', className: 'door-links' }, ...LINKS.flatMap((l, i) => [i ? ' · ' : '', el('a', { tip: `Opens the page about ${l.label.toLowerCase()} in this browser.`, href: l.href, textContent: l.label })]));
     aboutBody.replaceChildren(el('p', { className: 'about-name' }, el('b', { textContent: PRODUCT.name })), el('p', { textContent: PRODUCT.line }), facts, privacy, links);
   }
 
   async function build() {
     const hasSave = await savedProject();
     const status = el('p', { id: 'door-share-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
-    const skip = el('button', { id: 'door-skip', type: 'button', className: 'icon-btn', title: 'Close and go to the editor', textContent: 'Skip to the editor' });
+    const skip = el('button', { id: 'door-skip', type: 'button', className: 'icon-btn', tip: 'Close and go to the editor.', textContent: 'Skip to the editor' });
     skip.addEventListener('click', () => close(null, 'Start screen closed.'));
 
     let shareRow = null;
     const cards = WAYS.map((w) => {
-      const main = el('button', { type: 'button', className: 'door-main', id: `door-way-${w.id}`, textContent: w.title, title: w.action });
+      const main = el('button', { type: 'button', className: 'door-main', id: `door-way-${w.id}`, textContent: w.title, title: w.action, tip: `Starts this way: ${w.action}.` });
       main.addEventListener('click', () => {
         if (w.id === 'saved') document.getElementById(w.goes).click(); // the editor's own Load button: same code path, same messages
         close(w.goes, `${w.title}: the editor control is focused.`);
       });
       const card = el('li', { className: 'door-way', id: `door-card-${w.id}` }, picture(w.icon), el('h3', { id: `door-way-title-${w.id}` }, main), el('p', { textContent: w.text }));
       if (w.second) {
-        const b2 = el('button', { type: 'button', className: 'linklike door-second', id: `door-way-${w.id}-2`, textContent: w.second.action });
+        const b2 = el('button', { type: 'button', className: 'linklike door-second', id: `door-way-${w.id}-2`, textContent: w.second.action, tip: `Another way in: ${w.second.action}.` });
         b2.addEventListener('click', () => close(w.second.goes, `${w.second.action}: the editor control is focused.`));
         card.append(b2);
       }
       if (w.id === 'saved') {
         main.disabled = !hasSave;
         card.append(el('p', { className: 'note', id: 'door-saved-note', textContent: hasSave ? 'A saved project was found.' : 'No saved project yet.' }));
-        const input = el('input', { id: 'door-share', type: 'text', size: 12, autocomplete: 'off', spellcheck: false });
-        const openBtn = el('button', { id: 'door-share-open', type: 'button', textContent: 'Open link' });
+        const input = el('input', { tip: 'Paste a shared world link here.', id: 'door-share', type: 'text', size: 12, autocomplete: 'off', spellcheck: false });
+        const openBtn = el('button', { tip: 'Opens the world behind the link you pasted.', id: 'door-share-open', type: 'button', textContent: 'Open link' });
         const open = () => {
           const frag = shareFragmentOf(input.value);
           if (!frag) { status.textContent = 'That does not look like a share link. It should contain #world= followed by letters and digits.'; status.dataset.ok = 'false'; input.focus(); return; }
@@ -81,7 +81,7 @@ export async function mountFrontDoor({ adapter }) {
       return card;
     });
 
-    const walk = el('button', { id: 'door-walk', type: 'button', className: 'door-walk' }, picture('play'), el('span', {}, el('b', { textContent: START.walk.title }), el('small', { textContent: START.walk.text }))); // wired where the guide is (a press of this button only)
+    const walk = el('button', { tip: 'Shows you around the editor, one step at a time.', id: 'door-walk', type: 'button', className: 'door-walk' }, picture('play'), el('span', {}, el('b', { textContent: START.walk.title }), el('small', { textContent: START.walk.text }))); // wired where the guide is (a press of this button only)
     const hints = el('p', { className: 'door-hints' }, ...START.hints.map(([what, how]) => el('span', {}, `${what} `, el('kbd', { textContent: how }))));
 
     root.replaceChildren(

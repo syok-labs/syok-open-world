@@ -12,31 +12,35 @@ export function mountPage({ root, frame }) {
 
   const canvasBox = el('div', { className: 'sv-stage' });
   const input = el('input', { id: 'sv-file', type: 'file', accept: ACCEPT, hidden: true });
+  input.dataset.tip = 'Choose a 3D scan file from your computer.';
   const drop = el('button', { id: 'sv-drop', type: 'button', className: 'sv-card' }, icon('up', 26), el('strong', { textContent: 'Drop or click a splat' }), el('small', { textContent: 'SPZ · PLY · SPLAT' }));
+  drop.dataset.tip = 'Choose a 3D scan file from your computer.';
   const status = el('p', { id: 'sv-status', className: 'sv-status' });
   status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   const guide = el('div', { id: 'sv-guide', className: 'sv-guide', hidden: true });
 
-  const undo = iconButton('sv-undo', 'undo', 'Undo the last view change', () => step(history.undo()));
-  const redo = iconButton('sv-redo', 'redo', 'Redo the view change', () => step(history.redo()));
-  const modeBtn = (id, name, label, key, value) => {
+  const undo = iconButton('sv-undo', 'undo', 'Undo the last view change', 'Goes back to how the view was before.', () => step(history.undo()));
+  const redo = iconButton('sv-redo', 'redo', 'Redo the view change', 'Puts the undone view change back.', () => step(history.redo()));
+  const modeBtn = (id, name, label, key, value, tip) => {
     const b = el('button', { id, type: 'button' }, icon(name, 15), el('span', { textContent: label }), el('i', { textContent: key }));
+    b.dataset.tip = tip;
     b.addEventListener('click', () => setMode(value));
     return b;
   };
-  const viewBtn = modeBtn('sv-mode-view', 'eye', 'View', '1', 'view'), picBtn = modeBtn('sv-mode-picture', 'camera', 'Picture', '2', 'picture');
+  const viewBtn = modeBtn('sv-mode-view', 'eye', 'View', '1', 'view', 'Look around the scan freely.'), picBtn = modeBtn('sv-mode-picture', 'camera', 'Picture', '2', 'picture', 'Frame and save a picture of the scan.');
 
   const bgMenu = el('div', { id: 'sv-bg-menu', className: 'sv-menu sv-bg-menu', hidden: true }, ...Object.entries(BACKGROUNDS).map(([key, b]) => {
     const item = el('button', { id: `sv-bg-${key}`, type: 'button' }, el('span', { className: `sv-swatch sv-sw-${key}` }), el('span', { textContent: b.text }));
+    item.dataset.tip = `Puts a ${b.text.toLowerCase()} backdrop behind the scan.`;
     item.addEventListener('click', () => { change({ bg: key }); closeMenus(); });
     return item;
   }));
-  const bgBtn = iconButton('sv-bg', 'palette', 'Background colour', () => toggleMenu(bgMenu, bgBtn));
-  const gizmoBtn = iconButton('sv-gizmo', 'gizmo', 'Axes marker: x red, y green, z blue', () => change({ gizmo: !view.gizmo }));
-  const cropBtn = iconButton('sv-crop', 'lasso', 'Crop box: hide points outside a box', () => { change({ crop: view.crop ? null : structuredClone(WHOLE) }); });
-  const shotBtn = iconButton('sv-shot', 'video', 'Save picture', () => savePicture());
-  const resetBtn = iconButton('sv-reset', 'target', 'Reset the view to fit the splat', () => { stage.fit(); commit(); tell('View reset.'); });
-  const fullBtn = iconButton('sv-full', 'expand', 'Full screen', () => {
+  const bgBtn = iconButton('sv-bg', 'palette', 'Background colour', 'Chooses the colour behind the scan.', () => toggleMenu(bgMenu, bgBtn));
+  const gizmoBtn = iconButton('sv-gizmo', 'gizmo', 'Axes marker: x red, y green, z blue', 'Shows coloured arrows for the three directions.', () => change({ gizmo: !view.gizmo }));
+  const cropBtn = iconButton('sv-crop', 'lasso', 'Crop box: hide points outside a box', 'Hides stray points outside a box you set.', () => { change({ crop: view.crop ? null : structuredClone(WHOLE) }); });
+  const shotBtn = iconButton('sv-shot', 'video', 'Save picture', 'Saves what you see as a picture file.', () => savePicture());
+  const resetBtn = iconButton('sv-reset', 'target', 'Reset the view to fit the splat', 'Moves the camera back to see the whole scan.', () => { stage.fit(); commit(); tell('View reset.'); });
+  const fullBtn = iconButton('sv-full', 'expand', 'Full screen', 'Fills the whole screen with the view.', () => {
     if (document.fullscreenElement) return document.exitFullscreen();
     wrap.requestFullscreen?.().catch(() => tell('This browser did not allow full screen.'));
   });
@@ -48,6 +52,7 @@ export function mountPage({ root, frame }) {
     sliders[axis] = [0, 1].map((end) => {
       const s = el('input', { id: `sv-crop-${axis}${end}`, type: 'range', min: 0, max: 100, step: 1, value: end * 100 });
       s.setAttribute('aria-label', `Crop ${axis} ${end ? 'to' : 'from'}`);
+      s.dataset.tip = `Moves the ${end ? 'far' : 'near'} side of the crop along ${axis}.`;
       s.addEventListener('input', () => {
         const next = structuredClone(view.crop ?? WHOLE); next[axis][end] = Number(s.value) / 100; view = { ...view, crop: next }; apply();
       });
@@ -57,6 +62,7 @@ export function mountPage({ root, frame }) {
     cropPanel.append(el('label', {}, el('span', { textContent: axis }), ...sliders[axis]));
   }
   const flip = el('input', { id: 'sv-flip', type: 'checkbox' });
+  flip.dataset.tip = 'Flips a scan that appears upside down.';
   flip.addEventListener('change', () => { change({ flip: flip.checked }); stage.fit(); commit(); });
 
   const info = el('span', { id: 'sv-info' });
@@ -64,16 +70,21 @@ export function mountPage({ root, frame }) {
 
   const aspect = el('select', { id: 'sv-aspect' }, ...[['whole', 'Whole view'], ['wide', '16 : 9'], ['square', 'Square'], ['tall', '9 : 16']].map(([value, textContent]) => el('option', { value, textContent })));
   aspect.setAttribute('aria-label', 'Picture shape');
+  aspect.dataset.tip = 'Chooses how wide or tall the picture is.';
   aspect.addEventListener('change', () => drawGuide());
   const save = el('button', { id: 'sv-save', type: 'button', className: 'sv-primary', textContent: 'Save picture' });
+  save.dataset.tip = 'Saves the framed picture to your computer.';
   save.addEventListener('click', () => savePicture());
   const picBar = el('div', { id: 'sv-picture-bar', className: 'sv-panel sv-picture-bar', hidden: true }, el('label', {}, el('span', { textContent: 'Shape ' }), aspect), save);
 
   const openScene = el('button', { id: 'sv-open-scene', type: 'button', textContent: 'Open in Scene Builder' });
+  openScene.dataset.tip = 'Puts this scan into your world.';
   const another = el('button', { id: 'sv-another', type: 'button', textContent: 'Load another file' });
+  another.dataset.tip = 'Picks a different scan file.';
   const closeFile = el('button', { id: 'sv-close', type: 'button', textContent: 'Close this file' });
+  closeFile.dataset.tip = 'Removes the scan from this page.';
   const moreMenu = el('div', { id: 'sv-more-menu', className: 'sv-menu sv-more-menu', hidden: true }, openScene, another, closeFile);
-  const moreBtn = iconButton('sv-more', 'dots', 'File menu', () => toggleMenu(moreMenu, moreBtn));
+  const moreBtn = iconButton('sv-more', 'dots', 'File menu', 'Opens what you can do with this file.', () => toggleMenu(moreMenu, moreBtn));
   const more = el('div', { className: 'sv-float sv-more', hidden: true }, moreBtn);
 
   const wrap = el('div', { className: 'sv-canvas' }, canvasBox, guide,

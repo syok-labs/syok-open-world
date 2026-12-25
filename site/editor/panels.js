@@ -5,7 +5,7 @@ import { TOOLS, MATERIALS, WEATHER, TERRAIN_SIZES, TERRAIN_CELL, RADIUS_RANGE, S
 import { createWorldDraw } from './src/worlddraw.mjs';
 import { MATERIAL_NAMES, MATERIAL_LAYERS } from './src/materials.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
 const option = (value, text = value) => el('option', { value, textContent: text });
 
@@ -14,27 +14,27 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
   if (!root) return;
 
   // ---- Terrain panel ----
-  const size = el('select', { id: 'terrain-size' }, ...TERRAIN_SIZES.map((n) => option(String(n), `${n} x ${n} points (${(n - 1) * TERRAIN_CELL} m)`)));
+  const size = el('select', { tip: 'Choose how wide the new ground should be.', id: 'terrain-size' }, ...TERRAIN_SIZES.map((n) => option(String(n), `${n} x ${n} points (${(n - 1) * TERRAIN_CELL} m)`)));
   size.value = '33';
-  const make = el('button', { id: 'terrain-make', type: 'button', textContent: 'Make flat terrain' });
-  const tool = el('select', { id: 'terrain-tool' }, option('off', 'Off (drag orbits the view)'), ...TOOLS.map((t) => option(t)));
-  const material = el('select', { id: 'terrain-material' }, ...MATERIALS.map((m) => option(m)));
-  const radius = el('input', { id: 'terrain-radius', type: 'range', min: RADIUS_RANGE[0], max: RADIUS_RANGE[1], step: 0.5, value: 6 });
-  const strength = el('input', { id: 'terrain-strength', type: 'range', min: STRENGTH_RANGE[0], max: STRENGTH_RANGE[1], step: 0.05, value: 0.6 });
+  const make = el('button', { tip: 'Lays down a flat piece of ground to shape.', id: 'terrain-make', type: 'button', textContent: 'Make flat terrain' });
+  const tool = el('select', { tip: 'Choose how dragging on the ground changes it.', id: 'terrain-tool' }, option('off', 'Off (drag orbits the view)'), ...TOOLS.map((t) => option(t)));
+  const material = el('select', { tip: 'Choose what surface the brush paints.', id: 'terrain-material' }, ...MATERIALS.map((m) => option(m)));
+  const radius = el('input', { tip: 'Slide to make the brush wider or narrower.', id: 'terrain-radius', type: 'range', min: RADIUS_RANGE[0], max: RADIUS_RANGE[1], step: 0.5, value: 6 });
+  const strength = el('input', { tip: 'Slide to make the brush gentler or stronger.', id: 'terrain-strength', type: 'range', min: STRENGTH_RANGE[0], max: STRENGTH_RANGE[1], step: 0.05, value: 0.6 });
   const tInfo = el('p', { id: 'terrain-info', className: 'note' });
   const terrainBox = el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Terrain' }),
     el('div', { className: 'bar' }, field('Size', size), make),
     el('div', { className: 'bar' }, field('Brush', tool), field('Paint material', material), field('Radius', radius), field('Strength', strength)), tInfo);
 
   // ---- Sky panel ----
-  const hour = el('input', { id: 'sky-hour', type: 'range', min: 0, max: 24, step: 0.25, value: 12 });
+  const hour = el('input', { tip: 'Slide to set the time of day.', id: 'sky-hour', type: 'range', min: 0, max: 24, step: 0.25, value: 12 });
   const hourText = el('span', { id: 'sky-hour-text', className: 'note', textContent: '12:00' });
-  const weather = el('select', { id: 'sky-weather' }, ...WEATHER.map((w) => option(w)));
+  const weather = el('select', { tip: 'Choose rain, snow, fog or clear sky.', id: 'sky-weather' }, ...WEATHER.map((w) => option(w)));
   const sInfo = el('p', { id: 'sky-info', className: 'note' });
   const skyBox = el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Sky' }),
     el('div', { className: 'bar' }, field('Hour', hour), hourText, field('Weather', weather)), sInfo);
   // ---- Material picker for the selected object (src/materials.mjs: colour + roughness + metalness presets, saved in the world, written to the GLB) ----
-  const mat = el('select', { id: 'object-material', disabled: true, title: 'Click an object first' }, option('', 'Own colours'), ...MATERIAL_NAMES.map((n) => option(n)));
+  const mat = el('select', { id: 'object-material', disabled: true, title: 'Click an object first', tip: 'Choose a surface colour for the object you click.' }, option('', 'Own colours'), ...MATERIAL_NAMES.map((n) => option(n)));
   const matBox = el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Material of the selected object' }), el('div', { className: 'bar' }, field('Material', mat)));
   root.append(terrainBox, skyBox, matBox);
   mat.addEventListener('change', () => say(app.setMaterialSelected(mat.value === '' ? null : mat.value)));
@@ -42,6 +42,7 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
     const sel = app.selectedItem();
     const ok = !!sel && MATERIAL_LAYERS.includes(sel.layer);
     mat.disabled = !ok; mat.title = ok ? '' : 'Click a ground or build object first';
+    mat.dataset.tip = ok ? 'Choose a surface colour for this object.' : 'Click a ground or build object first.';
     mat.value = ok && sel.material ? sel.material : '';
   }
   app.subscribe(refreshMaterial);

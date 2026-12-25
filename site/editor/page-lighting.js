@@ -14,7 +14,7 @@ const SPARK = '../vendor/spark/spark.module.min.js';
 const MAX_MODEL = 200 * 1024 * 1024;
 const KEEP = 'lighting:last';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k !== null)); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids.filter((k) => k !== null)); return n; };
 const c = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 const ICONS = {
   sun: c(12, 12, 4) + 'M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
@@ -60,48 +60,48 @@ export function mountPage({ root, frame }) {
   };
   const log = (task, ok, detail) => frame.log({ task, status: ok ? 'Succeeded' : 'Failed', detail });
 
-  const button = (id, label, iconName, props = {}) => {
-    const b = el('button', { id, type: 'button', className: 'lt-fb', title: label, ...props }, icon(iconName));
+  const button = (id, label, iconName, tip, props = {}) => {
+    const b = el('button', { id, tip, type: 'button', className: 'lt-fb', title: label, ...props }, icon(iconName));
     b.setAttribute('aria-label', label);
     return b;
   };
-  const undoBtn = button('lt-undo', 'Undo', 'undo'), redoBtn = button('lt-redo', 'Redo', 'redo');
-  const item = (id, label, iconName) => el('button', { id, type: 'button', className: 'lt-mi' }, icon(iconName), el('span', { textContent: label }));
-  const miViewport = item('lt-mi-viewport', 'Viewport settings', 'viewport'), miNav = item('lt-mi-nav', 'Navigation', 'nav'),
-    miGizmo = item('lt-mi-gizmo', 'Gizmo', 'gizmo'), miOriginal = item('lt-mi-original', 'Show original', 'split'), miIcons = item('lt-mi-icons', 'Hide light icons', 'eyeoff');
+  const undoBtn = button('lt-undo', 'Undo', 'undo', 'Takes back your last change.'), redoBtn = button('lt-redo', 'Redo', 'redo', 'Puts back the change you undid.');
+  const item = (id, label, iconName, tip) => el('button', { id, tip, type: 'button', className: 'lt-mi' }, icon(iconName), el('span', { textContent: label }));
+  const miViewport = item('lt-mi-viewport', 'Viewport settings', 'viewport', 'Choose the background and the floor grid.'), miNav = item('lt-mi-nav', 'Navigation', 'nav', 'Choose how you move around the view.'),
+    miGizmo = item('lt-mi-gizmo', 'Gizmo', 'gizmo', 'Shows or hides the drag arrows on lights.'), miOriginal = item('lt-mi-original', 'Show original', 'split', 'Compares with plain neutral light.'), miIcons = item('lt-mi-icons', 'Hide light icons', 'eyeoff', 'Hides the little lamp markers in the view.');
   const tip = el('div', { id: 'lt-tip', className: 'lt-tip', role: 'tooltip', textContent: 'Hide light icons and gizmo' });
   miIcons.setAttribute('aria-describedby', 'lt-tip');
-  const gridBox = el('input', { id: 'lt-grid', type: 'checkbox', checked: true });
-  const bgPick = el('select', { id: 'lt-bg' }, ...[['sky', 'Sky'], ['white', 'White'], ['grey', 'Grey'], ['black', 'Black']].map(([value, textContent]) => el('option', { value, textContent })));
+  const gridBox = el('input', { tip: 'Shows or hides the floor grid.', id: 'lt-grid', type: 'checkbox', checked: true });
+  const bgPick = el('select', { tip: 'Choose what is drawn behind the model.', id: 'lt-bg' }, ...[['sky', 'Sky'], ['white', 'White'], ['grey', 'Grey'], ['black', 'Black']].map(([value, textContent]) => el('option', { value, textContent })));
   const subViewport = el('div', { id: 'lt-sub-viewport', className: 'lt-sub', hidden: true }, el('label', {}, gridBox, ' Grid'), el('label', {}, 'Background ', bgPick));
-  const navRadio = (value, text) => el('label', {}, el('input', { type: 'radio', name: 'lt-nav', value, id: `lt-nav-${value}`, checked: value === view.nav }), ` ${text}`);
-  const subNav = el('div', { id: 'lt-sub-nav', className: 'lt-sub', hidden: true }, navRadio('fly', 'Fly (W A S D Q E)'), navRadio('orbit', 'Orbit (drag, scroll to zoom)'));
+  const navRadio = (value, text, tip) => el('label', {}, el('input', { tip, type: 'radio', name: 'lt-nav', value, id: `lt-nav-${value}`, checked: value === view.nav }), ` ${text}`);
+  const subNav = el('div', { id: 'lt-sub-nav', className: 'lt-sub', hidden: true }, navRadio('fly', 'Fly (W A S D Q E)', 'Moves through the scene with the keyboard.'), navRadio('orbit', 'Orbit (drag, scroll to zoom)', 'Turns around the model when you drag.'));
   const menu = el('div', { className: 'lt-fl lt-menu' }, miViewport, subViewport, miNav, subNav, miGizmo, miOriginal, miIcons);
-  const menuToggle = button('lt-menu-toggle', 'View options', 'viewport');
+  const menuToggle = button('lt-menu-toggle', 'View options', 'viewport', 'Opens choices for how the view looks.');
   menuToggle.classList.add('lt-narrow');
   const topLeft = el('div', { className: 'lt-topleft' }, el('div', { className: 'lt-fl lt-row' }, undoBtn, redoBtn, menuToggle), menu, tip);
 
-  const leftToggle = button('lt-left-toggle', 'Show or hide the scene panel', 'sideL'), leftList = button('lt-left-list', 'Scene list: lights and model', 'tree');
-  const rightToggle = button('lt-right-toggle', 'Show or hide the settings panel', 'sideR'), rightSet = button('lt-right-settings', 'Light and sky settings', 'sliders');
+  const leftToggle = button('lt-left-toggle', 'Show or hide the scene panel', 'sideL', 'Opens or closes the panel on the left.'), leftList = button('lt-left-list', 'Scene list: lights and model', 'tree', 'Lists your model and every lamp.');
+  const rightToggle = button('lt-right-toggle', 'Show or hide the settings panel', 'sideR', 'Opens or closes the panel on the right.'), rightSet = button('lt-right-settings', 'Light and sky settings', 'sliders', 'Changes the lamps and the sky.');
   const leftFloat = el('div', { className: 'lt-fl lt-col lt-lf' }, leftToggle, leftList);
   const rightFloat = el('div', { className: 'lt-fl lt-col lt-rf' }, rightToggle, rightSet);
 
   // ---- export menu ----
-  const exportBtn = el('button', { id: 'lt-export', type: 'button', className: 'lt-btn lt-export' }, icon('down', 16), 'Export');
-  const exItem = (id, label) => el('button', { id, type: 'button', className: 'lt-mi' }, label);
-  const exPng = exItem('lt-ex-png', 'Download picture (PNG)'), exGlb = exItem('lt-ex-glb', 'Download lit model (GLB)'),
-    exSave = exItem('lt-ex-preset', 'Save lighting preset (JSON)'), exLoad = exItem('lt-ex-load', 'Load preset');
+  const exportBtn = el('button', { tip: 'Saves your result as a file.', id: 'lt-export', type: 'button', className: 'lt-btn lt-export' }, icon('down', 16), 'Export');
+  const exItem = (id, label, tip) => el('button', { id, tip, type: 'button', className: 'lt-mi' }, label);
+  const exPng = exItem('lt-ex-png', 'Download picture (PNG)', 'Saves what you see as a picture.'), exGlb = exItem('lt-ex-glb', 'Download lit model (GLB)', 'Saves the model together with its lamps.'),
+    exSave = exItem('lt-ex-preset', 'Save lighting preset (JSON)', 'Keeps these light settings to use again.'), exLoad = exItem('lt-ex-load', 'Load preset', 'Brings back light settings you saved.');
   const exWhy = el('p', { id: 'lt-ex-why', className: 'lt-why' });
   const exMenu = el('div', { id: 'lt-export-menu', className: 'lt-fl lt-exmenu', hidden: true }, exPng, exGlb, exSave, exLoad, exWhy);
 
   // ---- start card ----
-  const fileInput = (id, accept, label) => { const n = el('input', { id, type: 'file', accept, className: 'lt-file', tabIndex: -1 }); n.setAttribute('aria-label', label); return n; };
-  const splatFile = fileInput('lt-file-splat', '.ply,.spz,.splat', 'Splat file (SPZ, PLY or SPLAT)'),
-    modelFile = fileInput('lt-file-model', '.glb', '3D model file (GLB)'), presetFile = fileInput('lt-file-preset', '.json,application/json', 'Lighting preset file (JSON)');
-  const opt = (id, iconName, name, sub) => el('button', { id, type: 'button', className: 'lt-opt' }, el('span', { className: 'lt-th' }, icon(iconName, 44)), el('b', { textContent: name }), el('small', { textContent: sub }));
-  const optSplat = opt('lt-pick-splat', 'lens', 'Splat', 'SPZ or PLY'), optModel = opt('lt-pick-model', 'box', '3D model', 'GLB with materials');
-  const helpBtn = button('lt-help', 'What can I start from?', 'help');
-  const tutBtn = el('button', { id: 'lt-tutorial', type: 'button', className: 'lt-tut' }, el('span', { className: 'lt-pv' }, icon('play', 20)), el('span', {}, el('b', { textContent: 'How it works' }), el('small', { textContent: 'Lighting in four steps' })));
+  const fileInput = (id, accept, label, tip) => { const n = el('input', { id, tip, type: 'file', accept, className: 'lt-file', tabIndex: -1 }); n.setAttribute('aria-label', label); return n; };
+  const splatFile = fileInput('lt-file-splat', '.ply,.spz,.splat', 'Splat file (SPZ, PLY or SPLAT)', 'Choose a 3D scan file.'),
+    modelFile = fileInput('lt-file-model', '.glb', '3D model file (GLB)', 'Choose a 3D model file.'), presetFile = fileInput('lt-file-preset', '.json,application/json', 'Lighting preset file (JSON)', 'Choose a saved light settings file.');
+  const opt = (id, iconName, name, sub, tip) => el('button', { id, tip, type: 'button', className: 'lt-opt' }, el('span', { className: 'lt-th' }, icon(iconName, 44)), el('b', { textContent: name }), el('small', { textContent: sub }));
+  const optSplat = opt('lt-pick-splat', 'lens', 'Splat', 'SPZ or PLY', 'Start from a scanned real place.'), optModel = opt('lt-pick-model', 'box', '3D model', 'GLB with materials', 'Start from a 3D model file.');
+  const helpBtn = button('lt-help', 'What can I start from?', 'help', 'Explains which files work here.');
+  const tutBtn = el('button', { tip: 'Shows the four lighting steps.', id: 'lt-tutorial', type: 'button', className: 'lt-tut' }, el('span', { className: 'lt-pv' }, icon('play', 20)), el('span', {}, el('b', { textContent: 'How it works' }), el('small', { textContent: 'Lighting in four steps' })));
   const keys = (...k) => k.map((t) => el('i', { className: 'lt-k', textContent: t }));
   const card = el('div', { className: 'lt-card' },
     el('h2', {}, icon('sun', 26), 'Lighting', el('span', { className: 'lt-tag', textContent: 'Preview' })),
@@ -118,21 +118,21 @@ export function mountPage({ root, frame }) {
       el('li', { textContent: 'For a model, set the time of day and weather on the right, then add point, spot, area or sun lights from the scene panel on the left.' }),
       el('li', { textContent: 'For a splat, the light it was captured with stays. You can change its brightness, warmth and tint, and the sky behind it.' }),
       el('li', { textContent: 'Press Export for a picture, the model with its lights inside, or a preset you can load again.' })),
-    el('form', { method: 'dialog' }, el('button', { className: 'lt-btn', textContent: 'Close' })));
+    el('form', { method: 'dialog' }, el('button', { className: 'lt-btn', tip: 'Closes this help box.', textContent: 'Close' })));
 
   // ---- left panel: scene list ----
   const list = el('ul', { id: 'lt-list', className: 'lt-list' });
-  const addBtns = L.LIGHT_TYPES.map((t) => el('button', { id: `lt-add-${t}`, type: 'button', className: 'lt-chip', textContent: `+ ${{ sun: 'Sun', point: 'Point', spot: 'Spot', area: 'Area' }[t]}` }));
-  const nameInput = el('input', { id: 'lt-name', type: 'text', maxLength: 60 });
-  const delBtn = el('button', { id: 'lt-delete', type: 'button', className: 'lt-chip' });
+  const addBtns = L.LIGHT_TYPES.map((t) => el('button', { id: `lt-add-${t}`, type: 'button', className: 'lt-chip', tip: `Adds a new ${t} light to the scene.`, textContent: `+ ${{ sun: 'Sun', point: 'Point', spot: 'Spot', area: 'Area' }[t]}` }));
+  const nameInput = el('input', { tip: 'Type a new name for this light.', id: 'lt-name', type: 'text', maxLength: 60 });
+  const delBtn = el('button', { tip: 'Removes the selected light.', id: 'lt-delete', type: 'button', className: 'lt-chip' });
   const selBox = el('div', { id: 'lt-selbox', className: 'lt-selbox', hidden: true }, el('label', {}, 'Name ', nameInput), delBtn);
   const addNote = el('p', { className: 'lt-why' });
   const leftPanel = el('div', { id: 'lt-left', className: 'lt-panel lt-pl', hidden: true }, el('b', { textContent: 'Scene' }), list, selBox, el('div', { className: 'lt-adds' }, ...addBtns), addNote);
 
   // ---- right panel: settings ----
   const field = (label, control) => el('label', { className: 'lt-field' }, el('span', { textContent: label }), control);
-  const slider = (id, label, [min, max], step, fmt) => {
-    const input = el('input', { id, type: 'range', min, max, step });
+  const slider = (id, label, [min, max], step, fmt, tip) => {
+    const input = el('input', { tip, id, type: 'range', min, max, step });
     input.setAttribute('aria-label', label);
     const out = el('output', { id: `${id}-out` });
     const row = el('label', { className: 'lt-slider' }, el('span', { textContent: label }), out, input);
@@ -140,30 +140,30 @@ export function mountPage({ root, frame }) {
   };
   const clock = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
   const signed = (v) => (v > 0 ? '+' : '') + Number(v).toFixed(2);
-  const lType = el('select', { id: 'lt-type' }, ...L.LIGHT_TYPES.map((t) => el('option', { value: t, textContent: { sun: 'Sun', point: 'Point', spot: 'Spot', area: 'Area' }[t] })));
-  const lColor = el('input', { id: 'lt-color', type: 'color' });
-  const lInt = el('input', { id: 'lt-intensity', type: 'number', min: 0, max: L.RANGES.intensity[1], step: 'any' });
-  const lPos = ['x', 'y', 'z'].map((a) => { const n = el('input', { id: `lt-pos-${a}`, type: 'number', step: 'any' }); n.setAttribute('aria-label', `Position ${a}`); return n; });
-  const lAngle = slider('lt-angle', 'Cone angle', L.RANGES.angle, 1, (v) => `${v} deg`);
-  const lSize = el('input', { id: 'lt-size', type: 'number', min: L.RANGES.size[0], max: L.RANGES.size[1], step: 'any' });
+  const lType = el('select', { tip: 'Choose what kind of light this is.', id: 'lt-type' }, ...L.LIGHT_TYPES.map((t) => el('option', { value: t, textContent: { sun: 'Sun', point: 'Point', spot: 'Spot', area: 'Area' }[t] })));
+  const lColor = el('input', { tip: 'Pick the colour of this light.', id: 'lt-color', type: 'color' });
+  const lInt = el('input', { tip: 'Set how bright this light is.', id: 'lt-intensity', type: 'number', min: 0, max: L.RANGES.intensity[1], step: 'any' });
+  const lPos = ['x', 'y', 'z'].map((a) => { const n = el('input', { tip: `Set where the light sits along ${a}.`, id: `lt-pos-${a}`, type: 'number', step: 'any' }); n.setAttribute('aria-label', `Position ${a}`); return n; });
+  const lAngle = slider('lt-angle', 'Cone angle', L.RANGES.angle, 1, (v) => `${v} deg`, 'Slide to widen or narrow the beam.');
+  const lSize = el('input', { tip: 'Set how big the light panel is.', id: 'lt-size', type: 'number', min: L.RANGES.size[0], max: L.RANGES.size[1], step: 'any' });
   const sizeField = field('Size (m)', lSize);
   const lightNote = el('p', { className: 'lt-why' });
   const lightBox = el('section', { id: 'lt-light', hidden: true }, el('h4', { textContent: 'Light' }), field('Type', lType), field('Colour', lColor), field('Intensity', lInt),
     el('div', { className: 'lt-field' }, el('span', { textContent: 'Position' }), el('div', { className: 'lt-xyz' }, ...lPos)), lAngle.row, sizeField, lightNote);
-  const sHour = slider('lt-hour', 'Time of day', L.RANGES.hour, 0.25, clock);
-  const sWeather = el('select', { id: 'lt-weather' }, ...WEATHER.map((w) => el('option', { value: w, textContent: w })));
-  const sAmount = slider('lt-amount', 'Weather strength', L.RANGES.amount, 0.05, (v) => `${Math.round(v * 100)}%`);
-  const sColor = el('input', { id: 'lt-sky-color', type: 'color' });
-  const sColorAuto = el('button', { id: 'lt-sky-auto', type: 'button', className: 'lt-chip', textContent: 'Use the time of day colour' });
-  const sExposure = slider('lt-exposure', 'Exposure', L.RANGES.exposure, 0.1, signed);
-  const sunOn = el('input', { id: 'lt-sun-on', type: 'checkbox' }), shadows = el('input', { id: 'lt-shadows', type: 'checkbox' });
+  const sHour = slider('lt-hour', 'Time of day', L.RANGES.hour, 0.25, clock, 'Slide to change the hour of the day.');
+  const sWeather = el('select', { tip: 'Choose rain, snow, fog or clear sky.', id: 'lt-weather' }, ...WEATHER.map((w) => el('option', { value: w, textContent: w })));
+  const sAmount = slider('lt-amount', 'Weather strength', L.RANGES.amount, 0.05, (v) => `${Math.round(v * 100)}%`, 'Slide for lighter or heavier weather.');
+  const sColor = el('input', { tip: 'Pick your own sky colour.', id: 'lt-sky-color', type: 'color' });
+  const sColorAuto = el('button', { tip: 'Goes back to the automatic sky colour.', id: 'lt-sky-auto', type: 'button', className: 'lt-chip', textContent: 'Use the time of day colour' });
+  const sExposure = slider('lt-exposure', 'Exposure', L.RANGES.exposure, 0.1, signed, 'Slide to make the whole view brighter or darker.');
+  const sunOn = el('input', { id: 'lt-sun-on', type: 'checkbox', tip: 'Lets the sun in the sky light the model.' }), shadows = el('input', { id: 'lt-shadows', type: 'checkbox', tip: 'Shows or hides shadows.' });
   const skyInfo = el('p', { id: 'lt-sky-info', className: 'lt-why' });
   const modelOnly = el('div', {}, sExposure.row, el('label', { className: 'lt-check' }, sunOn, ' Sun from the sky'), el('label', { className: 'lt-check' }, shadows, ' Shadows'));
   const skyBox = el('section', { id: 'lt-sky' }, el('h4', { textContent: 'Sky' }), sHour.row, field('Weather', sWeather), sAmount.row, field('Sky colour', sColor), sColorAuto, modelOnly, skyInfo);
-  const pExposure = slider('lt-splat-exposure', 'Brightness', L.RANGES.exposure, 0.1, signed);
-  const pTemp = slider('lt-splat-temperature', 'Warmth', L.RANGES.temperature, 0.05, signed);
-  const pTint = slider('lt-splat-tint', 'Tint (green to magenta)', L.RANGES.tint, 0.05, signed);
-  const flip = el('input', { id: 'lt-flip', type: 'checkbox' });
+  const pExposure = slider('lt-splat-exposure', 'Brightness', L.RANGES.exposure, 0.1, signed, 'Slide to make the scan brighter or darker.');
+  const pTemp = slider('lt-splat-temperature', 'Warmth', L.RANGES.temperature, 0.05, signed, 'Slide toward blue or toward orange.');
+  const pTint = slider('lt-splat-tint', 'Tint (green to magenta)', L.RANGES.tint, 0.05, signed, 'Slide toward green or toward pink.');
+  const flip = el('input', { id: 'lt-flip', type: 'checkbox', tip: 'Flips a scan that appears upside down.' });
   const splatBox = el('section', { id: 'lt-splat', hidden: true }, el('h4', { textContent: 'Splat colour' }),
     el('p', { className: 'lt-why', textContent: 'Splats keep their captured light; only 3D models are relit here.' }),
     pExposure.row, pTemp.row, pTint.row, el('label', { className: 'lt-check' }, flip, ' Turn upside down (some files are)'));
@@ -379,6 +379,7 @@ export function mountPage({ root, frame }) {
   const advance = (amount) => { camera.position.addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), amount * frameBox.radius); dirty = true; };
   function wireCanvas(canvas) {
     canvas.tabIndex = 0;
+    canvas.dataset.tip = 'The 3D view. Drag to look around.';
     canvas.style.touchAction = 'none';
     const pointers = new Map();
     let down = null;
@@ -483,7 +484,7 @@ export function mountPage({ root, frame }) {
       for (const l of live.lights) rows.push([l.id, l.name, { sun: 'Sun', point: 'Point', spot: 'Spot', area: 'Area' }[l.type]]);
     }
     list.replaceChildren(...rows.map(([id, name, tag]) => {
-      const b = el('button', { type: 'button', className: 'lt-ol' }, el('span', { textContent: name }), el('small', { textContent: tag }));
+      const b = el('button', { type: 'button', className: 'lt-ol', tip: `Selects ${name} and shows its settings.` }, el('span', { textContent: name }), el('small', { textContent: tag }));
       b.dataset.id = id; b.setAttribute('aria-pressed', String(id === selected));
       b.addEventListener('click', () => { selected = id; if (id !== 'model') open.right = true; sync(); });
       return el('li', {}, b);
@@ -536,6 +537,8 @@ export function mountPage({ root, frame }) {
     miGizmo.disabled = kind !== 'model'; miOriginal.disabled = !kind; miIcons.disabled = kind === 'splat';
     miGizmo.title = why || (kind === 'splat' ? 'There are no lights to move on a splat.' : 'Show or hide the move arrows on the selected light');
     miOriginal.title = why || 'Compare with plain neutral light';
+    miGizmo.dataset.tip = why || (kind === 'splat' ? 'There are no lights to move on a splat.' : 'Shows or hides the move arrows on the light.');
+    miOriginal.dataset.tip = why || 'Compare with plain neutral light.';
     miGizmo.setAttribute('aria-pressed', String(view.gizmo && kind === 'model'));
     miOriginal.setAttribute('aria-pressed', String(view.original));
     miIcons.setAttribute('aria-pressed', String(view.hideIcons));
@@ -640,7 +643,7 @@ export function mountPage({ root, frame }) {
   // ---- export ----
   const stem = () => (fileName.replace(/\.[^.]+$/, '') || 'lighting').replace(/[^\w.-]+/g, '-').slice(0, 60);
   function download(blob, name) {
-    const a = el('a', { href: URL.createObjectURL(blob), download: name });
+    const a = el('a', { tip: 'Saves the file.', href: URL.createObjectURL(blob), download: name });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }

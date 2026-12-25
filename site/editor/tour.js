@@ -21,6 +21,7 @@ export async function mountTour({ adapter, say }) {
   const title = el('h2', { id: 'tour-title' }), text = el('p', { id: 'tour-text' }), count = el('p', { id: 'tour-count', className: 'note' });
   const body = el('div', { id: 'tour-body' }, title, text, count); body.setAttribute('aria-live', 'polite');
   const back = el('button', { id: 'tour-back', type: 'button', textContent: 'Back' }), next = el('button', { id: 'tour-next', type: 'button' }), skip = el('button', { id: 'tour-skip', type: 'button', textContent: 'Skip tour' });
+  back.dataset.tip = 'Shows the previous step of the tour.'; next.dataset.tip = 'Moves on to the following step of the tour.'; skip.dataset.tip = 'Closes the tour and goes back to the editor.';
   const box = el('div', { id: 'tour-box', className: 'tour-box', hidden: true, tabIndex: -1 }, body, el('div', { className: 'bar' }, back, next, skip));
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Guided tour'); box.setAttribute('aria-describedby', 'tour-text');
   document.body.append(spot, box);

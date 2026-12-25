@@ -95,7 +95,9 @@ export function mountWeatherView({ app, scene, invalidate, say }) {
 
   // ---- hand controls, inside the Sky box ----
   const amount = el('input', { id: 'sky-amount', type: 'range', min: 0, max: 1, step: 0.05, value: 1 });
+  amount.dataset.tip = 'Slide for lighter or heavier rain, snow or fog.';
   const wind = el('input', { id: 'sky-wind', type: 'range', min: -1, max: 1, step: 0.1, value: 0 });
+  wind.dataset.tip = 'Slide to blow the weather west or east.';
   const info = el('p', { id: 'weather-info', className: 'note' });
   const field = (text, input) => el('label', {}, text, input);
   document.getElementById('sky-info')?.parentElement.append(

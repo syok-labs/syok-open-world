@@ -17,32 +17,40 @@ export function mountPage({ root, frame }) {
   let shares = structuredClone(WHOLE);
 
   const input = el('input', { id: 'mm-file', type: 'file', accept: ACCEPT, hidden: true });
+  input.dataset.tip = 'Choose a 3D scan file from your computer.';
   const dropText = el('span', { id: 'mm-drop-text', textContent: 'Choose or drop SPZ, PLY or SPLAT' });
   const drop = el('button', { id: 'mm-drop', type: 'button', className: 'mm-drop' }, icon('up', 24), dropText);
+  drop.dataset.tip = 'Choose a 3D scan file from your computer.';
 
   const cards = el('div', { className: 'mm-cards' }, ...Object.entries(TARGETS).map(([key, t]) => {
     const radio = el('input', { id: `mm-target-${key}`, type: 'radio', name: 'mm-target', value: key, checked: key === 'interior' });
+    radio.dataset.tip = `Says the scan is: ${HELP[key]}`;
     radio.addEventListener('change', stale);
     return el('label', { className: 'mm-card' }, el('b', { textContent: t.text }), el('small', { textContent: HELP[key] }), radio);
   }));
   cards.setAttribute('role', 'radiogroup'); cards.setAttribute('aria-label', 'What are you meshing?');
 
-  const num = (id, props, label) => { const n = el('input', { id, type: 'number', ...props }); n.addEventListener('input', stale); return el('label', { className: 'mm-field' }, el('span', { textContent: label }), n); };
-  const cellRow = num('mm-cell', { min: 0.0001, step: 'any', value: 0.25 }, 'Cell size (the file\'s units; metres if the splat is to scale)');
-  const minRow = num('mm-min', { min: 1, max: 1000, step: 1, value: 2 }, 'Points in a cell to count it as solid');
-  const smoothRow = num('mm-smooth', { min: 0, max: MAX_SMOOTH, step: 1, value: 0 }, `Smoothing passes (0 to ${MAX_SMOOTH})`);
+  const num = (id, props, label, tip) => { const n = el('input', { id, type: 'number', ...props }); n.dataset.tip = tip; n.addEventListener('input', stale); return el('label', { className: 'mm-field' }, el('span', { textContent: label }), n); };
+  const cellRow = num('mm-cell', { min: 0.0001, step: 'any', value: 0.25 }, 'Cell size (the file\'s units; metres if the splat is to scale)', 'Smaller cells give finer detail and take longer.');
+  const minRow = num('mm-min', { min: 1, max: 1000, step: 1, value: 2 }, 'Points in a cell to count it as solid', 'Raise this to leave out stray faint points.');
+  const smoothRow = num('mm-smooth', { min: 0, max: MAX_SMOOTH, step: 1, value: 0 }, `Smoothing passes (0 to ${MAX_SMOOTH})`, 'Rounds off the blocky edges of the shape.');
   const cellIn = cellRow.querySelector('input'), minIn = minRow.querySelector('input'), smoothIn = smoothRow.querySelector('input');
+  const summary = el('summary', {}, icon('chevron', 14), el('span', { textContent: 'Advanced' }));
+  summary.dataset.tip = 'Opens finer settings for how the shape is made.';
   const flip = el('input', { id: 'mm-flip', type: 'checkbox' });
-  const advanced = el('details', { id: 'mm-advanced', className: 'mm-advanced' }, el('summary', {}, icon('chevron', 14), el('span', { textContent: 'Advanced' })),
+  flip.dataset.tip = 'Flips a scan that appears upside down.';
+  const advanced = el('details', { id: 'mm-advanced', className: 'mm-advanced' }, summary,
     cellRow, minRow, smoothRow, el('label', { className: 'mm-check' }, flip, el('span', { textContent: 'Turn upside down (many photo-trained splats are)' })));
 
   const whole = el('input', { id: 'mm-area-whole', type: 'radio', name: 'mm-area', checked: true }), boxed = el('input', { id: 'mm-area-box', type: 'radio', name: 'mm-area' });
+  whole.dataset.tip = 'Uses every point of the scan.'; boxed.dataset.tip = 'Uses only the points inside a box you set.';
   const sliderBox = el('div', { id: 'mm-sliders', className: 'mm-sliders', hidden: true });
   const sliders = {};
   for (const axis of ['x', 'y', 'z']) {
     sliders[axis] = [0, 1].map((end) => {
       const s = el('input', { id: `mm-box-${axis}${end}`, type: 'range', min: 0, max: 100, step: 1, value: end * 100 });
       s.setAttribute('aria-label', `Box ${axis} ${end ? 'to' : 'from'}`);
+      s.dataset.tip = `Moves the ${end ? 'far' : 'near'} side of the box along ${axis}.`;
       s.addEventListener('input', () => { shares[axis][end] = Number(s.value) / 100; drawBox(); stale(); });
       return s;
     });
@@ -51,6 +59,7 @@ export function mountPage({ root, frame }) {
   for (const r of [whole, boxed]) r.addEventListener('change', () => { sliderBox.hidden = !boxed.checked; drawBox(); stale(); });
 
   const create = el('button', { id: 'mm-create', type: 'button', className: 'mm-create', textContent: 'Create mesh', disabled: true });
+  create.dataset.tip = 'Builds the solid shape from your scan.';
   const note = el('p', { id: 'mm-status', className: 'mm-note' });
   note.setAttribute('role', 'status'); note.setAttribute('aria-live', 'polite');
 
@@ -65,20 +74,23 @@ export function mountPage({ root, frame }) {
     note, create);
 
   const canvasBox = el('div', { className: 'mm-stage' });
-  const panelBtn = iconButton('mm-panel-toggle', 'panel', 'Show or hide the settings panel', () => {
+  const panelBtn = iconButton('mm-panel-toggle', 'panel', 'Show or hide the settings panel', 'Hides or brings back the settings on the left.', () => {
     panel.hidden = !panel.hidden; panelBtn.setAttribute('aria-expanded', String(!panel.hidden));
   });
   panelBtn.setAttribute('aria-expanded', 'true');
-  const check = (id, text, checked) => { const c = el('input', { id, type: 'checkbox', checked }); c.addEventListener('change', showLayers); return [c, el('label', {}, c, el('span', { textContent: text }))]; };
-  const [showSplat, showSplatRow] = check('mm-show-splat', 'Faint splat behind the mesh', true);
-  const [wire, wireRow] = check('mm-wire', 'Wireframe', false);
+  const check = (id, text, checked, tip) => { const c = el('input', { id, type: 'checkbox', checked }); c.dataset.tip = tip; c.addEventListener('change', showLayers); return [c, el('label', {}, c, el('span', { textContent: text }))]; };
+  const [showSplat, showSplatRow] = check('mm-show-splat', 'Faint splat behind the mesh', true, 'Shows the scan faintly behind the new shape.');
+  const [wire, wireRow] = check('mm-wire', 'Wireframe', false, 'Draws only the edges of the shape.');
   const fitBtn = el('button', { id: 'mm-reset', type: 'button', textContent: 'Reset the view', disabled: true });
+  fitBtn.dataset.tip = 'Moves the camera back to see the whole scan.';
   const viewMenu = el('div', { id: 'mm-view-menu', className: 'mm-menu mm-view-menu', hidden: true }, showSplatRow, wireRow, fitBtn);
-  const viewBtn = iconButton('mm-view', 'menu', 'View menu', () => toggle(viewMenu, viewBtn));
+  const viewBtn = iconButton('mm-view', 'menu', 'View menu', 'Opens what to show in the view.', () => toggle(viewMenu, viewBtn));
   const dl = el('button', { id: 'mm-download', type: 'button', textContent: 'Download GLB', disabled: true });
+  dl.dataset.tip = 'Saves the shape as a 3D model file.';
   const clear = el('button', { id: 'mm-clear', type: 'button', textContent: 'Clear', disabled: true });
+  clear.dataset.tip = 'Removes the scan and the shape from this page.';
   const moreMenu = el('div', { id: 'mm-more-menu', className: 'mm-menu mm-more-menu', hidden: true }, dl, clear);
-  const moreBtn = iconButton('mm-more', 'dots', 'Mesh menu', () => toggle(moreMenu, moreBtn));
+  const moreBtn = iconButton('mm-more', 'dots', 'Mesh menu', 'Opens download and clear.', () => toggle(moreMenu, moreBtn));
   const result = el('p', { id: 'mm-result', className: 'mm-result' });
   const canvas = el('div', { className: 'mm-canvas' }, canvasBox,
     el('div', { className: 'mm-float mm-panel-btn' }, panelBtn), el('div', { className: 'mm-float mm-view-btn' }, viewBtn), el('div', { className: 'mm-float mm-more-btn' }, moreBtn),

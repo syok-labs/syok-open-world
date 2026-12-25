@@ -3,6 +3,7 @@
 // steps, keeps the world name, and sends the Escape key to the right place. All names, groups and rules come from ./src/editor/shell.mjs.
 // No network, no timers, no storage. The popover menus belong to the app frame (frame.js).
 import { STEPS, RAIL, MORE, ICONS, worldTitle, closedPanel, openPanel, closePanel, togglePanel, railExpanded, stepExpanded, escapeAction, stepOf } from './src/editor/shell.mjs';
+import { TOOLS_BOOK } from './src/toolbook.mjs';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -15,6 +16,8 @@ export function mountShell({ app, menus }) {
   let panel = closedPanel();
   let panelOpener = null, revealed = false;
   const items = RAIL.flatMap((g) => g.items);
+  const tipFor = (target) => TOOLS_BOOK.find((t) => t.where.control === target)?.tip;
+  const MORE_TIPS = { 'edit-tools': 'Moves or removes the object you have selected.', 'edit-export': 'Downloads your kept cuts for a video editor.', 'city-box': tipFor('city-box'), guide: 'Shows the checklist of first things to try.' };
 
   // ---- rail and the more menu ----
   const railButtons = [];
@@ -25,7 +28,7 @@ export function mountShell({ app, menus }) {
     box.append(el('span', { className: 'rail-glabel', textContent: g.label }));
     for (const it of g.items) {
       const b = el('button', { type: 'button', className: 'rail-btn', title: it.name });
-      b.dataset.group = it.group; b.dataset.target = it.target; b.id = `rail-${it.id}`;
+      b.dataset.group = it.group; b.dataset.target = it.target; b.id = `rail-${it.id}`; b.dataset.tip = tipFor(it.target);
       b.setAttribute('aria-label', it.name); b.setAttribute('aria-controls', 'side-panel'); b.setAttribute('aria-expanded', 'false');
       b.append(icon(ICONS[it.icon]), el('span', { className: 'rail-lbl', textContent: it.label }));
       b.addEventListener('click', (e) => togglePanelFor(it.group, it.target, b, e));
@@ -37,10 +40,12 @@ export function mountShell({ app, menus }) {
   moreBtn.setAttribute('data-menu', 'menu-more');
   moreBtn.setAttribute('aria-label', 'More panels'); moreBtn.setAttribute('aria-haspopup', 'true'); moreBtn.setAttribute('aria-expanded', 'false'); moreBtn.setAttribute('aria-controls', 'menu-more');
   moreBtn.append(icon(ICONS.more), el('span', { className: 'rail-lbl', textContent: 'More' }));
+  moreBtn.dataset.tip = 'Shows the rest of the tool panels.';
   rail.append(el('div', { className: 'rail-group', role: 'group' }, moreBtn));
   rail.lastChild.setAttribute('aria-label', 'More');
   for (const m of MORE) {
     const b = el('button', { type: 'button', className: 'mi', id: m.id, textContent: m.label });
+    b.dataset.tip = MORE_TIPS[m.target];
     b.addEventListener('click', (e) => { menus.close(false); setPanel(openPanel(panel, m.group, m.target), moreBtn, e); });
     more.append(b);
   }
@@ -48,7 +53,7 @@ export function mountShell({ app, menus }) {
   // ---- the section chips inside the panel: the same targets as the rail ----
   const chipButtons = items.map((it) => {
     const b = el('button', { type: 'button', id: `chip-${it.id}`, className: 'chip', textContent: it.label, title: it.name });
-    b.setAttribute('aria-pressed', 'false');
+    b.setAttribute('aria-pressed', 'false'); b.dataset.tip = tipFor(it.target);
     b.addEventListener('click', (e) => setPanel(openPanel(panel, it.group, it.target), panelOpener, e));
     chips?.append(b);
     return [b, it];

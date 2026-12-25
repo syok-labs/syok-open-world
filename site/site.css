@@ -564,3 +564,14 @@ html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wra
 #picture-ready .bar{margin-top:8px}
 #picture-cards{list-style:none;padding:0;margin:8px 0 0}
 #door-picture{display:block;margin:8px auto 0}
+
+/* the description bubble (editor/tip.js), the note after the words box opens a tool, and the list of every tool (editor/toolopen.js) */
+.tip-bubble{position:fixed;z-index:2147483000;box-sizing:border-box;width:max-content;margin:0;padding:7px 11px;background:var(--surface);color:var(--fg);border:1px solid var(--line-2);border-radius:10px;box-shadow:var(--shadow-menu);font:13px/1.4 var(--font-ui);font-weight:400;text-align:left;text-transform:none;letter-spacing:normal;white-space:normal;pointer-events:none}
+.tip-bubble[hidden]{display:none}
+[data-tip]{-webkit-touch-callout:none}
+.tool-opened{position:fixed;z-index:50;left:50%;bottom:16px;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);margin:0;padding:9px 14px;background:var(--surface);color:var(--fg);border:1px solid var(--line-2);border-radius:12px;box-shadow:var(--shadow-menu)}
+.tool-opened[hidden]{display:none}
+.toolbook-dialog{box-sizing:border-box;width:min(560px,calc(100% - 24px));max-height:calc(100dvh - 40px);overflow:auto;padding:18px 20px;border:1px solid var(--line-2);border-radius:16px;background:var(--surface);color:var(--fg);box-shadow:var(--shadow-menu)}
+.toolbook-dialog h2{margin:0 0 6px;font-family:var(--font-head)}
+.toolbook-dialog ul{margin:10px 0 14px;padding-left:18px}
+.toolbook-dialog li{margin:0 0 6px;overflow-wrap:anywhere}

@@ -6,7 +6,7 @@ import { wants, parseIntents, compileIntents, answer, askModel, people, places }
 import { applyOperations } from './src/ops.mjs';
 import { createBridgeComplete } from './src/nl-bridge.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const NO_MODEL = ' Without signing in I can still do: "give me three shots", "reverse shot of camera 1", "NAME walks to the PLACE" and "follow NAME".';
 
 // mountDirectorPanel({ app, say, nlCtl }): mounts into #director-panel and returns the words controller the page uses.
@@ -17,8 +17,8 @@ export function mountDirectorPanel({ app, nlCtl }) {
   let busy = false, last = null, pending = null;
 
   // ---- the box in the Shoot group ----
-  const input = el('input', { id: 'director-input', type: 'text', maxLength: 500, placeholder: 'e.g. three shots' });
-  const go = el('button', { id: 'director-go', type: 'submit' }, 'Direct');
+  const input = el('input', { tip: 'Say how the scene should be filmed.', id: 'director-input', type: 'text', maxLength: 500, placeholder: 'e.g. three shots' });
+  const go = el('button', { tip: 'Plans the camera shots from your words.', id: 'director-go', type: 'submit' }, 'Direct');
   const status = el('p', { id: 'director-status', className: 'note' });
   status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   const examples = el('div', { id: 'director-examples', className: 'bar' });
@@ -39,7 +39,7 @@ export function mountDirectorPanel({ app, nlCtl }) {
     const who = people(world)[0], place = places(world).find((p) => p.layer === 'build' && !/road/.test(p.label));
     const list = ['Give me three shots', ...(who && place ? [`${who.name || who.id} walks to the ${place.label}`] : []), ...(who ? [`Follow ${who.name || who.id} with a medium shot`] : []), ...(world.layers.shoot.items.length ? ['Reverse shot of camera 1'] : [])];
     examples.textContent = '';
-    for (const text of list) { const b = el('button', { type: 'button', className: 'director-example' }, text); b.addEventListener('click', () => { input.value = text; input.focus(); }); examples.append(b); }
+    for (const text of list) { const b = el('button', { type: 'button', className: 'director-example', tip: 'Puts this example in the box for you.' }, text); b.addEventListener('click', () => { input.value = text; input.focus(); }); examples.append(b); }
   };
   app.subscribe(drawExamples); drawExamples();
 
@@ -58,7 +58,7 @@ export function mountDirectorPanel({ app, nlCtl }) {
   const showQuestion = (p) => {
     pending = p;
     const buttons = () => [...p.ask.choices.map((c, i) => ({ text: c.label, d: String(i) })), { text: 'Build it as a normal change instead', d: 'build' }].map((c) => {
-      const b = el('button', { type: 'button' }, c.text); b.dataset.d = c.d; return b;
+      const b = el('button', { type: 'button', tip: `Answers the director with: ${c.text}.` }, c.text); b.dataset.d = c.d; return b;
     });
     question.textContent = p.ask.question;
     choices.textContent = ''; choices.append(...buttons()); ask.hidden = false;

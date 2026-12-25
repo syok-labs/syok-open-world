@@ -12,8 +12,8 @@ import { keepClip } from './clip-keeper.js';
 import { getClip } from './clipstore.js';
 import { renderRecipe } from './soundmake-render.js';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const btn = (id, text, onclick, extra = {}) => el('button', { type: 'button', id, textContent: text, onclick, ...extra });
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
+const btn = (id, text, tip, onclick, extra = {}) => el('button', { type: 'button', id, tip, textContent: text, onclick, ...extra });
 const r2 = (x) => Math.round(x * 100) / 100;
 const MADE_KEY = 'film-editor:made-sounds';
 // A problem with one line only: the next line may still be tried. Every other stop (payment, limit, Polly, settings, Stop) ends the whole batch.
@@ -31,15 +31,15 @@ export function mountFilmSound({ host, frame, adapter, film, apply, refresh }) {
   const status = el('p', { id: 'sf-status', className: 'fe-status', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const tell = (text, ok = true) => { status.textContent = text; status.dataset.ok = String(ok); };
   const voices = el('div', { id: 'sf-voices', className: 'sf-group' }), effects = el('div', { id: 'sf-effects', className: 'sf-group' }), music = el('div', { id: 'sf-music', className: 'sf-group' });
-  const whole = (id, label, value, set, extra) => {
-    const input = el('input', { type: 'number', id, value: String(value), ...extra });
+  const whole = (id, label, value, set, extra, tip) => {
+    const input = el('input', { tip, type: 'number', id, value: String(value), ...extra });
     input.addEventListener('change', () => { set(Number(input.value)); draw(); });
     return el('label', { className: 'sf-field' }, el('span', { textContent: label }), input);
   };
   const top = el('div', { className: 'fe-row' },
-    whole('sf-offset', 'The scene starts in the film at (seconds)', 0, (v) => { offset = Number.isFinite(v) && v > 0 ? v : 0; pending = null; }, { min: '0', step: '0.1' }),
-    whole('sf-seed', 'Variation number (same number, same sound)', 1, (v) => { seed = Number.isInteger(v) && v >= 0 ? v : 1; }, { min: '0', step: '1' }));
-  const box = el('details', { id: 'sf-panel', className: 'fe-box sf-panel' }, el('summary', { textContent: 'Sound for this film: voices, ambience and music' }),
+    whole('sf-offset', 'The scene starts in the film at (seconds)', 0, (v) => { offset = Number.isFinite(v) && v > 0 ? v : 0; pending = null; }, { min: '0', step: '0.1' }, 'Set where in the film this scene begins.'),
+    whole('sf-seed', 'Variation number (same number, same sound)', 1, (v) => { seed = Number.isInteger(v) && v >= 0 ? v : 1; }, { min: '0', step: '1' }, 'Change this number to get slightly different sounds.'));
+  const box = el('details', { id: 'sf-panel', className: 'fe-box sf-panel' }, el('summary', { tip: 'Opens voices, background sounds and music for the film.', textContent: 'Sound for this film: voices, ambience and music' }),
     el('p', { className: 'fe-hint', textContent: 'Made from the scene open in the Scene Builder. Each group goes on its own sound layer at the right times, and one Undo takes a group back out. Every sound you make is also kept in your Library.' }),
     top, el('div', { className: 'sf-grid' }, voices, effects, music), status);
   host.append(box);
@@ -152,7 +152,7 @@ export function mountFilmSound({ host, frame, adapter, film, apply, refresh }) {
   function drawVoices() {
     const lines = sceneLines(world()), people = [...new Map(lines.map((l) => [l.cast, l])).values()];
     const rows = people.map((p) => {
-      const pick = el('select', { id: `sf-voice-${p.cast}`, disabled: busy }, ...VOICES.map((v) => el('option', { value: v.id, textContent: v.label })));
+      const pick = el('select', { tip: 'Choose the voice for this person.', id: `sf-voice-${p.cast}`, disabled: busy }, ...VOICES.map((v) => el('option', { value: v.id, textContent: v.label })));
       pick.value = p.voice.id;
       pick.addEventListener('change', () => { pending = null; failed.clear(); const r = app.setSound(setVoiceOp(world(), p.cast, pick.value)); tell(r.ok ? `${p.who} now speaks with the ${voiceById(pick.value).label}. Undo in the Scene Builder takes it back.` : r.message, r.ok); draw(); });
       return el('label', { className: 'sf-field' }, el('span', { textContent: `Voice of ${p.who}` }), pick);
@@ -162,20 +162,20 @@ export function mountFilmSound({ host, frame, adapter, film, apply, refresh }) {
       const why = failed.get(l.id), li = el('li', { id: `sf-line-${l.id}` }, el('span', { textContent: `${r2(l.t)} s, ${l.who}: "${l.text}"` }));
       li.dataset.state = why ? 'failed' : on.has(`voice:${l.id}`) ? 'placed' : 'none';
       if (l.t >= sceneLength(world())) li.append(el('span', { className: 'sf-bad', textContent: ` It starts after the scene ends (${sceneLength(world())} s), so it is not made.` }));
-      if (why) li.append(el('span', { className: 'sf-bad', textContent: ` ${why}` }), ' ', btn(`sf-retry-${l.id}`, 'Retry this line', () => ask(l.id), { disabled: busy }));
+      if (why) li.append(el('span', { className: 'sf-bad', textContent: ` ${why}` }), ' ', btn(`sf-retry-${l.id}`, 'Retry this line', 'Tries to make this one voice line again.', () => ask(l.id), { disabled: busy }));
       else if (on.has(`voice:${l.id}`)) li.append(el('span', { className: 'fe-hint', textContent: ' on the Voice layer' }));
       return li;
     }));
-    const tick = el('input', { type: 'checkbox', id: 'sf-voices-tick' });
-    const go = btn('sf-voices-confirm', 'Confirm and make voices', () => { if (tick.checked) confirm(); }, { className: 'fe-primary', disabled: true });
+    const tick = el('input', { tip: 'Tick to agree before anything is sent.', type: 'checkbox', id: 'sf-voices-tick' });
+    const go = btn('sf-voices-confirm', 'Confirm and make voices', 'Sends the lines and makes the voices.', () => { if (tick.checked) confirm(); }, { className: 'fe-primary', disabled: true });
     tick.addEventListener('change', () => { go.disabled = !tick.checked || busy; });
     const estimate = pending ? el('div', { id: 'sf-voices-estimate', className: 'sf-estimate' }, el('p', { textContent: estimateText(pending) }),
       ...pending.refused.map((r) => el('p', { className: 'sf-bad', textContent: `Not sent, ${r.line.who} at ${r.line.t} s: ${r.reason}` })),
       el('p', { className: 'fe-hint', textContent: `Not verified by anyone yet: ${UNVERIFIED.join(' ')}` }),
       el('label', { className: 'sf-check' }, tick, ' I have read the estimate'),
-      el('div', { className: 'fe-row' }, go, btn('sf-voices-cancel', 'Cancel', () => { pending = null; tell('Cancelled. Nothing was sent.'); draw(); }))) : '';
-    const sending = lines.length ? btn('sf-voices-make', 'Make voices', () => ask(null), { disabled: busy || !!pending }) : '';
-    const stop = busy && ctl ? btn('sf-voices-stop', 'Stop', () => ctl?.abort()) : '';
+      el('div', { className: 'fe-row' }, go, btn('sf-voices-cancel', 'Cancel', 'Closes this without sending anything.', () => { pending = null; tell('Cancelled. Nothing was sent.'); draw(); }))) : '';
+    const sending = lines.length ? btn('sf-voices-make', 'Make voices', 'Shows what will be sent for the spoken lines.', () => ask(null), { disabled: busy || !!pending }) : '';
+    const stop = busy && ctl ? btn('sf-voices-stop', 'Stop', 'Stops making the remaining voice lines.', () => ctl?.abort()) : '';
     voices.replaceChildren(el('h2', { textContent: 'Voices' }),
       el('p', { className: 'fe-hint', textContent: lines.length ? 'Free routes of your own Syok account only. There is one free voice per language, so two people in the same language sound alike. You see an estimate before anything is sent.' : 'No spoken lines yet. Write them in the Scene Builder (Shoot, People or Sound).' }),
       ...rows, list, el('div', { className: 'fe-row' }, sending, stop), estimate);
@@ -215,8 +215,8 @@ export function mountFilmSound({ host, frame, adapter, film, apply, refresh }) {
     if (list.length && await put('effects', list, `Put ${plural(list.length, 'sound')} on the Sound effects layer. Undo takes them out.`)) tell(`Put ${plural(list.length, 'sound')} on the Sound effects layer. Made on this device; nothing was sent.`);
     else if (!list.length) tell('Nothing is ticked.', false);
   });
-  const oneKind = el('select', { id: 'sf-one-kind' }, ...['door', 'whoosh', 'footsteps', 'rain', 'wind', 'waves', 'water', 'crowd', 'city', 'room'].map((k) => el('option', { value: k, textContent: SOUNDS[k] })));
-  const oneAt = el('input', { type: 'number', id: 'sf-one-at', value: '0', min: '0', step: '0.1' });
+  const oneKind = el('select', { tip: 'Choose which single sound to add.', id: 'sf-one-kind' }, ...['door', 'whoosh', 'footsteps', 'rain', 'wind', 'waves', 'water', 'crowd', 'city', 'room'].map((k) => el('option', { value: k, textContent: SOUNDS[k] })));
+  const oneAt = el('input', { tip: 'Set when the sound plays, in seconds.', type: 'number', id: 'sf-one-at', value: '0', min: '0', step: '0.1' });
   const addOne = () => work(async () => {
     const sound = oneKind.value, at = Math.max(0, Number(oneAt.value) || 0), seconds = sound === 'door' || sound === 'whoosh' || sound === 'footsteps' ? undefined : 5;
     const recipe = soundRecipe(sound, { seconds, seed }), name = `${SOUNDS[sound]} ${recipe.seconds} s`;
@@ -226,11 +226,11 @@ export function mountFilmSound({ host, frame, adapter, film, apply, refresh }) {
   function drawEffects() {
     const list = proposals();
     const rows = list.map((p) => {
-      const tick = el('input', { type: 'checkbox', id: `sf-fx-${p.key}`, checked: !skipped.has(p.key), disabled: busy });
+      const tick = el('input', { tip: `Includes this sound: ${p.label}.`, type: 'checkbox', id: `sf-fx-${p.key}`, checked: !skipped.has(p.key), disabled: busy });
       tick.addEventListener('change', () => { if (tick.checked) skipped.delete(p.key); else skipped.add(p.key); draw(); });
       const li = el('li', {}, el('label', { className: 'sf-check' }, tick, ` ${p.label}`), el('span', { className: 'fe-hint', textContent: ` because ${p.why}` }));
       if (p.walker) {
-        const ground = el('select', { id: `sf-ground-${p.walker}`, disabled: busy, ariaLabel: `Ground under ${p.label.split(',')[0].replace('Footsteps of ', '')}` }, ...SURFACES.map((s) => el('option', { value: s, textContent: s })));
+        const ground = el('select', { tip: 'Choose what the footsteps sound like.', id: `sf-ground-${p.walker}`, disabled: busy, ariaLabel: `Ground under ${p.label.split(',')[0].replace('Footsteps of ', '')}` }, ...SURFACES.map((s) => el('option', { value: s, textContent: s })));
         ground.value = p.surface; ground.addEventListener('change', () => { surfaces.set(p.walker, ground.value); draw(); });
         li.append(el('label', { className: 'sf-field' }, el('span', { textContent: 'Ground' }), ground));
       }
@@ -239,8 +239,8 @@ export function mountFilmSound({ host, frame, adapter, film, apply, refresh }) {
     effects.replaceChildren(el('h2', { textContent: 'Ambience and sound effects' }),
       el('p', { id: 'sf-effects-estimate', className: 'sf-free', textContent: 'Free, made on this device. Nothing is sent.' }),
       el('ul', { id: 'sf-fx-list', className: 'sf-list' }, ...rows),
-      el('div', { className: 'fe-row' }, btn('sf-fx-make', 'Ambience from the scene', makeEffects, { className: 'fe-primary', disabled: busy || !list.some((p) => !skipped.has(p.key)) })),
-      el('div', { className: 'fe-row' }, el('label', { className: 'sf-field' }, el('span', { textContent: 'One sound' }), oneKind), el('label', { className: 'sf-field' }, el('span', { textContent: 'At (seconds)' }), oneAt), btn('sf-one-add', 'Add it', addOne, { disabled: busy })));
+      el('div', { className: 'fe-row' }, btn('sf-fx-make', 'Ambience from the scene', 'Puts the ticked background sounds onto the film.', makeEffects, { className: 'fe-primary', disabled: busy || !list.some((p) => !skipped.has(p.key)) })),
+      el('div', { className: 'fe-row' }, el('label', { className: 'sf-field' }, el('span', { textContent: 'One sound' }), oneKind), el('label', { className: 'sf-field' }, el('span', { textContent: 'At (seconds)' }), oneAt), btn('sf-one-add', 'Add it', 'Puts the chosen sound onto the film.', addOne, { disabled: busy })));
   }
 
   // ---- music ----
@@ -255,17 +255,17 @@ export function mountFilmSound({ host, frame, adapter, film, apply, refresh }) {
     if (await put('music', [{ made: 'music:temp', asset: s.id, name, seconds: s.seconds, at: 0, volume: 0.45, fadeIn: fade, fadeOut: fade }], 'Put a temp track on the Music layer. Undo takes it out.')) tell(`Put a ${seconds} s temp track on the Music layer. Made on this device; nothing was sent.`);
   });
   function drawMusic() {
-    const speed = el('input', { type: 'number', id: 'sf-bpm', value: String(bpm), min: String(MIN_BPM), max: String(MAX_BPM), step: '1', disabled: busy });
+    const speed = el('input', { tip: 'Set how fast the music beats.', type: 'number', id: 'sf-bpm', value: String(bpm), min: String(MIN_BPM), max: String(MAX_BPM), step: '1', disabled: busy });
     speed.addEventListener('change', () => { bpm = Math.min(MAX_BPM, Math.max(MIN_BPM, Math.round(Number(speed.value)) || DEFAULT_BPM)); draw(); });
-    const mood = el('select', { id: 'sf-mode', disabled: busy }, el('option', { value: 'major', textContent: 'Bright (major)' }), el('option', { value: 'minor', textContent: 'Serious (minor)' }));
+    const mood = el('select', { tip: 'Choose cheerful or serious music.', id: 'sf-mode', disabled: busy }, el('option', { value: 'major', textContent: 'Bright (major)' }), el('option', { value: 'minor', textContent: 'Serious (minor)' }));
     mood.value = mode; mood.addEventListener('change', () => { mode = mood.value; });
     music.replaceChildren(el('h2', { textContent: 'Music' }),
       el('p', { id: 'sf-music-estimate', className: 'sf-free', textContent: `Free, made on this device: a temp track of ${musicSeconds()} s, as long as the film.` }),
       el('p', { className: 'fe-hint', textContent: 'A temp track is a simple placeholder of soft chords and a pulse, not finished music.' }),
       el('div', { className: 'fe-row' }, el('label', { className: 'sf-field' }, el('span', { textContent: 'Tempo (beats a minute)' }), speed), el('label', { className: 'sf-field' }, el('span', { textContent: 'Mood' }), mood)),
-      el('div', { className: 'fe-row' }, btn('sf-music-make', 'Make temp track', makeMusic, { className: 'fe-primary', disabled: busy })),
+      el('div', { className: 'fe-row' }, btn('sf-music-make', 'Make temp track', 'Makes simple placeholder music as long as the film.', makeMusic, { className: 'fe-primary', disabled: busy })),
       el('p', { className: 'fe-hint', textContent: 'Music engines: none can be used yet.' }),
-      el('ul', { id: 'sf-engines', className: 'sf-list' }, ...MUSIC_ADAPTERS.map((a) => el('li', {}, el('button', { type: 'button', disabled: true, textContent: a.label }), el('span', { className: 'fe-hint', textContent: ` ${a.disabledReason}` })))));
+      el('ul', { id: 'sf-engines', className: 'sf-list' }, ...MUSIC_ADAPTERS.map((a) => el('li', {}, el('button', { tip: `${a.label} cannot be used yet.`, type: 'button', disabled: true, textContent: a.label }), el('span', { className: 'fe-hint', textContent: ` ${a.disabledReason}` })))));
   }
 
   function draw() {

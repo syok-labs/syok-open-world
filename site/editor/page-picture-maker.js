@@ -4,9 +4,9 @@
 import * as P from './src/picturemaker.mjs';
 import { loadLibrary, saveLibrary } from './src/library.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const attrs = (n, a) => { for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); return n; };
-const btn = (id, text, props = {}) => el('button', { id, type: 'button', textContent: text, ...props });
+const btn = (id, text, tip, props = {}) => el('button', { id, tip, type: 'button', textContent: text, ...props });
 // Our own 24x24 line icon (no namespace address needed: the HTML parser places it).
 const ADD_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7M4 17l5-5 4 4 3-3 4 4M18 3v6M15 6h6"/></svg>';
 const MAX_FILE = 20 * 1024 * 1024, MAX_SIDE = 2048;
@@ -30,33 +30,33 @@ export function mountPage({ root, frame }) {
   const status = attrs(el('p', { id: 'pm-status', className: 'pm-status' }), { role: 'status', 'aria-live': 'polite' });
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); frame.say(message); };
 
-  const file = attrs(el('input', { id: 'pm-ref-file', type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true, hidden: true }), { 'aria-label': 'Reference pictures' });
-  const refAdd = attrs(btn('pm-ref-add', ''), { 'aria-label': 'Add reference pictures (up to 3)', title: 'Add reference pictures (up to 3)' }); refAdd.innerHTML = ADD_ICON;
-  const prompt = attrs(el('input', { id: 'pm-prompt', type: 'text', placeholder: 'Describe a place', autocomplete: 'off' }), { 'aria-label': 'Describe a place' });
-  const generate = btn('pm-generate', 'Generate', { className: 'pm-primary' }); generate.append(el('span', { className: 'pm-tag', textContent: 'estimate first' })); generate.setAttribute('aria-describedby', 'pm-why');
+  const file = attrs(el('input', { tip: 'Choose pictures the new one should follow.', id: 'pm-ref-file', type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true, hidden: true }), { 'aria-label': 'Reference pictures' });
+  const refAdd = attrs(btn('pm-ref-add', '', 'Adds up to three pictures to copy the look of.'), { 'aria-label': 'Add reference pictures (up to 3)', title: 'Add reference pictures (up to 3)' }); refAdd.innerHTML = ADD_ICON;
+  const prompt = attrs(el('input', { tip: 'Type what you want the picture to show.', id: 'pm-prompt', type: 'text', placeholder: 'Describe a place', autocomplete: 'off' }), { 'aria-label': 'Describe a place' });
+  const generate = btn('pm-generate', 'Generate', 'Shows the price first; nothing is spent yet.', { className: 'pm-primary' }); generate.append(el('span', { className: 'pm-tag', textContent: 'estimate first' })); generate.setAttribute('aria-describedby', 'pm-why');
 
-  const aspect = attrs(el('select', { id: 'pm-aspect' }, ...Object.keys(P.ASPECTS).map((a) => el('option', { value: a, textContent: a }))), { 'aria-label': 'Aspect' }); aspect.value = state.aspect;
-  const counts = P.COUNTS.map((n) => btn(`pm-count-${n}`, String(n)));
+  const aspect = attrs(el('select', { tip: 'Choose a wide, tall or square picture.', id: 'pm-aspect' }, ...Object.keys(P.ASPECTS).map((a) => el('option', { value: a, textContent: a }))), { 'aria-label': 'Aspect' }); aspect.value = state.aspect;
+  const counts = P.COUNTS.map((n) => btn(`pm-count-${n}`, String(n), `Makes ${n} picture${n === 1 ? '' : 's'} at a time.`));
   const countBox = attrs(el('span', { className: 'pm-seg' }, ...counts), { role: 'group', 'aria-label': 'Images' });
-  const sw = (id, label) => attrs(btn(id, '', { className: 'pm-switch' }), { role: 'switch', 'aria-label': label });
-  const improve = sw('pm-improve', 'Improve prompt'), light = sw('pm-light', 'Film lighting');
+  const sw = (id, label, tip) => attrs(btn(id, '', tip, { className: 'pm-switch' }), { role: 'switch', 'aria-label': label });
+  const improve = sw('pm-improve', 'Improve prompt', 'Lets your words be expanded with more detail.'), light = sw('pm-light', 'Film lighting', 'Adds cinema style lighting words to yours.');
 
   const thumbs = attrs(el('ul', { id: 'pm-refs', className: 'pm-refs', hidden: true }), { 'aria-label': 'Reference pictures' });
   const refNote = el('p', { id: 'pm-ref-note', className: 'pm-small', hidden: true, textContent: 'With reference pictures the model edits them, so Aspect and Improve prompt do not apply.' });
   const why = el('p', { id: 'pm-why', className: 'pm-why' });
-  const signIn = el('a', { id: 'pm-signin', className: 'pm-quiet', textContent: 'Sign in', hidden: true });
-  const recheck = btn('pm-recheck', 'Check again', { className: 'pm-quiet', hidden: true });
+  const signIn = el('a', { id: 'pm-signin', tip: 'Sign in so pictures can be made.', className: 'pm-quiet', textContent: 'Sign in', hidden: true });
+  const recheck = btn('pm-recheck', 'Check again', 'Looks for your saved key once more.', { className: 'pm-quiet', hidden: true });
 
   const estimate = el('p', { id: 'pm-estimate' });
-  const tick = el('input', { id: 'pm-tick', type: 'checkbox' });
-  const send = btn('pm-send', 'Send', { className: 'pm-primary', disabled: true });
-  const cancel = btn('pm-cancel', 'Cancel', { className: 'pm-quiet' });
+  const tick = el('input', { tip: 'Tick to agree to the price shown.', id: 'pm-tick', type: 'checkbox' });
+  const send = btn('pm-send', 'Send', 'Makes the pictures and uses your credit.', { className: 'pm-primary', disabled: true });
+  const cancel = btn('pm-cancel', 'Cancel', 'Closes the price without spending anything.', { className: 'pm-quiet' });
   const confirm = attrs(el('div', { id: 'pm-confirm', className: 'pm-confirm', hidden: true }, estimate,
     el('label', {}, tick, el('span', { textContent: ' I understand this uses my own Alibaba key and may cost money' })),
     el('div', { className: 'pm-actions' }, send, cancel)), { role: 'group', 'aria-label': 'Cost estimate' });
-  const stop = btn('pm-stop', 'Stop after this picture', { className: 'pm-quiet', hidden: true });
+  const stop = btn('pm-stop', 'Stop after this picture', 'Finishes the current one and makes no more.', { className: 'pm-quiet', hidden: true });
 
-  const examples = P.EXAMPLES.map((x, i) => btn(`pm-example-${i}`, '', { className: 'pm-card' }));
+  const examples = P.EXAMPLES.map((x, i) => btn(`pm-example-${i}`, '', `Fills the box with the ${x.title.toLowerCase()} example.`, { className: 'pm-card' }));
   examples.forEach((b, i) => { const x = P.EXAMPLES[i]; b.append(el('b', { textContent: x.title }), el('span', { textContent: x.text })); b.addEventListener('click', () => { prompt.value = x.text; changed(); prompt.focus(); }); });
   const empty = el('div', { id: 'pm-empty', className: 'pm-empty' }, el('h2', { textContent: 'Start with a place' }), el('p', { textContent: 'Type a description, or begin from one of these.' }), el('div', { className: 'pm-cards' }, ...examples));
   const grid = attrs(el('ul', { id: 'pm-grid', className: 'pm-grid' }), { 'aria-label': 'Pictures' });
@@ -94,6 +94,8 @@ export function mountPage({ root, frame }) {
     for (const c of [prompt, light, ...counts, ...examples]) c.disabled = state.busy;
     aspect.disabled = improve.disabled = state.busy || editing;
     aspect.title = improve.title = editing ? refNote.textContent : '';
+    aspect.dataset.tip = editing ? refNote.textContent : 'Choose a wide, tall or square picture.';
+    improve.dataset.tip = editing ? refNote.textContent : 'Lets your words be expanded with more detail.';
     refAdd.disabled = state.busy || state.refs.length >= P.MAX_REFS;
     counts.forEach((b, i) => b.setAttribute('aria-pressed', String(P.COUNTS[i] === state.count)));
     improve.setAttribute('aria-checked', String(state.improve && !editing)); light.setAttribute('aria-checked', String(state.filmLight));
@@ -107,7 +109,7 @@ export function mountPage({ root, frame }) {
 
   function drawRefs() {
     thumbs.replaceChildren(...state.refs.map((r, i) => {
-      const x = attrs(btn(`pm-ref-remove-${i}`, '×', { disabled: state.busy }), { 'aria-label': `Remove ${r.name}` });
+      const x = attrs(btn(`pm-ref-remove-${i}`, '×', `Stops using the picture ${r.name}.`, { disabled: state.busy }), { 'aria-label': `Remove ${r.name}` });
       x.addEventListener('click', () => { state.refs.splice(i, 1); drawRefs(); changed(); });
       return el('li', {}, el('img', { src: r.src, alt: r.name }), x);
     }));
@@ -116,14 +118,14 @@ export function mountPage({ root, frame }) {
   function card(row, i) {
     const img = el('img', { src: row.url, alt: row.prompt, loading: 'lazy' });
     img.addEventListener('error', () => { img.replaceWith(el('p', { className: 'pm-gone', textContent: 'This picture could not be loaded. Its link may have expired.' })); });
-    const get = el('a', { id: `pm-download-${i}`, className: 'pm-quiet', textContent: 'Download', href: row.url, download: P.fileName(row), target: '_blank', rel: 'noopener noreferrer' });
-    const use = btn(`pm-use-${i}`, 'Use as reference', { className: 'pm-quiet', disabled: state.busy || state.refs.length >= P.MAX_REFS });
+    const get = el('a', { tip: 'Saves this picture to your computer.', id: `pm-download-${i}`, className: 'pm-quiet', textContent: 'Download', href: row.url, download: P.fileName(row), target: '_blank', rel: 'noopener noreferrer' });
+    const use = btn(`pm-use-${i}`, 'Use as reference', 'Makes your next pictures follow this one.', { className: 'pm-quiet', disabled: state.busy || state.refs.length >= P.MAX_REFS });
     use.addEventListener('click', () => {
       if (state.refs.length >= P.MAX_REFS) return;
       if (state.refs.some((r) => r.src === row.url)) { tell(false, 'That picture is already a reference.'); return; }
       state.refs.push({ src: row.url, name: P.fileName(row) }); drawRefs(); drawGrid(); changed(); tell(true, 'Added as a reference. Describe what to change, then Generate.');
     });
-    const lib = btn(`pm-library-${i}`, row.inLibrary ? 'In Library' : 'Send to Library', { className: 'pm-quiet', disabled: !!row.inLibrary });
+    const lib = btn(`pm-library-${i}`, row.inLibrary ? 'In Library' : 'Send to Library', row.inLibrary ? 'This picture is already in your Library.' : 'Keeps this picture in your Library.', { className: 'pm-quiet', disabled: !!row.inLibrary });
     lib.addEventListener('click', async () => {
       lib.disabled = true;
       try {

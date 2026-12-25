@@ -6,15 +6,15 @@ import {
   redirectFor, parseSignInReturn, mayHaveRun, hideSecret,
 } from './src/connectors.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const attrs = (n, list) => { for (const [k, v] of Object.entries(list)) n.setAttribute(k, v); return n; };
-const button = (textContent, props = {}) => el('button', { type: 'button', textContent, ...props });
+const button = (textContent, tip, props = {}) => el('button', { type: 'button', textContent, tip, ...props });
 const note = (textContent = '', props = {}) => el('p', { className: 'ws-note', textContent, ...props });
 const status = (id) => attrs(el('p', { id, className: 'cx-status' }), { role: 'status', 'aria-live': 'polite' });
 const tell = (node, message, bad = false) => { node.textContent = message; node.dataset.bad = String(bad); };
 const field = (label, input, hint = '') => el('label', { className: 'cx-field' }, el('span', { textContent: label }), input, ...(hint ? [el('small', { textContent: hint })] : []));
-const textBox = (id, props = {}) => el('input', { id, type: 'text', autocomplete: 'off', spellcheck: false, ...props });
-const secretBox = (id, props = {}) => attrs(el('input', { id, type: 'password', spellcheck: false, ...props }), { autocomplete: 'off' });
+const textBox = (id, tip, props = {}) => el('input', { id, tip, type: 'text', autocomplete: 'off', spellcheck: false, ...props });
+const secretBox = (id, tip, props = {}) => attrs(el('input', { id, tip, type: 'password', spellcheck: false, ...props }), { autocomplete: 'off' });
 /* reads a key and empties its box at once */
 const take = (box) => { const v = box.value.trim(); box.value = ''; return v; };
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -40,34 +40,34 @@ export function mountPage({ root, frame }) {
 
   /* ---- top ---- */
   const gate = status('cx-gate');
-  const signIn = el('a', { id: 'cx-signin', className: 'ws-btn primary', textContent: 'Sign in', hidden: true });
+  const signIn = el('a', { id: 'cx-signin', tip: 'Sign in so you can connect services.', className: 'ws-btn primary', textContent: 'Sign in', hidden: true });
   const count = el('p', { id: 'cx-count', className: 'ws-note' });
-  const refresh = button('Refresh', { id: 'cx-refresh' });
+  const refresh = button('Refresh', 'Loads your list of connections again.', { id: 'cx-refresh' });
   const yours = el('ul', { id: 'cx-yours', className: 'cx-list' });
   const yoursStatus = status('cx-yours-status');
 
   /* ---- Try a tool ---- */
   const tryTitle = el('h2', { id: 'cx-try-title', tabIndex: -1 });
-  const toolSelect = el('select', { id: 'cx-try-tool' });
+  const toolSelect = el('select', { id: 'cx-try-tool', tip: 'Choose which tool of this service to try.' });
   const toolAbout = el('p', { id: 'cx-try-about', className: 'ws-note cx-pre' });
   const inputs = el('div', { id: 'cx-try-fields', className: 'cx-fields' });
   const confirmHead = el('p', { id: 'cx-confirm-head', className: 'cx-strong' });
-  const confirmValues = attrs(el('pre', { id: 'cx-confirm-values', tabIndex: 0 }), { 'aria-label': 'Values that will be sent' });
+  const confirmValues = attrs(el('pre', { id: 'cx-confirm-values', tip: 'The exact values that would be sent.', tabIndex: 0 }), { 'aria-label': 'Values that will be sent' });
   const confirmNote = note('', { id: 'cx-confirm-note' });
-  const tick = el('input', { id: 'cx-tick', type: 'checkbox' });
-  const callBtn = button('Call tool', { id: 'cx-call', className: 'primary', disabled: true });
+  const tick = el('input', { id: 'cx-tick', tip: 'Tick to agree before anything is sent.', type: 'checkbox' });
+  const callBtn = button('Call tool', 'Runs the chosen tool with your values.', { id: 'cx-call', className: 'primary', disabled: true });
   const callStatus = status('cx-call-status');
   const answerHead = el('p', { id: 'cx-answer-head', className: 'cx-strong' });
-  const answer = attrs(el('pre', { id: 'cx-answer', tabIndex: 0 }), { 'aria-label': 'Answer from the tool' });
+  const answer = attrs(el('pre', { id: 'cx-answer', tip: 'What the tool sent back.', tabIndex: 0 }), { 'aria-label': 'Answer from the tool' });
   const answerNote = note('', { id: 'cx-answer-note' });
-  const copyBtn = button('Copy answer', { id: 'cx-copy' });
+  const copyBtn = button('Copy answer', 'Copies what came back so you can paste it.', { id: 'cx-copy' });
   const answerBox = el('div', { id: 'cx-answer-box', hidden: true }, answerHead, answer, answerNote, el('div', { className: 'ws-bar' }, copyBtn));
   const tryBox = el('section', { id: 'cx-try', className: 'ws-box cx-pad', hidden: true },
     tryTitle, field('Tool', toolSelect), toolAbout, inputs,
     el('div', { className: 'cx-confirm' }, confirmHead, confirmValues, confirmNote,
       note('This may use credits or change things in that app, and this page cannot show a price.'),
       el('label', { className: 'cx-tick' }, tick, ' I have checked this and want to make the call'),
-      el('div', { className: 'ws-bar' }, callBtn, button('Close', { id: 'cx-try-close', onclick: () => closeTry() }))),
+      el('div', { className: 'ws-bar' }, callBtn, button('Close', 'Closes this trial box.', { id: 'cx-try-close', onclick: () => closeTry() }))),
     callStatus, answerBox);
   let trying = null /* { server, tools, tool, form } */, pending = null /* the values that were ticked for */, calling = false, fullAnswer = '';
 
@@ -85,11 +85,12 @@ export function mountPage({ root, frame }) {
     tryTitle.scrollIntoView({ block: 'start' });
   }
   function control(f, id) {
-    if (f.kind === 'boolean') return el('select', { id }, el('option', { value: '', textContent: '(not set)' }), el('option', { value: 'true', textContent: 'True' }), el('option', { value: 'false', textContent: 'False' }));
-    if (f.kind === 'choice') return el('select', { id }, el('option', { value: '', textContent: '(not set)' }), ...f.choices.map((c, i) => el('option', { value: String(i), textContent: String(c) })));
-    if (f.kind === 'json') return el('textarea', { id, rows: 3, spellcheck: false });
-    if (f.kind === 'number') return textBox(id, { inputMode: f.integer ? 'numeric' : 'decimal' });
-    return el('textarea', { id, rows: 1, spellcheck: false });
+    const tip = `Set the value called ${f.name}.`;
+    if (f.kind === 'boolean') return el('select', { id, tip }, el('option', { value: '', textContent: '(not set)' }), el('option', { value: 'true', textContent: 'True' }), el('option', { value: 'false', textContent: 'False' }));
+    if (f.kind === 'choice') return el('select', { id, tip }, el('option', { value: '', textContent: '(not set)' }), ...f.choices.map((c, i) => el('option', { value: String(i), textContent: String(c) })));
+    if (f.kind === 'json') return el('textarea', { id, tip, rows: 3, spellcheck: false });
+    if (f.kind === 'number') return textBox(id, tip, { inputMode: f.integer ? 'numeric' : 'decimal' });
+    return el('textarea', { id, tip, rows: 1, spellcheck: false });
   }
   function pickTool() {
     const tool = trying.tools[Number(toolSelect.value)];
@@ -103,7 +104,7 @@ export function mountPage({ root, frame }) {
       const hint = [f.description, f.note, f.fallback ? `If left empty, your router or the service may use: ${f.fallback}` : ''].filter(Boolean).join(' ');
       return field(`${f.name} (${kind}${f.required ? ', required' : ''})`, box, hint);
     });
-    if (trying.form.free) { const box = el('textarea', { id: 'cx-arg-free', rows: 4, spellcheck: false }); box.dataset.name = ''; rows.push(field('Inputs as a JSON object (optional)', box, 'This tool does not list its inputs.')); }
+    if (trying.form.free) { const box = el('textarea', { id: 'cx-arg-free', tip: 'Type the inputs for this tool.', rows: 4, spellcheck: false }); box.dataset.name = ''; rows.push(field('Inputs as a JSON object (optional)', box, 'This tool does not list its inputs.')); }
     if (!rows.length) rows.push(note('This tool takes no inputs.'));
     inputs.replaceChildren(...rows, ...trying.form.notes.map((n) => note(n)));
     changed();
@@ -163,7 +164,7 @@ export function mountPage({ root, frame }) {
       return el('li', {}, el('div', { className: 'cx-grow' }, el('b', { textContent: t.name }),
         ...(t.description ? [el('p', { className: 'cx-pre', textContent: t.description.length > 600 ? `${t.description.slice(0, 600)}…` : t.description })] : []),
         el('small', { textContent: form.free ? 'Inputs: not listed by the connector.' : list ? `Inputs: ${list}` : 'No inputs.' })),
-        button('Try', { className: 'cx-try-one', onclick: () => openTry(server, value.tools, t.name) }));
+        button('Try', `Opens a trial of the tool ${t.name}.`, { className: 'cx-try-one', onclick: () => openTry(server, value.tools, t.name) }));
     });
     return el('div', { className: 'cx-tools' }, note(value.tools.length ? `${plural(value.tools.length, 'tool')}.` : 'This connector offers no tools.'),
       ...(value.skipped ? [note(`${plural(value.skipped, 'entry')} could not be read and is left out.`)] : []), el('ul', { className: 'cx-sub' }, ...items));
@@ -181,14 +182,14 @@ export function mountPage({ root, frame }) {
       tell(yoursStatus, `${server.label}: ${plural(r.value.tools.length, 'tool')}.`);
       if (thenTry && r.value.tools.length) openTry(server, r.value.tools);
     };
-    const tools = button('Tools', { className: 'cx-tools-btn', onclick: () => listTools(tools) });
-    const test = button('Try a tool', { className: 'cx-try-btn', onclick: () => listTools(test, true) });
+    const tools = button('Tools', 'Lists what this service can do.', { className: 'cx-tools-btn', onclick: () => listTools(tools) });
+    const test = button('Try a tool', 'Lets you run one of its tools once.', { className: 'cx-try-btn', onclick: () => listTools(test, true) });
     const acts = [tools, test];
     if (server.takesKey) {
-      acts.push(button(server.hasKey ? 'Replace key' : 'Save key', {
+      acts.push(button(server.hasKey ? 'Replace key' : 'Save key', 'Opens a box to enter your own key.', {
         className: 'cx-key-btn', onclick: () => {
-          const box = secretBox(`cx-key-${server.id}`);
-          const save = button('Save', { className: 'cx-key-save primary' });
+          const box = secretBox(`cx-key-${server.id}`, `Paste your own key for ${server.label}.`);
+          const save = button('Save', 'Sends the key to be stored for you.', { className: 'cx-key-save primary' });
           const msg = attrs(note(), { role: 'status' });
           const send = async () => {
             if (save.disabled) return;
@@ -203,12 +204,12 @@ export function mountPage({ root, frame }) {
           };
           save.addEventListener('click', send);
           box.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
-          under.replaceChildren(el('div', { className: 'ws-bar' }, field(`Key for ${server.label}`, box, server.keyHint), save, button('Cancel', { onclick: () => under.replaceChildren() })),
+          under.replaceChildren(el('div', { className: 'ws-bar' }, field(`Key for ${server.label}`, box, server.keyHint), save, button('Cancel', 'Closes this without saving anything.', { onclick: () => under.replaceChildren() })),
             ...(server.api ? [note('The key is sent the way you chose when you added this API. If you chose “No key”, add the API again to change that.')] : []), msg);
           box.focus();
         },
       }));
-      if (server.hasKey) acts.push(button('Remove key', {
+      if (server.hasKey) acts.push(button('Remove key', 'Forgets the saved key after asking you.', {
         className: 'cx-key-remove', onclick: async (e) => {
           e.target.disabled = true;
           const r = await client.send('removeKey', [server.id], parseOk);
@@ -217,9 +218,9 @@ export function mountPage({ root, frame }) {
         },
       }));
     }
-    if (server.custom) acts.push(button('Remove', {
+    if (server.custom) acts.push(button('Remove', 'Takes this connection away after asking you.', {
       className: 'cx-remove', onclick: () => {
-        const yes = button('Yes, remove it', { className: 'cx-remove-yes', onclick: async () => {
+        const yes = button('Yes, remove it', 'Removes this connection for good.', { className: 'cx-remove-yes', onclick: async () => {
           yes.disabled = true;
           const r = await client.send('removeOwn', [server.id], parseOk);
           log('Connector removed', r.ok, server.label);
@@ -227,7 +228,7 @@ export function mountPage({ root, frame }) {
           if (trying?.server.id === server.id) closeTry();
           await load(`Removed ${server.label}.`);
         } });
-        under.replaceChildren(el('div', { className: 'ws-bar cx-ask' }, el('span', { textContent: `Remove ${server.label}? Its saved key or sign-in is removed too.` }), yes, button('Keep it', { onclick: () => under.replaceChildren() })));
+        under.replaceChildren(el('div', { className: 'ws-bar cx-ask' }, el('span', { textContent: `Remove ${server.label}? Its saved key or sign-in is removed too.` }), yes, button('Keep it', 'Leaves the connection as it is.', { onclick: () => under.replaceChildren() })));
         yes.focus();
       },
     }));
@@ -243,17 +244,17 @@ export function mountPage({ root, frame }) {
   }
 
   /* ---- API tab ---- */
-  const apiText = attrs(el('textarea', { id: 'cx-api-text', rows: 8, spellcheck: false, placeholder: 'An OpenAPI or Swagger file, a cURL command, or a web address' }), { autocomplete: 'off', 'aria-label': 'OpenAPI file, cURL command or web address' });
-  const apiBase = textBox('cx-api-base', { placeholder: 'Only if the check asks for it' });
-  const apiCheck = button('Check it', { id: 'cx-api-check' });
+  const apiText = attrs(el('textarea', { id: 'cx-api-text', tip: 'Paste the description or address of a service.', rows: 8, spellcheck: false, placeholder: 'An OpenAPI or Swagger file, a cURL command, or a web address' }), { autocomplete: 'off', 'aria-label': 'OpenAPI file, cURL command or web address' });
+  const apiBase = textBox('cx-api-base', 'Type the main web address if asked.', { placeholder: 'Only if the check asks for it' });
+  const apiCheck = button('Check it', 'Reads what you pasted and lists the tools.', { id: 'cx-api-check' });
   const apiStatus = status('cx-api-status');
   const apiFound = el('div', { id: 'cx-api-found' });
-  const apiName = textBox('cx-api-name', { maxLength: 60 });
-  const apiKey = secretBox('cx-api-key');
-  const apiAuth = el('select', { id: 'cx-api-auth' }, ...AUTH_TYPES.map(([value, textContent]) => el('option', { value, textContent })));
-  const apiAuthName = textBox('cx-api-authname', { maxLength: 64 });
+  const apiName = textBox('cx-api-name', 'Type a short name for this service.', { maxLength: 60 });
+  const apiKey = secretBox('cx-api-key', 'Paste your own key for this service.');
+  const apiAuth = el('select', { id: 'cx-api-auth', tip: 'Choose how the service expects your key.' }, ...AUTH_TYPES.map(([value, textContent]) => el('option', { value, textContent })));
+  const apiAuthName = textBox('cx-api-authname', 'Type the name the key is sent under.', { maxLength: 64 });
   const authNameField = field('Header or parameter name', apiAuthName, 'For example X-API-Key in a header, or api_key in the address.');
-  const apiSave = button('Save', { id: 'cx-api-save', className: 'primary', disabled: true });
+  const apiSave = button('Save', 'Adds this service to your connections.', { id: 'cx-api-save', className: 'primary', disabled: true });
   const saveBox = el('div', { id: 'cx-api-savebox', hidden: true }, el('h3', { textContent: 'Save it as a connector' }),
     el('div', { className: 'cx-fields' }, field('Name', apiName, 'A name you already used replaces that connector.'), field('Key or token (optional)', apiKey), field('How the key is sent', apiAuth), authNameField),
     el('div', { className: 'ws-bar' }, apiSave));
@@ -313,13 +314,13 @@ export function mountPage({ root, frame }) {
 
   /* ---- MCP tab ---- */
   const back = redirectFor(location);
-  const mcpName = textBox('cx-mcp-name', { maxLength: 60 });
-  const mcpUrl = textBox('cx-mcp-url', { inputMode: 'url', placeholder: 'Starts with https' });
-  const mcpKey = secretBox('cx-mcp-key');
-  const clientId = textBox('cx-mcp-client', { maxLength: 500 });
-  const clientSecret = secretBox('cx-mcp-secret');
-  const mcpAdd = button('Add', { id: 'cx-mcp-add', className: 'primary' });
-  const mcpSign = button('Sign in instead', { id: 'cx-mcp-oauth', disabled: !back });
+  const mcpName = textBox('cx-mcp-name', 'Type a short name for this app.', { maxLength: 60 });
+  const mcpUrl = textBox('cx-mcp-url', 'Paste the web address of the app server.', { inputMode: 'url', placeholder: 'Starts with https' });
+  const mcpKey = secretBox('cx-mcp-key', 'Paste a key if the app needs one.');
+  const clientId = textBox('cx-mcp-client', 'Type the client ID the app gave you.', { maxLength: 500 });
+  const clientSecret = secretBox('cx-mcp-secret', 'Paste the client secret the app gave you.');
+  const mcpAdd = button('Add', 'Connects this app server.', { id: 'cx-mcp-add', className: 'primary' });
+  const mcpSign = button('Sign in instead', 'Signs in on the app page instead of a key.', { id: 'cx-mcp-oauth', disabled: !back });
   const mcpStatus = status('cx-mcp-status');
   const mcpLink = el('p', { id: 'cx-mcp-link' });
   const mcpLimit = note('', { id: 'cx-mcp-limit', hidden: true });
@@ -354,22 +355,22 @@ export function mountPage({ root, frame }) {
     if (!r.ok) { tell(statusNode, hideSecret(r.message, secret), true); return; }
     waitingSignIn = true;
     tell(statusNode, `Ready. Open the sign-in page at ${r.value.host} and allow the connection. It opens in a new tab.`);
-    linkNode.replaceChildren(el('a', { className: 'ws-btn primary cx-auth', href: r.value.authUrl, target: '_blank', rel: 'noopener noreferrer', textContent: `Open the sign-in page at ${r.value.host}` }));
+    linkNode.replaceChildren(el('a', { tip: 'Opens the app sign-in page in a new tab.', className: 'ws-btn primary cx-auth', href: r.value.authUrl, target: '_blank', rel: 'noopener noreferrer', textContent: `Open the sign-in page at ${r.value.host}` }));
   }
   mcpAdd.addEventListener('click', async () => { if (await addServer({ label: mcpName.value.trim(), url: mcpUrl.value.trim(), keyBox: mcpKey, statusNode: mcpStatus, btn: mcpAdd })) { mcpName.value = ''; mcpUrl.value = ''; } });
   mcpSign.addEventListener('click', () => startSignIn({ label: mcpName.value.trim(), url: mcpUrl.value.trim(), statusNode: mcpStatus, linkNode: mcpLink, btn: mcpSign, id: clientId.value.trim(), secretInput: clientSecret }));
 
   /* ---- Plugins tab ---- */
-  const plugText = attrs(el('textarea', { id: 'cx-plug-text', rows: 7, spellcheck: false, placeholder: '{ "mcpServers": { … } }' }), { autocomplete: 'off', 'aria-label': 'MCP config of a plugin' });
-  const plugCheck = button('Check it', { id: 'cx-plug-check' });
+  const plugText = attrs(el('textarea', { id: 'cx-plug-text', tip: 'Paste the settings text of a plugin.', rows: 7, spellcheck: false, placeholder: '{ "mcpServers": { … } }' }), { autocomplete: 'off', 'aria-label': 'MCP config of a plugin' });
+  const plugCheck = button('Check it', 'Reads the settings and lists the servers found.', { id: 'cx-plug-check' });
   const plugStatus = status('cx-plug-status');
   const plugFound = el('div', { id: 'cx-plug-found' });
   let plugSeq = 0, plugBusy = false;
   plugText.addEventListener('input', () => { plugSeq++; plugFound.replaceChildren(); tell(plugStatus, ''); });
   function serverRow(s, i) {
-    const key = secretBox(`cx-plug-key-${i}`), msg = status(`cx-plug-msg-${i}`), link = el('p');
-    const add = button('Add', { className: 'cx-plug-add primary' });
-    const sign = button('Sign in instead', { className: 'cx-plug-oauth', disabled: !back });
+    const key = secretBox(`cx-plug-key-${i}`, `Paste your own key for ${s.label}.`), msg = status(`cx-plug-msg-${i}`), link = el('p');
+    const add = button('Add', 'Connects this server from the settings.', { className: 'cx-plug-add primary' });
+    const sign = button('Sign in instead', 'Signs in on the app page instead of a key.', { className: 'cx-plug-oauth', disabled: !back });
     add.addEventListener('click', () => addServer({ label: s.label, url: s.url, keyBox: key, statusNode: msg, btn: add }));
     sign.addEventListener('click', () => startSignIn({ label: s.label, url: s.url, statusNode: msg, linkNode: link, btn: sign }));
     add.setAttribute('aria-label', `Add: ${s.label}`); sign.setAttribute('aria-label', `Sign in instead: ${s.label}`);
@@ -411,7 +412,7 @@ export function mountPage({ root, frame }) {
   const mcpSet = panel('mcp', el('h2', { textContent: 'Add an MCP server by address' }),
     note('Your router connects and reads the tool list before it saves anything. MCP is a common way for apps to offer tools.'),
     el('div', { className: 'cx-fields' }, field('Name', mcpName, 'A name you already used replaces that connector.'), field('Address', mcpUrl), field('Key or token (optional)', mcpKey)),
-    el('details', { className: 'cx-adv' }, el('summary', { textContent: 'Advanced sign-in' }), el('div', { className: 'cx-fields' }, field('Client ID (only if the app gave you one)', clientId), field('Client secret', clientSecret))),
+    el('details', { className: 'cx-adv' }, el('summary', { tip: 'Opens extra sign-in boxes some apps need.', textContent: 'Advanced sign-in' }), el('div', { className: 'cx-fields' }, field('Client ID (only if the app gave you one)', clientId), field('Client secret', clientSecret))),
     el('div', { className: 'ws-bar' }, mcpAdd, mcpSign),
     ...(back ? [] : [note('“Sign in instead” is off: your router only lets a sign-in return to a secure page on syok-ai.com, and this page is at another address.', { id: 'cx-oauth-why' })]),
     mcpLimit, mcpStatus, mcpLink, el('h2', { textContent: 'Ready-made' }), note('These need no adding. Their tools are in “Yours” above.'), readyList);
@@ -422,7 +423,7 @@ export function mountPage({ root, frame }) {
   const panels = [apiSet, mcpSet, plugSet];
   function block(p, message) { p.set.disabled = !!message; p.reason.textContent = message; p.reason.hidden = !message; }
 
-  const tabs = [['api', 'API'], ['mcp', 'MCP'], ['plugins', 'Plugins']].map(([id, label]) => attrs(button(label, { id: `cx-tab-${id}` }), { role: 'tab', 'aria-controls': `cx-panel-${id}` }));
+  const tabs = [['api', 'API'], ['mcp', 'MCP'], ['plugins', 'Plugins']].map(([id, label]) => attrs(button(label, `Shows how to add a ${label} connection.`, { id: `cx-tab-${id}` }), { role: 'tab', 'aria-controls': `cx-panel-${id}` }));
   function choose(i) { tabs.forEach((t, k) => { t.setAttribute('aria-selected', String(k === i)); t.tabIndex = k === i ? 0 : -1; panels[k].section.hidden = k !== i; }); }
   tabs.forEach((t, i) => {
     t.addEventListener('click', () => choose(i));

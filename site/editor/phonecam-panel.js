@@ -5,7 +5,7 @@ import { cleanPose, phoneCamera, steady, takeKeyframes, takeOps, MAX_TAKE_SECOND
 import { qrMatrix } from './src/qr.mjs';
 import { checkRoom, checkFromPhone } from './src/livemsg.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const CLOSED = { idle: 'The phone link closed because nothing happened for a while.', expired: 'The phone link reached its time limit.', too_fast: 'The phone link was closed: too many messages.', replaced: 'The phone link was opened in another tab.' };
 
 export function mountPhonecamPanel({ app, scene, camera: view, controls, say, invalidate }) {
@@ -17,15 +17,15 @@ export function mountPhonecamPanel({ app, scene, camera: view, controls, say, in
 
   const status = el('p', { id: 'phonecam-status', className: 'note', role: 'status' });
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
-  const pick = el('select', { id: 'phonecam-camera' });
-  const start = el('button', { id: 'phonecam-start', type: 'button', textContent: 'Use my phone as this camera' });
+  const pick = el('select', { tip: 'Choose which camera your phone will steer.', id: 'phonecam-camera' });
+  const start = el('button', { tip: 'Shows a code so your phone can steer the camera.', id: 'phonecam-start', type: 'button', textContent: 'Use my phone as this camera' });
   const code = el('canvas', { id: 'phonecam-qr', width: 0, height: 0 }); code.setAttribute('aria-label', 'Code to scan with your phone'); code.setAttribute('role', 'img');
-  const link = el('a', { id: 'phonecam-link', target: '_blank', rel: 'noopener' });
+  const link = el('a', { tip: 'Opens the phone page on this device instead.', id: 'phonecam-link', target: '_blank', rel: 'noopener' });
   const short = el('p', { id: 'phonecam-code', className: 'note' });
-  const record = el('button', { id: 'phonecam-record', type: 'button', textContent: 'Record take', disabled: true });
-  const recenter = el('button', { id: 'phonecam-recenter', type: 'button', textContent: 'Centre again', disabled: true });
-  const stop = el('button', { id: 'phonecam-stop', type: 'button', textContent: 'Disconnect phone' });
-  const signIn = el('a', { id: 'phonecam-signin', textContent: 'Sign in to connect a phone', hidden: true });
+  const record = el('button', { tip: 'Saves the phone\'s movements as camera motion.', id: 'phonecam-record', type: 'button', textContent: 'Record take', disabled: true });
+  const recenter = el('button', { tip: 'Makes the way you hold the phone now the centre.', id: 'phonecam-recenter', type: 'button', textContent: 'Centre again', disabled: true });
+  const stop = el('button', { tip: 'Ends the link with your phone.', id: 'phonecam-stop', type: 'button', textContent: 'Disconnect phone' });
+  const signIn = el('a', { tip: 'Sign in first so your phone can connect.', id: 'phonecam-signin', textContent: 'Sign in to connect a phone', hidden: true });
   const box = el('div', { id: 'phonecam-box' }, el('p', { className: 'note', textContent: 'Scan with your phone camera, signed in to the same Syok account. Or open the link on the phone.' }),
     code, el('p', { className: 'note phonecam-url' }, link), short, el('div', { className: 'bar' }, record, recenter, stop));
   const empty = el('p', { id: 'phonecam-empty', className: 'note', textContent: 'Add a camera first. Then your phone can drive it.' });
