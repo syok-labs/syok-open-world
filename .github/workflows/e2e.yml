@@ -201,6 +201,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node filmeditor.mjs
+      - name: Run new video engines e2e (off by default, estimate and tick first, a pretend router, the finished video lands in the Library)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node depthengine.mjs
       - name: Run Versions and takes e2e (save a version, change the world, restore, reload; no network)
         working-directory: test/e2e
         env:

@@ -16,7 +16,7 @@ export const GROUPS = Object.freeze({
   build: Object.freeze(['guide', 'guide-again', 'panels', 'area-panel', 'city-box', 'interiors-panel', 'captured-panel', 'bible-panel']),
   edit: Object.freeze(['edit-tools', 'selection', 'delete', 'edit-export']),
   shoot: Object.freeze(['record-bar', 'starter-shoot', 'record', 'shoot-panel']),
-  film: Object.freeze(['film-panel', 'sound-panel']),
+  film: Object.freeze(['film-panel', 'repaint-panel', 'sound-panel']),
 });
 
 // Controls that live in popover menus (the world menu, Export, Share, Help) instead of the panel column. Undo and Redo float on the view;
