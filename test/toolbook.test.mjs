@@ -1,0 +1,158 @@
+// The tool book, the picker, and the rule that every static control carries a description. Rules: docs/tool-book.md.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { TOOLS_BOOK, toolById, toolForRoute, publicTools } from '../src/toolbook.mjs';
+import { pickTool, openedMessage, withPicker, stem } from '../src/toolpick.mjs';
+import { ROUTES } from '../src/editor/frame.mjs';
+import { OP_NAMES } from '../src/ops.mjs';
+import { createAgentApi } from '../src/agentapi.mjs';
+
+const words = (s) => s.trim().split(/\s+/).length;
+const sentenceOk = (s) => typeof s === 'string' && s.endsWith('.') && words(s) >= 3 && words(s) <= 20;
+
+test('every entry has the full shape, a unique id and plain sentences', () => {
+  const ids = new Set();
+  for (const t of TOOLS_BOOK) {
+    assert.deepEqual(Object.keys(t).sort(), ['asks', 'auto', 'does', 'id', 'name', 'ops', 'spends', 'tip', 'where'], t.id);
+    assert.match(t.id, /^[a-z0-9]+(-[a-z0-9]+)*$/);
+    assert.ok(!ids.has(t.id), 'duplicate id ' + t.id); ids.add(t.id);
+    assert.ok(t.name.length > 1, t.id);
+    assert.ok(sentenceOk(t.tip), `${t.id} tip: ${t.tip}`);
+    assert.ok(t.does.endsWith('.'), `${t.id} does`);
+    assert.ok(Array.isArray(t.asks) && t.asks.length >= 3, `${t.id} needs at least three phrases`);
+    assert.equal(typeof t.auto, 'string');
+    assert.equal(typeof t.spends, 'boolean');
+  }
+});
+
+test('every route exists, every page has an entry, and every op named exists', () => {
+  for (const t of TOOLS_BOOK) {
+    assert.ok(ROUTES.includes(t.where.route), `${t.id}: unknown route ${t.where.route}`);
+    for (const op of t.ops) assert.ok(OP_NAMES.includes(op), `${t.id}: unknown op ${op}`);
+  }
+  for (const r of ROUTES) assert.ok(toolForRoute(r), 'no tool book entry for the page ' + r);
+});
+
+test('every control named in the book is in the page markup or made by an editor file', () => {
+  const dir = new URL('../site/', import.meta.url);
+  const html = readFileSync(new URL('index.html', dir), 'utf8');
+  const js = ['weather-view', 'panels', 'area-panel', 'cities-box', 'interiors-panel', 'captured-panel', 'bible-panel', 'glbimport-panel', 'picture-panel', 'shoot-panel', 'actions-panel', 'director-panel', 'camrig-panel', 'multicam-panel', 'phonecam-panel', 'live-panel', 'film-panel', 'sound-panel', 'filmsound-panel', 'share-panel', 'recorder', 'settings-panel', 'talk-panel', 'page-film-editor']
+    .map((f) => readFileSync(new URL(`editor/${f}.js`, dir), 'utf8')).join('\n');
+  for (const t of TOOLS_BOOK) if (t.where.control) assert.ok(html.includes(`id="${t.where.control}"`) || js.includes(`'${t.where.control}'`), `${t.id}: no control #${t.where.control}`);
+});
+
+// [sentence, tool id]
+const REACH = [
+  ['open the scene builder', 'scene-builder'], ['go back to my world', 'scene-builder'], ['build a world', 'scene-builder'],
+  ['turn photos into a 3D place', 'view-maker'], ['turn my photos into 3d', 'view-maker'], ['open the view maker', 'view-maker'],
+  ['see my world from above', 'layout-builder'], ['draw a floor plan', 'layout-builder'], ['open layout builder', 'layout-builder'],
+  ['make a picture of this', 'picture-maker'], ['draw me a picture', 'picture-maker'], ['Can you make an image?', 'picture-maker'],
+  ['relight the scene', 'lighting'], ['change the lighting', 'lighting'], ['please add a spotlight', 'lighting'],
+  ['make a mesh from my scan', 'mesh-maker'], ['open the mesh maker', 'mesh-maker'],
+  ['view a splat file', 'splat-viewer'], ['open my 3d scan', 'splat-viewer'],
+  ['cut my clips into a film', 'film-editor'], ['edit my video', 'film-editor'], ['join my clips', 'film-editor'],
+  ['show my library', 'library'], ['where are my videos', 'library'],
+  ['show my activity', 'activity'], ['which jobs failed', 'activity'],
+  ['connect a web service', 'connectors'], ['add an MCP server', 'connectors'], ['connect another app', 'connectors'],
+  ['change the settings', 'settings'], ['turn off animations', 'settings'],
+  ['show the api docs', 'developer'], ['open the developer pages', 'developer'],
+  ['where do i type', 'words-box'], ['open the words box', 'words-box'],
+  ['i want to speak', 'talk'], ['use my voice', 'talk'],
+  ['show me templates', 'templates'], ['open templates', 'templates'],
+  ['terrain tools', 'terrain'], ['show the ground brush', 'terrain'],
+  ['change the weather', 'weather'], ['weather settings', 'weather'],
+  ['load a real place', 'area'], ['find a street', 'area'],
+  ['jump to a city', 'city-jump'], ['search for a city', 'city-jump'],
+  ['furnish a room', 'interiors'],
+  ['add my scan to the world', 'captured'],
+  ['open the story bible', 'story-bible'],
+  ['bring in a model', 'glb-import'], ['import my glb', 'glb-import'],
+  ['start from a picture', 'start-picture'], ['build from a photo', 'start-picture'],
+  ['show the cast', 'cast'], ['draw a walking route', 'cast'],
+  ['write what people do', 'people-actions'], ['name the people', 'people-actions'],
+  ['open the director', 'director'], ['direct my scene', 'director'],
+  ['camera shake settings', 'camera-feel'], ['make the camera steady', 'camera-feel'],
+  ['show all cameras at once', 'multicam'], ['switch between cameras', 'multicam'],
+  ['record a video', 'record'], ['record a clip', 'record'],
+  ['use my phone as a camera', 'phone-camera'], ['connect my phone', 'phone-camera'],
+  ['invite a friend', 'live-link'], ['build with friends', 'live-link'],
+  ['make it real', 'film-shots'],
+  ['add sound cues', 'sound-cues'],
+  ['add voices to my film', 'film-sound'], ['add music to my video', 'film-sound'],
+  ['share my world', 'share'], ['make a share link', 'share'],
+  ['export to godot', 'export'], ['download a glb', 'export'],
+  ['what can you do', 'what-can-i-do'], ['what tools are there', 'what-can-i-do'], ['help', 'what-can-i-do'], ['What can I do here?', 'what-can-i-do'],
+];
+
+test('plain sentences reach their tool', () => {
+  assert.ok(REACH.length >= 60);
+  for (const [sentence, id] of REACH) assert.equal(pickTool(sentence)?.tool.id, id, sentence);
+  for (const t of TOOLS_BOOK) assert.ok(REACH.some(([, id]) => id === t.id), `${t.id}: no test sentence reaches it`);
+});
+
+const BUILD = [
+  'add a house by the road', 'put a lighthouse on the left', 'make hills', 'add a camera', 'add three people walking to the market', 'remove the tree',
+  'make it night', 'add a red car', 'move the boat closer to the pier', 'turn the house around', 'build a seaside town with a lighthouse', 'make the road wider',
+  'add wind and rain', 'follow her with a handheld camera', 'give me a sunny beach', 'put a table and two chairs on the patio', 'add a bridge over the river',
+  'delete all the cars', 'make the building taller', 'add ten trees along the street', 'a fisherman mends a net', 'paint the wall blue', 'add a fire near the tent',
+  'make her walk to the door', 'place a bench facing the sea', 'add a second floor', 'lower the hill behind the house', 'name the tall man Sam',
+  'add a shop with a sign that says bread', 'show a dog running across the park', 'a picture frame hangs on the wall', 'add a phone box on the corner',
+  'put a film poster on the cinema wall', 'add a library building next to the school', 'make the weather stormy and add waves',
+];
+
+test('ordinary build sentences reach no tool', () => {
+  assert.ok(BUILD.length >= 25);
+  for (const s of BUILD) assert.equal(pickTool(s), null, s);
+  assert.equal(pickTool(''), null); assert.equal(pickTool(null), null); assert.equal(pickTool('make a picture '.repeat(10)), null);
+});
+
+test('the page you are on is never opened again, and words are matched by their stem', () => {
+  assert.equal(pickTool('open the film editor', { route: 'film-editor' }), null);
+  assert.equal(pickTool('open the film editor')?.tool.id, 'film-editor');
+  assert.equal(stem('cutting'), stem('cuts')); assert.equal(stem('making'), stem('make'));
+});
+
+const fakeWords = (handled = () => false) => {
+  const sent = [], subs = new Set();
+  return { sent, voiceSupported: false, state: () => ({ phase: 'idle' }), subscribe(f) { subs.add(f); return () => subs.delete(f); }, listen() {}, handles: handled, submit(s) { sent.push(s); return Promise.resolve({ ok: true }); } };
+};
+
+test('the picker in front of the words box opens and says, and passes everything else on unchanged', async () => {
+  const ctl = fakeWords(), opened = [], seen = [];
+  const w = withPicker(ctl, { route: () => 'scene-builder', open: (tool, s) => opened.push([tool.id, s]) });
+  w.subscribe((st) => seen.push(st));
+  await w.submit('relight the scene');
+  assert.deepEqual(opened, [['lighting', 'relight the scene']]);
+  assert.equal(seen[0].message, openedMessage(toolById('lighting')));
+  assert.match(seen[0].message, /^Opened Lighting: .+\.$/);
+  assert.deepEqual(ctl.sent, []);
+  await w.submit('add a house by the road');
+  assert.deepEqual(ctl.sent, ['add a house by the road']);
+  assert.equal(opened.length, 1);
+});
+
+test('a sentence the director already does is left to the director', async () => {
+  const ctl = fakeWords(() => true), opened = [];
+  await withPicker(ctl, { route: () => 'scene-builder', open: (t) => opened.push(t) }).submit('direct my scene');
+  assert.deepEqual(ctl.sent, ['direct my scene']); assert.equal(opened.length, 0);
+});
+
+test('outside agents can read names, hover sentences and phrases, and nothing else', () => {
+  for (const t of publicTools()) assert.deepEqual(Object.keys(t).sort(), ['asks', 'name', 'tip']);
+  const api = createAgentApi({ app: { toolBook: publicTools() } });
+  const d = api.call('describe');
+  assert.equal(d.tools.length, TOOLS_BOOK.length);
+  assert.ok(!/token|secret|password|bearer|authorization|api[-_]?key|endpoint|workers\.dev|SyokOpenWorldBridge/i.test(JSON.stringify(d.tools)));
+  assert.deepEqual(createAgentApi({ app: {} }).call('describe').tools, []);
+});
+
+test('every static control in the two pages has a description', () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  const html = read('../site/index.html') + read('../site/editor/phone.html');
+  const tags = [...html.matchAll(/<(button|select|textarea|summary|input|a)\b([^<>]*)>/g)].filter(([, tag, attrs]) =>
+    !(tag === 'input' && /type="hidden"/.test(attrs)) && !(tag === 'a' && !/\bhref=|\bid=/.test(attrs)));
+  assert.ok(tags.length > 60, 'found ' + tags.length);
+  const missing = tags.filter(([, , attrs]) => { const m = /data-tip="([^"]*)"/.exec(attrs); return !m || !sentenceOk(m[1]); }).map((m) => m[0]);
+  assert.deepEqual(missing, []);
+});

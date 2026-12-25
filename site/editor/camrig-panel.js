@@ -2,10 +2,10 @@
 // change goes through app.setRig, so one change is one Undo step.
 import { RIG_DEFAULTS, MAX_SMOOTHING_SECONDS } from './src/camrig.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const select = (id, options) => { const s = el('select', { id }); for (const [value, textContent] of options) s.append(el('option', { value, textContent })); return s; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
+const select = (id, options, tip) => { const s = el('select', { id, tip }); for (const [value, textContent] of options) s.append(el('option', { value, textContent })); return s; };
 const row = (label, input, ...after) => el('div', { className: 'camrig-row' }, el('label', { htmlFor: input.id, textContent: label }), input, ...after);
-const slider = (id) => el('input', { id, type: 'range', min: 0, max: 1, step: 0.05 });
+const slider = (id, tip) => el('input', { id, tip, type: 'range', min: 0, max: 1, step: 0.05 });
 const out = (id) => el('output', { id: `${id}-value`, className: 'note' });
 
 // mountCamrigPanel({ app, say }): mounts into #camrig-panel.
@@ -13,13 +13,13 @@ export function mountCamrigPanel({ app, say }) {
   const root = document.getElementById('camrig-panel');
   if (!root) return;
   const world = () => app.nlStore().getWorld();
-  const camera = select('camrig-camera', []), follow = select('camrig-follow', []);
-  const size = select('camrig-size', [['wide', 'Wide'], ['medium', 'Medium'], ['closeup', 'Close-up']]);
-  const side = select('camrig-side', [['front', 'In front'], ['behind', 'Behind'], ['left', 'Their left'], ['right', 'Their right']]);
-  const mode = select('camrig-mode', [['tripod', 'Tripod'], ['handheld', 'Handheld'], ['gimbal', 'Gimbal']]);
-  const shake = slider('camrig-shake'), speed = slider('camrig-speed'), smoothing = slider('camrig-smoothing');
-  const seed = el('input', { id: 'camrig-seed', type: 'number', step: 1, min: 0, max: 999999 });
-  const another = el('button', { id: 'camrig-newseed', type: 'button', textContent: 'New shake' });
+  const camera = select('camrig-camera', [], 'Choose which camera these settings change.'), follow = select('camrig-follow', [], 'Choose a person for the camera to follow.');
+  const size = select('camrig-size', [['wide', 'Wide'], ['medium', 'Medium'], ['closeup', 'Close-up']], 'Choose how close the camera frames the person.');
+  const side = select('camrig-side', [['front', 'In front'], ['behind', 'Behind'], ['left', 'Their left'], ['right', 'Their right']], 'Choose which side of the person to film from.');
+  const mode = select('camrig-mode', [['tripod', 'Tripod'], ['handheld', 'Handheld'], ['gimbal', 'Gimbal']], 'Choose a still, shaky or smooth camera.');
+  const shake = slider('camrig-shake', 'Slide for a calmer or a shakier camera.'), speed = slider('camrig-speed', 'Slide to make the shaking slower or faster.'), smoothing = slider('camrig-smoothing', 'Slide to soften how the camera starts and stops.');
+  const seed = el('input', { tip: 'Change this number to get a different shake.', id: 'camrig-seed', type: 'number', step: 1, min: 0, max: 999999 });
+  const another = el('button', { tip: 'Tries a different shaking pattern.', id: 'camrig-newseed', type: 'button', textContent: 'New shake' });
   const shakeOut = out('camrig-shake'), speedOut = out('camrig-speed'), smoothOut = out('camrig-smoothing');
   const followBox = el('div', { id: 'camrig-follow-box' }, row('Shot size', size), row('Camera side', side),
     el('p', { className: 'note', textContent: 'Wide shows the whole body, medium waist up, close-up the head. The camera walks with them and keeps them in the middle. Extra keyframes still count: only the change from the first keyframe is added, so a keyframe 1 m higher lifts the camera 1 m.' }));

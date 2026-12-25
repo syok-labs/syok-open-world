@@ -30,8 +30,9 @@ export function icon(name, size = 18) {
   t.innerHTML = `<svg class="sp-ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${PATHS[name]}"></path></svg>`;
   return t.content.firstChild;
 }
-export function iconButton(id, name, label, onClick) {
+export function iconButton(id, name, label, tip, onClick) {
   const b = el('button', { id, type: 'button', title: label }, icon(name));
+  b.dataset.tip = tip;
   b.setAttribute('aria-label', label);
   if (onClick) b.addEventListener('click', onClick);
   return b;

@@ -8,7 +8,7 @@ import { MOODS, AMBIENCES, MAX_LINE_CHARS, estimateSpeechSeconds } from './src/s
 import { ROUTES, ROUTE_IDS, UNVERIFIED, soundGate, planSound, describeEstimate, confirmPlan, runSound, timedLines } from './src/soundgen.mjs';
 import { decodeSeconds } from './audio-length.js';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const NOT_WIRED = 'Audio is made only when you press Make sound, read the estimate and press Confirm. Only free routes of your own Syok account are used, any payment stops it, and the audio stays in this tab. Music and ambience cannot be made yet (no free route): they stay text cues. How it sounds and the real free limits are not verified.';
 const LABEL = { dialogue: 'Spoken line', music: 'Music', ambience: 'Ambience' };
 
@@ -19,26 +19,26 @@ export function mountSoundPanel({ app, say }) {
   let selected = null, draft = [], base = [], dirty = false;   // base = the world's cues the draft started from
   const status = el('p', { id: 'sound-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
-  const btn = (id, text, extra = {}) => el('button', { id, type: 'button', textContent: text, ...extra });
+  const btn = (id, text, tip, extra = {}) => el('button', { id, tip, type: 'button', textContent: text, ...extra });
   const list = el('ul', { id: 'sound-shots', className: 'shoot-list' }); list.setAttribute('aria-label', 'Shots');
   const rows = el('div', { id: 'sound-cues' });
   const report = el('p', { id: 'sound-report', className: 'note' });
   const check = el('ul', { id: 'sound-check', className: 'note' });
-  const add = Object.fromEntries(TYPES.map((t) => [t, btn(`sound-add-${t}`, `Add ${LABEL[t].toLowerCase()}`)]));
-  const save = btn('sound-save', 'Save cues'), revert = btn('sound-revert', 'Discard changes');
+  const add = Object.fromEntries(TYPES.map((t) => [t, btn(`sound-add-${t}`, `Add ${LABEL[t].toLowerCase()}`, `Puts a new ${LABEL[t].toLowerCase()} cue into this shot.`)]));
+  const save = btn('sound-save', 'Save cues', 'Keeps these sound cues in the world file.'), revert = btn('sound-revert', 'Discard changes', 'Throws away what you changed since saving.');
   const detail = el('div', { id: 'sound-detail' }, el('div', { className: 'bar' }, ...Object.values(add)), rows, report, check, el('div', { className: 'bar' }, save, revert));
   // ---- Make sound (first trial): spoken lines only, free routes only ----
   const soundOn = new Set();                 // shot ids with the Sound switch on; empty (all off) whenever the page opens
   let pending = null, running = false, ctl = null;   // pending = { plan, shotId } shown with its estimate and waiting for Confirm
   const made = new Map();                    // shot id -> { items: [{ result, url, text }] }: Blobs kept in this tab only
   const bridge = () => window.SyokOpenWorldBridge;
-  const onBox = el('input', { id: 'sound-make-on', type: 'checkbox' });
+  const onBox = el('input', { tip: 'Turns sound making on for this shot.', id: 'sound-make-on', type: 'checkbox' });
   const onLabel = el('label', { textContent: ' Sound for this shot (off by default)' }); onLabel.prepend(onBox);
-  const routeSel = el('select', { id: 'sound-make-route' }); routeSel.setAttribute('aria-label', 'Free route');
+  const routeSel = el('select', { tip: 'Choose which free service makes the voice.', id: 'sound-make-route' }); routeSel.setAttribute('aria-label', 'Free route');
   for (const r of ROUTE_IDS) routeSel.append(el('option', { value: r, textContent: ROUTES[r].label }));
-  const langSel = el('select', { id: 'sound-make-lang' }); langSel.setAttribute('aria-label', 'Language');
+  const langSel = el('select', { tip: 'Choose the language that gets spoken.', id: 'sound-make-lang' }); langSel.setAttribute('aria-label', 'Language');
   for (const l of ROUTES.melo.langs) langSel.append(el('option', { value: l, textContent: l }));
-  const makeBtn = btn('sound-make-btn', 'Make sound'), confirmBtn = btn('sound-make-confirm', 'Confirm and make sound'), cancelBtn = btn('sound-make-cancel', 'Cancel'), stopBtn = btn('sound-make-stop', 'Stop'), discardBtn = btn('sound-make-discard', 'Discard the sound');
+  const makeBtn = btn('sound-make-btn', 'Make sound', 'Shows what will be sent before anything goes.'), confirmBtn = btn('sound-make-confirm', 'Confirm and make sound', 'Sends the listed lines and makes the voices.'), cancelBtn = btn('sound-make-cancel', 'Cancel', 'Closes this without sending anything.'), stopBtn = btn('sound-make-stop', 'Stop', 'Stops the lines that are still waiting.'), discardBtn = btn('sound-make-discard', 'Discard the sound', 'Removes the sound made for this shot.');
   const gateNote = el('p', { id: 'sound-make-gate', className: 'note' });
   const estText = el('p', { id: 'sound-make-estimate-text', className: 'note' }), estList = el('ul', { id: 'sound-make-refused', className: 'note' });
   const estimateBox = el('div', { id: 'sound-make-estimate', hidden: true }, estText, estList, el('div', { className: 'bar' }, confirmBtn, cancelBtn));
@@ -65,12 +65,12 @@ export function mountSoundPanel({ app, say }) {
     tell(true, `The saved cues changed somewhere else (for example in a person's card). Your unsaved cues now include that change${r.lost.length ? ', which replaced what you had typed for the same cue' : ''}.`);
   }
   const num = (id, label, value, set, extra = {}) => {
-    const i = el('input', { id, type: 'number', step: 0.1, min: 0, value, ...extra }); i.setAttribute('aria-label', label);
+    const i = el('input', { tip: `Set the value for ${label.toLowerCase()}.`, id, type: 'number', step: 0.1, min: 0, value, ...extra }); i.setAttribute('aria-label', label);
     i.addEventListener('input', () => { set(i.value === '' ? NaN : Number(i.value)); touched(); });
     return el('label', { textContent: `${label} ` }, i);
   };
   const choose = (id, label, options, value, set) => {
-    const s = el('select', { id }); s.setAttribute('aria-label', label);
+    const s = el('select', { tip: `Choose an option for ${label.toLowerCase()}.`, id }); s.setAttribute('aria-label', label);
     for (const [v, t] of options) s.append(el('option', { value: v, textContent: t }));
     s.value = value; s.addEventListener('change', () => { set(s.value); touched(); });
     return el('label', { textContent: `${label} ` }, s);
@@ -82,14 +82,14 @@ export function mountSoundPanel({ app, say }) {
       if (c.type === 'dialogue') {
         const hint = el('span', { className: 'note' });
         const upd = () => { hint.textContent = ` about ${estimateSpeechSeconds(c.text)} s`; };
-        const text = el('input', { id: `sound-${c.id}-text`, type: 'text', size: 40, maxLength: MAX_LINE_CHARS, value: c.text, placeholder: 'What the person says' }); text.setAttribute('aria-label', 'Line');
+        const text = el('input', { tip: 'Type the words this person says.', id: `sound-${c.id}-text`, type: 'text', size: 40, maxLength: MAX_LINE_CHARS, value: c.text, placeholder: 'What the person says' }); text.setAttribute('aria-label', 'Line');
         text.addEventListener('input', () => { c.text = text.value; upd(); touched(); }); upd();
         fields.push(choose(`sound-${c.id}-cast`, 'Who', who.length ? who : [[c.cast, c.cast]], c.cast, (v) => { c.cast = v; }), num(`sound-${c.id}-t`, 'At (s)', c.t, (v) => { c.t = v; }), el('label', { textContent: 'Line ' }, text), hint);
       } else {
         fields.push(c.type === 'music' ? choose(`sound-${c.id}-mood`, 'Mood', MOODS.map((m) => [m, m]), c.mood, (v) => { c.mood = v; }) : choose(`sound-${c.id}-what`, 'Sound', AMBIENCES.map((a) => [a, a]), c.what, (v) => { c.what = v; }),
           num(`sound-${c.id}-start`, 'From (s)', c.start, (v) => { c.start = v; }), num(`sound-${c.id}-end`, 'To (s)', c.end, (v) => { c.end = v; }, { max: s?.length }));
       }
-      const del = btn(`sound-${c.id}-remove`, 'Remove'); del.addEventListener('click', () => { draft = draft.filter((x) => x !== c); dirty = true; drawRows(); touched(); });
+      const del = btn(`sound-${c.id}-remove`, 'Remove', 'Takes this sound cue out of the shot.'); del.addEventListener('click', () => { draft = draft.filter((x) => x !== c); dirty = true; drawRows(); touched(); });
       const li = el('div', { id: `sound-cue-${c.id}`, className: 'bar' }, el('strong', { textContent: LABEL[c.type] }), ...fields, del); li.dataset.type = c.type;
       return li;
     }));
@@ -103,7 +103,7 @@ export function mountSoundPanel({ app, say }) {
     const s = shot(), shots = shotsOf(world());
     list.replaceChildren(...shots.map((x) => {
       const n = x.id === selected && dirty ? draft.length : cuesInShot(world(), x).length;
-      const b = btn(`sound-select-${x.id}`, `${x.name}: ${x.length} s, ${n} cue${n === 1 ? '' : 's'}`); b.dataset.id = x.id; b.setAttribute('aria-pressed', String(x.id === selected));
+      const b = btn(`sound-select-${x.id}`, `${x.name}: ${x.length} s, ${n} cue${n === 1 ? '' : 's'}`, `Opens the sound cues of ${x.name}.`); b.dataset.id = x.id; b.setAttribute('aria-pressed', String(x.id === selected));
       return el('li', {}, b);
     }));
     root.dataset.shots = String(shots.length); root.dataset.selected = selected ?? ''; root.dataset.dirty = String(dirty);
@@ -117,6 +117,7 @@ export function mountSoundPanel({ app, say }) {
     save.disabled = !dirty || errors.length > 0; revert.disabled = !dirty;
     for (const t of TYPES) add[t].disabled = t === 'dialogue' && !persons(world()).length;
     add.dialogue.title = add.dialogue.disabled ? 'Add a person in the Shoot panel first.' : '';
+    add.dialogue.dataset.tip = add.dialogue.disabled ? 'Add a person in the Shoot panel first.' : 'Puts a new spoken line into this shot.';
     drawMake();
   }
 

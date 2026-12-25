@@ -7,7 +7,7 @@ import { loadLibrary } from './src/library.mjs';
 import { sizeText } from './src/clips.mjs';
 import { keepClip } from './clip-keeper.js';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
 export function mountPicturePanel({ app }) {
   const root = document.getElementById('picture-panel');
@@ -15,23 +15,23 @@ export function mountPicturePanel({ app }) {
   const store = { get: (name) => app.keepGet(name), put: async (name, text) => { if (!(await app.keepPut(name, text))) throw new Error('this browser did not save the list.'); } };
   const bridge = () => window.SyokOpenWorldBridge;
 
-  const file = el('input', { id: 'picture-file', type: 'file', accept: PICTURE_TYPES.join(',') });
+  const file = el('input', { tip: 'Choose a photo or drawing of a place.', id: 'picture-file', type: 'file', accept: PICTURE_TYPES.join(',') });
   const thumb = el('img', { id: 'picture-thumb', alt: 'The picture you picked' });
-  const replace = el('input', { id: 'picture-replace', type: 'checkbox', checked: true });
+  const replace = el('input', { tip: 'Clears the scene before building from the picture.', id: 'picture-replace', type: 'checkbox', checked: true });
   const sends = el('p', { id: 'picture-sends', className: 'note' });
   const words = el('pre', { id: 'picture-words', textContent: picturePrompt() });
   const need = el('p', { id: 'picture-need', className: 'note' });
-  const signIn = el('a', { id: 'picture-signin', textContent: 'Sign in to Syok' });
-  const send = el('button', { id: 'picture-send', type: 'button', className: 'primary', textContent: 'Send picture and build' });
-  const colours = el('button', { id: 'picture-colours', type: 'button', textContent: 'Use the colours only (nothing is sent)' });
+  const signIn = el('a', { tip: 'Sign in so the picture can be read.', id: 'picture-signin', textContent: 'Sign in to Syok' });
+  const send = el('button', { tip: 'Sends the picture and builds a scene from it.', id: 'picture-send', type: 'button', className: 'primary', textContent: 'Send picture and build' });
+  const colours = el('button', { tip: 'Uses only the picture colours, on this device.', id: 'picture-colours', type: 'button', textContent: 'Use the colours only (nothing is sent)' });
   const status = el('p', { id: 'picture-status', className: 'note', role: 'status' });
   const ready = el('div', { id: 'picture-ready', hidden: true }, thumb,
     el('label', {}, replace, 'Take away what is in the scene now (Undo brings it back)'),
-    sends, el('details', {}, el('summary', { textContent: 'Show the words sent with it' }), words),
+    sends, el('details', {}, el('summary', { tip: 'Shows the exact words sent with your picture.', textContent: 'Show the words sent with it' }), words),
     need, signIn, el('div', { className: 'bar' }, send, colours));
   const cards = el('ul', { id: 'picture-cards' });
   const box = el('details', { id: 'picture-box', className: 'panel' },
-    el('summary', { textContent: 'Start from a picture' }),
+    el('summary', { tip: 'Opens building a scene from a picture.', textContent: 'Start from a picture' }),
     el('p', { className: 'note', textContent: 'Pick a photo or drawing of a place. It is kept in your Library. Nothing is sent until you press Send.' }),
     el('label', {}, 'Picture (PNG, JPG or WebP)', file), ready, status, cards);
   root.append(box);
@@ -145,7 +145,7 @@ export function mountPicturePanel({ app }) {
   function addToStartCard() {
     const ways = document.getElementById('door-ways');
     if (!ways || document.getElementById('door-picture')) return;
-    const go = el('button', { id: 'door-picture', type: 'button', textContent: 'Start from a picture' });
+    const go = el('button', { tip: 'Builds a scene from a photo of yours.', id: 'door-picture', type: 'button', textContent: 'Start from a picture' });
     go.addEventListener('click', () => {
       document.dispatchEvent(new CustomEvent('syok:close-start'));
       box.open = true;

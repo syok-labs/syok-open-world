@@ -6,7 +6,7 @@ import { extractDocument, renderPdfPages } from './docread.js';
 import { recognizeText } from './ocr.js';
 import { parseScreenplay, mergeImport, normalizeBible, checkBible, MAX_CHARACTERS, MAX_LOCATIONS, MAX_NAME, MAX_TEXT, MAX_STYLE, MAX_INPUT } from './src/bible.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
 export function mountBiblePanel({ app, say }) {
   const root = document.getElementById('bible-panel');
@@ -15,19 +15,19 @@ export function mountBiblePanel({ app, say }) {
   let draft = structuredClone(app.bible()), dirty = false, counter = 0;
   const status = el('p', { id: 'bible-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
-  const btn = (id, text) => el('button', { id, type: 'button', textContent: text });
+  const btn = (id, text, tip) => el('button', { id, tip, type: 'button', textContent: text });
   const chars = el('div', { id: 'bible-characters' }), locs = el('div', { id: 'bible-locations' });
-  const style = el('textarea', { id: 'bible-style', rows: 3, cols: 60, maxLength: MAX_STYLE, placeholder: 'Look, tone, colours, lenses, references: free text' }); style.setAttribute('aria-label', 'Style notes');
-  const paste = el('textarea', { id: 'bible-paste', rows: 6, cols: 60, maxLength: MAX_INPUT, placeholder: 'Paste screenplay text (plain Fountain style: INT. KITCHEN - DAY, NAMES in capitals, dialogue under them)' }); paste.setAttribute('aria-label', 'Screenplay text');
-  const addChar = btn('bible-add-character', 'Add character'), addLoc = btn('bible-add-location', 'Add location');
-  const read = btn('bible-read', 'Read screenplay'), save = btn('bible-save', 'Save Bible'), revert = btn('bible-revert', 'Discard changes');
+  const style = el('textarea', { tip: 'Describe the look and mood the film should have.', id: 'bible-style', rows: 3, cols: 60, maxLength: MAX_STYLE, placeholder: 'Look, tone, colours, lenses, references: free text' }); style.setAttribute('aria-label', 'Style notes');
+  const paste = el('textarea', { tip: 'Paste your script here to read it.', id: 'bible-paste', rows: 6, cols: 60, maxLength: MAX_INPUT, placeholder: 'Paste screenplay text (plain Fountain style: INT. KITCHEN - DAY, NAMES in capitals, dialogue under them)' }); paste.setAttribute('aria-label', 'Screenplay text');
+  const addChar = btn('bible-add-character', 'Add character', 'Adds a new person to the story notes.'), addLoc = btn('bible-add-location', 'Add location', 'Adds a new place to the story notes.');
+  const read = btn('bible-read', 'Read screenplay', 'Finds people and places in the pasted script.'), save = btn('bible-save', 'Save Bible', 'Keeps the story notes in the world file.'), revert = btn('bible-revert', 'Discard changes', 'Throws away what you changed since saving.');
   const scenes = el('ul', { id: 'bible-scenes', className: 'note' });
   const refs = el('div', { id: 'bible-references' });
-  const refFile = el('input', { id: 'bible-ref-file', type: 'file', accept: REF_ACCEPT }); refFile.setAttribute('aria-label', 'Attach a reference file');
-  const ocrFile = el('input', { id: 'bible-ocr-file', type: 'file', accept: OCR_ACCEPT }); ocrFile.setAttribute('aria-label', 'Choose a scanned PDF or a picture to read');
-  const ocrPages = el('input', { id: 'bible-ocr-pages', type: 'text', size: 8, maxLength: 12, placeholder: 'e.g. 1-5' });
-  const ocrLang = el('select', { id: 'bible-ocr-lang' }, el('option', { value: 'eng', textContent: 'English (default)' }), el('option', { value: 'chi_sim', textContent: '简体中文 Simplified Chinese' })); ocrLang.setAttribute('aria-label', 'Language of the text in the picture');
-  const ocrRun = btn('bible-ocr-run', 'Read text from picture (OCR)'); ocrRun.disabled = true;
+  const refFile = el('input', { tip: 'Attach a picture or document to refer to.', id: 'bible-ref-file', type: 'file', accept: REF_ACCEPT }); refFile.setAttribute('aria-label', 'Attach a reference file');
+  const ocrFile = el('input', { tip: 'Choose a scanned page or photo of text.', id: 'bible-ocr-file', type: 'file', accept: OCR_ACCEPT }); ocrFile.setAttribute('aria-label', 'Choose a scanned PDF or a picture to read');
+  const ocrPages = el('input', { tip: 'Type which pages of the document to read.', id: 'bible-ocr-pages', type: 'text', size: 8, maxLength: 12, placeholder: 'e.g. 1-5' });
+  const ocrLang = el('select', { tip: 'Choose the language written in the picture.', id: 'bible-ocr-lang' }, el('option', { value: 'eng', textContent: 'English (default)' }), el('option', { value: 'chi_sim', textContent: '简体中文 Simplified Chinese' })); ocrLang.setAttribute('aria-label', 'Language of the text in the picture');
+  const ocrRun = btn('bible-ocr-run', 'Read text from picture (OCR)', 'Turns the words in the picture into typed text.'); ocrRun.disabled = true;
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Bible: characters, locations, style' }),
     el('p', { className: 'note', textContent: 'Notes for the whole project, saved in the world file with Save Bible (one Undo step). Pasted text is read in this page only and is not sent anywhere.' }),
     el('h3', { textContent: 'Characters' }), chars, addChar, el('h3', { textContent: 'Locations' }), locs, addLoc,
@@ -45,10 +45,10 @@ export function mountBiblePanel({ app, say }) {
   function drawRefs() {
     refs.replaceChildren(...refList().map((r) => {
       const size = r.kind === 'text' ? `${r.text.length} characters` : `${Math.round(r.data.length * 3 / 4 / 1000)} KB ${r.mime.replace('image/', '').toUpperCase()}`;
-      const del = btn(`bible-${r.id}-remove`, 'Remove'); del.setAttribute('aria-label', `Remove reference ${r.name}`);
+      const del = btn(`bible-${r.id}-remove`, 'Remove', `Takes the file ${r.name} out of the notes.`); del.setAttribute('aria-label', `Remove reference ${r.name}`);
       del.addEventListener('click', () => { draft.references = refList().filter((x) => x !== r); if (!draft.references.length) delete draft.references; dirty = true; drawRefs(); drawState(); tell(true, `Removed ${r.name}. Not saved yet.`); });
       const body = r.kind === 'text'
-        ? el('details', {}, el('summary', { textContent: 'Show text' }), el('pre', { className: 'note', textContent: r.text.slice(0, 2000) + (r.text.length > 2000 ? '\n(first 2000 characters shown)' : '') }))
+        ? el('details', {}, el('summary', { tip: 'Opens the words read from this file.', textContent: 'Show text' }), el('pre', { className: 'note', textContent: r.text.slice(0, 2000) + (r.text.length > 2000 ? '\n(first 2000 characters shown)' : '') }))
         : el('img', { src: `data:${r.mime};base64,${r.data}`, alt: r.name, className: 'refthumb' });
       return el('div', { id: `bible-ref-${r.id}`, className: 'bar' }, el('strong', { textContent: r.name }), el('span', { className: 'note', textContent: `${r.kind}, ${size}` }), body, del);
     }));
@@ -92,7 +92,7 @@ export function mountBiblePanel({ app, say }) {
   });
   const touched = () => { dirty = true; drawState(); };
   const field = (id, label, value, max, set, size = 24) => {
-    const i = el('input', { id, type: 'text', size, maxLength: max, value: value ?? '' }); i.setAttribute('aria-label', label);
+    const i = el('input', { tip: `Type the ${label.toLowerCase()} for this entry.`, id, type: 'text', size, maxLength: max, value: value ?? '' }); i.setAttribute('aria-label', label);
     i.addEventListener('input', () => { set(i.value); touched(); });
     return el('label', { textContent: `${label} ` }, i);
   };
@@ -104,18 +104,18 @@ export function mountBiblePanel({ app, say }) {
   function drawRows() {
     const links = linkChoices();
     chars.replaceChildren(...draft.characters.map((c) => {
-      const del = btn(`bible-${c.id}-remove`, 'Remove'); del.addEventListener('click', () => { draft.characters = draft.characters.filter((x) => x !== c); dirty = true; drawRows(); drawState(); });
+      const del = btn(`bible-${c.id}-remove`, 'Remove', 'Takes this person out of the story notes.'); del.addEventListener('click', () => { draft.characters = draft.characters.filter((x) => x !== c); dirty = true; drawRows(); drawState(); });
       return el('div', { id: `bible-char-${c.id}`, className: 'bar' },
         field(`bible-${c.id}-name`, 'Name', c.name, MAX_NAME, (v) => { c.name = v; }),
         field(`bible-${c.id}-description`, 'Short description', c.description, MAX_TEXT, (v) => { c.description = v; }, 36),
         field(`bible-${c.id}-look`, 'Look', c.look, MAX_TEXT, (v) => { c.look = v; }, 30), del);
     }));
     locs.replaceChildren(...draft.locations.map((l) => {
-      const sel = el('select', { id: `bible-${l.id}-link` }); sel.setAttribute('aria-label', 'Linked object or camera');
+      const sel = el('select', { tip: 'Choose the object or camera this place means.', id: `bible-${l.id}-link` }); sel.setAttribute('aria-label', 'Linked object or camera');
       const opts = [['', 'No link'], ...links]; if (l.link && !opts.some(([v]) => v === l.link)) opts.push([l.link, `${l.link} (not in this world)`]);
       for (const [v, t] of opts) sel.append(el('option', { value: v, textContent: t }));
       sel.value = l.link ?? ''; sel.addEventListener('change', () => { if (sel.value) l.link = sel.value; else delete l.link; touched(); });
-      const del = btn(`bible-${l.id}-remove`, 'Remove'); del.addEventListener('click', () => { draft.locations = draft.locations.filter((x) => x !== l); dirty = true; drawRows(); drawState(); });
+      const del = btn(`bible-${l.id}-remove`, 'Remove', 'Takes this place out of the story notes.'); del.addEventListener('click', () => { draft.locations = draft.locations.filter((x) => x !== l); dirty = true; drawRows(); drawState(); });
       return el('div', { id: `bible-loc-${l.id}`, className: 'bar' },
         field(`bible-${l.id}-name`, 'Name', l.name, MAX_NAME, (v) => { l.name = v; }),
         field(`bible-${l.id}-note`, 'Note', l.note, MAX_TEXT, (v) => { l.note = v; }, 36), el('label', { textContent: 'Link ' }, sel), del);

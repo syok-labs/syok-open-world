@@ -37,7 +37,7 @@ const ICONS = {
   send: 'M4 12h14M13 6l6 6-6 6', clock: circle(12, 12, 8) + 'M12 8v4l3 2', dots: circle(5, 12, 1) + circle(12, 12, 1) + circle(19, 12, 1),
 };
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k !== null && k !== undefined)); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids.filter((k) => k !== null && k !== undefined)); return n; };
 // The SVG namespace is taken from an element the parser makes, so no address is written in this file.
 const SVG_NS = (() => { const t = document.createElement('template'); t.innerHTML = '<svg></svg>'; return t.content.firstChild.namespaceURI; })();
 const svg = (tag, attrs = {}) => { const n = document.createElementNS(SVG_NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
@@ -47,21 +47,21 @@ function icon(name, size = 18) {
   return s;
 }
 // A square icon button with a spoken name.
-function iconButton(id, iconName, label, extra = {}) {
-  const b = el('button', { id, type: 'button', className: 'lb-fb', title: label, ...extra }, icon(iconName));
+function iconButton(id, iconName, label, tip, extra = {}) {
+  const b = el('button', { id, tip, type: 'button', className: 'lb-fb', title: label, ...extra }, icon(iconName));
   b.setAttribute('aria-label', label);
   return b;
 }
-const row = (id, iconName, label, extra = {}) => el('button', { id, type: 'button', className: 'lb-mi', ...extra }, icon(iconName, 17), el('span', { className: 'lb-mi-text', textContent: label }));
+const row = (id, iconName, label, tip, extra = {}) => el('button', { id, tip, type: 'button', className: 'lb-mi', ...extra }, icon(iconName, 17), el('span', { className: 'lb-mi-text', textContent: label }));
 const float = (cls, ...kids) => el('div', { className: `lb-fl ${cls}` }, ...kids);
-const toggle = (id, label, checked, onChange) => {
-  const input = el('input', { id, type: 'checkbox', role: 'switch', className: 'lb-switch', checked });
+const toggle = (id, label, tip, checked, onChange) => {
+  const input = el('input', { id, tip, type: 'checkbox', role: 'switch', className: 'lb-switch', checked });
   input.addEventListener('change', () => onChange(input.checked));
   return el('label', { className: 'lb-tgr' }, el('span', { textContent: label }), input);
 };
 function download(data, type, filename) {
   const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
-  const a = el('a', { href: url, download: filename });
+  const a = el('a', { tip: 'Saves the file to your computer.', href: url, download: filename });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
@@ -80,7 +80,7 @@ export async function mountPage({ root, frame }) {
   // ================= DOM =================
   const canvasBox = el('div', { id: 'lb-canvas', className: 'lb-canvas' });
   root.append(canvasBox);
-  const stage = el('div', { id: 'lb-stage', className: 'lb-stage', role: 'img', tabIndex: 0 });
+  const stage = el('div', { tip: 'The plan view. Click an object to select it.', id: 'lb-stage', className: 'lb-stage', role: 'img', tabIndex: 0 });
   stage.setAttribute('aria-label', 'Plan of the world seen from above. Drag to move around, scroll to zoom, click an object to select it, drag the selected object to move it.');
   const overlay = svg('svg', { id: 'lb-gizmo', class: 'lb-gizmo', 'aria-hidden': 'true' });
   const picFrame = el('div', { id: 'lb-picframe', className: 'lb-picframe', hidden: true });
@@ -92,106 +92,106 @@ export async function mountPage({ root, frame }) {
   };
 
   // ---- top left ----
-  const menuBtn = iconButton('lb-menu', 'menu', 'Scene menu');
+  const menuBtn = iconButton('lb-menu', 'menu', 'Scene menu', 'Opens saving, sending and other scene actions.');
   menuBtn.setAttribute('aria-haspopup', 'true'); menuBtn.setAttribute('aria-expanded', 'false');
-  const undoBtn = iconButton('lb-undo', 'undo', 'Undo');
+  const undoBtn = iconButton('lb-undo', 'undo', 'Undo', 'Takes back your last change.');
   const topLeft = el('div', { className: 'lb-topleft' }, float('', menuBtn), float('', undoBtn));
 
   // ---- view menu (under the top-left buttons) ----
-  const viewButtons = [row('lb-view-viewport', 'viewport', 'Viewport settings'), row('lb-view-nav', 'nav', 'Navigation'), row('lb-view-gizmo', 'gizmo', 'Gizmo and snapping')];
+  const viewButtons = [row('lb-view-viewport', 'viewport', 'Viewport settings', 'Choose what the view shows, like the grid.'), row('lb-view-nav', 'nav', 'Navigation', 'Choose how you look and move around.'), row('lb-view-gizmo', 'gizmo', 'Gizmo and snapping', 'Choose drag handles and lining up to grid.')];
   for (const b of viewButtons) { b.title = b.textContent; b.setAttribute('aria-label', b.textContent); b.setAttribute('aria-expanded', 'false'); }
   const viewMenu = float('lb-viewmenu', ...viewButtons);
   viewMenu.id = 'lb-viewmenu'; viewMenu.dataset.wide = 'true';
-  const gridToggle = toggle('lb-grid', 'Show grid', prefs.grid, (v) => { prefs.grid = v; savePrefs(); invalidate(); });
-  const snapSelect = el('select', { id: 'lb-snapsize' }, ...L.SNAP_SIZES.map((s) => el('option', { value: String(s), textContent: `${s} m`, selected: s === prefs.snapSize })));
+  const gridToggle = toggle('lb-grid', 'Show grid', 'Shows or hides the squares on the ground.', prefs.grid, (v) => { prefs.grid = v; savePrefs(); invalidate(); });
+  const snapSelect = el('select', { tip: 'Choose how big each grid step is.', id: 'lb-snapsize' }, ...L.SNAP_SIZES.map((s) => el('option', { value: String(s), textContent: `${s} m`, selected: s === prefs.snapSize })));
   snapSelect.addEventListener('change', () => { prefs.snapSize = Number(snapSelect.value); savePrefs(); invalidate(); });
   const panelViewport = float('lb-sub', el('h3', { textContent: 'Viewport settings' }), gridToggle, el('label', { className: 'lb-tgr' }, el('span', { textContent: 'Snap size' }), snapSelect));
-  const navPlan = el('button', { id: 'lb-nav-plan', type: 'button', textContent: 'Plan (from above)' }), navTilt = el('button', { id: 'lb-nav-tilt', type: 'button', textContent: 'Tilted 3D view' });
+  const navPlan = el('button', { tip: 'Looks straight down at the scene.', id: 'lb-nav-plan', type: 'button', textContent: 'Plan (from above)' }), navTilt = el('button', { tip: 'Looks at the scene from an angle.', id: 'lb-nav-tilt', type: 'button', textContent: 'Tilted 3D view' });
   const navNote = el('p', { className: 'lb-note' });
-  const zoomIn = el('button', { id: 'lb-zoom-in', type: 'button', className: 'lb-btn quiet', textContent: 'Zoom in' }), zoomOut = el('button', { id: 'lb-zoom-out', type: 'button', className: 'lb-btn quiet', textContent: 'Zoom out' });
+  const zoomIn = el('button', { tip: 'Brings the view closer.', id: 'lb-zoom-in', type: 'button', className: 'lb-btn quiet', textContent: 'Zoom in' }), zoomOut = el('button', { tip: 'Shows more of the scene at once.', id: 'lb-zoom-out', type: 'button', className: 'lb-btn quiet', textContent: 'Zoom out' });
   const panelNav = float('lb-sub', el('h3', { textContent: 'Navigation' }), el('div', { className: 'lb-seg' }, navPlan, navTilt), el('div', { className: 'lb-bar' }, zoomIn, zoomOut), navNote);
-  const gizmoToggle = toggle('lb-gizmo-on', 'Move gizmo on the selected object', prefs.gizmo, (v) => { prefs.gizmo = v; savePrefs(); invalidate(); });
-  const snapToggle = toggle('lb-snap', 'Snap to grid', prefs.snap, (v) => { prefs.snap = v; savePrefs(); });
+  const gizmoToggle = toggle('lb-gizmo-on', 'Move gizmo on the selected object', 'Shows drag handles on the object you pick.', prefs.gizmo, (v) => { prefs.gizmo = v; savePrefs(); invalidate(); });
+  const snapToggle = toggle('lb-snap', 'Snap to grid', 'Makes moved objects line up with the squares.', prefs.snap, (v) => { prefs.snap = v; savePrefs(); });
   const panelGizmo = float('lb-sub', el('h3', { textContent: 'Gizmo and snapping' }), gizmoToggle, snapToggle, el('p', { className: 'lb-note', textContent: 'Drag the selected object or an arrow to move it. Each move is one Undo step. Arrow keys move by 1 m.' }));
   panelViewport.id = 'lb-panel-viewport'; panelNav.id = 'lb-panel-nav'; panelGizmo.id = 'lb-panel-gizmo';
 
   // ---- top centre ----
-  const fitBtn = iconButton('lb-fit', 'fit', 'Fit the view to the selection, or to everything');
-  const step = (id, iconName, name, n) => el('button', { id, type: 'button', className: 'lb-step' }, icon(iconName, 16), el('span', { className: 'lb-step-name', textContent: name }), el('i', { textContent: String(n) }));
-  const stepLayout = step('lb-step-layout', 'layout', 'Layout', 1), stepPicture = step('lb-step-picture', 'camera', 'Picture', 2), stepVideo = step('lb-step-video', 'video', 'Video', 3);
+  const fitBtn = iconButton('lb-fit', 'fit', 'Fit the view to the selection, or to everything', 'Zooms so your selection or scene fits.');
+  const step = (id, iconName, name, n, tip) => el('button', { id, tip, type: 'button', className: 'lb-step' }, icon(iconName, 16), el('span', { className: 'lb-step-name', textContent: name }), el('i', { textContent: String(n) }));
+  const stepLayout = step('lb-step-layout', 'layout', 'Layout', 1, 'Arrange where everything stands.'), stepPicture = step('lb-step-picture', 'camera', 'Picture', 2, 'Take a picture of your layout.'), stepVideo = step('lb-step-video', 'video', 'Video', 3, 'Go on to make a video.');
   stepLayout.setAttribute('aria-label', 'Layout: edit the objects'); stepPicture.setAttribute('aria-label', 'Picture: frame a still'); stepVideo.setAttribute('aria-label', 'Video: open the Shoot step in Scene Builder');
-  const resetBtn = iconButton('lb-reset', 'reset', 'Reset the view');
+  const resetBtn = iconButton('lb-reset', 'reset', 'Reset the view', 'Puts the view back to how it started.');
   const pill = float('lb-pill', fitBtn, stepLayout, stepPicture, stepVideo, resetBtn);
-  const picPng = el('button', { id: 'lb-pic-png', type: 'button', className: 'lb-btn quiet', textContent: 'Download PNG' });
-  const picSend = el('button', { id: 'lb-pic-send', type: 'button', className: 'lb-btn', textContent: 'Send to Picture Maker' });
+  const picPng = el('button', { tip: 'Saves this view as a picture file.', id: 'lb-pic-png', type: 'button', className: 'lb-btn quiet', textContent: 'Download PNG' });
+  const picSend = el('button', { tip: 'Takes this view over to make a picture.', id: 'lb-pic-send', type: 'button', className: 'lb-btn', textContent: 'Send to Picture Maker' });
   const picBar = float('lb-picbar', el('span', { textContent: 'Frame your still, then:' }), picPng, picSend);
   picBar.hidden = true;
 
   // ---- top right ----
-  const searchBtn = iconButton('lb-search', 'search', 'Find an object');
+  const searchBtn = iconButton('lb-search', 'search', 'Find an object', 'Searches the scene by name or kind.');
   searchBtn.setAttribute('aria-expanded', 'false');
-  const fullBtn = iconButton('lb-full', 'expand', 'Full screen');
-  if (!document.fullscreenEnabled) { fullBtn.disabled = true; fullBtn.title = 'This browser does not allow full screen here'; }
+  const fullBtn = iconButton('lb-full', 'expand', 'Full screen', 'Fills the whole screen with this view.');
+  if (!document.fullscreenEnabled) { fullBtn.disabled = true; fullBtn.title = 'This browser does not allow full screen here'; fullBtn.dataset.tip = 'This browser does not allow full screen here.'; }
   const topRight = el('div', { className: 'lb-topright' }, float('', searchBtn, fullBtn));
-  const searchInput = el('input', { id: 'lb-search-input', type: 'search', placeholder: 'Find by name or kind', autocomplete: 'off' }); searchInput.setAttribute('aria-label', 'Find an object by name or kind');
+  const searchInput = el('input', { tip: 'Type the name of the object you want.', id: 'lb-search-input', type: 'search', placeholder: 'Find by name or kind', autocomplete: 'off' }); searchInput.setAttribute('aria-label', 'Find an object by name or kind');
   const searchList = el('ul', { id: 'lb-search-list', className: 'lb-list' });
   const searchPanel = float('lb-searchpanel', searchInput, searchList);
 
   // ---- left middle ----
-  const outlineBtn = iconButton('lb-outline-btn', 'sideL', 'Outline of objects');
-  const chatBtn = iconButton('lb-agent-btn', 'agent', 'Built-in agent');
+  const outlineBtn = iconButton('lb-outline-btn', 'sideL', 'Outline of objects', 'Lists everything in your scene.');
+  const chatBtn = iconButton('lb-agent-btn', 'agent', 'Built-in agent', 'Opens a box to type changes in words.');
   for (const b of [outlineBtn, chatBtn]) b.setAttribute('aria-expanded', 'false');
   const leftPair = float('lb-leftpair', outlineBtn, chatBtn);
-  const coachOk = el('button', { id: 'lb-coach-ok', type: 'button', className: 'lb-gotit', textContent: 'Got it' });
-  const coachX = iconButton('lb-coach-x', 'x', 'Close this tip');
+  const coachOk = el('button', { tip: 'Hides this starting advice.', id: 'lb-coach-ok', type: 'button', className: 'lb-gotit', textContent: 'Got it' });
+  const coachX = iconButton('lb-coach-x', 'x', 'Close this tip', 'Hides this starting advice.');
   const coach = float('lb-coach', el('span', { textContent: 'Talk to the built-in agent here.' }), coachOk, coachX);
   coach.id = 'lb-coach'; coach.hidden = coachSeen;
   const outlineList = el('div', { id: 'lb-outline-list' });
-  const closer = (label, fn) => { const b = iconButton('', 'x', label); b.removeAttribute('id'); b.classList.add('lb-close'); b.addEventListener('click', fn); return b; };
-  const outlinePanel = float('lb-side lb-outline', el('div', { className: 'lb-head' }, el('h3', { textContent: 'Outline' }), closer('Close outline', () => show(null, 'left'))), outlineList);
+  const closer = (label, tip, fn) => { const b = iconButton('', 'x', label, tip); b.removeAttribute('id'); b.classList.add('lb-close'); b.addEventListener('click', fn); return b; };
+  const outlinePanel = float('lb-side lb-outline', el('div', { className: 'lb-head' }, el('h3', { textContent: 'Outline' }), closer('Close outline', 'Hides the list of objects.', () => show(null, 'left'))), outlineList);
   outlinePanel.id = 'lb-outline';
 
   const chatLog = el('div', { id: 'lb-chat-log', className: 'lb-chat-log' });
   const chatStatus = el('p', { id: 'lb-chat-status', className: 'lb-note', role: 'status' }); chatStatus.setAttribute('aria-live', 'polite');
-  const chatInput = el('input', { id: 'lb-chat-input', type: 'text', maxLength: 500, placeholder: 'For example: add a lighthouse on the left', autocomplete: 'off' }); chatInput.setAttribute('aria-label', 'Say what to change');
-  const chatSend = el('button', { id: 'lb-chat-send', type: 'submit', className: 'lb-btn', textContent: 'Send' });
+  const chatInput = el('input', { tip: 'Type what you want changed in your scene.', id: 'lb-chat-input', type: 'text', maxLength: 500, placeholder: 'For example: add a lighthouse on the left', autocomplete: 'off' }); chatInput.setAttribute('aria-label', 'Say what to change');
+  const chatSend = el('button', { tip: 'Makes the change you typed.', id: 'lb-chat-send', type: 'submit', className: 'lb-btn', textContent: 'Send' });
   const chatQuestion = el('div', { id: 'lb-chat-question', className: 'lb-question', hidden: true });
   const chatForm = el('form', { id: 'lb-chat-form', className: 'lb-bar' }, chatInput, chatSend);
-  const chatPanel = float('lb-side lb-chat', el('div', { className: 'lb-head' }, el('h3', { textContent: 'Built-in agent' }), closer('Close the agent panel', () => show(null, 'left'))),
+  const chatPanel = float('lb-side lb-chat', el('div', { className: 'lb-head' }, el('h3', { textContent: 'Built-in agent' }), closer('Close the agent panel', 'Hides the typing box.', () => show(null, 'left'))),
     el('p', { className: 'lb-note', textContent: 'Say what to change. It works like the prompt box in Scene Builder: it needs a signed-in Syok account, and Undo reverses it.' }),
     chatLog, chatQuestion, chatStatus, chatForm);
   chatPanel.id = 'lb-chat';
 
   // ---- right middle ----
-  const inspectorBtn = iconButton('lb-inspector-btn', 'sideR', 'Inspector');
-  const layersBtn = iconButton('lb-layers-btn', 'layers', 'Layers');
+  const inspectorBtn = iconButton('lb-inspector-btn', 'sideR', 'Inspector', 'Shows size and position of the selected object.');
+  const layersBtn = iconButton('lb-layers-btn', 'layers', 'Layers', 'Choose which kinds of things are shown.');
   for (const b of [inspectorBtn, layersBtn]) b.setAttribute('aria-expanded', 'false');
   const rightPair = float('lb-rightpair', inspectorBtn, layersBtn);
   const inspectorBody = el('div', { id: 'lb-inspector-body' });
-  const inspectorPanel = float('lb-side lb-inspector', el('div', { className: 'lb-head' }, el('h3', { textContent: 'Inspector' }), closer('Close inspector', () => show(null, 'right'))), inspectorBody);
+  const inspectorPanel = float('lb-side lb-inspector', el('div', { className: 'lb-head' }, el('h3', { textContent: 'Inspector' }), closer('Close inspector', 'Hides the details of the selected object.', () => show(null, 'right'))), inspectorBody);
   inspectorPanel.id = 'lb-inspector';
   const visible = { captured: true, terrain: true, items: true };
-  const layerCaptured = toggle('lb-layer-captured', 'Captured place', true, (v) => { visible.captured = v; applyVisibility(); });
-  const layerTerrain = toggle('lb-layer-terrain', 'Terrain', true, (v) => { visible.terrain = v; rebuild(); });
-  const layerItems = toggle('lb-layer-items', 'Objects', true, (v) => { visible.items = v; rebuild(); });
+  const layerCaptured = toggle('lb-layer-captured', 'Captured place', 'Shows or hides the scanned real place.', true, (v) => { visible.captured = v; applyVisibility(); });
+  const layerTerrain = toggle('lb-layer-terrain', 'Terrain', 'Shows or hides the ground.', true, (v) => { visible.terrain = v; rebuild(); });
+  const layerItems = toggle('lb-layer-items', 'Objects', 'Shows or hides the placed things.', true, (v) => { visible.items = v; rebuild(); });
   const layerNote = el('p', { id: 'lb-layer-note', className: 'lb-note' });
-  const layersPanel = float('lb-side lb-layers', el('div', { className: 'lb-head' }, el('h3', { textContent: 'Layers' }), closer('Close layers', () => show(null, 'right'))),
+  const layersPanel = float('lb-side lb-layers', el('div', { className: 'lb-head' }, el('h3', { textContent: 'Layers' }), closer('Close layers', 'Hides the layer list.', () => show(null, 'right'))),
     layerCaptured, layerTerrain, layerItems, layerNote);
   layersPanel.id = 'lb-layers';
 
   // ---- view mode (bottom left) ----
-  const modeRow = (mode, iconName, label) => { const b = row(`lb-mode-${mode}`, iconName, label); b.dataset.mode = mode; b.title = label; b.setAttribute('aria-label', label); return b; };
-  const modeButtons = [modeRow('blueprint', 'blueprint', 'Blueprint'), modeRow('geometry', 'mesh', 'Geometry'), modeRow('splat', 'lens', 'Splat')];
-  const bpMore = el('button', { id: 'lb-blueprint-more', type: 'button', className: 'lb-chevron', title: 'Blueprint settings' }, icon('chev', 15));
+  const modeRow = (mode, iconName, label, tip) => { const b = row(`lb-mode-${mode}`, iconName, label, tip); b.dataset.mode = mode; b.title = label; b.setAttribute('aria-label', label); return b; };
+  const modeButtons = [modeRow('blueprint', 'blueprint', 'Blueprint', 'Draws the scene as a flat line plan.'), modeRow('geometry', 'mesh', 'Geometry', 'Shows the solid shapes of everything.'), modeRow('splat', 'lens', 'Splat', 'Shows the scanned real place as photographed.')];
+  const bpMore = el('button', { tip: 'Opens the look settings for the line plan.', id: 'lb-blueprint-more', type: 'button', className: 'lb-chevron', title: 'Blueprint settings' }, icon('chev', 15));
   bpMore.setAttribute('aria-label', 'Blueprint settings'); bpMore.setAttribute('aria-expanded', 'false');
   const modeCard = float('lb-modecard', el('h6', { textContent: 'View mode' }), el('div', { className: 'lb-moderow' }, modeButtons[0], bpMore), modeButtons[1], modeButtons[2]);
   modeCard.id = 'lb-modecard'; modeCard.dataset.open = 'false';
 
   // ---- blueprint panel ----
   const bpControls = new Map();
-  const slider = (key, label, unit) => {
+  const slider = (key, label, unit, tip) => {
     const [min, max] = L.BLUEPRINT_RANGES[key];
-    const input = el('input', { id: `lb-bp-${key}`, type: 'range', min, max, step: 1, value: prefs.blueprint[key] });
+    const input = el('input', { tip, id: `lb-bp-${key}`, type: 'range', min, max, step: 1, value: prefs.blueprint[key] });
     input.setAttribute('aria-label', label);
     const out = el('output', { textContent: `${prefs.blueprint[key]}${unit}` });
     const box = el('div', { className: 'lb-sl' }, el('span', { textContent: label }), out, input);
@@ -200,38 +200,38 @@ export async function mountPage({ root, frame }) {
     paint(); bpControls.set(key, input);
     return box;
   };
-  const bpToggle = (key, label) => toggle(`lb-bp-${key}`, label, prefs.blueprint[key], (v) => { prefs.blueprint[key] = v; savePrefs(); rebuild(); });
+  const bpToggle = (key, label, tip) => toggle(`lb-bp-${key}`, label, tip, prefs.blueprint[key], (v) => { prefs.blueprint[key] = v; savePrefs(); rebuild(); });
   const blueprintPanel = float('lb-blueprint', el('h3', { textContent: 'Blueprint' }), el('p', { className: 'lb-note', textContent: 'Look down on the scene as a plan drawn in lines.' }),
-    slider('gridOpacity', 'Grid opacity', '%'), slider('contourLines', 'Terrain contour lines', '%'), slider('lineOpacity', 'Line opacity', '%'), slider('hiddenLines', 'Hidden lines', '%'),
-    bpToggle('extendLines', 'Extend lines'), bpToggle('outlineOnly', 'Extend outline only'), slider('extendDistance', 'Extend distance', 'px'), slider('extendByLength', 'Extend by edge length', '%'), bpToggle('colours', 'Blueprint colours'));
+    slider('gridOpacity', 'Grid opacity', '%', 'Slide to make the grid lines stronger or fainter.'), slider('contourLines', 'Terrain contour lines', '%', 'Slide to show the lines of hills more.'), slider('lineOpacity', 'Line opacity', '%', 'Slide to make object outlines stronger or fainter.'), slider('hiddenLines', 'Hidden lines', '%', 'Slide to show edges hidden behind other things.'),
+    bpToggle('extendLines', 'Extend lines', 'Draws the lines a little past corners.'), bpToggle('outlineOnly', 'Extend outline only', 'Lengthens only the outer edges.'), slider('extendDistance', 'Extend distance', 'px', 'Slide to set how far lines run past.'), slider('extendByLength', 'Extend by edge length', '%', 'Slide so longer edges run further past.'), bpToggle('colours', 'Blueprint colours', 'Draws the plan in blue paper colours.'));
   blueprintPanel.id = 'lb-blueprint';
 
   // ---- bottom centre and right ----
-  const addBtn = el('button', { id: 'lb-add', type: 'button', className: 'lb-add' }, icon('plus', 17), el('span', { textContent: 'Add' }));
+  const addBtn = el('button', { tip: 'Puts a new object into the scene.', id: 'lb-add', type: 'button', className: 'lb-add' }, icon('plus', 17), el('span', { textContent: 'Add' }));
   addBtn.setAttribute('aria-haspopup', 'true'); addBtn.setAttribute('aria-expanded', 'false');
-  const addFilter = el('input', { id: 'lb-add-filter', type: 'search', placeholder: 'Find a kind: house, wall, stairs', autocomplete: 'off' }); addFilter.setAttribute('aria-label', 'Find a kind of object to add');
+  const addFilter = el('input', { tip: 'Type to shorten the list of kinds.', id: 'lb-add-filter', type: 'search', placeholder: 'Find a kind: house, wall, stairs', autocomplete: 'off' }); addFilter.setAttribute('aria-label', 'Find a kind of object to add');
   const addList = el('div', { id: 'lb-add-list', className: 'lb-addlist' });
   const addMenu = float('lb-addmenu', addFilter, addList);
   addMenu.id = 'lb-addmenu';
-  const pipBtn = iconButton('lb-pip', 'pip', 'Show a small 3D preview');
+  const pipBtn = iconButton('lb-pip', 'pip', 'Show a small 3D preview', 'Opens a little window with the scene in 3D.');
   pipBtn.setAttribute('aria-pressed', String(prefs.pip));
   const pipBox = el('div', { id: 'lb-pipbox', className: 'lb-pipbox', hidden: true }, el('span', { textContent: '3D preview' }));
   const pipWrap = float('lb-pipwrap', pipBtn);
   const empty = el('p', { id: 'lb-empty', className: 'lb-empty', textContent: 'This scene is empty. Press Add, or open the scene menu to import a layout file.', hidden: true });
 
   // ---- scene menu ----
-  const fileInput = el('input', { id: 'lb-import-file', type: 'file', accept: '.json,application/json', hidden: true }); fileInput.setAttribute('aria-label', 'Layout file to import');
-  const mHome = row('lb-m-home', 'home', 'Layout Builder home'), mNew = row('lb-m-new', 'plus', 'New scene'), mBrowse = row('lb-m-browse', 'library', 'Browse all sessions'), mImport = row('lb-m-import', 'up', 'Import a layout file'), mSettings = row('lb-m-settings', 'gear', 'Settings');
+  const fileInput = el('input', { tip: 'Choose a layout file you saved before.', id: 'lb-import-file', type: 'file', accept: '.json,application/json', hidden: true }); fileInput.setAttribute('aria-label', 'Layout file to import');
+  const mHome = row('lb-m-home', 'home', 'Layout Builder home', 'Goes back to the start of this page.'), mNew = row('lb-m-new', 'plus', 'New scene', 'Starts an empty layout.'), mBrowse = row('lb-m-browse', 'library', 'Browse all sessions', 'Shows the layouts you worked on before.'), mImport = row('lb-m-import', 'up', 'Import a layout file', 'Opens a layout saved on your computer.'), mSettings = row('lb-m-settings', 'gear', 'Settings', 'Opens the settings page.');
   const sceneName = el('b', { id: 'lb-scene-name' }), sceneAge = el('small', { id: 'lb-scene-age' });
   const withChevron = (b) => { b.append(el('span', { className: 'lb-r' }, icon('chev', 15))); b.setAttribute('aria-expanded', 'false'); return b; };
-  const mSend = withChevron(row('lb-m-send', 'send', 'Send to'));
-  const sendScene = row('lb-send-scene', 'video', 'Scene Builder'), sendLight = row('lb-send-lighting', 'gear', 'Lighting'), sendPicture = row('lb-send-picture', 'camera', 'Picture Maker');
+  const mSend = withChevron(row('lb-m-send', 'send', 'Send to', 'Lists the tools that can use this layout.'));
+  const sendScene = row('lb-send-scene', 'video', 'Scene Builder', 'Opens this layout to build and film it.'), sendLight = row('lb-send-lighting', 'gear', 'Lighting', 'Opens this layout to set the lights.'), sendPicture = row('lb-send-picture', 'camera', 'Picture Maker', 'Makes a picture from this layout view.');
   const sendSub = el('div', { id: 'lb-sendsub', className: 'lb-subrows', hidden: true }, sendScene, sendLight, sendPicture);
-  const mGlb = row('lb-m-glb', 'mesh', 'Download GLB'), mExport = row('lb-m-export', 'down', 'Export layout file');
-  const mReplay = row('lb-m-replay', 'clock', 'View replay', { disabled: true });
+  const mGlb = row('lb-m-glb', 'mesh', 'Download GLB', 'Saves the scene as a 3D model file.'), mExport = row('lb-m-export', 'down', 'Export layout file', 'Saves this layout to your computer.');
+  const mReplay = row('lb-m-replay', 'clock', 'View replay', 'Replaying is not built yet.', { disabled: true });
   mReplay.append(el('small', { textContent: 'Not built yet' })); mReplay.title = 'Not built yet';
-  const mManage = withChevron(row('lb-m-manage', 'dots', 'Manage this scene'));
-  const mRename = row('lb-m-rename', 'layout', 'Rename'), mDuplicate = row('lb-m-duplicate', 'pip', 'Duplicate as a new scene'), mDelete = row('lb-m-delete', 'x', 'Delete this scene');
+  const mManage = withChevron(row('lb-m-manage', 'dots', 'Manage this scene', 'Opens rename, copy and delete.'));
+  const mRename = row('lb-m-rename', 'layout', 'Rename', 'Gives this layout a new name.'), mDuplicate = row('lb-m-duplicate', 'pip', 'Duplicate as a new scene', 'Makes a second copy of this layout.'), mDelete = row('lb-m-delete', 'x', 'Delete this scene', 'Removes this layout after asking you first.');
   const manageSub = el('div', { id: 'lb-managesub', className: 'lb-subrows', hidden: true }, mRename, mDuplicate, mDelete);
   const recentList = el('div', { id: 'lb-recent' });
   const sceneMenu = float('lb-scenemenu', mHome, mNew, mBrowse, mImport, mSettings, el('h6', { textContent: 'Current scene' }),
@@ -241,8 +241,8 @@ export async function mountPage({ root, frame }) {
 
   // ---- confirm / rename box ----
   const askText = el('p', { id: 'lb-ask-text' });
-  const askInput = el('input', { id: 'lb-ask-input', type: 'text', maxLength: 60 }); askInput.setAttribute('aria-label', 'Scene name');
-  const askYes = el('button', { id: 'lb-ask-yes', type: 'button', className: 'lb-btn' }), askNo = el('button', { id: 'lb-ask-no', type: 'button', className: 'lb-btn quiet', textContent: 'Cancel' });
+  const askInput = el('input', { tip: 'Type the new name for this layout.', id: 'lb-ask-input', type: 'text', maxLength: 60 }); askInput.setAttribute('aria-label', 'Scene name');
+  const askYes = el('button', { tip: 'Goes ahead with this action.', id: 'lb-ask-yes', type: 'button', className: 'lb-btn' }), askNo = el('button', { tip: 'Closes this without changing anything.', id: 'lb-ask-no', type: 'button', className: 'lb-btn quiet', textContent: 'Cancel' });
   const askBox = el('div', { id: 'lb-ask', className: 'lb-ask', role: 'alertdialog', hidden: true }, el('div', { className: 'lb-askcard' }, askText, askInput, el('div', { className: 'lb-bar' }, askYes, askNo)));
   askBox.setAttribute('aria-labelledby', 'lb-ask-text');
   let askDone = null;
@@ -722,7 +722,7 @@ export async function mountPage({ root, frame }) {
     const names = [...Object.keys(KINDS), ...HIDDEN].filter((k) => !q || L.kindLabel(k).toLowerCase().includes(q));
     addList.replaceChildren(...[['Buildings and landscape', names.filter((k) => !HIDDEN.has(k))], ['Furniture, street and event props', names.filter((k) => HIDDEN.has(k) && !isAnimalKind(k))], ['Animals', names.filter((k) => isAnimalKind(k))]]
       .filter(([, list]) => list.length).flatMap(([title, list]) => [el('h6', { textContent: title }), el('div', { className: 'lb-kinds' }, ...list.map((k) => {
-        const b = el('button', { type: 'button', textContent: L.kindLabel(k), title: kindDef(k).description });
+        const b = el('button', { type: 'button', textContent: L.kindLabel(k), title: kindDef(k).description, tip: `Adds ${/^[aeiou]/i.test(L.kindLabel(k)) ? 'an' : 'a'} ${L.kindLabel(k).toLowerCase()} to the scene.` });
         b.dataset.kind = k;
         b.addEventListener('click', () => add(k));
         return b;
@@ -740,7 +740,7 @@ export async function mountPage({ root, frame }) {
   // ---- outline and search ----
   function itemButton(i) {
     const sel = app.selection.get();
-    const b = el('button', { type: 'button', className: 'lb-ol' }, el('span', { textContent: i.name }), el('small', { textContent: L.kindLabel(i.kind) }));
+    const b = el('button', { type: 'button', className: 'lb-ol', tip: `Selects ${i.name} in the scene.` }, el('span', { textContent: i.name }), el('small', { textContent: L.kindLabel(i.kind) }));
     b.dataset.layer = i.layer; b.dataset.id = i.id;
     b.setAttribute('aria-pressed', String(!!sel && sel.layer === i.layer && sel.id === i.id));
     b.addEventListener('click', () => { app.select(i.layer, i.id); centreOn(i); });
@@ -768,7 +768,7 @@ export async function mountPage({ root, frame }) {
 
   // ---- inspector ----
   const numberField = (id, label, value, onChange, extra = {}) => {
-    const input = el('input', { id, type: 'number', step: 'any', value: String(value), ...extra });
+    const input = el('input', { tip: `Set the value of ${label.toLowerCase()}.`, id, type: 'number', step: 'any', value: String(value), ...extra });
     input.addEventListener('change', () => { const v = Number(input.value); if (input.value.trim() !== '' && Number.isFinite(v)) onChange(v); else input.value = String(value); });
     return el('label', { className: 'lb-field' }, el('span', { textContent: label }), input);
   };
@@ -786,7 +786,7 @@ export async function mountPage({ root, frame }) {
     if (def) kids.push(el('h6', { textContent: 'Size' }), el('div', { className: 'lb-fields' }, ...def.params.map((p) => numberField(`lb-insp-p-${p.name}`, p.name.replace(/([A-Z])/g, ' $1').toLowerCase(), i.params?.[p.name] ?? p.default,
       (v) => apply([{ op: 'set_params', layer: i.layer, id: i.id, params: { [p.name]: v } }], `Changed ${i.name}. Undo takes it back.`), { min: p.min, max: p.max }))));
     if (!movable) kids.push(el('p', { className: 'lb-note', textContent: 'A camera follows its keyframes. Move it in Scene Builder, Shoot step.' }));
-    const del = el('button', { id: 'lb-insp-delete', type: 'button', className: 'lb-btn quiet', textContent: 'Delete' });
+    const del = el('button', { tip: 'Removes the selected object.', id: 'lb-insp-delete', type: 'button', className: 'lb-btn quiet', textContent: 'Delete' });
     del.addEventListener('click', () => { const r = app.removeSelected(); tell(r.ok, r.message); });
     kids.push(del);
     inspectorBody.replaceChildren(...kids);
@@ -823,7 +823,7 @@ export async function mountPage({ root, frame }) {
   function drawModes() {
     const reason = splatReason();
     const b = modeButtons[2];
-    b.disabled = !!reason; b.title = reason || 'Splat'; b.setAttribute('aria-label', reason ? `Splat (not available: ${reason.toLowerCase()})` : 'Splat');
+    b.disabled = !!reason; b.title = reason || 'Splat'; b.dataset.tip = reason ? `${reason}.` : 'Shows the scanned real place as photographed.'; b.setAttribute('aria-label', reason ? `Splat (not available: ${reason.toLowerCase()})` : 'Splat');
     b.querySelector('small')?.remove();
     if (reason) b.append(el('small', { textContent: app.captured() ? 'File not loaded' : 'No splat layer' }));
     for (const m of modeButtons) m.setAttribute('aria-pressed', String(m.dataset.mode === prefs.mode));
@@ -917,12 +917,12 @@ export async function mountPage({ root, frame }) {
     sceneName.textContent = app.worldName(); sceneAge.textContent = `Opened ${L.ago(openedAt)}`;
     sendSub.hidden = true; manageSub.hidden = true; mSend.setAttribute('aria-expanded', 'false'); mManage.setAttribute('aria-expanded', 'false');
     const nothing = !L.listLayoutItems(world()).length && !app.terrain();
-    mGlb.disabled = nothing; mGlb.title = nothing ? 'This scene is empty' : '';
-    sendPicture.disabled = nothing; sendPicture.title = nothing ? 'This scene is empty' : '';
+    mGlb.disabled = nothing; mGlb.title = nothing ? 'This scene is empty' : ''; mGlb.dataset.tip = nothing ? 'This scene is empty.' : 'Saves the scene as a 3D model file.';
+    sendPicture.disabled = nothing; sendPicture.title = nothing ? 'This scene is empty' : ''; sendPicture.dataset.tip = nothing ? 'This scene is empty.' : 'Makes a picture from this layout view.';
     const current = saveWorld(world());
     const list = recent.filter((r) => r.text !== current);
     recentList.replaceChildren(...(list.length ? list.map((r) => {
-      const b = el('button', { type: 'button', className: 'lb-mi lb-recent' }, el('span', { textContent: r.name }), el('small', { className: 'lb-r', textContent: L.ago(r.at) }));
+      const b = el('button', { type: 'button', className: 'lb-mi lb-recent', tip: `Opens the layout called ${r.name}.` }, el('span', { textContent: r.name }), el('small', { className: 'lb-r', textContent: L.ago(r.at) }));
       b.addEventListener('click', () => openRecent(r));
       return b;
     }) : [el('p', { className: 'lb-note', textContent: 'No recent scenes' })]));
@@ -1045,7 +1045,7 @@ export async function mountPage({ root, frame }) {
     const text = chatInput.value.trim();
     const q = text ? clarify(text) : null;
     if (!q) return submit(text);
-    const choice = (label, value) => { const b = el('button', { type: 'button', className: 'lb-btn quiet', textContent: label }); b.addEventListener('click', () => { chatInput.value = value; submit(value); }); return b; };
+    const choice = (label, value) => { const b = el('button', { type: 'button', className: 'lb-btn quiet', textContent: label, tip: `Sends your request with this answer: ${label}.` }); b.addEventListener('click', () => { chatInput.value = value; submit(value); }); return b; };
     chatQuestion.replaceChildren(el('p', { textContent: q.question }), ...q.choices.map((c) => choice(c.label, withChoice(text, c))), choice('Skip, send as typed', text));
     chatQuestion.hidden = false;
   });

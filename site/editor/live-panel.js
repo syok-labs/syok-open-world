@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { createOwnerLink, createGuestLink, VIEW_ONLY } from './src/livelink.mjs';
 import { checkRoom } from './src/livemsg.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const CODE_RE = /^#live=([A-Z0-9]{6,16})&at=([a-z0-9-]+\.[a-z0-9-]+)$/;
 const OWNER_ONLY_PANELS = ['film-panel', 'sound-panel', 'nl-form', 'settings-wrap'];   // these can spend money or use the account
 const CLOSED = { not_found: 'That invite has ended. Ask for a new one.', removed: 'The owner removed you.', locked: 'The owner is not letting new people in right now.',
@@ -20,13 +20,13 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
 
   const status = el('p', { id: 'live-status', className: 'note', role: 'status' });
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
-  const start = el('button', { id: 'live-invite', type: 'button', textContent: 'Invite to build' });
-  const out = el('input', { id: 'live-link', type: 'text', readOnly: true, size: 40 }); out.setAttribute('aria-label', 'Invite link');
-  const copy = el('button', { id: 'live-copy', type: 'button', textContent: 'Copy link' });
-  const stop = el('button', { id: 'live-stop', type: 'button', textContent: 'Stop sharing' });
-  const reopen = el('button', { id: 'live-open', type: 'button', textContent: 'Let new people in' });
+  const start = el('button', { tip: 'Makes a link so friends can build with you.', id: 'live-invite', type: 'button', textContent: 'Invite to build' });
+  const out = el('input', { tip: 'The link to send to your friend.', id: 'live-link', type: 'text', readOnly: true, size: 40 }); out.setAttribute('aria-label', 'Invite link');
+  const copy = el('button', { tip: 'Copies the invite link so you can send it.', id: 'live-copy', type: 'button', textContent: 'Copy link' });
+  const stop = el('button', { tip: 'Ends the shared session for everyone.', id: 'live-stop', type: 'button', textContent: 'Stop sharing' });
+  const reopen = el('button', { tip: 'Lets more people use the link again.', id: 'live-open', type: 'button', textContent: 'Let new people in' });
   const people = el('ul', { id: 'live-people', className: 'live-people' });
-  const signIn = el('a', { id: 'live-signin', textContent: 'Sign in to invite friends', hidden: true });
+  const signIn = el('a', { tip: 'Sign in first so friends can join you.', id: 'live-signin', textContent: 'Sign in to invite friends', hidden: true });
   const ownerBox = el('div', { id: 'live-owner-box' }, el('div', { className: 'bar' }, out, copy), el('div', { className: 'bar' }, reopen, stop));
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Build with friends, live' }),
     el('p', { className: 'note', textContent: 'Friends open your link and build in this world with you. You stay in charge: you can make anyone view only or remove them. Sending film or sound, the words box and your account stay yours alone. Undo takes back only your own changes.' }),
@@ -35,7 +35,7 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
   // a floating line over the view while someone is connected, and the name tags
   const chip = el('div', { id: 'live-chip', className: 'live-chip', hidden: true });
   const chipText = el('span', { id: 'live-chip-text' });
-  const leaveButton = el('button', { id: 'live-leave', type: 'button', textContent: 'Leave' });
+  const leaveButton = el('button', { tip: 'Leaves the shared world.', id: 'live-leave', type: 'button', textContent: 'Leave' });
   chip.append(chipText, leaveButton);
   const tags = el('div', { id: 'live-tags', className: 'live-tags' });
   host.append(tags, chip);
@@ -52,9 +52,9 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
     root.dataset.state = mode;
     const rows = [];
     if (mode === 'owner') for (const p of link.people()) {
-      const view = el('button', { type: 'button', className: 'live-view', textContent: p.canEdit ? 'Make view only' : 'Let them build' });
+      const view = el('button', { type: 'button', className: 'live-view', tip: p.canEdit ? `Stops ${p.name} from changing the world.` : `Allows ${p.name} to change the world.`, textContent: p.canEdit ? 'Make view only' : 'Let them build' });
       view.addEventListener('click', () => { link.setEdit(p.id, !p.canEdit); });
-      const remove = el('button', { type: 'button', className: 'live-remove', textContent: 'Remove' });
+      const remove = el('button', { type: 'button', className: 'live-remove', tip: `Takes ${p.name} out of this session.`, textContent: 'Remove' });
       remove.addEventListener('click', () => { room.send({ t: 'kick', id: p.id }); removed = true; link.leave(p.id); tell(true, `${p.name} was removed. Nobody new can join until you press "Let new people in".`); render(); });
       const li = el('li', {}, el('span', { textContent: p.canEdit ? p.name : `${p.name} (view only)` }), view, remove);
       li.dataset.peer = p.id; rows.push(li);
@@ -155,9 +155,9 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
     const m = CODE_RE.exec(location.hash);
     if (!m || mode !== 'idle') return;
     history.replaceState(null, '', location.pathname + location.search);
-    const name = el('input', { id: 'live-name', type: 'text', maxLength: 24, value: 'Friend' });
-    const go = el('button', { id: 'live-join', type: 'button', textContent: 'Join' });
-    const no = el('button', { id: 'live-decline', type: 'button', textContent: 'Not now' });
+    const name = el('input', { tip: 'Type the name others will see.', id: 'live-name', type: 'text', maxLength: 24, value: 'Friend' });
+    const go = el('button', { tip: 'Joins the shared world you were invited to.', id: 'live-join', type: 'button', textContent: 'Join' });
+    const no = el('button', { tip: 'Closes this invitation without joining.', id: 'live-decline', type: 'button', textContent: 'Not now' });
     const card = el('div', { id: 'live-card', className: 'live-card', role: 'dialog' },
       el('h2', { textContent: "Join a friend's world?" }),
       el('p', { textContent: 'Your changes show for them, and theirs for you. Opening it replaces what is on your screen now, so save your own world first if you want to keep it. Your account and keys are not shared.' }),

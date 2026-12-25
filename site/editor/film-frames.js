@@ -6,7 +6,7 @@ import { MODAL_NOTE } from './src/engines.mjs';
 import { libraryFile } from './film-library.js';
 
 const MAX_FILE = 20 * 1024 * 1024, MAX_SIDE = 1280;
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const WHICH = [['start', 'Start picture'], ['end', 'End picture']];
 
 // A picture from the device, drawn once into a canvas (longest side at most 1280) and handed on as a JPEG data address.
@@ -25,22 +25,22 @@ export function createFramesBox({ onChange, say }) {
   const pictures = new Map();   // shot id -> { start, end }
   const frames = new Map();     // shot id -> { key, first, last }
   let shown = '', library = [];   // library: the pictures kept in the Library
-  const resolution = el('select', { id: 'film-modal-resolution' }); resolution.setAttribute('aria-label', 'Quality');
+  const resolution = el('select', { tip: 'Choose a cheaper or a sharper video.', id: 'film-modal-resolution' }); resolution.setAttribute('aria-label', 'Quality');
   for (const r of MODAL_RESOLUTIONS) resolution.append(el('option', { value: r, textContent: r === '480p' ? '480p (cheapest)' : '720p' }));
   resolution.value = DEFAULT_MODAL_RESOLUTION;
   resolution.addEventListener('change', () => onChange());
   const slots = WHICH.map(([which, label]) => {
-    const file = el('input', { id: `film-picture-${which}`, type: 'file', accept: 'image/png,image/jpeg,image/webp' }); file.setAttribute('aria-label', `${label} (a realistic picture from your device)`);
+    const file = el('input', { tip: `Attach a realistic picture for the ${which} of the shot.`, id: `film-picture-${which}`, type: 'file', accept: 'image/png,image/jpeg,image/webp' }); file.setAttribute('aria-label', `${label} (a realistic picture from your device)`);
     const frame = el('img', { id: `film-frame-${which}`, alt: `Whitebox ${which === 'start' ? 'first' : 'last'} frame of this shot`, hidden: true });
     const picture = el('img', { id: `film-picture-${which}-view`, alt: `${label} chosen for this shot`, hidden: true });
-    const save = el('a', { id: `film-frame-${which}-save`, textContent: 'Save this whitebox frame', hidden: true, download: `Whitebox ${which === 'start' ? 'first' : 'last'} frame.png` });
+    const save = el('a', { tip: 'Saves this plain preview picture to your computer.', id: `film-frame-${which}-save`, textContent: 'Save this whitebox frame', hidden: true, download: `Whitebox ${which === 'start' ? 'first' : 'last'} frame.png` });
     file.addEventListener('change', async () => {
       const f = file.files && file.files[0], shot = shown; if (!f || !shot) return;
       try { const data = await readPicture(f); pictures.set(shot, { ...pictures.get(shot), [which]: data }); }
       catch (e) { const p = { ...pictures.get(shot) }; delete p[which]; pictures.set(shot, p); say(false, e.message); }
       file.value = ''; draw(); onChange();
     });
-    const kept = el('select', { id: `film-picture-${which}-library` }, el('option', { value: '', textContent: 'Choose one' }));
+    const kept = el('select', { tip: `Use a kept picture for the ${which} of the shot.`, id: `film-picture-${which}-library` }, el('option', { value: '', textContent: 'Choose one' }));
     kept.addEventListener('change', async () => {
       const c = library.find((x) => x.id === kept.value), shot = shown; if (!c || !shot) return;
       try { const blob = await libraryFile(c.clip.id); if (!blob) throw new Error(`${c.title} is no longer in this browser.`); const data = await readPicture(new File([blob], c.title, { type: c.clip.type })); pictures.set(shot, { ...pictures.get(shot), [which]: data }); }

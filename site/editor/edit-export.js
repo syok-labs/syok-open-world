@@ -6,13 +6,13 @@ import { EDIT_FORMATS, buildEditFile, keptCutCount, editMediaName, upscaleFromDa
 import { soundExportOf } from './src/soundshots.mjs';
 import { shootFromWorld } from './src/recorder-ui.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
 export function mountEditExport({ app, say }) {
   const root = document.getElementById('edit-export');
   if (!root) return;
   const status = el('p', { id: 'edit-export-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
-  const buttons = new Map(EDIT_FORMATS.map((f) => [f.id, el('button', { id: `edit-export-${f.id}`, type: 'button', textContent: `Download ${f.label}`, disabled: true })]));
+  const buttons = new Map(EDIT_FORMATS.map((f) => [f.id, el('button', { tip: `Saves the cut list for ${f.label} editing software.`, id: `edit-export-${f.id}`, type: 'button', textContent: `Download ${f.label}`, disabled: true })]));
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Edit: download the cut list' }),
     el('p', { className: 'note', textContent: 'Saves the kept cuts of the shoot as a file for your video editor. The file is made on this page and saved to your computer; nothing is sent anywhere. A shot you dropped in the Film panel is left out. Sound cues from the Sound panel are written in as plain text notes.' }),
     el('div', { className: 'bar' }, ...buttons.values()), status));
@@ -37,6 +37,7 @@ export function mountEditExport({ app, say }) {
       const f = buildEditFile(c.shoot, id, { droppedCameras: c.gone, sound: c.sound, ...(m.media ? { media: m.media } : {}), ...(up.plan ? { upscale: up.plan } : {}) });
       const url = URL.createObjectURL(new Blob([f.text], { type: f.mime }));
       const a = Object.assign(document.createElement('a'), { href: url, download: f.filename });
+      a.dataset.tip = 'Saves the edit file to your computer.';
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       say({ ok: true, message: `Saved ${f.filename} (${c.kept} kept cut${c.kept === 1 ? '' : 's'}${m.media ? `, linked to ${m.media}` : ''}${up.plan ? ', with the upscale recipe as notes; nothing was upscaled' : ''}). Nothing was sent anywhere.${up.problem ? ` ${up.problem}` : ''}` });

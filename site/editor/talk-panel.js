@@ -3,6 +3,7 @@
 // The answer is read out by the browser's own speech synthesis; without it the answer is shown as text only. This file sends nothing anywhere.
 import { initialState, step, matchChoice } from './src/talk.mjs';
 import { createVoice } from './src/voice.mjs';
+import { toolById } from './src/toolbook.mjs';
 
 const RESTART_MS = 250;   // a short gap, so the browser has closed the last recognition before the next one opens
 
@@ -18,6 +19,7 @@ export function mountTalk({ app, nlCtl, clarifier, input, mic }) {
   let hearing = null, restart = null;           // the open recognition and the timer before the next one
   let utterance = null, fallback = null;        // the answer being spoken
   let run = 0;                                  // goes up at every start and end, so a late answer from an earlier talk is dropped
+  let going = false, left = false;              // a tool on another page is being opened: say so first, then stop
 
   const busy = () => words.phase === 'working';
   const send = (event) => {
@@ -53,6 +55,7 @@ export function mountTalk({ app, nlCtl, clarifier, input, mic }) {
       result = await clarifier.go(sentence);
     }
     if (result?.ignored) return { kind: 'busy' };
+    if (words.opened) return { kind: 'opened', message: words.message };
     if (words.phase === 'done') return { kind: 'done', applied: words.applied };
     if (words.phase === 'error') return { kind: 'failed', message: words.message };
     if (asked()) return { kind: 'asked', question: $('nl-clarify-question').textContent };
@@ -84,7 +87,7 @@ export function mountTalk({ app, nlCtl, clarifier, input, mic }) {
     speak({ text }) {
       hush();
       const mine = run;
-      const over = () => { if (mine === run) send({ type: 'spoken', busy: busy() }); };
+      const over = () => { if (mine !== run) return; if (left) stop(); else send({ type: 'spoken', busy: busy() }); };
       if (!synth || typeof Utterance !== 'function') { queueMicrotask(over); return; }
       const u = new Utterance(text);
       u.lang = 'en-US';
@@ -105,7 +108,7 @@ export function mountTalk({ app, nlCtl, clarifier, input, mic }) {
   const stop = () => send({ type: 'stop' });
   button.addEventListener('click', () => {
     if (state.phase !== 'off') return stop();
-    run += 1;
+    run += 1; going = false; left = false;
     button.setAttribute('aria-pressed', 'true');
     note.hidden = false;
     send({ type: 'start', busy: busy() });
@@ -113,10 +116,14 @@ export function mountTalk({ app, nlCtl, clarifier, input, mic }) {
   // Escape stops the talk first, and does nothing else on that press
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.phase !== 'off') { e.preventDefault(); stop(); } }, true);
   mic.addEventListener('click', stop, true);                  // the Mic button takes the microphone over
-  document.addEventListener('syok:route', (e) => { if (e.detail?.route !== 'scene-builder') stop(); });
+  document.addEventListener('syok:route', (e) => {
+    if (e.detail?.route === 'scene-builder') return;
+    if (going) { going = false; left = true; } else stop();
+  });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') stop(); });
   nlCtl.subscribe((st) => {
     words = st;
+    going = !!st.opened && state.phase !== 'off' && toolById(st.opened)?.where.route !== 'scene-builder';
     if (st.phase === 'working') { if (state.phase === 'listening') send({ type: 'busy' }); }
     else {
       if (waiter) { const done = waiter; waiter = null; done(); }

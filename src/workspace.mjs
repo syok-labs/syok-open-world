@@ -64,6 +64,7 @@ export const AGENT_PROMPT = `Read docs/agent-api.md in the repository ${REPO_URL
 /* The files in docs/ (a unit test keeps this list equal to the folder). */
 export const DOCS = Object.freeze([
   ['agent-api.md', 'Outside-agent control: the methods, messages and limits'],
+  ['tool-book.md', 'The tool book and the rules for adding a tool'],
   ['agent-memory.md', 'Notes the editor keeps for agents'],
   ['blockout-port-sizing.md', 'Sizing the blockout port'],
   ['browser-support.md', 'Which browsers are tested'],

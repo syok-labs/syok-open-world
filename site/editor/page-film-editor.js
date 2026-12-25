@@ -10,9 +10,9 @@ import { createPlayer } from './film-player.js';
 import { exportFilm } from './film-export.js';
 import { mountFilmSound } from './filmsound-panel.js';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const attrs = (n, list) => { for (const [k, v] of Object.entries(list)) n.setAttribute(k, v); return n; };
-const btn = (id, text, onclick, extra = {}) => el('button', { type: 'button', id, textContent: text, onclick, ...extra });
+const btn = (id, text, tip, onclick, extra = {}) => el('button', { type: 'button', id, tip, textContent: text, onclick, ...extra });
 const ZOOMS = [4, 8, 16, 32, 64, 128, 256], SNAP_PX = 8, HEAD_PX = 190;   // pixels per second; HEAD_PX is the width of the layer names (also in the style sheet)
 const CLIP_MIME = 'application/x-syok-clip';
 const typing = (n) => n instanceof HTMLElement && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName));
@@ -29,39 +29,38 @@ export function mountPage({ root, frame }) {
   const tell = (text, ok = true) => { status.textContent = text; status.dataset.ok = String(ok); };
   const attempt = (work) => { try { return work(); } catch (e) { tell(wordsFor(e), false); return null; } };
 
-  const picker = el('input', { type: 'file', id: 'fe-file', accept: ACCEPT, multiple: true, className: 'fe-hidden' }); attrs(picker, { 'aria-label': 'Add files from this computer', tabindex: '-1' });
+  const picker = el('input', { type: 'file', id: 'fe-file', tip: 'Choose videos, pictures or sounds from your computer.', accept: ACCEPT, multiple: true, className: 'fe-hidden' }); attrs(picker, { 'aria-label': 'Add files from this computer', tabindex: '-1' });
   const bin = attrs(el('ul', { id: 'fe-bin', className: 'fe-bin' }), { 'aria-label': 'Your clips' });
-  const binBox = attrs(el('section', { className: 'fe-box fe-left' }, el('div', { className: 'fe-row' }, el('h2', { textContent: 'Your clips' }), btn('fe-add-files', 'Add files', () => picker.click())), picker, bin), { 'aria-label': 'Your clips' });
+  const binBox = attrs(el('section', { className: 'fe-box fe-left' }, el('div', { className: 'fe-row' }, el('h2', { textContent: 'Your clips' }), btn('fe-add-files', 'Add files', 'Brings in videos, pictures and sounds from your computer.', () => picker.click())), picker, bin), { 'aria-label': 'Your clips' });
 
   const canvas = attrs(el('canvas', { id: 'fe-canvas', width: 1280, height: 720 }), { role: 'img', 'aria-label': 'Preview of the film' });
-  const playBtn = btn('fe-play', 'Play', () => (player.playing() ? player.pause() : player.play()));
+  const playBtn = btn('fe-play', 'Play', 'Plays or pauses the film.', () => (player.playing() ? player.pause() : player.play()));
   const clock = el('span', { id: 'fe-clock', className: 'fe-clock' });
   const view = el('section', { className: 'fe-box fe-view' }, el('div', { className: 'fe-screen' }, canvas),
-    el('div', { className: 'fe-row fe-mid' }, btn('fe-first', 'To start', () => player.seek(0)), playBtn, clock));
+    el('div', { className: 'fe-row fe-mid' }, btn('fe-first', 'To start', 'Jumps back to the beginning of the film.', () => player.seek(0)), playBtn, clock));
   const inspector = attrs(el('section', { id: 'fe-inspector', className: 'fe-box fe-right' }), { 'aria-label': 'Selected item' });
 
-  const sizeSel = attrs(el('select', { id: 'fe-size' }, ...T.SIZES.map((s) => el('option', { value: s.id, textContent: s.label }))), { 'aria-label': 'Picture size' });
+  const sizeSel = attrs(el('select', { id: 'fe-size', tip: 'Choose the shape and size of the picture.' }, ...T.SIZES.map((s) => el('option', { value: s.id, textContent: s.label }))), { 'aria-label': 'Picture size' });
   sizeSel.addEventListener('change', () => change(() => T.setSize(film(), sizeSel.value)));
-  const undoBtn = btn('fe-undo', 'Undo', () => step(T.undo, 'Undid the last change.')), redoBtn = btn('fe-redo', 'Redo', () => step(T.redo, 'Redid the change.'));
-  const splitBtn = btn('fe-split', 'Split', split), copyBtn = btn('fe-copy', 'Duplicate', copy), delBtn = btn('fe-delete', 'Delete', () => remove(false)), closeBtn = btn('fe-delete-close', 'Delete and close gap', () => remove(true));
-  const exportBtn = btn('fe-export', 'Export MP4', startExport, { className: 'fe-primary' });
-  const bar = attrs(el('div', { className: 'fe-row fe-tools fe-group' }, btn('fe-title', 'Add title', addTitle), splitBtn, copyBtn, delBtn, closeBtn, undoBtn, redoBtn, el('span', { className: 'fe-space' }),
-    btn('fe-zoom-out', '−', () => setZoom(zoom - 1), { title: 'Show more time' }), btn('fe-zoom-in', '+', () => setZoom(zoom + 1), { title: 'Show less time' }), sizeSel, btn('fe-new', 'New film', newFilm), btn('fe-sound', 'Sound for this film', () => soundBox.open()), exportBtn), { role: 'toolbar', 'aria-label': 'Film tools' });
+  const undoBtn = btn('fe-undo', 'Undo', 'Takes back your last change.', () => step(T.undo, 'Undid the last change.')), redoBtn = btn('fe-redo', 'Redo', 'Puts back the change you undid.', () => step(T.redo, 'Redid the change.'));
+  const splitBtn = btn('fe-split', 'Split', 'Cuts the selected item in two at the playhead.', split), copyBtn = btn('fe-copy', 'Duplicate', 'Makes a second copy of the selected item.', copy), delBtn = btn('fe-delete', 'Delete', 'Removes the selected item and leaves a gap.', () => remove(false)), closeBtn = btn('fe-delete-close', 'Delete and close gap', 'Removes the item and pulls the rest closer.', () => remove(true));
+  const exportBtn = btn('fe-export', 'Export MP4', 'Makes the finished film as one video file.', startExport, { className: 'fe-primary' });
+  const bar = attrs(el('div', { className: 'fe-row fe-tools fe-group' }, btn('fe-title', 'Add title', 'Puts words on the screen at the playhead.', addTitle), splitBtn, copyBtn, delBtn, closeBtn, undoBtn, redoBtn, el('span', { className: 'fe-space' }),
+    btn('fe-zoom-out', '−', 'Shows more time on the time line.', () => setZoom(zoom - 1), { title: 'Show more time' }), btn('fe-zoom-in', '+', 'Shows less time, so items look bigger.', () => setZoom(zoom + 1), { title: 'Show less time' }), sizeSel, btn('fe-new', 'New film', 'Starts an empty film after asking you.', newFilm), btn('fe-sound', 'Sound for this film', 'Opens voices, background sounds and music.', () => soundBox.open()), exportBtn), { role: 'toolbar', 'aria-label': 'Film tools' });
   bar.querySelector('#fe-zoom-out').setAttribute('aria-label', 'Show more time'); bar.querySelector('#fe-zoom-in').setAttribute('aria-label', 'Show less time');
 
   const progress = attrs(el('progress', { id: 'fe-progress', max: 1, value: 0 }), { 'aria-label': 'Export progress' }), exportText = el('span', { id: 'fe-export-text' });
-  const stopBtn = btn('fe-export-stop', 'Stop', () => exporting?.abort());
-  const keepBtn = btn('fe-export-keep', 'Keep a copy in the Library', keepResult), saveBtn = btn('fe-export-save', 'Save again', () => saveResult());
+  const stopBtn = btn('fe-export-stop', 'Stop', 'Stops making the video file.', () => exporting?.abort());
+  const keepBtn = btn('fe-export-keep', 'Keep a copy in the Library', 'Saves the finished film with your other files.', keepResult), saveBtn = btn('fe-export-save', 'Save again', 'Downloads the finished film once more.', () => saveResult());
   const exportBox = el('div', { id: 'fe-export-box', className: 'fe-row fe-box', hidden: true }, progress, exportText, stopBtn, saveBtn, keepBtn);
 
   const ruler = el('div', { id: 'fe-ruler', className: 'fe-ruler' }), rows = el('div', { className: 'fe-rows' }), head = el('div', { id: 'fe-playhead', className: 'fe-playhead' });
   const lanes = el('div', { id: 'fe-lanes', className: 'fe-lanes' }, ruler, rows, head);
-  const time = attrs(el('section', { id: 'fe-time', className: 'fe-box fe-time', tabIndex: -1 }, lanes), { 'aria-label': 'Layers of the film' });
-  const layerBar = el('div', { className: 'fe-row fe-group' }, btn('fe-add-picture-layer', 'Add picture layer', () => addLayer('picture')), btn('fe-add-sound-layer', 'Add sound layer', () => addLayer('sound')),
+  const time = attrs(el('section', { id: 'fe-time', tip: 'The film time line, with all layers.', className: 'fe-box fe-time', tabIndex: -1 }, lanes), { 'aria-label': 'Layers of the film' });
+  const layerBar = el('div', { className: 'fe-row fe-group' }, btn('fe-add-picture-layer', 'Add picture layer', 'Adds another row for videos and pictures.', () => addLayer('picture')), btn('fe-add-sound-layer', 'Add sound layer', 'Adds another row for sounds.', () => addLayer('sound')),
     el('span', { className: 'fe-hint', textContent: 'Higher layers cover lower ones. Drag an item to move it, drag its ends to trim it. Keys: Space plays, S splits, Delete removes, arrows step one frame.' }));
   // A film layout from Templates takes the place of the film that was open; that one is kept, and this button swaps it back.
-  const earlierBtn = btn('fe-earlier', 'Bring back my earlier film', bringBack);
-  earlierBtn.setAttribute('data-tip', 'Swaps in the film you had before the template layout.');
+  const earlierBtn = btn('fe-earlier', 'Bring back my earlier film', 'Swaps in the film you had before the template layout.', bringBack);
   const earlierRow = el('div', { id: 'fe-earlier-row', className: 'fe-row', hidden: true }, earlierBtn);
   root.replaceChildren(el('h1', { className: 'fe-hidden', textContent: 'Film Editor' }), el('div', { className: 'fe-top' }, binBox, view, inspector), bar, status, earlierRow, exportBox, time, layerBar);
   const soundBox = mountFilmSound({ host: root, frame, adapter, film, apply: change, refresh: () => readMedia() });
@@ -121,7 +120,7 @@ export function mountPage({ root, frame }) {
   function drawBin() {
     bin.replaceChildren(...[...media.values()].map((m) => {
       const pic = m.url ? el('img', { src: m.url, alt: '' }) : el('span', { className: 'fe-note-icon', textContent: '♪' });
-      const b = btn('', '', () => addMedia(m.id), { className: 'fe-clip', draggable: true, title: `Add "${m.title}" to the film` });
+      const b = btn('', '', `Puts ${m.title} into your film.`, () => addMedia(m.id), { className: 'fe-clip', draggable: true, title: `Add "${m.title}" to the film` });
       b.dataset.clip = m.id; b.dataset.kind = m.kind;
       b.append(pic, el('span', { className: 'fe-clip-name', textContent: m.title }), el('span', { className: 'fe-clip-info', textContent: m.kind === 'image' ? 'Picture' : lengthText(m.duration) }));
       b.addEventListener('dragstart', (e) => { e.dataTransfer.setData(CLIP_MIME, m.id); e.dataTransfer.effectAllowed = 'copy'; });
@@ -160,11 +159,11 @@ export function mountPage({ root, frame }) {
     lanes.style.width = `${HEAD_PX + Math.max(seconds * ZOOMS[zoom], time.clientWidth - HEAD_PX - 4)}px`;
     ruler.replaceChildren(...Array.from({ length: Math.floor(seconds / every) + 1 }, (_, i) => { const n = el('span', { textContent: `${Math.floor(i * every / 60)}:${String(i * every % 60).padStart(2, '0')}` }); n.style.left = `${HEAD_PX + i * every * ZOOMS[zoom]}px`; return n; }));
     rows.replaceChildren(...f.tracks.map((t) => {
-      const name = btn(`fe-target-${t.id}`, t.name, () => { target = target === t.id ? null : t.id; drawTime(); }, { className: 'fe-layer-name', title: 'Press to add new items to this layer' }); attrs(name, { 'aria-pressed': String(target === t.id) });
+      const name = btn(`fe-target-${t.id}`, t.name, `Chooses whether new items go onto ${t.name}.`, () => { target = target === t.id ? null : t.id; drawTime(); }, { className: 'fe-layer-name', title: 'Press to add new items to this layer' }); attrs(name, { 'aria-pressed': String(target === t.id) });
       const flags = [];
-      if (t.kind === 'picture') flags.push(attrs(btn(`fe-hide-${t.id}`, t.hidden ? 'Show' : 'Hide', () => change(() => T.setTrack(film(), t.id, { hidden: !t.hidden }))), { 'aria-label': `${t.hidden ? 'Show' : 'Hide'} ${t.name}` }));
-      if (t.kind === 'sound' || f.items.some((i) => i.track === t.id && i.kind === 'video')) flags.push(attrs(btn(`fe-mute-${t.id}`, t.muted ? 'Unmute' : 'Mute', () => change(() => T.setTrack(film(), t.id, { muted: !t.muted }))), { 'aria-label': `${t.muted ? 'Unmute' : 'Mute'} ${t.name}` }));
-      if (t.id.startsWith('layer-') && !f.items.some((i) => i.track === t.id)) flags.push(attrs(btn(`fe-drop-${t.id}`, 'Remove', () => change(() => T.removeTrack(film(), t.id), 'Removed the empty layer.')), { 'aria-label': `Remove ${t.name}` }));
+      if (t.kind === 'picture') flags.push(attrs(btn(`fe-hide-${t.id}`, t.hidden ? 'Show' : 'Hide', `${t.hidden ? 'Shows' : 'Hides'} everything on ${t.name}.`, () => change(() => T.setTrack(film(), t.id, { hidden: !t.hidden }))), { 'aria-label': `${t.hidden ? 'Show' : 'Hide'} ${t.name}` }));
+      if (t.kind === 'sound' || f.items.some((i) => i.track === t.id && i.kind === 'video')) flags.push(attrs(btn(`fe-mute-${t.id}`, t.muted ? 'Unmute' : 'Mute', `${t.muted ? 'Turns on' : 'Silences'} the sound of ${t.name}.`, () => change(() => T.setTrack(film(), t.id, { muted: !t.muted }))), { 'aria-label': `${t.muted ? 'Unmute' : 'Mute'} ${t.name}` }));
+      if (t.id.startsWith('layer-') && !f.items.some((i) => i.track === t.id)) flags.push(attrs(btn(`fe-drop-${t.id}`, 'Remove', 'Takes this empty row away.', () => change(() => T.removeTrack(film(), t.id), 'Removed the empty layer.')), { 'aria-label': `Remove ${t.name}` }));
       const lane = el('div', { className: 'fe-lane' }, ...T.itemsOn(f, t.id).map((it) => drawItem(it, k)));
       const row = el('div', { className: 'fe-track' }, el('div', { className: 'fe-layer' }, name, ...flags), lane);
       row.dataset.track = t.id; row.dataset.kind = t.kind; row.dataset.off = String(t.kind === 'picture' ? t.hidden : t.muted);
@@ -174,7 +173,7 @@ export function mountPage({ root, frame }) {
   }
   function drawItem(it, k) {
     const m = media.get(it.asset), lost = it.asset && ready && !m;
-    const n = el('div', { className: 'fe-item', tabIndex: 0, title: lost ? `${it.name}: the file is not in this browser` : it.name }, el('span', { className: 'fe-grip', textContent: '' }), el('span', { className: 'fe-item-name', textContent: it.kind === 'title' ? it.text : it.name }), el('span', { className: 'fe-grip', textContent: '' }));
+    const n = el('div', { className: 'fe-item', tip: `Press to select ${it.name}, drag to move it.`, tabIndex: 0, title: lost ? `${it.name}: the file is not in this browser` : it.name }, el('span', { className: 'fe-grip', textContent: '' }), el('span', { className: 'fe-item-name', textContent: it.kind === 'title' ? it.text : it.name }), el('span', { className: 'fe-grip', textContent: '' }));
     attrs(n, { role: 'button', 'aria-pressed': String(it.id === selected), 'aria-label': `${it.name}, from ${T.timecode(it.start, film().fps)}, ${lengthText(it.length / film().fps)}` });
     Object.assign(n.dataset, { item: it.id, kind: it.kind, lost: String(!!lost) }); n.id = `fe-${it.id}`;
     n.children[0].dataset.side = 'start'; n.children[2].dataset.side = 'end';
@@ -240,6 +239,7 @@ export function mountPage({ root, frame }) {
   function field(label, input, apply) {
     const id = selected;   // the item this field was drawn for: a press on another item selects that one before this value is taken
     input.addEventListener('change', () => { change(() => T.setItem(film(), id, apply(input))); });
+    input.dataset.tip = `Change ${label.toLowerCase().replace(/ *\(.*\)$/, '')} of the selected item.`;
     return el('label', { className: 'fe-field' }, el('span', { textContent: label }), input);
   }
   const number = (id, value, min, max, step = 1) => el('input', { type: 'number', id, value: String(value), min: String(min), max: String(max), step: String(step) });
@@ -300,7 +300,7 @@ export function mountPage({ root, frame }) {
   }
   function saveResult() {
     if (!result) return;
-    const url = URL.createObjectURL(result), a = el('a', { href: url, download: fileNameFor('My film', 'video/mp4') });
+    const url = URL.createObjectURL(result), a = el('a', { tip: 'Saves the finished film.', href: url, download: fileNameFor('My film', 'video/mp4') });
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 20000);
   }
   async function keepResult() {

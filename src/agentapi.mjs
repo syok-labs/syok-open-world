@@ -90,13 +90,14 @@ function cleanOps(ops) {
   return { ops: JSON.parse(text) };
 }
 
-// app: the editor app of src/editor/app.mjs (only nlStore, undo, redo, canUndo, canRedo, exportGlb, exportLevel are used). Returns { call(method, params), describe() }.
+// app: the editor app of src/editor/app.mjs (only nlStore, undo, redo, canUndo, canRedo, exportGlb, exportLevel and the read-only toolBook list are used). Returns { call(method, params), describe() }.
 // Every answer is { ok: true, ... } or { ok: false, code, error }. It never throws.
 export function createAgentApi({ app } = {}) {
   const store = () => app.nlStore();
   const describe = () => ({
     protocol: PROTOCOL, methods: [...METHODS], exportFormats: [...EXPORT_FORMATS], maxOpsPerCall: MAX_OPS_PER_CALL,
     notes: 'apply goes through the same checks as the editor. Internal operations are refused. No sign-in details and no saved addresses are ever returned.',
+    tools: (app?.toolBook ?? []).map(({ name, tip, asks }) => ({ name, tip, asks: [...asks] })),   // the tool book the page put on the app, read only; no method acts on it
   });
   const methods = {
     describe: () => ({ ok: true, ...describe() }),

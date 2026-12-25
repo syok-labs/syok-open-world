@@ -3,16 +3,16 @@
 // All logic is in ./src/share.mjs. Mounts into <div id="share-panel">. No network.
 import { worldToFragment, fragmentToWorld, hasShare, noticeFor, hasCaptured, MAP_NOTICE, MAX_FRAGMENT_CHARS } from './src/share.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
 export function mountSharePanel({ app, say }) {
   const root = document.getElementById('share-panel');
   if (!root) return;
   const status = el('p', { id: 'share-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
-  const make = el('button', { id: 'share-make', type: 'button', textContent: 'Make share link' });
-  const copy = el('button', { id: 'share-copy', type: 'button', textContent: 'Copy link', disabled: true });
-  const out = el('input', { id: 'share-link', type: 'text', readOnly: true, size: 50 }); out.setAttribute('aria-label', 'Share link');
+  const make = el('button', { tip: 'Makes a link that shows your world.', id: 'share-make', type: 'button', textContent: 'Make share link' });
+  const copy = el('button', { tip: 'Copies the link so you can send it.', id: 'share-copy', type: 'button', textContent: 'Copy link', disabled: true });
+  const out = el('input', { tip: 'The link to your shared world.', id: 'share-link', type: 'text', readOnly: true, size: 50 }); out.setAttribute('aria-label', 'Share link');
   const noticeText = el('span', { id: 'share-notice-text', textContent: MAP_NOTICE });
   const notice = el('p', { id: 'share-notice', className: 'note', hidden: true }, noticeText, el('span', { textContent: ' (A reminder, not legal advice.)' }));
   const showNotice = () => { const t = noticeFor(app.nlStore().getWorld()); notice.hidden = !t; if (t) noticeText.textContent = t; };

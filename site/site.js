@@ -12,6 +12,7 @@
       var a = document.createElement('a');
       a.href = bridge.signInUrl();
       a.textContent = 'Sign in to Syok';
+      a.setAttribute('data-tip', 'Opens the Syok sign-in page.');
       who.appendChild(a);
     }
     note.appendChild(who);

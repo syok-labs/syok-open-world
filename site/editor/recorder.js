@@ -12,6 +12,7 @@ const loadWriter = async () => await import(MEDIABUNNY);
 function download(name, bytes, type) {
   const url = URL.createObjectURL(new Blob([bytes], { type }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  a.dataset.tip = 'Saves the file to your computer.';
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 20000);
 }

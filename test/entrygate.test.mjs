@@ -38,7 +38,7 @@ const html = read('site/index.html'), css = read('site/site.css'), js = read('si
 test('gate markup: a labelled dialog with one ring button named "Enter the world", placed before the header, with no editor markup inside', () => {
   const g = /<div id="gate"[\s\S]*?<\/div>/.exec(html)[0];
   assert.match(g, /role="dialog"/); assert.match(g, /aria-modal="true"/);
-  assert.match(g, /<button id="gate-enter" class="gate-ring" type="button" aria-label="Enter the world">/);
+  assert.match(g, /<button id="gate-enter" class="gate-ring" type="button" aria-label="Enter the world" data-tip="Opens the page after you have read the notice\.">/);
   assert.equal((g.match(/<button/g) || []).length, 1, 'exactly one button');
   assert.match(g, /Syok Open World/);
   assert.ok(html.indexOf('id="gate"') < html.indexOf('<header class="top">'));

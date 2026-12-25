@@ -15,9 +15,9 @@ import { checkShots, summarise } from './src/shotcheck.mjs';
 import { places } from './src/director.mjs';
 import { addFacePersonOps, BODY_HEIGHT, NECK_Y, HEAD_CENTRE } from './src/face.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
-const num = (id, label, props) => ({ input: el('input', { id, type: 'number', ...props }), label });
+const num = (id, label, tip, props) => ({ input: el('input', { id, tip, type: 'number', ...props }), label });
 const SELECTED = CAST_COLOURS.selected, CAMERA = 0xff00ff;
 const deg = Math.PI / 180;
 const markerGeo = new THREE.SphereGeometry(0.2, 8, 6), ringGeo = new THREE.RingGeometry(0.38, 0.46, 32).rotateX(-Math.PI / 2);
@@ -38,19 +38,19 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   let plan = [], routeMode = false, t = 0, playing = false, last = 0;
 
   // ---- panel DOM ----
-  const crowdCount = el('input', { id: 'shoot-crowd-count', type: 'number', min: 1, max: MAX_CROWD, step: 1, value: 10 });
-  const btn = (id, text, extra = {}) => el('button', { id, type: 'button', textContent: text, ...extra });
-  const addPerson = btn('shoot-add-person', 'Add person'), addVehicle = btn('shoot-add-vehicle', 'Add vehicle');
-  const addCrowd = btn('shoot-add-crowd', 'Add crowd'), addCam = btn('shoot-add-camera', 'Add camera');
-  const addFace = btn('shoot-add-person-face', 'Add person with a face', { hidden: !faces });
+  const crowdCount = el('input', { tip: 'Set how many people the next crowd has.', id: 'shoot-crowd-count', type: 'number', min: 1, max: MAX_CROWD, step: 1, value: 10 });
+  const btn = (id, text, tip, extra = {}) => el('button', { id, tip, type: 'button', textContent: text, ...extra });
+  const addPerson = btn('shoot-add-person', 'Add person', 'Puts a new person into the scene.'), addVehicle = btn('shoot-add-vehicle', 'Add vehicle', 'Puts a new car into the scene.');
+  const addCrowd = btn('shoot-add-crowd', 'Add crowd', 'Puts a group of people into the scene.'), addCam = btn('shoot-add-camera', 'Add camera', 'Puts a new film camera into the scene.');
+  const addFace = btn('shoot-add-person-face', 'Add person with a face', 'Puts in a person with a real-looking head.', { hidden: !faces });
   const list = el('ul', { id: 'shoot-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Cast and cameras');
-  const names = el('input', { id: 'shoot-names', type: 'checkbox', checked: true });
+  const names = el('input', { tip: 'Shows or hides name labels over people and places.', id: 'shoot-names', type: 'checkbox', checked: true });
   const detail = el('div', { id: 'shoot-detail' });
-  const play = btn('shoot-play', 'Play preview');
-  const scrub = el('input', { id: 'shoot-scrub', type: 'range', min: 0, max: 10, step: 0.01, value: 0 }); scrub.setAttribute('aria-label', 'Preview time in seconds');
+  const play = btn('shoot-play', 'Play preview', 'Starts or pauses a preview of the movement.');
+  const scrub = el('input', { tip: 'Slide to look at another moment of the preview.', id: 'shoot-scrub', type: 'range', min: 0, max: 10, step: 0.01, value: 0 }); scrub.setAttribute('aria-label', 'Preview time in seconds');
   const timeText = el('span', { id: 'shoot-time', className: 'note', textContent: '0.00 s' });
   const cutBox = el('div', { id: 'shoot-cuts' });
-  const checkBtn = btn('shoot-check', 'Check shots');
+  const checkBtn = btn('shoot-check', 'Check shots', 'Finds filming problems before you spend any money.');
   const checkList = el('ul', { id: 'shoot-check-results', className: 'shoot-list' }); checkList.setAttribute('aria-label', 'Shot check results'); checkList.setAttribute('aria-live', 'polite');
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Shoot: cast and cameras' }),
     el('div', { className: 'bar' }, addPerson, addFace, addVehicle, field('Crowd size (1 to 60)', crowdCount), addCrowd, addCam),
@@ -191,8 +191,8 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     if (!items.length) list.append(el('li', { className: 'note', textContent: 'Nothing yet. Add a person, vehicle, crowd or camera.' }));
     for (const it of items) {
       const on = selected?.type === it.type && selected.id === it.id;
-      const s = btn(`shoot-select-${it.id}`, it.text, { ariaPressed: String(on) }); s.dataset.act = 'select'; s.dataset.type = it.type; s.dataset.id = it.id; s.setAttribute('aria-pressed', String(on));
-      const d = btn(`shoot-delete-${it.id}`, 'Delete', { title: `Delete ${it.text}` }); d.dataset.act = 'delete'; d.dataset.type = it.type; d.dataset.id = it.id; d.setAttribute('aria-label', `Delete ${it.text}`);
+      const s = btn(`shoot-select-${it.id}`, it.text, `Chooses ${it.text} so you can change it.`, { ariaPressed: String(on) }); s.dataset.act = 'select'; s.dataset.type = it.type; s.dataset.id = it.id; s.setAttribute('aria-pressed', String(on));
+      const d = btn(`shoot-delete-${it.id}`, 'Delete', `Removes ${it.text} from the scene.`, { title: `Delete ${it.text}` }); d.dataset.act = 'delete'; d.dataset.type = it.type; d.dataset.id = it.id; d.setAttribute('aria-label', `Delete ${it.text}`);
       list.append(el('li', { className: 'bar' }, s, d));
     }
   }
@@ -202,14 +202,14 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   function lookBox(m) {
     const { look } = plan.find((e) => e.id === m.id), real = !!m.face;
     const set = (name, value) => { const r = app.setLook(m.id, name, value); tell(r.ok, r.message); if (!r.ok) refresh(); };
-    const input = (name, props) => { const i = el('input', { id: `shoot-look-${name}`, value: look[name], ...props }); i.addEventListener('change', () => set(name, props.type === 'number' ? (i.value === '' ? null : Number(i.value)) : i.value)); return i; };
-    const select = (name, values) => { const n = el('select', { id: `shoot-look-${name}` }, ...values.map((v) => el('option', { value: v, textContent: words(v) }))); n.value = look[name]; n.addEventListener('change', () => set(name, n.value)); return n; };
-    const reset = btn('shoot-look-clear', 'Automatic look', { disabled: !m.look }); reset.addEventListener('click', () => set('clear'));
-    const hair = [field('Hair or hat', select('head', HEADS)), field('Hair or hat colour', input('headColour', { type: 'color' }))];
+    const input = (name, tip, props) => { const i = el('input', { tip, id: `shoot-look-${name}`, value: look[name], ...props }); i.addEventListener('change', () => set(name, props.type === 'number' ? (i.value === '' ? null : Number(i.value)) : i.value)); return i; };
+    const select = (name, tip, values) => { const n = el('select', { tip, id: `shoot-look-${name}` }, ...values.map((v) => el('option', { value: v, textContent: words(v) }))); n.value = look[name]; n.addEventListener('change', () => set(name, n.value)); return n; };
+    const reset = btn('shoot-look-clear', 'Automatic look', 'Lets the editor choose this look again.', { disabled: !m.look }); reset.addEventListener('click', () => set('clear'));
+    const hair = [field('Hair or hat', select('head', 'Choose the hair style or hat.', HEADS)), field('Hair or hat colour', input('headColour', 'Pick the colour of the hair or hat.', { type: 'color' }))];
     return el('fieldset', { className: 'panel' }, el('legend', { textContent: `Look of ${label(m)}` }),
-      el('div', { className: 'bar' }, field('Height (metres)', input('height', { type: 'number', min: MIN_HEIGHT, max: MAX_HEIGHT, step: 0.01, value: Math.round(look.height * 100) / 100 })), field('Build', select('build', BUILDS)), field('Skin', input('skin', { type: 'color', disabled: !!m.face?.skin }))),
-      el('div', { className: 'bar' }, field('Top colour', input('top', { type: 'color' })), field('Lower body', select('bottom', BOTTOMS)), field('Lower body colour', input('bottomColour', { type: 'color' }))),
-      el('div', { className: 'bar' }, ...(real ? [] : hair), field('Carries', select('carry', CARRIES)), reset),
+      el('div', { className: 'bar' }, field('Height (metres)', input('height', 'Set how tall this person is.', { type: 'number', min: MIN_HEIGHT, max: MAX_HEIGHT, step: 0.01, value: Math.round(look.height * 100) / 100 })), field('Build', select('build', 'Choose a slim or heavy body shape.', BUILDS)), field('Skin', input('skin', 'Pick the skin colour.', { type: 'color', disabled: !!m.face?.skin }))),
+      el('div', { className: 'bar' }, field('Top colour', input('top', 'Pick the colour of the top.', { type: 'color' })), field('Lower body', select('bottom', 'Choose trousers, a skirt or shorts.', BOTTOMS)), field('Lower body colour', input('bottomColour', 'Pick the colour of the legs or skirt.', { type: 'color' }))),
+      el('div', { className: 'bar' }, ...(real ? [] : hair), field('Carries', select('carry', 'Choose what this person holds.', CARRIES)), reset),
       el('p', { className: 'note', textContent: `Everyone gets their own look automatically. Change what you like; the rest stays.${real ? ' This person has a real head, so hair and hats are not drawn.' : ''}` }));
   }
   function refreshDetail(w) {
@@ -223,16 +223,16 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     if (selected.type === 'cast') {
       const m = castList(w).find((x) => x.id === selected.id); if (!m) return;
       const r = routeOf(w, m.id), n = r ? r.points.length : 0;
-      const speed = num('shoot-speed', 'Speed (metres per second)', { min: 0.1, max: MAX_SPEED, step: 0.1, value: r ? r.speed : DEFAULT_SPEED });
-      const x = num('shoot-wp-x', 'Waypoint X (metres)', { step: 0.5, value: 0 }), z = num('shoot-wp-z', 'Waypoint Z (metres)', { step: 0.5, value: 0 });
-      const draw = btn('shoot-route-draw', routeMode ? 'Stop drawing route' : 'Draw route on the ground', { ariaPressed: String(routeMode) }); draw.setAttribute('aria-pressed', String(routeMode));
-      const addWp = btn('shoot-wp-add', 'Add waypoint'), undoWp = btn('shoot-wp-remove', 'Remove last waypoint', { disabled: n === 0 }), clear = btn('shoot-route-clear', 'Clear route', { disabled: n === 0 });
+      const speed = num('shoot-speed', 'Speed (metres per second)', 'Set how fast they walk the route.', { min: 0.1, max: MAX_SPEED, step: 0.1, value: r ? r.speed : DEFAULT_SPEED });
+      const x = num('shoot-wp-x', 'Waypoint X (metres)', 'Set how far left or right the next point is.', { step: 0.5, value: 0 }), z = num('shoot-wp-z', 'Waypoint Z (metres)', 'Set how far forward or back the point is.', { step: 0.5, value: 0 });
+      const draw = btn('shoot-route-draw', routeMode ? 'Stop drawing route' : 'Draw route on the ground', 'Click on the ground to show where they walk.', { ariaPressed: String(routeMode) }); draw.setAttribute('aria-pressed', String(routeMode));
+      const addWp = btn('shoot-wp-add', 'Add waypoint', 'Adds the typed spot to the walking route.'), undoWp = btn('shoot-wp-remove', 'Remove last waypoint', 'Takes away the newest point of the route.', { disabled: n === 0 }), clear = btn('shoot-route-clear', 'Clear route', 'Removes the whole walking route.', { disabled: n === 0 });
       draw.addEventListener('click', () => { routeMode = !routeMode; renderer.domElement.style.cursor = routeMode ? 'crosshair' : ''; if (routeMode) tell(true, 'Click on the ground to add waypoints. Press the button again to stop.'); refresh(); });
       addWp.addEventListener('click', () => { try { run(addWaypointOps(world(), m.id, [Number(x.input.value), Number(z.input.value)]), 'Waypoint added.'); } catch (e) { tell(false, e.message); } });
       undoWp.addEventListener('click', () => { try { run(removeLastWaypointOps(world(), m.id), 'Last waypoint removed.'); } catch (e) { tell(false, e.message); } });
       clear.addEventListener('click', () => { try { run(clearRouteOps(world(), m.id), 'Route cleared.'); } catch (e) { tell(false, e.message); } });
       speed.input.addEventListener('change', () => { try { if (run(setSpeedOps(world(), m.id, Number(speed.input.value)), 'Speed changed.')) return; } catch (e) { tell(false, e.message); } refresh(); });
-      const wait = num('shoot-start', 'Starts at (seconds)', { min: 0, max: MAX_DURATION, step: 0.5, value: r?.start ?? 0 });
+      const wait = num('shoot-start', 'Starts at (seconds)', 'Set how long they wait before walking.', { min: 0, max: MAX_DURATION, step: 0.5, value: r?.start ?? 0 });
       wait.input.disabled = !n;
       wait.input.addEventListener('change', () => { try { if (run(setSpeedOps(world(), m.id, r.speed, Number(wait.input.value)), 'Start time changed.')) return; } catch (e) { tell(false, e.message); } refresh(); });
       const info = el('p', { id: 'shoot-route-info', className: 'note', textContent: n === 0 ? `${label(m)} has no route. It stands still.` : n === 1 ? `${label(m)} has 1 waypoint. Add a second one and it walks.` : `${label(m)}${r.start ? ` waits until ${r.start} s, then` : ''} walks ${n} waypoints at ${r.speed} m/s, then stops at the last one.` });
@@ -241,7 +241,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
       if (m.kind === 'person') detail.append(lookBox(m));
     } else {
       const c = cameraList(w).find((x) => x.id === selected.id); if (!c) return;
-      const set = btn('shoot-keyframe', 'Set keyframe from current view');
+      const set = btn('shoot-keyframe', 'Set keyframe from current view', 'Saves where you are looking as this camera position.');
       set.addEventListener('click', () => {
         try { run(keyframeOps(world(), c.id, t, { position: camera.position.toArray(), target: controls.target.toArray() }), `Keyframe set for ${label(c)} at ${t.toFixed(2)} s from the current view.`); } catch (e) { tell(false, e.message); }
       });
@@ -254,15 +254,15 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     cutBox.replaceChildren();
     const rows = cutRows(w), names = new Map(cameraList(w).map((c) => [c.id, label(c)]));
     if (!names.size) { cutBox.append(el('p', { className: 'note', textContent: 'Cut list: add a camera first.' })); return; }
-    const dur = num('shoot-duration', 'Clip length (seconds)', { min: 1, max: 600, step: 0.5, value: previewDuration(w) });
+    const dur = num('shoot-duration', 'Clip length (seconds)', 'Set how many seconds the video lasts.', { min: 1, max: 600, step: 0.5, value: previewDuration(w) });
     const body = el('div', { id: 'shoot-cut-rows' });
     const inputs = rows.map((r, i) => {
-      const s = el('input', { id: `shoot-cut-start-${i}`, type: 'number', min: 0, step: 0.5, value: r.start ?? '' }), e = el('input', { id: `shoot-cut-end-${i}`, type: 'number', min: 0, step: 0.5, value: r.end ?? '' });
+      const s = el('input', { tip: 'Set when this camera comes on, in seconds.', id: `shoot-cut-start-${i}`, type: 'number', min: 0, step: 0.5, value: r.start ?? '' }), e = el('input', { tip: 'Set when this camera goes off, in seconds.', id: `shoot-cut-end-${i}`, type: 'number', min: 0, step: 0.5, value: r.end ?? '' });
       s.setAttribute('aria-label', `${names.get(r.camera)} cut start, seconds`); e.setAttribute('aria-label', `${names.get(r.camera)} cut end, seconds`);
       body.append(el('div', { className: 'bar' }, el('span', { textContent: names.get(r.camera) ?? r.camera }), field('Start (s)', s), field('End (s)', e)));
       return { camera: r.camera, s, e };
     });
-    const apply = btn('shoot-cuts-apply', 'Apply cut list');
+    const apply = btn('shoot-cuts-apply', 'Apply cut list', 'Uses these times for switching between cameras.');
     apply.addEventListener('click', () => {
       try { run(cutOps(world(), inputs.map((x) => ({ camera: x.camera, start: x.s.value, end: x.e.value })), dur.input.value), 'Cut list updated.'); } catch (e) { tell(false, e.message); }
     });

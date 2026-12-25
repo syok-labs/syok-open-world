@@ -5,7 +5,7 @@
 // Mounts into the "Advanced" box made by settings-panel.js (or into <div id="settings-panel"> when that box is missing).
 import { AGENT_CONSENT_TEXT, MAX_ORIGINS, PROTOCOL, createAgentApi, handleMessage, loadAgentConfig, saveAgentConfig, normaliseAgentConfig, normaliseOrigin, applyAgentConfig, describeAgentChanges } from './src/agentapi.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const OBJECT_NAME = 'SyokOpenWorldAgent';
 const CHANGES = ['apply', 'undo', 'redo', 'export'];   // the calls that do something: each gets an Activity row (reads do not)
 
@@ -19,14 +19,14 @@ export function mountAgentPanel({ app, say } = {}) {
   const api = createAgentApi({ app });
 
   const state = el('p', { id: 'agent-state', className: 'note', role: 'status' }); state.setAttribute('aria-live', 'polite');
-  const enabled = el('input', { id: 'agent-enabled', type: 'checkbox' });
+  const enabled = el('input', { tip: 'Lets another program send changes to this page.', id: 'agent-enabled', type: 'checkbox' });
   const list = el('ul', { id: 'agent-origins', className: 'shoot-list' }); list.setAttribute('aria-label', 'Origins allowed to talk to this page');
-  const origin = el('input', { id: 'agent-origin', type: 'text', maxLength: 200, size: 36, autocomplete: 'off', spellcheck: false, placeholder: 'Origin of the page or program, starting with https' }); origin.setAttribute('aria-label', 'Origin to allow');
-  const add = el('button', { id: 'agent-add', type: 'button', textContent: 'Add origin' });
+  const origin = el('input', { tip: 'Type the web address of the allowed program.', id: 'agent-origin', type: 'text', maxLength: 200, size: 36, autocomplete: 'off', spellcheck: false, placeholder: 'Origin of the page or program, starting with https' }); origin.setAttribute('aria-label', 'Origin to allow');
+  const add = el('button', { tip: 'Adds that address to the allowed list.', id: 'agent-add', type: 'button', textContent: 'Add origin' });
   const changes = el('ul', { id: 'agent-changes' }); changes.setAttribute('aria-label', 'What Apply will change for outside-agent control');
-  const consent = el('input', { id: 'agent-consent', type: 'checkbox' });
-  const apply = el('button', { id: 'agent-apply', type: 'button', textContent: 'Apply', disabled: true });
-  const discard = el('button', { id: 'agent-discard', type: 'button', textContent: 'Discard changes' });
+  const consent = el('input', { tip: 'Tick to agree to these access changes.', id: 'agent-consent', type: 'checkbox' });
+  const apply = el('button', { tip: 'Saves who is allowed to send changes.', id: 'agent-apply', type: 'button', textContent: 'Apply', disabled: true });
+  const discard = el('button', { tip: 'Throws away changes you have not saved.', id: 'agent-discard', type: 'button', textContent: 'Discard changes' });
   const status = el('p', { id: 'agent-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const msg = (t, ok = true) => { status.textContent = t; status.dataset.ok = String(ok); if (say) say({ ok, message: t }); };
 
@@ -69,7 +69,7 @@ export function mountAgentPanel({ app, say } = {}) {
   function draw() {
     if (consent.checked && consentSnap !== JSON.stringify(draft)) consent.checked = false;   // any change after a tick needs a fresh tick
     enabled.checked = draft.enabled;
-    list.replaceChildren(...draft.origins.map((o, i) => el('li', {}, `${o} `, el('button', { type: 'button', textContent: 'Remove', onclick: () => { draft.origins.splice(i, 1); consent.checked = false; draw(); } }))));
+    list.replaceChildren(...draft.origins.map((o, i) => el('li', {}, `${o} `, el('button', { type: 'button', tip: `Stops allowing ${o}.`, textContent: 'Remove', onclick: () => { draft.origins.splice(i, 1); consent.checked = false; draw(); } }))));
     let plain = [];
     try { plain = describeAgentChanges(applied, { enabled: draft.enabled, config: normaliseAgentConfig({ origins: draft.origins }) }); } catch (e) { plain = [String(e.message)]; }
     changes.replaceChildren(...(plain.length ? plain : ['Nothing yet.']).map((t) => el('li', { textContent: t })));
