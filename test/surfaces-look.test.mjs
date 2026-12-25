@@ -2,9 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PATTERNS, PATTERN_NAMES, PATTERN_SIZE, makePattern, patternBytes, hash2 } from '../src/surfacepatterns.mjs';
 import { partShape, edgeRadius, MAX_TRIANGLES, SIDES } from '../src/surfaceshapes.mjs';
-import { ruleFor, SURFACES, COLOUR_NAMES, GLOW_TABLE, wearAmounts, darkness, nearestLamps, LAMP_LIGHTS, DEFAULT_WEAR } from '../src/surfacerules.mjs';
+import { ruleFor, SURFACES, COLOUR_NAMES, GLOW_TABLE, wearAmounts, darkness, nearestLamps, LAMP_LIGHTS, DEFAULT_WEAR, patternAt } from '../src/surfacerules.mjs';
 import { KINDS, HIDDEN_KINDS, buildKind } from '../src/kinds.mjs';
 import { MATERIAL_PRESETS, MATERIAL_NAMES } from '../src/materials.mjs';
+import * as THREE from '../site/vendor/three/three.module.js';
+import { createWorldDraw } from '../src/worlddraw.mjs';
+import { surfaceMaterial } from '../src/surfaces.mjs';
+import { createWorld } from '../src/world.mjs';
+import { applyOperations } from '../src/ops.mjs';
+import { buildScene, sceneToGlbParts } from '../src/editor/scene.mjs';
 
 const ALL = { ...KINDS, ...HIDDEN_KINDS };
 
@@ -52,13 +58,13 @@ function facesOut(g, size, label) {
 test('shapes: every part of every kind keeps exactly its own outer size, faces outward, and stays under the triangle cap', () => {
   let most = { good: 0, best: 0 }, seen = 0;
   for (const kind of Object.keys(ALL)) for (const part of buildKind(kind, {})) for (const level of ['good', 'best']) {
-    const g = partShape(part.shape, part.size, level, [1, 1]);
+    const g = partShape(part.shape, part.size, level);
     if (!g) continue;
     seen++;
     const tris = g.indices.length / 3;
     most[level] = Math.max(most[level], tris);
     assert.ok(tris <= MAX_TRIANGLES[level], `${kind} ${part.shape} ${level}: ${tris}`);
-    assert.ok([...g.positions, ...g.normals, ...g.uvs].every(Number.isFinite), kind);
+    assert.ok([...g.positions, ...g.normals].every(Number.isFinite), kind);
     const [lo, hi] = bounds(g, part.size);
     for (let a = 0; a < 3; a++) {
       const half = part.shape === 'plane' && a === 1 ? 0 : part.size[a] / 2;
@@ -67,25 +73,28 @@ test('shapes: every part of every kind keeps exactly its own outer size, faces o
   }
   assert.ok(seen > 500 && most.good > 100 && most.best > most.good);
   for (const [type, size] of [['box', [3, 2, 0.5]], ['box', [0.5, 3, 0.01]], ['cylinder', [2, 1, 2]], ['cone', [3, 2, 3]], ['sphere', [2, 1, 3]], ['plane', [4, 0, 2]]]) {
-    const g = partShape(type, size, 'good', [1, 1]);
+    const g = partShape(type, size, 'good');
     facesOut(g, size, type);
-    assert.deepEqual(g.positions, partShape(type, size, 'good', [1, 1]).positions);
+    assert.deepEqual(g.positions, partShape(type, size, 'good').positions);
   }
 });
 
-test('shapes: plain keeps today\'s unit shapes; patterns are measured in metres; wood grain runs along the long side', () => {
+test('shapes: plain keeps today\'s unit shapes, and tiny parts are left alone', () => {
   assert.equal(partShape('box', [1, 1, 1], 'plain'), null);
   assert.equal(partShape('box', [0.05, 0.05, 0.05], 'good'), null, 'tiny parts are left as they are');
   assert.equal(partShape('box', [NaN, 1, 1], 'good'), null);
   assert.ok(edgeRadius([10, 3, 1]) <= 0.035 && edgeRadius([1, 1, 0.05]) <= 0.0101);
-  const uMax = (g) => Math.max(...g.uvs.filter((_, i) => i % 2 === 0)), vMax = (g) => Math.max(...g.uvs.filter((_, i) => i % 2 === 1));
-  // a wall 10 m long gets ten times the bricks of one 1 m long: the brick stays the same size
-  const short = partShape('box', [1, 3, 0.4], 'good', [0.96, 0.6]), long = partShape('box', [10, 3, 0.4], 'good', [0.96, 0.6]);
-  assert.ok(Math.abs(uMax(long) - 10 / 0.96) < 0.03 && Math.abs(uMax(short) - 1 / 0.96) < 0.03);
-  assert.ok(Math.abs(vMax(long) - 3 / 0.6) < 0.04);
-  const post = partShape('box', [0.12, 3, 0.12], 'good', [1.2, 0.6], true);
-  assert.ok(Math.abs(uMax(post) - 3 / 1.2) < 0.02, 'the grain follows the post upward');
   assert.ok(SIDES.best.around > SIDES.good.around && SIDES.good.edge < SIDES.best.edge);
+});
+
+test('patterns are laid out in metres, so a brick is the same size on a short and a long wall; grain follows the long side', () => {
+  const front = [0, 0, 1];
+  for (const length of [1, 10, 60]) assert.deepEqual(patternAt([length / 2, 2, 0.2], front, { size: [length, 3, 0.4] }), [length / 2, 2]);
+  assert.deepEqual(patternAt([0.06, 2.5, 0.06], front, { size: [0.12, 3, 0.12], grain: true }), [2.5, 0.06]);
+  assert.deepEqual(patternAt([1, 0.06, 0.2], front, { size: [3, 0.12, 0.4], grain: true }), [1, 0.06]);
+  assert.deepEqual(patternAt([1, 3, 2], [0, 1, 0]), [1, 2]);
+  const around = patternAt([3, 5, 0], [1, 0, 0], { size: [6, 10, 6], round: true });
+  assert.ok(Math.abs(around[0] - (Math.PI / 2) * 3) < 1e-9 && around[1] === 5, 'around a tower of 3 m radius, in metres of its wall');
 });
 
 test('rules: every colour of every kind has a name, so nothing is drawn by chance', () => {
@@ -157,4 +166,93 @@ test('rules: lamps come on in the dark, and only the nearest few light the groun
   const lamps = Array.from({ length: 20 }, (_, i) => [i * 3, 4, 0]);
   assert.equal(nearestLamps(lamps, [30, 2, 0], LAMP_LIGHTS.good).length, 3);
   assert.deepEqual(nearestLamps(lamps, [30, 2, 0], 3).map((p) => p[0]), [30, 27, 33]);
+});
+
+// ---- the drawing side ----
+const house = () => applyOperations(createWorld(), [
+  { op: 'add_item', layer: 'build', id: 'h', kind: 'house', position: [3, 0, 4] },
+  { op: 'add_item', layer: 'build', id: 'b', kind: 'bus_stop', position: [-6, 0, 0] },
+  { op: 'add_item', layer: 'build', id: 'l', kind: 'lamp_post', position: [0, 0, 8] },
+  { op: 'add_item', layer: 'build', id: 't', kind: 'traffic_light', position: [8, 0, 0] },
+]);
+const draw = (world, level, selected) => {
+  const g = new THREE.Group(), d = createWorldDraw(THREE);
+  d.itemsInto(g, buildScene(world, selected).meshes, { finish: { style: 'film', level } });
+  return { g, d };
+};
+const env = (y) => ({ sunDir: [0.5, y, 0], wind: 0, level: 'good' });
+const meshesOf = (g, id) => g.children.filter((o) => o.isMesh && o.userData.id === id);
+
+test('drawing: surfaces at good and best; plain is untouched; the saved world is not changed', () => {
+  const world = house(), before = JSON.stringify(world), exported = sceneToGlbParts(buildScene(world));
+  for (const level of ['good', 'best']) {
+    const { g } = draw(world, level);
+    const wall = meshesOf(g, 'h')[0], window = meshesOf(g, 'h')[3], back = meshesOf(g, 'b')[0];
+    assert.equal(wall.material.userData.surface.pattern, 'plaster');
+    assert.ok(wall.geometry.attributes.position.count > 24, 'soft edges');
+    assert.ok(window.material.envMap && !window.material.transparent && window.material.metalness > 0.3, 'a house window is a shiny pane');
+    if (level === 'good') assert.ok(back.material.transparent && back.material.opacity < 0.5 && !back.material.isMeshPhysicalMaterial);
+    else assert.ok(back.material.isMeshPhysicalMaterial && back.material.transmission > 0.9);
+  }
+  const plain = draw(world, 'plain').g;
+  assert.ok(plain.children.every((o) => o.isMesh && ['BoxGeometry', 'ConeGeometry', 'CylinderGeometry', 'SphereGeometry'].includes(o.geometry.type)), 'the unit shapes of before');
+  assert.ok(plain.children.every((o) => !o.material.userData.surface && !o.material.envMap));
+  assert.equal(JSON.stringify(world), before);
+  assert.deepEqual(sceneToGlbParts(buildScene(world)), exported);
+});
+
+test('drawing: the same world is drawn the same way twice, shapes are shared, and the marks stay with a thing that is moved or turned', () => {
+  const a = draw(house(), 'good').g, b = draw(house(), 'good').g;
+  const numbers = (g) => g.children.filter((o) => o.material?.userData.surface).map((o) => { const u = o.material.userData.surface.uniforms; return [o.material.userData.surface.pattern, u.uOffset.value.toArray(), u.uSize.value.toArray(), u.uSeed.value, u.uMoss.value, u.uDirt.value, o.material.color.toArray()]; });
+  assert.deepEqual(numbers(a), numbers(b));
+  const moved = applyOperations(house(), [{ op: 'move_item', layer: 'build', id: 'h', position: [40, 0, -7] }]);
+  const offsets = (g) => meshesOf(g, 'h').map((o) => o.material.userData.surface?.uniforms.uOffset.value.toArray().map((v) => Math.round(v * 1000) / 1000));
+  assert.deepEqual(offsets(draw(moved, 'good').g), offsets(a));
+  assert.equal(meshesOf(a, 'h')[0].geometry, meshesOf(b, 'h')[0].geometry, 'one shape for one size');
+});
+
+test('drawing: a selected thing keeps the flat selection colour; a picked material is used at once', () => {
+  const sel = draw(house(), 'good', { layer: 'build', id: 'h' }).g;
+  for (const o of meshesOf(sel, 'h')) { assert.equal(o.material.color.getHexString(), 'ff2d55'); assert.equal(o.material.userData.surface, undefined); }
+  const brick = applyOperations(house(), [{ op: 'set_material', layer: 'build', id: 'h', material: 'brick' }], { internal: true });
+  for (const o of meshesOf(draw(brick, 'good').g, 'h')) assert.equal(o.material.userData.surface.pattern, 'brick');
+  const glass = applyOperations(house(), [{ op: 'set_material', layer: 'build', id: 'h', material: 'glass' }], { internal: true });
+  assert.ok(meshesOf(draw(glass, 'good').g, 'h').every((o) => o.material.transparent));
+});
+
+test('drawing: lamps and windows light after dark, screens and traffic lights always; a few real lights, only when dark', () => {
+  const { g, d } = draw(house(), 'good'), lamp = meshesOf(g, 'l')[1], window = meshesOf(g, 'h')[3], signal = meshesOf(g, 't').slice(2);
+  const rig = g.children.find((o) => o.userData.lampRig);
+  assert.equal(rig.userData.lampRig, 1);
+  assert.equal(d.tick(g, 0, env(0.8)), 0, 'nothing here moves by itself, so the view is not drawn over and over');
+  assert.ok(lamp.material.emissiveIntensity < 0.2 && window.material.emissiveIntensity === 0);
+  assert.ok(rig.children.every((l) => !l.visible));
+  assert.equal(signal.filter((o) => o.material.emissiveIntensity > 1).length, 1, 'one traffic lamp is lit, by day too');
+  d.tick(g, 0, env(-0.5));
+  assert.ok(lamp.material.emissiveIntensity > 2 && window.material.emissiveIntensity > 0.9);
+  assert.ok(rig.children.every((l) => l.visible && l.intensity > 0 && !l.castShadow));
+  const many = applyOperations(createWorld(), Array.from({ length: 12 }, (_, i) => ({ op: 'add_item', layer: 'build', id: `p${i}`, kind: 'lamp_post', position: [i * 6, 0, 0] })));
+  for (const [level, cap] of Object.entries(LAMP_LIGHTS)) {
+    const r = draw(many, level).g.children.find((o) => o.userData.lampRig);
+    assert.equal(r.children.length, cap);
+    const camera = new THREE.PerspectiveCamera(); camera.position.set(66, 2, 3); camera.updateMatrixWorld();
+    r.update(camera);
+    assert.ok(r.children.every((l) => l.position.x >= 66 - 6 * cap), 'the lamps nearest the camera');
+  }
+  assert.equal(draw(many, 'plain').g.children.some((o) => o.userData.lampRig), false);
+});
+
+test('drawing: a detailed shape of another helper can name a pattern or ask for signs of age; otherwise its material is the basic one', () => {
+  const basic = surfaceMaterial(THREE, { colour: '#336699' }, { level: 'good', wear: 1 }).material;
+  assert.equal(basic.userData.surface, undefined);
+  const named = surfaceMaterial(THREE, { colour: '#9c4a3a', texture: 'brick' }, { level: 'good', wear: 0.3 }).material;
+  assert.equal(named.userData.surface.pattern, 'brick');
+  assert.ok(named.userData.surface.uniforms.uDirt.value > 0);
+  const aged = surfaceMaterial(THREE, { colour: '#336699', weather: 1 }, { level: 'best', wear: 1 }).material;
+  assert.ok(aged.userData.surface.uniforms.uDirt.value === 1 && aged.userData.surface.pattern === null);
+  assert.equal(surfaceMaterial(THREE, { colour: '#9c4a3a', texture: 'brick' }, { level: 'plain' }).material.userData.surface, undefined);
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  named.onBeforeCompile(shader);
+  for (const piece of ['uOffset', 'vSurfPos = sp']) assert.ok(shader.vertexShader.includes(piece), piece);
+  for (const piece of ['textureGrad(uColourMap', 'sData.g + sRough', 'metalnessFactor *= 1.0 - sMetalLoss', 'sData.r * uBump', 'uLit > 0.5']) assert.ok(shader.fragmentShader.includes(piece), 'three.js still has the place for: ' + piece);
 });

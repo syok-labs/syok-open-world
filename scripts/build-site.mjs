@@ -38,6 +38,7 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
 
   // the Look: how a world is drawn (styles, levels, detailed shapes and surfaces)
   'finish.mjs', 'richdraw.mjs', 'richkinds.mjs', 'surfaces.mjs',
+  'surfacekinds.mjs',   // Look: glass, windows, glow (imported for its effect only, which the copier does not follow)
 
   // sway: loose parts lag and settle
   'sway.mjs', 'swaywords.mjs',

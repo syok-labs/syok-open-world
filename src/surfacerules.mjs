@@ -32,7 +32,7 @@ const S = (texture, roughness, metalness = 0, wear = {}) => ({ texture, roughnes
 export const SURFACES = Object.freeze({
   wood: S('wood', 0.72, 0, { moss: 0.15 }),
   stone: S('stone', 0.92, 0, { moss: 1 }),
-  plaster: S('plaster', 0.9, 0, { streak: 1 }),
+  plaster: S('plaster', 0.9, 0, { streak: 0.6, fade: 0.7 }),
   brick: S('brick', 0.9, 0, { moss: 0.35 }),
   concrete: S('concrete', 0.93, 0, { moss: 0.5 }),
   rooftile: S('rooftile', 0.8, 0, { moss: 0.9, dirt: 0.3 }),
@@ -136,4 +136,18 @@ export const LAMP_LIGHTS = Object.freeze({ good: 3, best: 6 });
 export function nearestLamps(lamps, from, cap) {
   const d = (p) => (p[0] - from[0]) ** 2 + (p[1] - from[1]) ** 2 + (p[2] - from[2]) ** 2;
   return lamps.map((p, i) => ({ p, i, d: d(p) })).sort((a, b) => a.d - b.d || a.i - b.i).slice(0, Math.max(0, cap)).map((x) => x.p);
+}
+
+// Where a point of a surface falls in its pattern, in METRES, so a brick is brick-sized on any size of wall. p is the point in the item's own
+// space (metres), n the direction the surface faces there. `round` is for posts and towers (the pattern goes around them); `grain` turns the
+// pattern to run along the longer side of the part (wood, brushed metal). The shader in surfacedraw.mjs does exactly this.
+export function patternAt(p, n, { size = [1, 1, 1], offset = [0, 0, 0], round = false, grain = false } = {}) {
+  const [ax, ay, az] = n.map(Math.abs), swap = (a, b) => grain && size[b] > size[a];
+  if (round && ay < 0.75) {
+    const x = p[0] - offset[0], z = p[2] - offset[2];
+    const uv = [Math.atan2(x, z) * ((size[0] + size[2]) / 4), p[1]];
+    return swap(0, 1) ? [uv[1], uv[0]] : uv;
+  }
+  const [a, b] = ay > ax && ay > az ? [0, 2] : ax > az ? [2, 1] : [0, 1];
+  return swap(a, b) ? [p[b], p[a]] : [p[a], p[b]];
 }

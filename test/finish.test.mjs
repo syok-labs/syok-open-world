@@ -95,7 +95,10 @@ const drawn = (draw, scene, finish) => { const g = new THREE.Group(); draw.items
 
 test('with no finish, at plain, and at good with nothing registered, the objects are the same as before the Look', () => {
   const draw = createWorldDraw(THREE), scene = buildScene(world(), { layer: 'build', id: 'house-1' }), want = before(scene);
-  for (const finish of [undefined, { style: 'film', level: 'plain' }, { style: 'film', level: 'good' }]) assert.deepEqual(drawn(draw, scene, finish).map(flat), want, JSON.stringify(finish));
+  for (const finish of [undefined, { style: 'film', level: 'plain' }]) assert.deepEqual(drawn(draw, scene, finish).map(flat), want, JSON.stringify(finish));
+  // at good the surfaces (surfaces.mjs) give the plain parts their own edges and materials; where each thing is, its size and whose it is stay the same
+  const where = (o) => ({ position: o.position, rotation: o.rotation, scale: o.scale, userData: { layer: o.userData.layer, id: o.userData.id } });
+  assert.deepEqual(drawn(draw, scene, { style: 'film', level: 'good' }).filter((o) => o.isMesh).map((o) => where(flat(o))), want.map(where));
   const terrain = scene.meshes.find((m) => m.type === 'terrain');
   const old = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, wireframe: false });
   const strip = ({ uuid, metadata, ...m }) => m;

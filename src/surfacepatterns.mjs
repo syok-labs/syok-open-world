@@ -73,7 +73,7 @@ export const PATTERNS = Object.freeze({
     const c = courses(u, v, [1.8, 1.2], 3, 4, 0.45, 0.3, 61), grit = fbm(u, v, 24, 16, 62), chip = fbm(u, v, 9, 6, 63);
     const edge = c.edge + (chip - 0.5) * 0.02;
     if (edge < 0.008) { const g = 0.62 + (grit - 0.5) * 0.2; return [g, g * 0.98, g * 0.94, 0.1, 1]; }
-    const t = 0.66 + c.id * 0.28 + (grit - 0.5) * 0.3 + (chip - 0.5) * 0.12;
+    const t = 0.7 + c.id * 0.2 + (grit - 0.5) * 0.3 + (chip - 0.5) * 0.12;
     return [t * (0.97 + c.id * 0.03), t, t * (1.02 - c.id * 0.05), clamp(0.45 + smooth(clamp(edge / 0.05)) * 0.3 + (grit - 0.5) * 0.4), clamp(0.85 + grit * 0.15)];
   } },
   // roof tiles: rounded lower edges, each row lapping the one under it (v runs up the slope)
