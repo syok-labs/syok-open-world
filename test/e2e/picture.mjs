@@ -141,6 +141,10 @@ const fresh = [
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.waitForSelector("#door-picture");
     await page.screenshot({ path: path.join(OUT, "picture-start-card.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator("#door-picture").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(OUT, "picture-start-card-390.png") });
+    await page.setViewportSize({ width: 1366, height: 768 });
     const chooser = page.waitForEvent("filechooser");
     await page.click("#door-picture");
     await chooser;

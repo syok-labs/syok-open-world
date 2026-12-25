@@ -152,7 +152,8 @@ export function mountPicturePanel({ app }) {
       file.focus();   // focusing opens the panel that holds it (shell.js)
       file.click();
     });
-    ways.after(go);
+    // below the quick tour, so the keyboard order of the three ways, the share link and the tour stays as it is
+    (document.querySelector('#door-walk')?.closest('#front-door > *') ?? ways.parentElement.lastElementChild).after(go);
   }
   document.addEventListener('syok:icons', (e) => { if (e.detail?.id === 'front-door') addToStartCard(); });
   addToStartCard();
