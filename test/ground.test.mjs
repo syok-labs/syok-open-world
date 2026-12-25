@@ -18,6 +18,7 @@ import { shapedGround } from '../src/walkgrid.mjs';
 import { buildCastPlan, poseAt, addCastOps, addWaypointOps } from '../src/editor/shoot-panel.mjs';
 import { followed } from '../src/camrig.mjs';
 import { bakeMotion } from '../src/physics.mjs';
+import { createWalk } from '../src/play.mjs';
 import { levelManifest } from '../src/levelexport.mjs';
 import { godotLevel, COL } from '../src/godotexport.mjs';
 import { buildScene, sceneToGlbParts } from '../src/editor/scene.mjs';
@@ -273,6 +274,21 @@ test('falling things land on a shaped ground', () => {
     assert.ok(r.ok, r.message);
     const frames = r.motion.tracks[0].frames, end = frames.slice(-7);
     assert.ok(end[1] - y > -0.1 && end[1] - y < 1.6, `${sentence}: rests at ${end[1]}, ground ${y}`);
+  }
+});
+
+test('walking in Play follows a shaped ground up a hill and down into a dip', () => {
+  for (const [sentence, y] of [['make a hill', 3], ['dig a deep hole', -3.4]]) {
+    const w = say(createWorld('play'), sentence).world, walk = createWalk(J, w, { x: -20, z: 0, yaw: 0 });
+    let far = 0;
+    for (let k = 0; k < 160; k++) {
+      const [x, fy] = walk.advance({ forward: 0, strafe: 1, yaw: 0 }, 0.1);
+      if (Math.abs(x) < 8) assert.ok(Math.abs(fy - height(w, x, 0)) < 0.35, `${sentence}: feet ${fy} at x ${x}, ground ${height(w, x, 0)}`);
+      if (Math.abs(x) < 0.3) far = fy;
+    }
+    assert.ok(walk.feet()[0] > 15, `${sentence}: walked across`);
+    assert.ok(Math.abs(far - y) < 0.35, `${sentence}: middle at ${far}`);
+    walk.dispose();
   }
 });
 

@@ -14,7 +14,7 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   // Ground tool
   'ground.mjs',
   // falling and colliding
-  'motion.mjs', 'physics.mjs', 'falling.mjs',
+  'motion.mjs', 'physics.mjs', 'falling.mjs', 'play.mjs',
   // seam P2 end
 
   // seam P3 begin

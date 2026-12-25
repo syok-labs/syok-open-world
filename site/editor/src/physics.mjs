@@ -36,7 +36,7 @@ function partSettings(J, made, p) {
 
 const volume = (p) => p.size[0] * p.size[1] * p.size[2] * (p.shape === 'box' ? 1 : p.shape === 'cone' ? 0.26 : p.shape === 'sphere' ? 0.52 : 0.79);
 
-function createWorld(J) {
+export function createWorld(J) {
   const settings = new J.JoltSettings();
   const pairs = new J.ObjectLayerPairFilterTable(2);      // layer 0: things that stay put, layer 1: loose things
   pairs.EnableCollision(0, 1); pairs.EnableCollision(1, 1);
@@ -56,6 +56,72 @@ function createWorld(J) {
   return { jolt, system, bodies: system.GetBodyInterface() };
 }
 
+// add(shapeSettings, position, turn, moving): one body. moving is null for a thing that stays put, else { mass, round }.
+export function bodyMaker(J, made, bodies) {
+  return (settings, position, turn, moving) => {
+    const shape = settings.Create();
+    if (shape.HasError()) throw new Error(shape.GetError().c_str());
+    const body = new J.BodyCreationSettings(shape.Get(), made(new J.RVec3(...position)), made(new J.Quat(...turn)),
+      moving ? J.EMotionType_Dynamic : J.EMotionType_Static, moving ? 1 : 0);
+    body.mFriction = 0.6;
+    body.mRestitution = 0.1;
+    if (moving) {
+      body.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia;
+      body.mMassPropertiesOverride.mMass = moving.mass;
+      body.mMotionQuality = J.EMotionQuality_LinearCast;
+      body.mLinearDamping = moving.round ? 0.25 : 0.05;   // a ball would otherwise roll on for ever
+      body.mAngularDamping = moving.round ? 0.4 : 0.2;
+    }
+    const created = bodies.CreateBody(body);
+    bodies.AddBody(created.GetID(), moving ? J.EActivation_Activate : J.EActivation_DontActivate);
+    J.destroy(body);
+    J.destroy(settings);
+    return created;
+  };
+}
+
+// The ground and the solid things: the same collision boxes the level export and the shot checks use. `near(x, z, reach)` says what to
+// build, `without(item)` which things to leave out. Returns groundAt(x, z).
+export function addScenery(J, made, add, world, near, without) {
+  const terrain = (world.layers.ground?.items ?? []).find((i) => i.kind === TERRAIN_KIND && !validateTerrain(i)) ?? null;
+  const [tx, ty, tz] = terrain?.position ?? [0, 0, 0];
+  const span = terrain ? (terrain.size - 1) * terrain.cell : 0;
+  const onTerrain = (x, z) => terrain && x >= tx && x <= tx + span && z >= tz && z <= tz + span;
+  const groundAt = (x, z) => (onTerrain(x, z) ? ty + sampleHeight(terrain, x - tx, z - tz) : 0);
+
+  const slab = (cx, cz, hx, hz) => add(new J.BoxShapeSettings(made(new J.Vec3(hx, 0.5, hz)), 0.02), [cx, -0.5, cz], [0, 0, 0, 1], null);
+
+  // the ground: flat at height 0, and inside the terrain rectangle the terrain itself
+  const FAR = 1000;
+  if (!terrain) slab(0, 0, FAR, FAR);
+  else {
+    slab(tx - FAR / 2, tz, FAR / 2, FAR); slab(tx + span + FAR / 2, tz, FAR / 2, FAR);
+    slab(tx + span / 2, tz - FAR / 2, span / 2, FAR / 2); slab(tx + span / 2, tz + span + FAR / 2, span / 2, FAR / 2);
+    const mesh = terrainMesh(terrain), list = new J.TriangleList();
+    const point = (i) => made(new J.Vec3(mesh.positions[i * 3] + tx, mesh.positions[i * 3 + 1] + ty, mesh.positions[i * 3 + 2] + tz));
+    for (let i = 0; i < mesh.indices.length; i += 3) list.push_back(made(new J.Triangle(point(mesh.indices[i]), point(mesh.indices[i + 1]), point(mesh.indices[i + 2]))));
+    add(new J.MeshShapeSettings(list), [0, 0, 0], [0, 0, 0, 1], null);
+    J.destroy(list);
+  }
+
+  // solid things: the same collision boxes the level export and the shot checks use, without what was asked to be left out
+  const still = { ...world, layers: { ...world.layers } };
+  for (const l of ['ground', 'build']) still.layers[l] = { ...world.layers[l], items: world.layers[l].items.filter((i) => !without(i)) };
+  const level = levelManifest(still);
+  for (const c of level.ok ? level.manifest.colliders : []) {
+    if (c.shape !== 'box' || !near(c.center[0], c.center[2], Math.hypot(c.size[0], c.size[2]) / 2)) continue;
+    const half = c.size.map((v) => Math.max(0.02, v / 2)), a = rad(c.rotationY ?? 0) / 2;
+    add(new J.BoxShapeSettings(made(new J.Vec3(...half)), Math.min(0.02, Math.min(...half) * 0.2)), c.center, [0, Math.sin(a), 0, Math.cos(a)], null);
+  }
+  // a hill marker is not a wall for a walker, but a ball has to roll down it: its mound is solid here
+  for (const item of world.layers.ground?.items ?? []) {
+    if (item.kind !== 'hill_marker') continue;
+    const [x = 0, y = 0, z = 0] = item.position ?? [];
+    for (const p of partsOf(item)) if (near(x, z, p.size[0] / 2)) add(partSettings(J, made, p), [x + p.offset[0], y + p.offset[1], z + p.offset[2]], [0, 0, 0, 1], null);
+  }
+  return groundAt;
+}
+
 // Works out the motion for a shot of `seconds`. Returns { ok: true, motion } or { ok: false, message }; on false nothing is baked.
 export function bakeMotion(J, world, seconds) {
   const loose = looseItems(world);
@@ -66,63 +132,10 @@ export function bakeMotion(J, world, seconds) {
   const temp = [], made = (o) => { temp.push(o); return o; };
   const { jolt, system, bodies } = createWorld(J);
   try {
-    const terrain = (world.layers.ground?.items ?? []).find((i) => i.kind === TERRAIN_KIND && !validateTerrain(i)) ?? null;
-    const [tx, ty, tz] = terrain?.position ?? [0, 0, 0];
-    const span = terrain ? (terrain.size - 1) * terrain.cell : 0;
-    const onTerrain = (x, z) => terrain && x >= tx && x <= tx + span && z >= tz && z <= tz + span;
-    const groundAt = (x, z) => (onTerrain(x, z) ? ty + sampleHeight(terrain, x - tx, z - tz) : 0);
-
-    const add = (settings, position, turn, moving) => {
-      const made1 = settings.Create();
-      if (made1.HasError()) throw new Error(made1.GetError().c_str());
-      const body = new J.BodyCreationSettings(made1.Get(), made(new J.RVec3(...position)), made(new J.Quat(...turn)),
-        moving ? J.EMotionType_Dynamic : J.EMotionType_Static, moving ? 1 : 0);
-      body.mFriction = 0.6;
-      body.mRestitution = 0.1;
-      if (moving) {
-        body.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia;
-        body.mMassPropertiesOverride.mMass = moving.mass;
-        body.mMotionQuality = J.EMotionQuality_LinearCast;
-        body.mLinearDamping = moving.round ? 0.25 : 0.05;   // a ball would otherwise roll on for ever
-        body.mAngularDamping = moving.round ? 0.4 : 0.2;
-      }
-      const created = bodies.CreateBody(body);
-      bodies.AddBody(created.GetID(), moving ? J.EActivation_Activate : J.EActivation_DontActivate);
-      J.destroy(body);
-      J.destroy(settings);
-      return created;
-    };
-    const slab = (cx, cz, hx, hz) => add(new J.BoxShapeSettings(made(new J.Vec3(hx, 0.5, hz)), 0.02), [cx, -0.5, cz], [0, 0, 0, 1], null);
-
-    // the ground: flat at height 0, and inside the terrain rectangle the terrain itself
-    const FAR = 1000;
-    if (!terrain) slab(0, 0, FAR, FAR);
-    else {
-      slab(tx - FAR / 2, tz, FAR / 2, FAR); slab(tx + span + FAR / 2, tz, FAR / 2, FAR);
-      slab(tx + span / 2, tz - FAR / 2, span / 2, FAR / 2); slab(tx + span / 2, tz + span + FAR / 2, span / 2, FAR / 2);
-      const mesh = terrainMesh(terrain), list = new J.TriangleList();
-      const point = (i) => made(new J.Vec3(mesh.positions[i * 3] + tx, mesh.positions[i * 3 + 1] + ty, mesh.positions[i * 3 + 2] + tz));
-      for (let i = 0; i < mesh.indices.length; i += 3) list.push_back(made(new J.Triangle(point(mesh.indices[i]), point(mesh.indices[i + 1]), point(mesh.indices[i + 2]))));
-      add(new J.MeshShapeSettings(list), [0, 0, 0], [0, 0, 0, 1], null);
-      J.destroy(list);
-    }
-
-    // solid things: the same collision boxes the level export and the shot checks use, without the loose things
+    const add = bodyMaker(J, made, bodies);
+    // only what is near a loose thing is built
     const near = (x, z, reach) => loose.some(({ item }) => Math.hypot(x - (item.position?.[0] ?? 0), z - (item.position?.[2] ?? 0)) - reach < NEAR);
-    const still = { ...world, layers: { ...world.layers } };
-    for (const l of ['ground', 'build']) still.layers[l] = { ...world.layers[l], items: world.layers[l].items.filter((i) => i.loose !== true) };
-    const level = levelManifest(still);
-    for (const c of level.ok ? level.manifest.colliders : []) {
-      if (c.shape !== 'box' || !near(c.center[0], c.center[2], Math.hypot(c.size[0], c.size[2]) / 2)) continue;
-      const half = c.size.map((v) => Math.max(0.02, v / 2)), a = rad(c.rotationY ?? 0) / 2;
-      add(new J.BoxShapeSettings(made(new J.Vec3(...half)), Math.min(0.02, Math.min(...half) * 0.2)), c.center, [0, Math.sin(a), 0, Math.cos(a)], null);
-    }
-    // a hill marker is not a wall for a walker, but a ball has to roll down it: its mound is solid here
-    for (const item of world.layers.ground?.items ?? []) {
-      if (item.kind !== 'hill_marker') continue;
-      const [x = 0, y = 0, z = 0] = item.position ?? [];
-      for (const p of partsOf(item)) if (near(x, z, p.size[0] / 2)) add(partSettings(J, made, p), [x + p.offset[0], y + p.offset[1], z + p.offset[2]], [0, 0, 0, 1], null);
-    }
+    const groundAt = addScenery(J, made, add, world, near, (item) => item.loose === true);
 
     // loose things: one body each, its origin where the item's origin is
     const things = loose.map(({ layer, item }) => {
