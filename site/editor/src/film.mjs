@@ -6,6 +6,7 @@
 // once approved, because most first attempts are retaken or dropped.
 import { CLIP_NAME, DEPTH_NAME, PATH_NAME } from './recorder-ui.mjs';
 import { buildPrompt } from './package.mjs';
+import { castPieces, fitCastPrompt } from './actions.mjs';
 import { LTX_ENGINE, LTX_ID, getLtxRuntime, ltxMissing, buildLtxJob, ltxEstimate } from './ltx.mjs';
 import { SUCCESSOR_ENGINE, SUCCESSOR_ID, SUCCESSOR_WARNING, getSuccessorRuntime, successorMissing, successorEstimate } from './successor.mjs';
 import { shotSegments } from './multicam.mjs';
@@ -200,11 +201,13 @@ export function setLookPicture(shot, name) { return { ...shot, lookPicture: name
 export function shotsFromWorld(world, previous = []) {
   if (!world?.layers?.shoot) throw new Error('the world has no shoot layer');
   const old = new Map(previous.map((s) => [s.id, s]));
+  // castText: the words about the people this shot sees (./actions.mjs), worked out again on every call; it is never stored.
+  const people = (shot) => { const { castText, ...rest } = shot, pieces = castPieces(world, rest); return pieces.length ? { ...rest, castText: pieces } : rest; };
   return shotSegments(world).map(({ id, cameraId, name, start, end, slot, dropKey }) => {
     const parts = { ...(slot ? { slot } : {}), ...(dropKey ? { dropKey } : {}) };
     const { slot: s0, dropKey: d0, ...prev } = old.get(id) ?? {};
-    if (old.has(id)) return { ...prev, cameraName: name, start, end, seconds: Math.round((end - start) * 1000) / 1000, whiteboxClips: [{ ...prev.whiteboxClips[0], start, end }], ...parts };
-    return { ...createShot({ id, cameraId, cameraName: name, start, end }), ...parts };
+    if (old.has(id)) return people({ ...prev, cameraName: name, start, end, seconds: Math.round((end - start) * 1000) / 1000, whiteboxClips: [{ ...prev.whiteboxClips[0], start, end }], ...parts });
+    return people({ ...createShot({ id, cameraId, cameraName: name, start, end }), ...parts });
   });
 }
 
@@ -212,6 +215,8 @@ export function shotsFromWorld(world, previous = []) {
 export function buildJobPackage(shot) {
   const e = engineOf(shot.engine);
   const prompt = shot.prompt.trim() ? { text: shot.prompt.trim(), warnings: [] } : (() => { const r = buildPrompt({ subject: `Shot from ${shot.cameraName}`, durationSeconds: shot.seconds }, 'generic'); return { text: r.prompt, warnings: r.warnings }; })();
+  const cast = fitCastPrompt(prompt.text, shot.castText); prompt.text = cast.text;
+  if (cast.left) prompt.warnings = [...prompt.warnings, `${cast.left} note${cast.left === 1 ? '' : 's'} about people did not fit the character limit and ${cast.left === 1 ? 'was' : 'were'} left out. Your sentence was kept whole.`];
   const est = estimateCost({ seconds: shot.seconds, engine: shot.engine });
   const size = { width: e.draftSize.width, height: e.draftSize.height };
   return {
