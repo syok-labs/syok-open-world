@@ -208,6 +208,17 @@ const dropOrphanRoutes = (w, gone) => {
   w.layers.events.items = w.layers.events.items.filter((x) => { const m = /^route~(.+)~(\d+|speed)$/.exec(x.id); return !(m && gone.has(m[1]) && !here.has(m[1])); });
 };
 
+// A camera that followed a removed member stops following (same Undo step), so a new member that gets the same id is not followed by surprise.
+const dropOrphanFollows = (w, gone) => {
+  const here = new Set(w.layers.cast.items.map((m) => m.id));
+  for (const c of w.layers.shoot.items) {
+    const id = c.rig?.follow;
+    if (!id || !gone.has(id) || here.has(id)) continue;
+    delete c.rig.follow;
+    if (!Object.keys(c.rig).length) delete c.rig;
+  }
+};
+
 export function applyOperations(world, ops, opts = {}) {
   const w = structuredClone(world);
   const castBefore = world.layers.cast.items.map((m) => m.id);
@@ -373,6 +384,7 @@ export function applyOperations(world, ops, opts = {}) {
     }
   }
   dropOrphanRoutes(w, new Set(castBefore));
+  dropOrphanFollows(w, new Set(castBefore));
   const errors = validateWorld(w);
   if (errors.length) throw new Error('result invalid: ' + errors.join('; '));
   return w;
