@@ -4,6 +4,7 @@
 import { rigPose } from './camrig.mjs';
 import { buildCastPlan, poseAt, cameraList, previewDuration } from './editor/shoot-panel.mjs';
 import { estimateSpeechSeconds } from './soundplan.mjs';
+import { actionRows } from './actions.mjs';
 
 export const MAX_VIEWS = 9;
 export const MIN_HOLD = 2;        // seconds: the automatic cut never holds a camera for less
@@ -143,18 +144,22 @@ function speakersAt(world, t) {
 }
 const movingAt = (plan, t) => new Set(plan.filter((e) => len(sub(poseAt(e, t + 0.25).position, poseAt(e, t).position)) > 0.02).map((e) => e.id));
 
+// Who is in the middle of a written action at time t (the People rows).
+const actingAt = (world, t) => new Set(world?.layers?.events ? actionRows(world).filter((a) => t >= a.start - EPS && t < a.end - EPS).map((a) => a.cast) : []);
+
 // What camera `camera` offers at time t. Its subject is the person it follows, else whoever is nearest the middle of its picture.
-// score: 4 subject speaks, 3 a speaker is in the picture, 2 subject moves, 1 something in the picture moves, 0 nothing happens.
+// score: 4 subject speaks, 3 a speaker is in the picture, 2 subject moves or does a written action, 1 someone else in the picture does, 0 nothing happens.
 export function lookAt(world, plan, camera, t) {
   const state = rigPose(camera, world, t), seen = inPicture(camera, state, plan, t);
   const subject = seen.find((s) => s.id === camera.rig?.follow) ?? [...seen].sort((a, b) => a.off - b.off || b.size - a.size)[0] ?? null;
-  const talk = speakersAt(world, t), move = movingAt(plan, t);
-  const speaker = seen.find((s) => talk.has(s.id)), mover = seen.find((s) => move.has(s.id));
+  const talk = speakersAt(world, t), move = movingAt(plan, t), act = actingAt(world, t), busy = (id) => move.has(id) || act.has(id);
+  const speaker = seen.find((s) => talk.has(s.id)), mover = seen.find((s) => busy(s.id));
+  const doing = (id) => (move.has(id) ? 'moving' : 'busy');
   let score = 0, who = subject, why = 'nothing is happening';
   if (subject && talk.has(subject.id)) { score = 4; why = 'speaking'; }
   else if (speaker) { score = 3; who = speaker; why = 'speaking'; }
-  else if (subject && move.has(subject.id)) { score = 2; why = 'moving'; }
-  else if (mover) { score = 1; who = mover; why = 'moving'; }
+  else if (subject && busy(subject.id)) { score = 2; why = doing(subject.id); }
+  else if (mover) { score = 1; who = mover; why = doing(mover.id); }
   return { camera: camera.id, state, seen, subject, score, size: who?.size ?? 0, who: who?.id ?? null, why };
 }
 // The angle in degrees between two camera positions, seen from a point.
@@ -173,7 +178,7 @@ export function widestCamera(world, plan = buildCastPlan(world)) {
 
 // ---------- the automatic cut ----------
 // Rules, in order: start on the widest camera; every quarter second look at each camera; cut to the one whose subject is speaking
-// (or else moving) when that is better than what is showing now; hold every camera at least MIN_HOLD seconds (the last one too);
+// (or else moving, or doing a written action) when that is better than what is showing now; hold every camera at least MIN_HOLD seconds (the last one too);
 // never cut between two cameras less than MIN_ANGLE degrees apart as seen from the new subject. Ties go to the bigger subject.
 // Returns [{ camera, start, end, why }]; empty when no camera has a keyframe.
 export function autoCutPlan(world) {
