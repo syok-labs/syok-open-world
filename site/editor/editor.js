@@ -182,6 +182,7 @@ if (!renderer) {
   const dl = new THREE.DirectionalLight(0xffffff, 2); dl.position.set(30, 50, 40); scene.add(dl, dl.target);
   const camera = new THREE.PerspectiveCamera(50, W() / H(), 0.1, 2000);
   const controls = new OrbitControls(camera, renderer.domElement);
+  app.viewCentre = () => ({ x: controls.target.x, z: controls.target.z }); // Templates adds a character or animal where the camera looks
 
   const GEO = {
     box: new THREE.BoxGeometry(1, 1, 1),

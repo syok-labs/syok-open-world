@@ -36,6 +36,8 @@ export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'editor/app.mjs', 'editor/store
   'talk.mjs',
   // Connectors page
   'connectors.mjs',
+  // Templates page (pulls in the content modules under src/templates/)
+  'templatecatalog.mjs',
   // seam P9b begin
   'livelink.mjs',
   'livemsg.mjs',

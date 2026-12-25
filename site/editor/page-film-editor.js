@@ -59,7 +59,11 @@ export function mountPage({ root, frame }) {
   const time = attrs(el('section', { id: 'fe-time', className: 'fe-box fe-time', tabIndex: -1 }, lanes), { 'aria-label': 'Layers of the film' });
   const layerBar = el('div', { className: 'fe-row fe-group' }, btn('fe-add-picture-layer', 'Add picture layer', () => addLayer('picture')), btn('fe-add-sound-layer', 'Add sound layer', () => addLayer('sound')),
     el('span', { className: 'fe-hint', textContent: 'Higher layers cover lower ones. Drag an item to move it, drag its ends to trim it. Keys: Space plays, S splits, Delete removes, arrows step one frame.' }));
-  root.replaceChildren(el('h1', { className: 'fe-hidden', textContent: 'Film Editor' }), el('div', { className: 'fe-top' }, binBox, view, inspector), bar, status, exportBox, time, layerBar);
+  // A film layout from Templates takes the place of the film that was open; that one is kept, and this button swaps it back.
+  const earlierBtn = btn('fe-earlier', 'Bring back my earlier film', bringBack);
+  earlierBtn.setAttribute('data-tip', 'Swaps in the film you had before the template layout.');
+  const earlierRow = el('div', { id: 'fe-earlier-row', className: 'fe-row', hidden: true }, earlierBtn);
+  root.replaceChildren(el('h1', { className: 'fe-hidden', textContent: 'Film Editor' }), el('div', { className: 'fe-top' }, binBox, view, inspector), bar, status, earlierRow, exportBox, time, layerBar);
   const soundBox = mountFilmSound({ host: root, frame, adapter, film, apply: change, refresh: () => readMedia() });
 
   const player = createPlayer({ canvas, file: getClipFile, onFrame: (n, playing) => {
@@ -306,8 +310,25 @@ export function mountPage({ root, frame }) {
     finally { keepBtn.disabled = false; }
   }
 
+  // ---- layouts from Templates, and the film kept from before one ----
+  async function showEarlier() { try { earlierRow.hidden = !(await adapter.get(T.FILM_BEFORE_KEY)); } catch { earlierRow.hidden = true; } }
+  async function bringBack() {
+    let earlier;
+    try { earlier = T.fromJson(await adapter.get(T.FILM_BEFORE_KEY)); } catch (e) { tell(`The earlier film could not be opened (${wordsFor(e)}). It is still kept.`, false); return; }
+    const now = film();
+    try {
+      if (now.items.length) await adapter.put(T.FILM_BEFORE_KEY, T.toJson(now)); else await adapter.remove?.(T.FILM_BEFORE_KEY);
+    } catch { tell('This browser would not keep the film you have open, so nothing was changed.', false); return; }
+    change(() => earlier, now.items.length ? 'Your earlier film is back. The other one is now the kept film.' : 'Your earlier film is back.');
+    showEarlier();
+  }
+  // The frame writes the new film to storage first; this puts it on screen when the page was already open (Undo then returns the old one too).
+  document.addEventListener('syok:film-open', (e) => { if (ready) change(() => e.detail.film, e.detail.message); showEarlier(); });
+
   // ---- start ----
   crumb(); draw(); player.setFilm(film());
+  let opened = '';   // what Templates says about the layout it just opened, when this page was not loaded yet
+  document.addEventListener('syok:film-open', (e) => { if (!ready) opened = e.detail.message; });
   (async () => {
     let problem = '';
     try { const text = await adapter.get(T.FILM_KEY); if (text) history = T.createHistory(T.fromJson(text)); }
@@ -316,5 +337,7 @@ export function mountPage({ root, frame }) {
     ready = true; show(); if (problem) tell(problem, false);
     root.dataset.ready = 'true';
     for (const id of waiting.splice(0)) addMedia(id);
+    showEarlier();
+    if (opened && !problem) tell(opened);
   })();
 }

@@ -61,9 +61,14 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       catch (e) { return fail(e); }
     },
     // Replaces the current world with another one as one undo step (the Undo button brings the old world back).
-    restoreWorld(world) {
-      try { store.replace(world); return { ok: true, message: `Restored "${store.getWorld().name}". Press Undo to go back.` }; }
+    restoreWorld(world, { reframe = false } = {}) {
+      try { store.replace(world); if (reframe) emit(true); return { ok: true, message: `Restored "${store.getWorld().name}". Press Undo to go back.` }; }
       catch (e) { return fail(e); }
+    },
+    // ---- a character or animal from Templates (src/templatecatalog.mjs castOps makes the operations). ONE undo step; nothing is replaced. ----
+    addFromTemplate(ops) {
+      try { store.apply(ops, { internal: true }); } catch (e) { return fail(e); }
+      return { ok: true, message: 'Added. Undo takes it back.' };
     },
     lasting: () => adapter?.lasting !== false,   // false when this browser blocks storage and notes last only until the page closes
     // Small notes the panels keep on this device through the same storage as Save (the Film panel's shot states). Never throws; text only.
