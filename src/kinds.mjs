@@ -8,6 +8,7 @@ import { NATURE_KINDS } from './kinds-nature.mjs';
 import { registerIndoorKinds } from './kinds-indoor.mjs';
 export const BOUND = { x: 60, z: 60, yMin: 0, yMax: 80 };
 export const SHAPES = ['box', 'cylinder', 'cone', 'sphere', 'plane'];
+import { URBAN_KINDS } from './kinds-urban.mjs';
 
 const P = (name, min, def, max) => ({ name, min, default: def, max });
 const C = { wall: '#d9c9a8', roof: '#8b3a2f', wood: '#8a5a33', stone: '#8d9096', dark: '#3b3f45', leaf: '#3f7d3a', water: '#3a78b5',
@@ -253,6 +254,7 @@ def('tram_stop', 'Tram stop: low platform, glass back, roof on two posts, bench,
 export const MORE_KIND_NAMES = Object.freeze(['stage', 'truss', 'speaker_stack', 'tent_marquee', 'barrier_fence', 'food_stall', 'scaffolding', 'shipping_pallet', 'market_table', 'tram_stop']);
 
 Object.assign(HIDDEN_KINDS, ANIMAL_KINDS); // the Templates animals (src/kinds-animals.mjs): hidden, like the furniture
+for (const [name, k] of Object.entries(URBAN_KINDS)) def(name, k.description, k.params, k.build, true); // urban templates (hidden)
 for (const k of NATURE_KINDS) def(k.name, k.description, k.params, k.build, true);   // nature templates (src/kinds-nature.mjs), hidden
 registerIndoorKinds({ def, P, part, box, cyl, ball, C });   // indoor kinds for src/templates/indoor.mjs (hidden)
 
