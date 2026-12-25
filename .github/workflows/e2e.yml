@@ -419,6 +419,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node later.mjs
+      - name: Run Templates page e2e (search and filters, the Use chooser, every landing and its undo, no outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node templates.mjs
 
       - uses: actions/upload-artifact@v4
         if: always()

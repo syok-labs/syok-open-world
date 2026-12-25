@@ -8,6 +8,7 @@ import { isClipId } from './clips.mjs';
 export const FILM_FORMAT = 'syok-open-world-film';
 export const FILM_VERSION = 1;
 export const FILM_KEY = 'film-editor:film';          // where the browser keeps the film (text only; the media files are in the clip store)
+export const FILM_BEFORE_KEY = 'film-editor:before-template';   // the film that a film layout from Templates replaced, so it can be brought back
 export const FPS_CHOICES = Object.freeze([24, 25, 30]);
 export const SIZES = Object.freeze([
   { id: 'wide-720', label: 'Wide 1280 by 720', width: 1280, height: 720 },
