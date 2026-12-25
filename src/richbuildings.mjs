@@ -2,6 +2,7 @@
 //   buildRich(item, ctx) -> RichObject, or null (draw the plain parts) at level 'plain', or for a kind this file does not know.
 import { Kit, rng } from './buildkit.mjs';
 import { clampParams, ALIASES } from './kinds.mjs';
+import { registerRich } from './richdraw.mjs';
 import { HOUSE_BUILDERS } from './build-houses.mjs';
 import { TOWER_BUILDERS } from './build-towers.mjs';
 import { STREET_BUILDERS } from './build-street.mjs';
@@ -20,3 +21,6 @@ export function buildRich(item, ctx = {}) {
   BUILDERS[kind](K, clampParams(kind, item.params), { item, best: level === 'best', rand: rng(ctx.seed) });
   return K.finish();
 }
+
+// ---- into the drawing seam (src/richkinds.mjs imports this file) ----
+registerRich([...BUILDING_LOOK_KINDS, ...Object.keys(ALIASES).filter((a) => BUILDING_LOOK_KINDS.includes(ALIASES[a]))], { id: 'buildings', build: buildRich });

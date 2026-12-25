@@ -14,7 +14,7 @@ export const stone = (colour = COL.stone) => surf(colour, 'stone', { roughness: 
 export const plaster = (colour = COL.wall) => surf(colour, 'plaster');
 export const brick = (colour = COL.brick) => surf(colour, 'brick', { roughness: 0.9 });
 export const tiles = (colour = COL.roof) => surf(colour, 'tiles', { roughness: 0.8 });
-export const metal = (colour = COL.metal) => surf(colour, 'metal', { roughness: 0.45, metalness: 0.7 });
+export const metal = (colour = COL.metal) => surf(colour, 'metal', { roughness: 0.45, metalness: 0.3 });   // little metalness: with no surroundings to mirror, a full metal draws black
 export const paint = (colour) => surf(colour, 'plaster', { roughness: 0.6 });
 export const fabric = (colour) => surf(colour, 'fabric', { roughness: 0.9, doubleSide: true });
 // Clear glass you can see through, and a lamp that shines.
@@ -26,5 +26,5 @@ export function body(item, fallback) {
   const m = materialFor(item?.material);
   if (!m) return fallback;
   if (m.name === 'glass') return { ...glass(m.colour), opacity: 0.55 };
-  return { colour: m.colour, texture: PRESET_TEXTURE[m.name], roughness: m.roughness, metalness: m.metalness };
+  return { colour: m.colour, texture: PRESET_TEXTURE[m.name], roughness: m.roughness, metalness: Math.min(m.metalness, 0.35) };
 }

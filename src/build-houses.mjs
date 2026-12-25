@@ -302,7 +302,7 @@ function towerBlock(K, p, { item, best, rand }) {
   const { width: w, depth: d } = p, n = Math.round(p.floors), h = n * 3.2, hw = w / 2, hd = d / 2;
   const tone = BLOCK_TONES[clamp(Math.round(p.tone), 0, BLOCK_TONES.length - 1)];
   const wall = body(item, plaster(tone)), slab = surf(shade(tone, 0.72), 'concrete'), frame = paint(COL.white);
-  const pane = surf(Math.round(p.tone) === 2 ? '#cfeaf5' : '#5d7f93', 'glass', { roughness: 0.08, metalness: 0.45 }), blind = paint('#d8d2c2');
+  const pane = surf(Math.round(p.tone) === 2 ? '#cfeaf5' : '#5d7f93', 'glass', { roughness: 0.08, metalness: 0.3 }), blind = paint('#d8d2c2');
   K.on(wall).box(-hw, hw, 0, h, -hd, hd, 'yY');
   for (let i = 1; i <= n; i++) K.on(slab).box(-hw - 0.055, hw + 0.055, i * 3.2 - 0.3, i * 3.2 - 0.02, -hd - 0.055, hd + 0.055, i === n ? 'Y' : '');
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) K.on(slab).box(Math.min(sx * (hw - 0.3), sx * (hw + 0.058)), Math.max(sx * (hw - 0.3), sx * (hw + 0.058)), 0, h,
@@ -325,7 +325,7 @@ function towerBlock(K, p, { item, best, rand }) {
   };
   K.copies(lit, unit(pane)); K.copies(shut, unit(blind));
   // entrance and canopy
-  K.on(surf('#222428', 'glass', { roughness: 0.1, metalness: 0.4 })).box(-dw / 2, dw / 2, 0, 2.6, hd, hd + 0.08, 'zy');
+  K.on(surf('#222428', 'glass', { roughness: 0.1, metalness: 0.3 })).box(-dw / 2, dw / 2, 0, 2.6, hd, hd + 0.08, 'zy');
   const f = K.on(metal('#c9cdd2'));
   for (const x of [-dw / 2, 0, dw / 2]) f.box(x - 0.04, x + 0.04, 0, 2.6, hd + 0.08, hd + 0.14, 'z');
   f.box(-dw / 2, dw / 2, 2.52, 2.62, hd + 0.08, hd + 0.14, 'z');
