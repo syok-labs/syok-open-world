@@ -45,6 +45,9 @@ const SEAM_FILES = [
   // seam P8 begin
   'filmsound-panel.js', 'soundmake-render.js',
   // seam P8 end
+
+  // plan item 9: talk to build
+  'talk-panel.js',
 ];
 const URL_RE = /(?:https?:)?\/\/[^\s"')<>]+/g;
 const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;

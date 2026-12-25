@@ -203,6 +203,8 @@
           <span id="nl-clarify-choices" class="bar"></span>
           <button id="nl-clarify-skip" type="button">Skip, send as typed</button>
         </div>
+        <p id="talk-status" class="note" role="status" aria-live="polite"></p>
+        <p id="talk-note" class="note" hidden>Talk uses your browser's speech recognition (Chrome and Edge). In Chrome, the browser's own speech service hears the audio. Say “undo”, “repeat” or “stop”. To stop, you can also press Talk again or Escape.</p>
         <p id="nl-status" class="note" role="status" aria-live="polite"></p>
         <p id="status" class="note" role="status" aria-live="polite"></p>
       </div>
@@ -211,6 +213,7 @@
         <input id="nl-input" type="text" maxlength="500" placeholder="For example: add a lighthouse on the left">
         <button id="nl-build" type="submit">Build</button>
         <button id="nl-mic" type="button" hidden aria-label="Speak instead of typing">Mic</button>
+        <button id="nl-talk" type="button" hidden aria-pressed="false" aria-describedby="talk-note" title="Speak, hear a short answer, speak again">Talk</button>
       </form>
     </div>
     </section>
