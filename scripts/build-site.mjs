@@ -34,6 +34,12 @@ export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'editor/app.mjs', 'editor/store
 
   // plan item 9: talk to build
   'talk.mjs',
+  // seam P9b begin
+  'livelink.mjs',
+  'livemsg.mjs',
+  'phonepose.mjs',
+  'qr.mjs',
+  // seam P9b end
 ];
 const root = new URL('../', import.meta.url);
 

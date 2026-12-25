@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://syok-ai-router.hosehmanagement.workers.dev https://*.workers.dev https://tiles.mapterhorn.com https://elevation-tiles-prod.s3.amazonaws.com https://tiles.openfreemap.org">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://syok-ai-router.hosehmanagement.workers.dev https://*.workers.dev wss://*.workers.dev https://tiles.mapterhorn.com https://elevation-tiles-prod.s3.amazonaws.com https://tiles.openfreemap.org">
 <title>Syok Open World</title>
 <meta name="description" content="An open-source 3D world editor in your browser: start from a template, edit, save and export a .glb file. Apache-2.0.">
 <link rel="icon" href="data:,">
@@ -189,6 +189,9 @@
           <!-- seam P4 begin -->
           <div id="camrig-panel" class="panels"></div>
           <!-- seam P4 end -->
+          <!-- seam P9b begin -->
+          <div id="phonecam-panel" class="panels"></div>
+          <!-- seam P9b end -->
         </div>
         <div id="group-film" class="group" data-group="film">
           <div id="film-panel" class="panels"></div>
@@ -269,6 +272,9 @@
   </div>
   <div id="menu-share" class="shell-menu" role="group" aria-label="Share" data-stays>
     <div id="share-panel" class="panels"></div>
+    <!-- seam P9b begin -->
+    <div id="live-panel" class="panels"></div>
+    <!-- seam P9b end -->
   </div>
   <div id="menu-help" class="shell-menu" role="group" aria-label="Help">
     <button id="door-again" class="linklike" type="button" hidden>About this page</button>

@@ -17,7 +17,7 @@ import { checkClip, expectedFromShot, summariseClip } from './src/clipcheck.mjs'
 import { readClip } from './clip-reader.js';
 import { checkStage, buildStageCall, parseStage, stageErrorMessage, safeName, DEFAULT_NAME } from './src/clipupload.mjs';
 import { adapterFor, adapterById, engineOptions, firstSendable } from './src/engines.mjs';
-import { DEPTH_IDS, DEPTH_DONE, offerProblem, depthEngine } from './src/filmsend-depth.mjs';
+import { DEPTH_IDS, DEPTH_DONE, offerProblem, depthEngine, parseDepthQuote, quoteLine, quoteRefusal, startRefusal } from './src/filmsend-depth.mjs';
 import { JOB_KEY, jobText, readJob, finishedRecord } from './src/filmjob.mjs';
 import { createDepthBox } from './film-depth.js';
 import { libraryChoices } from './film-library.js';
@@ -112,7 +112,8 @@ export function mountFilmPanel({ app, say }) {
   const uploadNote = el('p', { id: 'film-upload-note', className: 'note', role: 'status' }); uploadNote.setAttribute('aria-live', 'polite');
   const confirmText = el('p', { id: 'film-confirm-text', className: 'note' });
   const confirmCheck = el('input', { id: 'film-confirm-check', type: 'checkbox' });
-  const confirmBox = el('div', { id: 'film-confirm', hidden: true }, confirmText, el('label', {}, confirmCheck, ' I have read this and want to send it.'));
+  const confirmPrice = el('p', { id: 'film-confirm-price', hidden: true }, el('strong'));   // a depth-guided send: the router's price, right above the tick
+  const confirmBox = el('div', { id: 'film-confirm', hidden: true }, confirmText, confirmPrice, el('label', {}, confirmCheck, ' I have read this and want to send it.'));
   const stopBtn = btn('film-stop', 'Stop waiting', { hidden: true });
   const taskNote = el('p', { id: 'film-task', className: 'note', role: 'status' }); taskNote.setAttribute('aria-live', 'polite');
   const resultNote = el('p', { id: 'film-result', className: 'note', hidden: true, tabIndex: 0 });
@@ -235,7 +236,10 @@ export function mountFilmPanel({ app, say }) {
       if (depthEngine(s.engine)) {
         const info = depthBox.libraryClip() ?? shotClipFor(s) ?? undefined;
         const v = adapterFor(s.engine).estimate(s, { resolution: depthBox.resolution(), clip: info });
-        estimate.textContent = `${v.text}${retakes ? ` With ${retakes} retake${retakes === 1 ? '' : 's'}: about US$${(v.usd * (1 + retakes)).toFixed(2)}.` : ''} ${ESTIMATE_EXPLAIN}`;
+        // "About" is the page's own figure; once the router has measured the file, its figure replaces it.
+        const q = quote?.shotId === s.id ? quote : null, usdNow = q ? q.usd : v.usd;
+        const first = q ? `US$${q.usd.toFixed(2)}, your router's price for the file it measured (${Math.round(q.measured.seconds * 100) / 100} s, ${q.measured.width} by ${q.measured.height}). An estimate, not a bill.` : v.text;
+        estimate.textContent = `${first}${retakes ? ` With ${retakes} retake${retakes === 1 ? '' : 's'}: about US$${(usdNow * (1 + retakes)).toFixed(2)}.` : ''} ${ESTIMATE_EXPLAIN}`;
         estimate.dataset.label = ESTIMATE_LABEL;
       }
       else if (wan30(s)) { fillResolutions(SEND_ENGINE_WAN30); const v = successorEstimate({ seconds: s.seconds, resolution: resolutionPick.value, retakes }); estimate.textContent = `US$${v.lowUsd.toFixed(2)} for ${v.billedSeconds} billed s of drafts at ${v.resolution} (${ESTIMATE_LABEL}). ${SUCCESSOR_RATE_NOTE} ${v.note} ${ESTIMATE_EXPLAIN}`; estimate.dataset.label = v.label; }
@@ -295,7 +299,9 @@ export function mountFilmPanel({ app, say }) {
     try { const n = Number(b.dataset.n); replace(setPick(s, s.pick === n ? null : n)); draw(); } catch (err) { tell(false, err.message); }
   });
   // ---- sending ----
-  const unstage = () => { staged = null; gate.unstage(); confirmCheck.checked = false; confirmBox.hidden = true; };
+  // quote: the router's price and confirm token for exactly the staged depth request. Whatever takes the tick back drops it too.
+  let quote = null, quoteTimer = null;
+  const unstage = () => { staged = null; quote = null; clearTimeout(quoteTimer); gate.unstage(); confirmCheck.checked = false; confirmBox.hidden = true; };
   const active = () => task && !isTerminal(task);
   const signedIn = () => { const b = bridge(); return !b || typeof b.signedIn !== 'function' || b.signedIn(); };
   const cameraOf = (s) => (world().layers?.shoot?.items ?? []).find((i) => i.kind === 'camera' && i.id === s.cameraId) ?? null;
@@ -328,27 +334,32 @@ export function mountFilmPanel({ app, say }) {
   const storedJob = async () => readJob(await app.keepGet(JOB_KEY), [MODAL_ID, ...DEPTH_IDS]);
   async function rememberJob(rec) { keptJob = rec; await app.keepPut(JOB_KEY, jobText(rec)); }
   async function forgetJob(job) { if (keptJob?.job === job) keptJob = null; if ((await storedJob())?.job === job) await app.keepPut(JOB_KEY, ''); }   // never another tab's job
-  const watching = () => !!(keptJob && ((task && task.job && !isTerminal(task) && task.provider) || delivering === keptJob.job));
+  async function forgetPending(id) { if (keptJob?.requestId === id) keptJob = null; if ((await storedJob())?.requestId === id) await app.keepPut(JOB_KEY, ''); }
+  const watching = () => !!(keptJob && ((task && task.job && !isTerminal(task) && task.provider) || (delivering && delivering === keptJob.job)));
   function drawKept() {
-    keptBox.hidden = !keptJob || (watching() && resumed !== keptJob.job);
+    const unanswered = !!keptJob && !keptJob.job;   // sent (or about to be) and no job code yet
+    keptBox.hidden = !keptJob || (unanswered && sending) || (watching() && resumed !== keptJob.job);
+    keptAgain.disabled = sending;
     if (!keptJob) return;
     const busy = watching(), a = adapterFor(keptJob.engine);
-    keptNote.textContent = busy ? `${a.provider} is still working on "${keptJob.title}". ${app.lasting() ? 'You can close this page and come back.' : 'Keep this page open: this browser cannot remember the job.'}`
+    keptNote.textContent = unanswered ? `It may have started: no answer arrived about "${keptJob.title}" (sent to your router for ${a.provider}). Check again asks your router about this same request, so it can never make a second video. If your router never got the first message, this starts that one video at the price you confirmed.`
+      : busy ? `${a.provider} is still working on "${keptJob.title}". ${app.lasting() ? 'You can close this page and come back.' : 'Keep this page open: this browser cannot remember the job.'}`
       : `A video for "${keptJob.title}" from ${a.provider} is not in your Library yet. It may be finished, or still being made.`;
-    keptAgain.hidden = busy; keptForget.hidden = delivering === keptJob.job; keptSave.hidden = !held.has(`${keptJob.shotId}#${keptJob.take}`);
+    keptAgain.hidden = busy; keptForget.hidden = !!delivering && delivering === keptJob.job; keptSave.hidden = !held.has(`${keptJob.shotId}#${keptJob.take}`);
   }
   function resume(rec) {
     if (sending || active() || delivering) return;
+    if (!rec.job) { keptJob = rec; draw(); return; }   // no job code yet: it is asked for only when Check again is pressed
     const a = adapterFor(rec.engine); keptJob = rec; resumed = rec.job;
     task = { ...createTask({ shotId: rec.shotId, take: rec.take, taskId: rec.job, now: Date.now() }), job: rec.job, provider: a.provider };
     poll(task, a, { shotId: rec.shotId, take: rec.take, prompt: rec.prompt, resolution: rec.resolution, aspect: rec.aspect, duration: rec.duration });
     draw();
   }
-  keptAgain.addEventListener('click', () => { if (keptJob) resume(keptJob); });
+  keptAgain.addEventListener('click', () => { if (keptJob?.job) resume(keptJob); else if (keptJob) checkAgain(keptJob); });
   keptForget.addEventListener('click', async () => {
     const j = keptJob; if (!j) return;
-    if (task && task.job === j.job) { task = cancelTask(task); clearTimeout(timer); }
-    await forgetJob(j.job);
+    if (j.job && task && task.job === j.job) { task = cancelTask(task); clearTimeout(timer); }
+    await (j.job ? forgetJob(j.job) : forgetPending(j.requestId));
     tell(true, 'Forgotten here. If the engine is still working, it finishes and charges your account as usual; its own site then has the video.'); draw();
   });
   keptSave.addEventListener('click', () => {
@@ -432,7 +443,7 @@ export function mountFilmPanel({ app, say }) {
     realNote.textContent = !sendable ? `Make it real cannot use this engine: ${buildJobPackage(s).send.missing.join(' ')} Pick another under Engine.`
       : locked ? `This shot is ${s.status}, so it is not sent again. Pick another shot.`
       : modal ? 'The first press draws this shot\'s first and last frame.'
-      : depth ? 'The first press records this shot only, or takes the Library video you chose.'
+      : depth ? 'The first press records this shot only, or takes the Library video you chose, lends it to your router and asks for the price. Nothing goes to the engine.'
       : 'The first press records this shot only and saves it in Alibaba\'s temporary storage for 48 hours under your own Alibaba key (no charge, no job).';
     if (alibaba) drawUpload();
     real.setAttribute('aria-disabled', String(real.disabled));
@@ -541,23 +552,25 @@ export function mountFilmPanel({ app, say }) {
     if (!b || typeof b.api !== 'function') { tell(false, 'The Syok connection is not available on this page.'); return draw(); }
     if (typeof b.signedIn === 'function' && !b.signedIn()) { tell(false, 'Please sign in to Syok AI to send a shot.'); return draw(); }
     if (checkBlocked()) { tell(false, 'Check this shot found a problem to fix first, or tick "Send anyway".'); return draw(); }
-    const request = staged, a = adapterById(keeps(s.engine) ? s.engine : `alibaba-${request.sendEngine ?? DEFAULT_SEND_ENGINE}`);
+    const request = staged, a = adapterById(keeps(s.engine) ? s.engine : `alibaba-${staged.sendEngine ?? DEFAULT_SEND_ENGINE}`);
+    const q = quote;
+    if (a.depth && !(q && Date.now() < q.expiresAt)) { expired(); return; }
     shownEstimate = /^.*?\)/.exec(estimate.textContent)?.[0] ?? estimate.textContent.slice(0, 160);
     try { gate.beginSend(request); } catch (e) { tell(false, e.message); return draw(); }
-    staged = null; confirmCheck.checked = false; confirmBox.hidden = true;
+    staged = null; quote = null; clearTimeout(quoteTimer); confirmCheck.checked = false; confirmBox.hidden = true;
     task = null; sending = true; resumed = ''; tell(true, 'Sending to the router...'); draw();
+    if (a.depth) return sendDepth(s, a, request, q);
     let called = false;   // true once the start call is on its way: from then on a failure may still have started a job
     try {
       if (keeps(a.id)) {
         const other = await storedJob();
         if (other) { keptJob = other; throw new Error(`A video for "${other.title}" is still waiting (see the line above the shot list). Bring it in, or press Forget this video, before you send another.`); }
       }
-      const body = a.depth ? { ...request, ...(await depthBox.lend(b, request, shotClips.get(request.shotId)?.blob)) } : request;
-      const call = a.start(body);
+      const call = a.start(request);
       called = true;
       const started = a.parseStart(await b.api(call.path, call.init));
       gate.started(); writeUsed(gate.state().used);
-      if (keeps(a.id) && !started.done) await rememberJob({ engine: a.id, job: started.job, shotId: request.shotId, take: request.take, title: s.cameraName, prompt: request.prompt, resolution: request.resolution, aspect: request.aspect ?? '', duration: request.duration ?? request.clip?.seconds ?? 0, startedAt: Date.now() });
+      if (keeps(a.id) && !started.done) await rememberJob({ engine: a.id, job: started.job, shotId: request.shotId, take: request.take, title: s.cameraName, prompt: request.prompt, resolution: request.resolution, aspect: request.aspect ?? '', duration: request.duration ?? 0, startedAt: Date.now() });
       task = { ...createTask({ shotId: request.shotId, take: request.take, taskId: started.taskId, now: Date.now() }), job: started.job, provider: a.provider };
       tell(true, 'Started. Checking for the result.'); announce('Started', shownEstimate);
       sending = false;
@@ -572,18 +585,95 @@ export function mountFilmPanel({ app, say }) {
       tell(false, `${why} This failed send is not counted.${unsure ? ` It may have started, so look in ${a.pollOptions.where ?? "Alibaba's console"} before you send again.` : ''}`); draw();
     }
   }
+  // ---- depth-guided engines: one request id for one confirmed send, written down before it is posted ----
+  async function sendDepth(s, a, request, q) {
+    let rec;
+    try {
+      const other = await storedJob();
+      if (other) { keptJob = other; throw new Error(`A video for "${other.title}" is still waiting (see the line above the shot list). Bring it in, or press Forget this video, before you send another.`); }
+      rec = { engine: a.id, job: '', requestId: window.crypto.randomUUID(), send: { ...q.body, confirmToken: q.confirmToken }, shotId: request.shotId, take: request.take, title: s.cameraName, prompt: request.prompt, resolution: request.resolution, aspect: '', duration: q.measured.seconds, startedAt: Date.now() };
+      await rememberJob(rec);
+    } catch (e) { sending = false; announce('Failed', `${shownEstimate}. ${e.message}`); tell(false, `${e.message} This failed send is not counted.`); draw(); return; }
+    await postStart(a, rec, false);
+  }
+  // Posts the start call (again = "Check again": the same request id and the same words, so the router answers a known one without sending).
+  async function postStart(a, rec, again) {
+    let job;
+    try { job = a.parseStart(await depthBox.send(bridge(), a.start(rec))).job; }
+    catch (e) {
+      const r = startRefusal(e, { again, ageMs: Date.now() - rec.startedAt });
+      if (r.badClip) shotClips.delete(rec.shotId);
+      if (r.kind === 'nothing') await forgetPending(rec.requestId);
+      sending = false;
+      const where = a.pollOptions.where;
+      const more = r.kind === 'nothing' ? (again ? ' Nothing was started.' : ' This failed send is not counted.')
+        : r.kind === 'forgotten' ? ` Your router no longer remembers a request this old, so look in ${where}, then press Forget this video.`
+        : `${again ? '' : ' This failed send is not counted.'}${/may have started/.test(r.text) ? '' : ` It may have started, so look in ${where} before you send again.`} Press Check again (above the shot list) to ask your router about this same request.`;
+      announce('Failed', `${shownEstimate}. ${r.text}`); tell(false, `${r.text}${more}`); draw(); return;
+    }
+    gate.started(); writeUsed(gate.state().used);
+    const { send, requestId, ...done } = rec;
+    await rememberJob({ ...done, job });
+    task = { ...createTask({ shotId: rec.shotId, take: rec.take, taskId: job, now: Date.now() }), job, provider: a.provider };
+    sending = false; resumed = again ? job : '';
+    tell(true, 'Started. Checking for the result.'); announce('Started', shownEstimate);
+    poll(task, a, rec);
+    draw();
+  }
+  async function checkAgain(rec) {
+    if (sending || active() || delivering) return;
+    const b = bridge(), a = adapterFor(rec.engine);
+    if (typeof b?.api !== 'function' || b.signedIn?.() === false) { tell(false, 'Please sign in to Syok AI to check this video.'); return; }
+    sending = true; task = null; draw();
+    const now = await storedJob();
+    if (app.lasting() && now?.requestId !== rec.requestId) { sending = false; keptJob = null; if (now) resume(now); else tell(true, 'Another tab already dealt with this request.'); draw(); return; }
+    shownEstimate = 'Checking an earlier send';
+    await postStart(a, rec, true);
+  }
+  // ---- the price of a depth-guided send comes from the router, for the file it measured itself ----
+  function showConfirm(request, lines) {
+    staged = request; gate.stage(request); confirmCheck.checked = false;
+    confirmText.textContent = lines.join(' ');
+    confirmPrice.hidden = !quote; confirmPrice.firstChild.textContent = quote ? quoteLine(quote) : '';
+    confirmBox.hidden = false; tell(true, 'Read the estimate, tick the box, then press Make it real again. Nothing has been sent.');
+  }
+  function expired() {
+    unstage(); tell(true, 'The price was older than ten minutes, so the tick is cleared. Press Make it real to ask for it again. Nothing was sent.'); draw();
+  }
+  // Lends the files once and asks the price. It starts nothing.
+  async function quoteDepth(s, a) {
+    const b = bridge();
+    if (typeof b?.api !== 'function') throw new Error('The Syok connection is not available on this page.');
+    const request = requestFor(s), asked = JSON.stringify(request);
+    const still = () => { try { return cur()?.id === s.id && JSON.stringify(requestFor(cur())) === asked; } catch { return false; } };
+    const changed = 'Something changed while the price was being asked. Press Make it real again. Nothing was sent.';
+    tell(true, 'Lending the clip to your router and asking it for the price. Nothing goes to the engine.');
+    const files = await depthBox.lend(b, request, shotClips.get(s.id)?.blob);
+    if (!still()) { tell(false, changed); return; }
+    const { call, body } = a.quote({ ...request, ...files });
+    let got;
+    try { got = parseDepthQuote(await depthBox.send(b, call)); }
+    catch (e) {
+      const r = quoteRefusal(e);
+      if (r.badClip) shotClips.delete(s.id);
+      depthBox.setOutdated(r.outdated); tell(false, r.text); return;
+    }
+    depthBox.setOutdated(false);
+    if (!still()) { tell(false, changed); return; }
+    quote = { ...got, body, shotId: s.id, expiresAt: Date.now() + got.expiresInSeconds * 1000 };
+    quoteTimer = setTimeout(expired, got.expiresInSeconds * 1000);
+    showConfirm(request, a.confirmLines(request, gate.state().used, quote));
+  }
   // Shows the estimate for the exact request and waits for the tick. Nothing is sent.
   function reviewNow() {
     const s = cur(); if (!s) return;
     try {
       const request = requestFor(s), a = adapterFor(s.engine, route());
-      staged = request; gate.stage(request); confirmCheck.checked = false;
-      confirmText.textContent = a.confirmLines(request, gate.state().used).join(' ');
-      confirmBox.hidden = false; tell(true, 'Read the estimate, tick the box, then press Make it real again. Nothing has been sent.');
+      showConfirm(request, a.confirmLines(request, gate.state().used));
     } catch (e) { unstage(); tell(false, e.message); }
-    draw();
-    if (!confirmBox.hidden) { confirmBox.scrollIntoView({ block: 'nearest' }); real.scrollIntoView({ block: 'nearest' }); }   // the estimate and the button come to the person
+    draw(); reveal();
   }
+  const reveal = () => { if (!confirmBox.hidden) { confirmBox.scrollIntoView({ block: 'nearest' }); real.scrollIntoView({ block: 'nearest' }); } };   // the estimate and the button come to the person
   // Asks the recorder (recorder.js) for this shot alone: its end frames, or its clip.
   async function renderShot(s, want) {
     const detail = { shot: s, want };
@@ -629,6 +719,7 @@ export function mountFilmPanel({ app, say }) {
       if (cur()?.id !== s.id) return;
       const problems = problemsFor(s);
       if (problems.length) tell(false, `Not ready yet: ${problems.join(' ')}`);
+      else if (a.depth) { await quoteDepth(s, a); draw(); reveal(); }
       else reviewNow();
     } catch (e) { tell(false, e.message); }
     finally { realBusy = false; draw(); }

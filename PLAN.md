@@ -152,7 +152,7 @@ Each package edits only its own block below. "Not started" means only the empty 
 | Item | Status | Evidence |
 |---|---|---|
 | Camera feel (follow a person, handheld, gimbal), per camera, one Undo step (`camera.rig`, operation `set_rig`) | built, not live | One pure function, `rigPose(camera, world, t)` in src/camrig.mjs, feeds the live camera outlines, the recorded clip, the depth clip, the camera path file and both shot checks. Tests: test/camrig.test.mjs and test/e2e/camrig.mjs (headless Chrome, software GL: the walking person is in the middle third of all 192 recorded frames; same shake number records a byte-identical camera path; gimbal fastest turn 102 against 282 degrees a second). NOT verified: how the movement feels to the eye on a real GPU, other browsers, byte-identical shake between different browsers. NOT done: a view through the camera in the editor; the level export still takes each camera's first keyframe only. |
-| Phone as camera (move your phone to move the camera) | NOT built | Nothing exists for it: no phone pairing, no motion sensors. |
+| Phone as camera (move your phone to move the camera) | built, needs the router's room on your own Worker, never tried on a real phone | Shoot panel "Phone as camera": a code to scan, the phone page (editor/phone.html, same account), the view turns with the phone (tripod) and a finger slides it; "Record take" writes keyframes (operation `set_take`) as one Undo step, so clip, depth and camera path stay the same every time. Tilting sideways (roll) is not used; a camera that follows a person cannot be recorded this way. src/phonepose.mjs, src/qr.mjs, test/phonepose.test.mjs, test/e2e/livelink.mjs (stand-in room and made-up sensor events) |
 <!-- seam P4 end -->
 
 <!-- seam P5 begin -->
@@ -170,3 +170,10 @@ Taking a model from Syok 3D Studio: the hand-off is a file. 3D Studio saves a .g
 | Voices, ambience, effects and temp music made inside the page, on the Film Editor's sound layers ("Sound for this film") | built. Voices not tried on a real route; how the made sounds sound has not been judged by ear | src/scenesound.mjs, src/soundmake.mjs, src/soundfilm.mjs, site/editor/filmsound-panel.js, soundmake-render.js; test/soundmake.test.mjs, test/e2e/soundmake.mjs (fake bridge, real Web Audio) |
 | A real music engine | NOT built: none is free and cleared for commercial use; the slot lists what each would need | src/musicengines.mjs |
 <!-- seam P8 end -->
+
+<!-- seam P9b begin -->
+| Item | Status | Evidence |
+|---|---|---|
+| Build with friends, live (Cinemap: "Work with friends live") | built, needs the router's room on the owner's own Worker, never tried between two real computers | "Invite to build" in the Share menu. The owner's page checks and orders every change; guests only propose public operations (owner-only ones are refused), can be view only or removed; Undo is per person; named selections and pointers. src/livelink.mjs, test/livelink.test.mjs, test/e2e/livelink.mjs |
+| Live building: not done | guests cannot use owner-only tools (looks, materials, camera feel, written actions, sound cues, models, real map loading, captured places, Bible) and do not get model files or splat files; no voice or text chat; up to 4 guests; a room lasts up to 4 hours | |
+<!-- seam P9b end -->

@@ -73,11 +73,71 @@ export function hostCall(blob) {
   return { path: `/v1/effects/files?ext=${ext}`, init: { method: 'PUT', body: blob, headers: { 'Content-Type': blob.type } } };
 }
 export function parseHost(a) { if (typeof a?.url !== 'string' || !/^https:\/\/[^\s]+$/.test(a.url)) throw new Error('Your router did not give the file an address.'); return a.url; }
-export function depthStartCall({ engine, resolution, prompt, clip, videoUrl, imageUrl }) {
+// The router's contract (src/depthvideo.ts): estimate first, then start with the SAME body plus a request id and the confirm token. The body is made
+// once, for the estimate, and kept: -> { engine, resolution, prompt, seconds, width, height, videoUrl, imageUrl? }
+export function depthBody({ engine, resolution, prompt, clip, videoUrl, imageUrl }) {
   const e = depthEngine(engine), bad = !e || !e.resolutions.includes(resolution) ? 'Choose an engine and a size.' : depthPromptProblem(prompt); if (bad) throw new Error(bad);
-  return { path: `${BASE}start`, init: { method: 'POST', body: JSON.stringify({ engine: e.router, resolution, prompt: prompt.trim(), seconds: clip.seconds, width: clip.width, height: clip.height, videoUrl, ...(imageUrl ? { imageUrl } : {}) }) } };
+  return { engine: e.router, resolution, prompt: prompt.trim(), seconds: clip.seconds, width: clip.width, height: clip.height, videoUrl, ...(imageUrl ? { imageUrl } : {}) };
+}
+const post = (step, body) => ({ path: `${BASE}${step}`, init: { method: 'POST', body: JSON.stringify(body) } });
+export const depthEstimateCall = (body) => post('estimate', body);
+export const isRequestId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(v);
+// send = the estimate's body plus its confirmToken. Posting the same request id again can never make a second video.
+export function depthStartCall({ requestId, send }) {
+  if (!isRequestId(requestId) || !send?.confirmToken) throw new Error('Ask for the price first.');
+  return post('start', { ...send, requestId });
+}
+// The router's price for the file it measured itself. Anything else is refused, so nothing is started on an answer this page does not know.
+export function parseDepthQuote(a) {
+  const pos = (v) => Number.isFinite(v) && v > 0, m = a?.measured;
+  if (!(Number.isFinite(a?.estimateUsd) && a.estimateUsd >= 0 && pos(m?.seconds) && pos(m?.width) && pos(m?.height) && typeof a.confirmToken === 'string' && a.confirmToken && pos(a.expiresInSeconds) && Number.isInteger(a.leftToday) && Number.isInteger(a.dailyCap))) throw new Error('Your router sent a price this page does not understand, so nothing can be sent.');
+  return { usd: a.estimateUsd, measured: { seconds: m.seconds, width: m.width, height: m.height }, confirmToken: a.confirmToken, expiresInSeconds: a.expiresInSeconds, leftToday: a.leftToday, dailyCap: a.dailyCap };
+}
+const minutes = (quote) => { const n = Math.round(quote.expiresInSeconds / 60) || 1; return `${n} minute${n === 1 ? '' : 's'}`; };
+const measuredText = (m) => `${Math.round(m.seconds * 100) / 100} s, ${m.width} by ${m.height}`;
+// The one line right above the tick: the router's price, what it measured, what is left today, how long the price holds.
+export const quoteLine = (quote) => `US$${quote.usd.toFixed(2)} · ${measuredText(quote.measured)} (measured by your router) · ${quote.leftToday} of ${quote.dailyCap} left today · holds for ${minutes(quote)}`;
+// The sentences beside the tick. pageUsd = what the page had worked out before the router answered.
+export function quoteText({ engine, resolution, quote, pageUsd }) {
+  const e = depthEngine(engine), m = quote.measured, mine = depthEstimate({ engine, resolution, clip: m });
+  const how = mine.usd === quote.usd ? / \((.*?)\)\./.exec(mine.text)?.[1] : '';
+  const differs = pageUsd > 0 && Math.abs(quote.usd - pageUsd) / pageUsd > 0.1;
+  return [
+    `US$${quote.usd.toFixed(2)}${how ? ` (${how})` : ''}, worked out by your router for the file it measured itself: ${measuredText(m)}.`,
+    ...(differs ? [`This is more than 10% different from the page's first figure (about US$${pageUsd.toFixed(2)}). Go by the router's figure.`] : []),
+    `The price is an estimate, not measured: it comes from the price on ${e.provider}'s page read on 25 Dec 2026, and it is not a bill. ${e.provider} charges your own account.`,
+    `${quote.leftToday} of ${quote.dailyCap} left today.`,
+    `This price holds for ${minutes(quote)}. After that the tick clears and the next press asks again.`,
+  ].join(' ');
+}
+
+// ---------- what a refusal means. The bridge puts the router's sentence in e.message (and e.code); its short code is e.data.code ----------
+const BAD_CLIP = ['file_gone', 'clip_unreadable', 'clip_mismatch'];
+export const OUTDATED = 'Your router needs updating: it cannot give the price for this engine yet (router update #685). Nothing was sent.';
+function explain(e) {
+  const code = e?.data?.code ?? '', badClip = BAD_CLIP.includes(code);
+  // the browser throws a TypeError when the line breaks; its own words for that mean nothing to a person
+  const said = e?.name === 'TypeError' && !e.status ? 'The connection to your router broke, so no answer arrived.' : e?.message || 'The router did not answer.';
+  return { code, badClip, text: `${said}${badClip ? ' What to do: press Make it real again, and the page records this shot afresh. For a Library video, export it again as an MP4 first.' : ''}` };
+}
+// A refused estimate. An estimate never sends anything to an engine.
+export function quoteRefusal(e) {
+  return e?.status === 404 ? { code: '', badClip: false, outdated: true, text: OUTDATED } : { ...explain(e), outdated: false };
+}
+export const ROUTER_REMEMBERS_MS = 47 * 3600 * 1000;   // the router keeps a request id for 48 hours
+// A start call that did not give a job. -> kind: 'nothing' (nothing was started) | 'may' (it may have: keep the request id) | 'forgotten'.
+// again = this was "Check again": only an answer that the router gives AFTER looking the id up proves nothing was started.
+export function startRefusal(e, { again = false, ageMs = 0 } = {}) {
+  const s = e?.status, out = explain(e), confirm = s === 409 && (out.code === 'confirm_needed' || out.code === 'confirm_used');
+  const unsent = again
+    ? s === 400 || confirm || (s === 429 && out.code === 'daily_limit')
+    : [400, 401, 402, 403, 404, 413, 429].includes(s) || confirm || (s === 503 && (out.code === 'storage' || e.data?.error === 'paid_feature'));
+  if (!unsent) return { ...out, kind: 'may' };
+  if (again && ageMs > ROUTER_REMEMBERS_MS) return { ...out, kind: 'forgotten' };
+  return { ...out, kind: 'nothing', text: confirm ? `${out.text} Press Make it real to get a new price.` : out.text };
 }
 export const isDepthJob = (v) => typeof v === 'string' && /^[fw]\.[A-Za-z0-9_-]{4,1990}$/.test(v);
+// { job } and { job, repeated: true } are the same to the page: follow the job.
 export function parseDepthStart(a) { if (!isDepthJob(a?.job)) throw new Error('Your router did not return a job. It may have started, so check your engine account before sending again.'); return a.job; }
 const jobPath = (step, job) => { if (!isDepthJob(job)) throw new Error('bad job code'); return { path: `${BASE}${step}?job=${encodeURIComponent(job)}`, init: { method: 'GET' } }; };
 export const depthJobCall = (job) => jobPath('job', job);

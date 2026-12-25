@@ -217,7 +217,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
       const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: colour });
       g.add(new THREE.Mesh(bodyGeo, m), new THREE.Mesh(lensGeo, m));
       const f = frustum.clone(); f.material = new THREE.LineBasicMaterial({ color: colour }); g.add(f); g.userData.frustum = f;
-      g.userData.helper = true; helperGroup.add(g); glyphs.set(c.id, g);
+      g.userData.helper = true; g.name = `camera-glyph-${c.id}`; helperGroup.add(g); glyphs.set(c.id, g);
     }
     for (const e of plan) {
       const r = routeOf(w, e.id); if (!r) continue;

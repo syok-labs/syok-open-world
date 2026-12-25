@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://syok-ai-router.hosehmanagement.workers.dev https://*.workers.dev wss://*.workers.dev">
+<title>Phone camera · Syok Open World</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{color-scheme:light}
+  *{box-sizing:border-box}
+  body{margin:0;padding:16px max(16px,env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;gap:12px;background:#FAF9F5;color:#141413;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  h1{margin:0;font:500 22px Georgia,"Times New Roman",serif}
+  p{margin:0;color:#3D3D3A}
+  button,a.button{display:block;width:100%;min-height:52px;border:1px solid #D6D3C7;border-radius:12px;background:#FFFFFF;color:#141413;font:600 17px system-ui,sans-serif;text-align:center;padding:14px;text-decoration:none}
+  #phone-start,#phone-signin{background:#D97757;border-color:#D97757;color:#FFFFFF}
+  #phone-record[data-on="true"]{background:#B5432F;border-color:#B5432F;color:#FFFFFF}
+  #phone-controls{flex:1;display:flex;flex-direction:column;gap:12px}
+  #phone-pad{flex:1;min-height:220px;border:1px dashed #D6D3C7;border-radius:16px;background:#F5F4ED;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;color:#73726C;touch-action:none;user-select:none;-webkit-user-select:none}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<h1>Phone camera</h1>
+<p id="phone-status" role="status">Loading...</p>
+<a id="phone-signin" class="button" hidden>Sign in</a>
+<button id="phone-start" type="button">Start</button>
+<div id="phone-controls" hidden>
+  <button id="phone-record" type="button">Record</button>
+  <div id="phone-pad">Slide a finger here to move the camera:<br>up goes forward, sideways goes sideways.</div>
+  <button id="phone-centre" type="button">Centre again</button>
+</div>
+<script src="../bridge.js"></script>
+<script type="module" src="phone-page.js"></script>
+</body>
+</html>

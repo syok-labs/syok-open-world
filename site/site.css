@@ -527,6 +527,30 @@ html[data-gate="open"]{overflow:hidden}
 #glbimport-detail input[type=number]{width:6em}
 #glbimport-detail label{flex-wrap:wrap}
 /* seam P5 end */
+
+/* seam P9b begin: styles of the live link package only (phone as camera, building with friends) */
+#phonecam-panel canvas{display:block;width:100%;max-width:220px;height:auto;margin:0 auto 8px;border:1px solid var(--line);border-radius:12px;image-rendering:pixelated}
+#phonecam-panel canvas[width="0"]{display:none}
+#phonecam-panel .camrig-row{display:grid;grid-template-columns:5.5rem minmax(0,1fr);align-items:center;gap:6px 8px;margin:0 0 8px}
+#phonecam-panel .camrig-row label{margin:0}
+#phonecam-panel .phonecam-url{overflow-wrap:anywhere}
+#phonecam-panel [hidden],#live-panel [hidden]{display:none}
+#live-panel input[type="text"]{flex:1;min-width:0}
+.live-people{list-style:none;margin:6px 0;padding:0}
+.live-people li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 0;border-top:1px solid var(--line)}
+.live-people li span{flex:1;min-width:6rem;overflow-wrap:anywhere}
+.live-chip{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:10px;max-width:calc(100% - 20px);padding:6px 12px;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:999px;box-shadow:var(--shadow);font-size:13px;white-space:nowrap}
+.live-chip[hidden]{display:none}
+.live-chip button{margin:0}
+.live-tags{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:4}
+.live-tags span{position:absolute;top:0;left:0;margin:-10px 0 0 8px;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--fg);border:1px solid var(--accent);font-size:12px;white-space:nowrap}
+.live-tags span.selected{background:var(--surface)}
+.live-tags span[hidden]{display:none}
+.live-card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;width:min(380px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:18px;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-menu)}
+.live-card h2{margin:0 0 8px;font:500 19px var(--font-head)}
+.live-card input{display:block;width:100%;margin:4px 0 12px}
+html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wrap){opacity:.45}
+/* seam P9b end */
 /* Start from a picture (picture-panel.js) */
 #picture-box summary{cursor:pointer;font-weight:600}
 #picture-thumb{display:block;max-width:100%;max-height:180px;border:1px solid var(--line);border-radius:8px;margin:8px 0}
