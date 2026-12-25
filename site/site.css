@@ -597,3 +597,18 @@ html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wra
 .effects-list li{display:flex;gap:6px;margin:0 0 6px}
 .effects-list button{margin:0}
 .effects-list .effects-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+
+/* Play: walking the scene. Only the view and the walking controls show; the building tools come back on leaving. */
+/* the word itself is the button: it keeps the size of the other entries, so the menu stays clear of the panel switches */
+.vm.vm-play,.view-menu:hover .vm.vm-play,.view-menu:focus-within .vm.vm-play{justify-content:center;padding:0 3px;font-size:12px;font-weight:600}
+.vm-play .ic{display:none}
+.vm.vm-play span{position:static;width:auto;height:auto;margin:0;clip:auto}
+:root[data-playing] #editor>:not(#viewport):not(#play-hud){visibility:hidden}
+:root[data-playing] #viewport{position:absolute !important;inset:0}   /* !important: a panel gives the view an inline position */
+:root[data-playing] #viewport canvas{touch-action:none}
+.play-hud{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;align-items:center;gap:8px;width:min(460px,calc(100% - 24px))}
+.play-hud[hidden]{display:none}
+.play-help{margin:0;padding:7px 12px;border-radius:10px;background:var(--surface);color:var(--fg);text-align:center;font-size:14px}
+.play-pad{display:grid;grid-template-columns:repeat(4,56px);gap:8px}
+.play-pad button{width:56px;height:48px;font-size:22px;touch-action:none;user-select:none}
+
