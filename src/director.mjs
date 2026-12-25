@@ -9,8 +9,8 @@
 // Intent shapes:
 //   { do:'move', who, to:[ref | [x,z] | { dir:'left'|'right'|'forward'|'back', metres }], from?, pace?, seconds?, then? }
 //   { do:'shots', of?:[ref], shots?:['mcu'|'reverse'|'wide'|'medium'|'close'|'two'], count?, mm?, atEnd? }
-//   { do:'follow', who, shot?, mm? }          { do:'reverse', camera? }          { do:'rename', who, name }
-//   { do:'rig', camera, mode }                { do:'act', who, text, start?, end? }
+//   { do:'follow', who, shot?, mm?, side?:'behind'|'front'|'left'|'right' }          { do:'reverse', camera? }          { do:'rename', who, name }
+//   { do:'rig', camera, mode?, follow? }      { do:'act', who, text, start?, end? }
 import { applyOperations } from './ops.mjs';
 import { castList, cameraList, addCastOps, addCameraOps, addWaypointOps, clearRouteOps, setSpeedOps, routeOf, buildCastPlan, poseAt, previewDuration } from './editor/shoot-panel.mjs';
 import { buildKind, kindDef, ALIASES } from './kinds.mjs';
@@ -19,6 +19,7 @@ import { fovDegrees, SENSOR_36, MAX_DURATION } from './shoot.mjs';
 import { rerouteAroundBoxes, MAX_COORD, MAX_SPEED } from './routes.mjs';
 import { extractJson } from './words.mjs';
 import { addActionOp } from './actions.mjs';
+import { rigPose } from './camrig.mjs';
 
 export const DIRECTOR_PROMPT_MAX = 2000;
 export const PACES = Object.freeze({ sneak: 0.7, stroll: 1, walk: 1.4, jog: 2.5, run: 4, sprint: 6, drive: 8 });
@@ -216,11 +217,15 @@ function parseClause(raw, world, prev) {
   if ((m = /^(.+?)\s+is\s+(?:called|named)\s+["“]?([^"”]+?)["”]?$/i.exec(s)) && findPeople(world, m[1]).length) return { do: 'rename', who: m[1], name: m[2] };
   // camera feel: "make camera 2 handheld"
   if ((m = /^(?:make\s+|put\s+|set\s+)?(camera\s*\d+|cam-\d+|the camera)\s+(?:on a\s+|to\s+|be\s+)?(handheld|gimbal|tripod|smooth|shaky)$/i.exec(s))) return { do: 'rig', camera: m[1], mode: m[2].toLowerCase() === 'smooth' ? 'gimbal' : m[2].toLowerCase() === 'shaky' ? 'handheld' : m[2].toLowerCase() };
-  // follow: "follow her with a medium shot"
+  if ((m = /^(?:make\s+|have\s+)?(camera\s*\d+|cam-\d+|the camera)\s+follows?\s+(.+)$/i.exec(s)) && looksPerson(m[2], world)) return { do: 'rig', camera: m[1], follow: m[2] };
+  // follow: "follow her with a medium shot", "follow her from the front"
+  const from = /\s+from\s+(?:the\s+)?(behind|front|back|left|right|side)\b/i.exec(s);
+  const side = from ? { behind: 'behind', back: 'behind', front: 'front', left: 'left', right: 'right', side: 'right' }[from[1].toLowerCase()] : null;
+  if (from && /\b(?:follow|track)/i.test(s)) s = s.replace(from[0], '');
   if ((m = /^(?:(?:a\s+)?(wide|medium close[- ]?up|medium|close[- ]?up)(?:\s+shot)?\s+)?(?:follow(?:ing)?|track(?:ing)?(?:\s+shot\s+of)?)\s+(.+?)(?:\s+with\s+(?:a\s+|an\s+)?(.+?))?(?:\s+camera)?$/i.exec(s)) && looksPerson(m[2], world)) {
     const t = shotTypes(`${m[1] ?? ''} ${m[3] ?? ''}`)[0];
     const mm = /(\d{2,3})\s*mm/i.exec(s);
-    return { do: 'follow', who: m[2], ...(t ? { shot: t } : {}), ...(mm ? { mm: Number(mm[1]) } : {}) };
+    return { do: 'follow', who: m[2], ...(t ? { shot: t } : {}), ...(mm ? { mm: Number(mm[1]) } : {}), ...(side ? { side } : {}) };
   }
   // shots
   const film = /^(?:film|shoot)\s+(.+)$/i.exec(s);
@@ -597,7 +602,6 @@ export function compileIntents(world, intents, context = {}) {
       const spec = SHOT_TYPES[type], mm = it.mm ?? spec.mm;
       if (!(isNum(mm) && mm >= 8 && mm <= 400)) throw new Refuse('A lens is 8 to 400 mm.');
       const e = entry(m.id), H = m.kind === 'person' ? heightOf(e) : FIGURE_HEIGHT * e.scale;
-      const dist = distanceFor(type, H, it.mm) * 1.5;   // a little further back than a still shot, so a moving person stays in frame
       const times = [0];
       let dir;
       if (e.route) {
@@ -606,18 +610,35 @@ export function compileIntents(world, intents, context = {}) {
         for (let j = 1; j < pts.length; j++) { t += len(sub(pts[j], pts[j - 1])) / e.route.speed; const v = r3(Math.min(t, MAX_DURATION)); if (v > times[times.length - 1]) times.push(v); }
         dir = unit(sub(pts[pts.length - 1], pts[0]));
       } else { const h = (poseAt(e, 0).heading * Math.PI) / 180; dir = [-Math.sin(h), -Math.cos(h)]; }
+      const total = times[times.length - 1];
       const boxes = solids(w);
-      const keys = (side) => times.map((t) => {
-        const p = at2(e, t), a = (35 * Math.PI) / 180;
-        const off = [-dir[0] * Math.cos(a) - dir[1] * side * Math.sin(a), -dir[1] * Math.cos(a) + dir[0] * side * Math.sin(a)];
-        const c = add(p, off, dist);
-        return { t, position: [c[0], EYE * H, c[1]], target: [p[0], spec.aim * H, p[1]], focalLength: mm };
-      });
-      const score = (ks) => ks.reduce((n, k) => n + blocked(boxes, k.position, k.target), 0);
-      const one = keys(1), other = keys(-1);
-      const id = addCam(`follow ${shownName(m)}, ${spec.label}`, score(one) <= score(other) ? one : other, 'linear');
-      notes.push(e.route ? `Added a ${spec.label} camera that follows ${shownName(m)} for ${times[times.length - 1].toFixed(1)} s.` : `Added a ${spec.label} camera on ${shownName(m)}. They have no path yet, so the camera does not move; give them a path and ask again.`);
-      cutsFor([id], times[times.length - 1]);
+      const samples = [...Array(9).keys()].map((k) => r3((total * k) / 8));
+      const still = e.route ? '' : ` They have no path yet, so the camera holds still until they are given one.`;
+      let id;
+      if (m.kind === 'person') {
+        // the camera feel's own follow (camrig.mjs): it keeps following when the path changes, and the Camera panel shows it
+        const size = { wide: 'wide', medium: 'medium', mcu: 'closeup', close: 'closeup' }[type];
+        const probe = (side) => ({ sensorWidth: SENSOR_36, aspect: 16 / 9, interpolation: 'linear', keyframes: [{ t: 0, position: [0, 0, 0], target: [0, 0, 1], focalLength: mm }], rig: { follow: m.id, size, side } });
+        let best = null;
+        for (const side of ['front', 'left', 'right', 'behind'].includes(it.side) ? [it.side] : ['behind', 'right', 'left']) {
+          const score = samples.reduce((n, t) => { const p = rigPose(probe(side), w, t); return n + blocked(boxes, p.position, p.target); }, 0);
+          if (!best || score < best.score) best = { side, score };
+          if (!score) break;
+        }
+        const p = rigPose(probe(best.side), w, 0);
+        const title = `follow ${shownName(m)}, ${spec.label}`;
+        id = addCam(title, [{ t: 0, position: p.position, target: p.target, focalLength: mm }]);
+        later([{ op: 'set_rig', id, rig: { follow: m.id, size, side: best.side } }], 'Following cameras');
+        notes.push(`Added a ${spec.label} camera that follows ${shownName(m)} from ${best.side === 'behind' ? 'behind' : `the ${best.side}`}.${still}`);
+        if (best.score) notes.push('Something may block the view, so check it in the preview.');
+      } else {
+        // a vehicle or a crowd: the same move written as keyframes
+        const dist = distanceFor(type, H, it.mm) * 2.5;
+        const keys = times.map((t) => { const p = at2(e, t), c = add(p, dir, -dist); return { t, position: [c[0], EYE * H * 1.3, c[1]], target: [p[0], spec.aim * H, p[1]], focalLength: mm }; });
+        id = addCam(`follow ${shownName(m)}, ${spec.label}`, keys, 'linear');
+        notes.push(`Added a camera that follows ${shownName(m)}.${still}`);
+      }
+      cutsFor([id], total);
     };
 
     const cameraRef = (ref) => {
@@ -659,6 +680,7 @@ export function compileIntents(world, intents, context = {}) {
       if (len([keys[0].target[0] - k0.target[0], keys[0].target[2] - k0.target[2]]) < 0.25) throw new Refuse(`${c.name} looks at both of them from the middle, so its reverse would be the same picture. Name a camera on one person.`);
       const title = `reverse of ${c.name.replace(/:.*$/, '')}`;
       const id = addCam(title, keys, c.interpolation);
+      if (c.rig && !c.rig.follow) later([{ op: 'set_rig', id, rig: { ...c.rig } }], 'Camera feel changes');   // the same handheld or gimbal feel
       notes.push(`Added ${cameraList(w).find((x) => x.id === id).name}: it looks at ${(toB ? B : A).name} from the same side of the line.`);
       cutsFor([id]);
     };
@@ -682,9 +704,11 @@ export function compileIntents(world, intents, context = {}) {
         notes.push(`${shownName(m)} is now called ${name}.`);
       } else if (it.do === 'rig') {
         const c = cameraRef(it.camera);
-        if (!['tripod', 'handheld', 'gimbal'].includes(it.mode)) throw new Refuse('Camera feel is tripod, handheld or gimbal.');
-        later([{ op: 'set_rig', id: c.id, rig: { ...(c.rig ?? {}), mode: it.mode } }], 'Handheld, gimbal and tripod');
-        notes.push(`${c.name} is now ${it.mode}.`);
+        if (it.mode !== undefined && !['tripod', 'handheld', 'gimbal'].includes(it.mode)) throw new Refuse('Camera feel is tripod, handheld or gimbal.');
+        if (it.mode === undefined && it.follow === undefined) throw new Refuse('Camera feel is tripod, handheld or gimbal.');
+        const who = it.follow === undefined ? null : person(it.follow, [i, 'follow']);
+        later([{ op: 'set_rig', id: c.id, rig: { ...(c.rig ?? {}), ...(it.mode ? { mode: it.mode } : {}), ...(who ? { follow: who.id } : {}) } }], 'Camera feel changes');
+        notes.push(`${c.name} ${who ? `now follows ${shownName(who)}` : `is now ${it.mode}`}.`);
       } else if (it.do === 'act') {
         const m = person(it.who, [i, 'who']);
         const text = String(it.text ?? '').trim().slice(0, 200);
@@ -723,9 +747,9 @@ export function answer(intents, ask, value) {
 const SYSTEM = `You direct a 3D scene. Turn the request into ONLY a JSON array of intents, no other text.
 {"do":"move","who":ID,"to":[PLACE_ID or PERSON_ID or [x,z], ...],"pace":"walk|run|jog|stroll|sneak","seconds":n (optional)}
 {"do":"shots","of":[ID] or [ID,ID],"shots":["mcu"|"reverse"|"wide"|"medium"|"close"|"two"] (max 4),"mm":lens (optional)}
-{"do":"follow","who":ID,"shot":"medium"}
+{"do":"follow","who":ID,"shot":"wide|medium|close","side":"behind|front|left|right" (optional)}
 {"do":"reverse","camera":ID}
-{"do":"rig","camera":ID,"mode":"handheld|gimbal|tripod"}
+{"do":"rig","camera":ID,"mode":"handheld|gimbal|tripod","follow":person ID (optional)}
 {"do":"act","who":ID,"text":str,"start":s,"end":s}
 {"do":"rename","who":ID,"name":str}
 Use only ids listed below. x is right, z is towards the front, metres. If the request uses a name or place that is not listed, put the person's own words there instead of an id; never pick another one. If the request is not about movement, people or cameras, answer [].`;

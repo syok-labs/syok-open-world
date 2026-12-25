@@ -4,6 +4,7 @@ import fs from "node:fs"; import path from "node:path";
 import { main, reveal, OUT } from "./page.mjs";
 import { createWorld } from "../../src/world.mjs";
 import { applyOperations } from "../../src/ops.mjs";
+import { rigPose } from "../../src/camrig.mjs";
 import { worldToFragment } from "../../src/share.mjs";
 
 let world = applyOperations(createWorld("Cave story"), [
@@ -105,8 +106,8 @@ const steps = [
     const moved = await saved(page);
     await say(page, "follow her with a medium shot");
     const w = await saved(page), [c] = cameras(w);
-    assert.equal(c.focalLength, 35); assert.ok(c.keyframes.length >= 2);
-    assert.ok(c.keyframes.at(-1).position[0] - c.keyframes[0].position[0] > 8, "the camera travels");
+    assert.equal(c.focalLength, 35); assert.equal(c.rig.follow, "person-1"); assert.equal(c.rig.size, "medium");
+    assert.ok(rigPose(c, w, 3).position[0] - rigPose(c, w, 0).position[0] > 8, "the camera travels");
     await undo(page);
     assert.deepEqual(await saved(page), moved);
     await undo(page);

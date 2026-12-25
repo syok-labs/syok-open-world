@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createWorld, validateWorld } from '../src/world.mjs';
 import { applyOperations } from '../src/ops.mjs';
 import { createStore } from '../src/editor/store.mjs';
+import { rigPose } from '../src/camrig.mjs';
 import { buildCastPlan, poseAt, routeOf, cameraList } from '../src/editor/shoot-panel.mjs';
 import { buildTemplate, TEMPLATE_NAMES } from '../src/templates.mjs';
 import { DIRECTOR_PROMPT_MAX, wants, parseIntents, compileIntents, answer, directorPrompt, askModel, findPlaces } from '../src/director.mjs';
@@ -116,10 +117,21 @@ test('follow: the camera moves with the person; "her" is the person just spoken 
   assert.ok(r.ok, r.message);
   const c = cameraList(r.world)[0];
   assert.equal(c.focalLength, 35);
-  assert.ok(c.keyframes.length >= 2);
+  assert.deepEqual(c.rig, { follow: 'person-1', size: 'medium', side: c.rig.side });
   const plan = buildCastPlan(r.world).find((e) => e.id === 'person-1');
-  for (const k of c.keyframes) { const p = poseAt(plan, k.t).position; assert.ok(Math.abs(p[0] - k.target[0]) < 0.01 && Math.abs(p[2] - k.target[2]) < 0.01, `looks at them at ${k.t} s`); }
-  assert.ok(Math.hypot(c.keyframes.at(-1).position[0] - c.keyframes[0].position[0], c.keyframes.at(-1).position[2] - c.keyframes[0].position[2]) > 8, 'the camera travels');
+  const at = (t) => rigPose(c, r.world, t);
+  for (const t of [0, 1, 2, 3]) { const p = poseAt(plan, t).position, v = at(t).target; assert.ok(Math.abs(p[0] - v[0]) < 0.01 && Math.abs(p[2] - v[2]) < 0.01, `looks at them at ${t} s`); }
+  assert.ok(Math.hypot(at(3).position[0] - at(0).position[0], at(3).position[2] - at(0).position[2]) > 8, 'the camera travels');
+  c.keyframes[0].position.forEach((v, k) => assert.ok(Math.abs(v - at(0).position[k]) < 0.002));
+  assert.equal(cameraList(run(moved.world, 'follow Along from the front').world)[0].rig.side, 'front');
+});
+
+test('camera feel and following through set_rig', () => {
+  const w = run(world(), 'a close-up of Mei').world;
+  assert.equal(cameraList(run(w, 'make camera 1 handheld').world)[0].rig.mode, 'handheld');
+  assert.equal(cameraList(run(w, 'camera 1 follows Along').world)[0].rig.follow, 'person-1');
+  const both = run(run(w, 'make camera 1 handheld').world, 'reverse shot of camera 1').world;
+  assert.equal(cameraList(both)[1].rig.mode, 'handheld');
 });
 
 test('an unknown name or place asks one question with choices and changes nothing; the answer finishes the request', () => {
@@ -162,15 +174,12 @@ test('names, roles, pace, directions, "then" and two people at once', () => {
   assert.equal(run(w, 'call person 1 Ali').world.layers.cast.items[0].name, 'Ali');
 });
 
-test('written actions go through set_actions; camera feel is saved, or refused plainly while it is not built', () => {
+test('written actions go through set_actions', () => {
   const w = run(world(), 'three shots').world;
   const act = run(w, 'Along waves from 2 to 4 seconds');
   assert.ok(act.ok, act.message);
   const row = act.world.layers.events.items.find((i) => i.kind === 'action_row');
   assert.deepEqual([row.cast, row.start, row.end, row.text], ['person-1', 2, 4, 'waves']);
-  const rig = run(w, 'make camera 1 handheld');
-  if (rig.ok) assert.equal(cameraList(rig.world)[0].rig.mode, 'handheld');
-  else assert.match(rig.message, /not built yet/);
 });
 
 test('every starting template with two people: three shots and a walk give valid worlds', () => {
