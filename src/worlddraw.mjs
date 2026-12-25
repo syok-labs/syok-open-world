@@ -177,13 +177,18 @@ export function createWorldDraw(THREE) {
     const p = poseAt(e, time);
     if (e.kind === 'crowd') {
       const lead = animatePose(e, time); // procedural walk or idle (animate.mjs): same time, same pose, also while recording
+      // e.walk (./crowdwalk.mjs, set by the page once the walking map is there): everyone's own place at this time. Without it the crowd moves as one block.
+      const each = e.walk?.(time) ?? null, mid = [0, p.position[1], 0];
       e.people.forEach((c, i) => {
-        const bob = poseAngles({ moving: lead.moving, speed: e.route?.speed, t: time, phase: phaseOf(`${e.id}:${i}`) }).bob;
-        q.setFromAxisAngle(up, c.heading * deg); pos.set(p.position[0] + c.dx, p.position[1] + bob * e.scale, p.position[2] + c.dz); sc.setScalar(e.scale);
+        const own = each?.[i];
+        const bob = poseAngles({ moving: own ? own.moving : lead.moving, speed: e.route?.speed, t: time, phase: phaseOf(`${e.id}:${i}`) }).bob;
+        const x = own ? own.x : p.position[0] + c.dx, z = own ? own.z : p.position[2] + c.dz;
+        q.setFromAxisAngle(up, (own ? own.heading : c.heading) * deg); pos.set(x, p.position[1] + bob * e.scale, z); sc.setScalar(e.scale);
         object.setMatrixAt(i, m4.compose(pos, q, sc));
+        mid[0] += x / e.people.length; mid[2] += z / e.people.length;
       });
       object.instanceMatrix.needsUpdate = true;
-      return { position: p.position, anim: null };
+      return { position: each ? mid : p.position, anim: null };
     }
     if (e.kind === 'person') {
       const a = animatePose(e, time); // procedural walk or idle (animate.mjs); legs and arms swing

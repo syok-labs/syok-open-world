@@ -208,6 +208,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node physics.mjs
+      - name: Run crowd walking e2e (a moving crowd walks person by person around a house, the recording waits for it but never for ever, blocked or silent library file, no route, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node crowdwalk.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -260,6 +260,7 @@ if (!renderer) {
   });
   mountPanels({ app, scene, camera, controls, renderer, host, hemi, sun: dl, say });
   const weatherView = mountWeatherView({ app, scene, invalidate, say });
+  scene.userData.walking = walking; // moving crowds walk person by person
   app.viewFrom = () => camera.position.toArray(); // a push comes from the side the person looks from
   scene.userData.poseMotion = (time) => physics.pose(group, time);
   scene.userData.prepareMotion = () => physics.ensure();
@@ -267,8 +268,11 @@ if (!renderer) {
   // effects: fire, smoke, water and the rest, in the view and in the recording, and the box that places them
   const effectsView = mountEffectsView({ app, scene, invalidate, say });
   mountEffectsPanel({ app, scene, say, player: effectsView.player, renderer });
-  // before frames are drawn: the baked motion is there, the things stand where the shot starts, and heads are real
-  scene.userData.beforeRecord = async () => { await physics.ensure(); physics.pose(group, 0); if (app.needsHeads()) await faces.ensure(); };
+  scene.userData.beforeRecord = async () => {
+    await walking.crowdsReady(app.nlStore().getWorld(), scene.userData.refreshCast); // a moving crowd must be walking person by person first
+    await physics.ensure(); physics.pose(group, 0); // loose things have their baked motion and stand where the shot starts
+    if (app.needsHeads()) await faces.ensure(); // heads must be real before frames are drawn
+  };
   mountFilmPanel({ app, say });
   mountSoundPanel({ app, say });
   mountBiblePanel({ app, say });
