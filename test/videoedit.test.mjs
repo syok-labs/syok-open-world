@@ -57,12 +57,13 @@ test('buildSendRequest: vace is unchanged, and now also checks the control value
   assert.throws(() => S.buildSendRequest({ shot: s, pkg, clipLink: LINK, control: 'wild' }), /control must be/);
   assert.throws(() => S.buildSendRequest({ shot: drafted(), pkg: buildJobPackage(drafted()), clipLink: LINK }), /5 s or less/);   // 8 s on vace is still refused
 });
+/* updated: Alibaba bills the clip sent in as well as the video that comes out, so every videoedit estimate is twice what it was. */
 test('estimate: US$0.10 per second at 720P, US$0.15 at 1080P, labelled, with the $ per second note in the confirm text', () => {
   const a = S.sendEstimate(vreq({ resolution: '720P' })), b = S.sendEstimate(vreq({ resolution: '1080P' }));
-  assert.equal(a.lowUsd, 0.8); assert.equal(a.highUsd, 0.8); assert.equal(b.lowUsd, 1.2);
+  assert.equal(a.lowUsd, 1.6); assert.equal(a.highUsd, 1.6); assert.equal(b.lowUsd, 2.4);
   for (const e of [a, b]) { assert.match(e.text, /estimate, not measured/); assert.match(e.text, /US\$0\.10 per second at 720P and US\$0\.15 per second at 1080P/); }
-  assert.match(a.text, /US\$0\.80 for 8 s at 720P/); assert.match(b.text, /US\$1\.20 for 8 s at 1080P/);
-  assert.equal(V.videoeditEstimate({ seconds: 10, resolution: '1080P', retakes: 1 }).lowUsd, 3);
+  assert.match(a.text, /US\$1\.60 for 16 billed s at 720P \(8 s of clip in plus 8 s out\)/); assert.match(b.text, /US\$2\.40 for 16 billed s at 1080P/);
+  assert.equal(V.videoeditEstimate({ seconds: 10, resolution: '1080P', retakes: 1 }).lowUsd, 6);
   assert.throws(() => V.videoeditEstimate({ seconds: 11 }), /2 to 10 s/); assert.throws(() => V.videoeditEstimate({ seconds: 4, resolution: 'x' }), /resolution/);
   const text = S.confirmSummary(vreq(), 0).lines.join('\n');
   assert.match(text, /wan2\.7-videoedit, 720P, no depth or pose control/); assert.ok(!/wan2\.1-vace-plus/.test(text)); assert.match(text, /US\$0\.10 per second/);
