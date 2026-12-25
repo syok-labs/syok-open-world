@@ -5,7 +5,7 @@
 // Geometry (boxes, wall crossing, projection) is reused from ./shotcheck.mjs, the existing "Check shots" module; the numbers below are STARTING
 // VALUES from common camera practice: tighten them, never loosen them to make a shot pass. They were measured on shoots built from all 14 templates, with sensible and with deliberately
 // bad shots (docs/threshold-measurements.md, pinned by test/threshold-measurements.test.mjs): every number was kept; only HOW the subject is tested for being in frame changed (see BODY_POINTS).
-import { sampleCamera } from './shoot.mjs';
+import { rigPose } from './camrig.mjs';
 import { ENGINES, DEFAULT_ENGINE, engineInfo } from './film.mjs';
 import { buildingsOf, pointInBuilding, segmentCrossesWall, project, SUBJECT_HEIGHT, BODY_POINTS } from './shotcheck.mjs';
 import { buildKind } from './kinds.mjs';
@@ -80,7 +80,7 @@ export function runShotChecks({ world, shot, engine, limits = {}, maxClipSeconds
   const eng = engineInfo(engine ?? shot.engine ?? DEFAULT_ENGINE) ?? ENGINES[DEFAULT_ENGINE];
   let S;
   try {
-    S = timesOf(shot.start, shot.end).map((t) => ({ t, cam, sensorHeight: cam.sensorWidth / cam.aspect, ...sampleCamera(cam, t) }));
+    S = timesOf(shot.start, shot.end).map((t) => ({ t, cam, sensorHeight: cam.sensorWidth / cam.aspect, ...rigPose(cam, world, t) }));
   } catch (e) { return [res('camera_inside_solid', false, `This camera cannot be read (${e.message}). Give it at least one keyframe.`, 'block')]; }
   const name = cam.name ?? cam.id;
   const out = [];
@@ -155,7 +155,7 @@ const pitch = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - 
 // above it the same shift turns it 14 (76), 20 (80), 36 (85) and 74 (89) degrees, and 180 exactly overhead. Tighten it (lower number) if real top-down cuts still warn; never raise it to hide a warning.
 export const TOP_DOWN_DEGREES = 75;
 function jumpBetween(world, cuts, cam, L) {
-  const stateAt = (cut, t) => { const c = cameraOf(world, cut.camera); if (!c || !c.keyframes?.length) return null; try { const s = sampleCamera(c, t); return { ...s, heading: heading(s.position, s.target), steep: pitch(s.position, s.target) > TOP_DOWN_DEGREES }; } catch { return null; } };
+  const stateAt = (cut, t) => { const c = cameraOf(world, cut.camera); if (!c || !c.keyframes?.length) return null; try { const s = rigPose(c, world, t); return { ...s, heading: heading(s.position, s.target), steep: pitch(s.position, s.target) > TOP_DOWN_DEGREES }; } catch { return null; } };
   for (let i = 0; i + 1 < cuts.length; i++) {
     const a = cuts[i], b = cuts[i + 1];
     if (a.camera === cam.id && b.camera === cam.id) continue;
