@@ -7,10 +7,11 @@
 // is never guessed: compileIntents returns a short question with choices, and answer(intents, ask, value) fills the choice in.
 //
 // Intent shapes:
-//   { do:'move', who, to:[ref | [x,z] | { dir:'left'|'right'|'forward'|'back', metres }], from?, pace?, seconds?, then? }
+//   { do:'move', who, to:[ref | [x,z] | { dir:'left'|'right'|'forward'|'back', metres }], from?, pace?, seconds?, start? | after?: who to wait for, then? }
 //   { do:'shots', of?:[ref], shots?:['mcu'|'reverse'|'wide'|'medium'|'close'|'two'], count?, mm?, atEnd? }
 //   { do:'follow', who, shot?, mm?, side?:'behind'|'front'|'left'|'right' }          { do:'reverse', camera? }          { do:'rename', who, name }
 //   { do:'rig', camera, mode?, follow? }      { do:'act', who, text, start?, end? }
+import { weatherIntent, weatherWords } from './weather.mjs';
 import { applyOperations } from './ops.mjs';
 import { castList, cameraList, addCastOps, addCameraOps, addWaypointOps, clearRouteOps, setSpeedOps, routeOf, buildCastPlan, poseAt, previewDuration } from './editor/shoot-panel.mjs';
 import { buildKind, kindDef, ALIASES } from './kinds.mjs';
@@ -179,6 +180,9 @@ function subjects(s, world) {
   return [...known, ...out];
 }
 
+// When a path sets off: "at 5 seconds" / "after 5 seconds", or "after Mei arrives". Anywhere in the clause.
+const AT_TIME = /(?:^|\s)(?:(?:starting|start)\s+)?(?:at|after)\s+(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)\b,?/i;
+const AFTER_ARRIVES = /(?:^|\s)(?:after|when|once)\s+(.+?)\s+(?:arrives?|has arrived|gets? there|got there)\b,?/i;
 const TO = '(?:over |back |up |off |on )?(?:to|towards?|into|up to|over to)';
 function parseDestination(rest, intent) {
   let r = ` ${rest.trim()}`;
@@ -247,6 +251,11 @@ function parseClause(raw, world, prev) {
   }
   // movement
   const then = /^\s*(?:and\s+)?then\b/i.test(raw);
+  const timing = {};
+  const at = AT_TIME.exec(s);
+  if (at) { timing.start = Number(at[1]); s = lead(s.replace(at[0], ' ').trim()); }
+  const wait = AFTER_ARRIVES.exec(s);
+  if (wait) { timing.after = wait[1].trim(); s = lead(s.replace(wait[0], ' ').trim()); }
   s = s.replace(/^(?:make|have|let|get)\s+(?=.+?\s+(?:walk|run|jog|stroll|sneak|sprint|drive|go|head|come|move)\b)/i, '');
   let who = null, verb = null, rest = null;
   if ((m = new RegExp(`^(?:(slowly|quickly)\\s+)?(${VERB})\\s+(.*)$`, 'i').exec(s)) && prev?.do === 'move' && parseDestination(m[3], {})) { who = prev.who; verb = m[2]; rest = `${m[3]} ${m[1] ?? ''}`; }
@@ -259,7 +268,7 @@ function parseClause(raw, world, prev) {
     if (!known(who) && (!looksPerson(who, world) || BUILD_VERB.test(who.toLowerCase()))) return null;
   }
   if (who !== null) {
-    const intent = { do: 'move', who, pace: VERBS[verb.toLowerCase()] ?? 'walk', ...(then ? { then: true } : {}) };
+    const intent = { do: 'move', who, pace: VERBS[verb.toLowerCase()] ?? 'walk', ...(then ? { then: true } : {}), ...timing };
     if (parseDestination(rest, intent)) return intent;
     return null;
   }
@@ -270,12 +279,14 @@ function parseClause(raw, world, prev) {
 // The intents of a sentence the director can read with no model, or null when it cannot read all of it.
 export function parseIntents(sentence, world) {
   if (typeof sentence !== 'string' || !sentence.trim() || sentence.length > MAX_TEXT) return null;
+  const sky = weatherIntent(sentence);
+  if (sky) return [{ do: 'weather', ...sky }];
   const out = [];
   for (const c of clauses(sentence)) {
     const it = parseClause(c, world, out[out.length - 1]);
     if (!it) return null;
     const last = out[out.length - 1];
-    if (it.do === 'move' && it.then && last?.do === 'move' && bare(last.who) === bare(it.who)) { last.to.push(...it.to); continue; }
+    if (it.do === 'move' && it.then && it.start === undefined && it.after === undefined && last?.do === 'move' && bare(last.who) === bare(it.who)) { last.to.push(...it.to); continue; }
     const both = it.do === 'move' && !findPeople(world, it.who).length ? it.who.split(/\s+and\s+|\s*,\s*/i) : [];
     if (both.length > 1 && both.every((w) => findPeople(world, w).length)) out.push(...both.map((who) => ({ ...it, who, to: [...it.to] })));   // "Along and Mei walk to the tree"
     else out.push(it);
@@ -412,12 +423,31 @@ export function compileIntents(world, intents, context = {}) {
       return { at: add(p.at, turn(local, p.rot)), label: front ? `the front of the ${p.label}` : `the ${p.label}`, place: p.id };
     };
 
+    // seconds into the clip at which the path sets off; "after NAME arrives" reads NAME's path as it is now (earlier parts of the same request included)
+    const startTime = (it, m, i) => {
+      if (it.after === undefined) {
+        if (it.start === undefined) return 0;
+        if (!isNum(it.start) || it.start < 0 || it.start > MAX_DURATION) throw new Refuse(`A start time is from 0 to ${MAX_DURATION} seconds, for example "at 5 seconds".`);
+        return r3(it.start);
+      }
+      const other = person(it.after, [i, 'after']);
+      if (other.id === m.id) throw new Refuse(`${shownName(m)} cannot wait for themselves to arrive. Say who to wait for.`);
+      const path = entry(other.id).route;
+      if (!path) throw new Refuse(`${shownName(other)} has no path yet, so there is no arrival to wait for. Give ${shownName(other)} a path first.`);
+      const arrives = (path.start ?? 0) + path.points.slice(1).reduce((s, p, j) => s + len(sub(p, path.points[j])), 0) / path.speed;
+      if (arrives > MAX_DURATION) throw new Refuse(`${shownName(other)} arrives after ${MAX_DURATION} s, which is longer than a clip can be.`);
+      return r3(arrives);
+    };
+
     const move = (it, i) => {
       const m = person(it.who, [i, 'who']);
+      const waits = it.start !== undefined || it.after !== undefined;
+      const wait = startTime(it, m, i);   // before "last" moves on, so that "after she arrives" means the one spoken about before
       last = m.id;
       if (!Array.isArray(it.to) || !it.to.length || it.to.length > 20) throw new Refuse('The director needs to know where to go.');
       const old = routeOf(w, m.id);
       const keep = it.then && old;
+      if (keep && waits) throw new Refuse(`A path can wait before it starts, but not in the middle. Say where ${shownName(m)} goes and when they set off.`);
       let from = keep ? old.points[old.points.length - 1] : [m.position[0], m.position[2]];
       if (it.from !== undefined && !keep) from = spot(it.from, from, m, [i, 'from']).at;
       const points = [from.map(r3)];
@@ -445,12 +475,13 @@ export function compileIntents(world, intents, context = {}) {
       } else if (keep) speed = old.speed;
       if (old) run(clearRouteOps(w, m.id));
       for (const p of points) run(addWaypointOps(w, m.id, p));
-      run(setSpeedOps(w, m.id, speed));
+      const start = keep ? (old.start ?? 0) : wait;
+      run(setSpeedOps(w, m.id, speed, start));
       const secs = total / speed;
       const verb = { walk: 'walks', run: 'runs', jog: 'jogs', stroll: 'strolls', sneak: 'sneaks', sprint: 'sprints', drive: 'drives' }[it.pace] ?? 'walks';
       const towards = it.to.every((g) => g && g.dir) ? goals.map((g) => g.label).join(', then ') : `${total.toFixed(1)} m to ${goals.map((g) => g.label).join(', then ')}`;
-      notes.push(`${shownName(m)} ${verb} ${towards} in ${secs.toFixed(1)} s${old && !keep ? ' (this replaces the old path)' : ''}.`);
-      if (secs > previewDuration(w) + 0.05) notes.push(`The clip is ${previewDuration(w)} s long, so it ends before they arrive.`);
+      notes.push(`${shownName(m)} ${verb} ${towards} in ${secs.toFixed(1)} s${start ? `, setting off at ${r3(start)} s` : ''}${old && !keep ? ' (this replaces the old path)' : ''}.`);
+      if (start + secs > previewDuration(w) + 0.05) notes.push(`The clip is ${previewDuration(w)} s long, so it ends before they arrive.`);
     };
 
     // ---- cameras ----
@@ -695,6 +726,11 @@ export function compileIntents(world, intents, context = {}) {
       else if (it.do === 'shots') shots(it, i);
       else if (it.do === 'follow') follow(it, i);
       else if (it.do === 'reverse') reverse(it);
+      else if (it.do === 'weather') {
+        const { do: _, ...sky } = it;
+        run([{ op: 'set_sky', ...sky }]);
+        notes.push(weatherWords(w.sky) || 'The weather is now clear.');
+      }
       else if (it.do === 'rename') {
         const m = person(it.who, [i, 'who']);
         const name = String(it.name ?? '').trim();
@@ -745,7 +781,7 @@ export function answer(intents, ask, value) {
 
 // ---- the model stage ----
 const SYSTEM = `You direct a 3D scene. Turn the request into ONLY a JSON array of intents, no other text.
-{"do":"move","who":ID,"to":[PLACE_ID or PERSON_ID or [x,z], ...],"pace":"walk|run|jog|stroll|sneak","seconds":n (optional)}
+{"do":"move","who":ID,"to":[PLACE_ID or PERSON_ID or [x,z], ...],"pace":"walk|run|jog|stroll|sneak","seconds":n (optional),"start":s or "after":PERSON_ID (optional: wait until then)}
 {"do":"shots","of":[ID] or [ID,ID],"shots":["mcu"|"reverse"|"wide"|"medium"|"close"|"two"] (max 4),"mm":lens (optional)}
 {"do":"follow","who":ID,"shot":"wide|medium|close","side":"behind|front|left|right" (optional)}
 {"do":"reverse","camera":ID}

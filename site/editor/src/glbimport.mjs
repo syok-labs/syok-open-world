@@ -38,6 +38,19 @@ export function checkModelItems(layers) {
   return out;
 }
 
+// The box around a model as it stands in the world: { id, name, center, size:[w,h,d], rotationY, ring:[[x,z]x4], y0, y1 }.
+// null when it has no measured size. A stand-in (it takes a person's place and moves with them) is that person, not scenery: null too.
+export function modelBox(world, it) {
+  if (!isModelItem(it) || validateModelItem(it) || !it.model.bounds || !num3(it.position)) return null;
+  if (it.stand && (world?.layers?.cast?.items ?? []).some((c) => c.id === it.stand)) return null;
+  const k = it.scale ?? 1, size = it.model.bounds.map((v) => v * k), rotationY = Number.isFinite(it.rotationY) ? it.rotationY : 0;
+  if (!size.every((v) => v > 0)) return null;
+  const [x, y, z] = it.position, a = (rotationY * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => { const dx = (sx * size[0]) / 2, dz = (sz * size[2]) / 2; return [x + dx * c + dz * s, z - dx * s + dz * c]; });
+  return { id: it.id, name: it.model.name, center: [x, y + size[1] / 2, z], size, rotationY, ring, y0: y, y1: y + size[1] };
+}
+export const modelBoxes = (world) => modelItems(world).map((it) => modelBox(world, it)).filter(Boolean);
+
 // Internal operation place_model (registered in ops.mjs): one operation is one Undo step.
 //   New model:    { op, id, model, position, rotationY?, scale?, stand? }
 //   Change one:   { op, id, change: true, any of model, position, rotationY, scale, stand (null = stands in for nobody) }

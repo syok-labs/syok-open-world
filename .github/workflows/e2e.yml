@@ -161,6 +161,18 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: node livelink.mjs
       # seam P9b end
+      # package P9a begin
+      - name: Run visible weather e2e (rain and snow in the view and the recorded frames, the same clip drawn twice is identical, depth clip unchanged, world file keeps it, Undo; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node weather.mjs
+      - name: Run Start from a picture e2e (fake bridge inside the page, nothing sent before the press, one Undo step, refusals, colours-only fallback; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node picture.mjs
+      # package P9a end
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -392,6 +404,11 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: node soundmake.mjs
       # seam P8 end
+      - name: Run later-list fixes e2e (light sliders, no scrollbars in a low window, Sound draft keeps a card edit, Film Editor frame; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node later.mjs
 
       - uses: actions/upload-artifact@v4
         if: always()

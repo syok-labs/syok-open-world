@@ -3,7 +3,7 @@
 // "Make sound" (first trial, spoken lines only): OFF unless signed in on a plan that allows words and the Sound switch of the shot is on; it always shows the estimate and waits for
 // Confirm, never runs by itself, and only uses the free routes listed in ./src/soundgen.mjs (the page's own bridge does the sending). The audio is kept in this tab only (never in the
 // world file, never uploaded) and its real length is measured from the decoded audio. Logic: ./src/soundshots.mjs and ./src/soundgen.mjs. Mounts into <div id="sound-panel">.
-import { shotsOf, cuesInShot, persons, newCue, checkShotCues, shotReport, setShotCuesOps, TYPES } from './src/soundshots.mjs';
+import { shotsOf, cuesInShot, persons, newCue, checkShotCues, shotReport, setShotCuesOps, mergeCues, TYPES } from './src/soundshots.mjs';
 import { MOODS, AMBIENCES, MAX_LINE_CHARS, estimateSpeechSeconds } from './src/soundplan.mjs';
 import { ROUTES, ROUTE_IDS, UNVERIFIED, soundGate, planSound, describeEstimate, confirmPlan, runSound, timedLines } from './src/soundgen.mjs';
 import { decodeSeconds } from './audio-length.js';
@@ -16,7 +16,7 @@ export function mountSoundPanel({ app, say }) {
   const root = document.getElementById('sound-panel');
   if (!root) return;
   const world = () => app.nlStore().getWorld();
-  let selected = null, draft = [], dirty = false;
+  let selected = null, draft = [], base = [], dirty = false;   // base = the world's cues the draft started from
   const status = el('p', { id: 'sound-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
   const btn = (id, text, extra = {}) => el('button', { id, type: 'button', textContent: text, ...extra });
@@ -53,11 +53,16 @@ export function mountSoundPanel({ app, say }) {
     list, detail, make, status));
 
   const shot = () => shotsOf(world()).find((s) => s.id === selected) ?? null;
-  const reload = () => { const s = shot(); draft = s ? cuesInShot(world(), s) : []; dirty = false; };
+  const reload = () => { const s = shot(); draft = s ? cuesInShot(world(), s) : []; base = s ? cuesInShot(world(), s) : []; dirty = false; };
   function sync() {
     const shots = shotsOf(world());
     if (!shots.some((s) => s.id === selected)) { selected = shots[0]?.id ?? null; dirty = false; pending = null; }
-    if (!dirty) reload();
+    if (!dirty) return reload();
+    // unsaved cues, and the world changed (for example a line edited in a person's card): take those changes into the draft
+    const now = cuesInShot(world(), shot()), r = mergeCues(world(), base, draft, now);
+    if (!r.changed) return;
+    draft = r.draft; base = now; pending = null;
+    tell(true, `The saved cues changed somewhere else (for example in a person's card). Your unsaved cues now include that change${r.lost.length ? ', which replaced what you had typed for the same cue' : ''}.`);
   }
   const num = (id, label, value, set, extra = {}) => {
     const i = el('input', { id, type: 'number', step: 0.1, min: 0, value, ...extra }); i.setAttribute('aria-label', label);
@@ -194,9 +199,10 @@ export function mountSoundPanel({ app, say }) {
     const s = shot(); if (!s) return;
     const r = setShotCuesOps(world(), s.id, draft);
     if (!r.ok) { tell(false, r.errors[0]); return drawState(); }
+    dirty = false;   // saving: the world now comes from this draft, so there is nothing to merge back
     const done = app.setSound(r.ops[0]);
-    if (!done.ok) return tell(false, done.message);
-    try { dirty = false; reload(); draw(); tell(true, `Saved ${draft.length} cue${draft.length === 1 ? '' : 's'} for ${s.name}. Text only: no audio was made.`); }
+    if (!done.ok) { dirty = true; return tell(false, done.message); }
+    try { reload(); draw(); tell(true, `Saved ${draft.length} cue${draft.length === 1 ? '' : 's'} for ${s.name}. Text only: no audio was made.`); }
     catch (e) { tell(false, e.message); }
   });
   revert.addEventListener('click', () => { reload(); draw(); tell(true, 'Changes discarded.'); });

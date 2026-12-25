@@ -4,6 +4,7 @@
 //
 // How a shot becomes finished video (PLAN.md, "How a shot becomes finished video"): every shot is made small first (a draft) and enlarged only
 // once approved, because most first attempts are retaken or dropped.
+import { weatherWords } from './weather.mjs';
 import { CLIP_NAME, DEPTH_NAME, PATH_NAME } from './recorder-ui.mjs';
 import { buildPrompt } from './package.mjs';
 import { castPieces, castPromptFor, fitCastPrompt } from './actions.mjs';
@@ -247,6 +248,9 @@ export function buildJobPackage(shot, { world } = {}) {
   const prompt = shot.prompt.trim() ? { text: shot.prompt.trim(), warnings: [] } : (() => { const r = buildPrompt({ subject: `Shot from ${shot.cameraName}`, durationSeconds: shot.seconds }, 'generic'); return { text: r.prompt, warnings: r.warnings }; })();
   const limit = e.id === MODAL_ID ? MODAL_PROMPT_MAX : DEPTH_IDS.includes(e.id) ? DEPTH_PROMPT_MAX : PROMPT_LIMIT;
   const cast = world ? castPromptFor(world, shot, limit, prompt.text) : fitCastPrompt(prompt.text, shot.castText, limit); prompt.text = cast.text;
+  // the weather the clip shows, said in words too
+  const sky = world ? fitCastPrompt(prompt.text, [weatherWords(world.sky)].filter(Boolean), limit) : null;
+  if (sky) { prompt.text = sky.text; if (sky.left) prompt.warnings = [...prompt.warnings, 'The weather words did not fit the engine\'s character limit and were left out.']; }
   if (cast.left) prompt.warnings = [...prompt.warnings, `${cast.left} note${cast.left === 1 ? '' : 's'} about people did not fit the engine's character limit and ${cast.left === 1 ? 'was' : 'were'} left out. Your sentence was kept whole.`];
   const est = estimateCost({ seconds: shot.seconds, engine: shot.engine });
   const size = { width: e.draftSize.width, height: e.draftSize.height };

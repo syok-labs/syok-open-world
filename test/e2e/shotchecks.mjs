@@ -63,7 +63,7 @@ const text = (page, sel) => page.locator(sel).innerText();
 const sends = () => log.filter((l) => l.method === "POST");
 const FILE = { name: "Whitebox clip.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(2048) };
 async function readyToSend(page) {              // Review + confirm, exactly as before this feature existed
-  await page.click("#film-review");
+  await page.click("#film-real");
   await page.check("#film-confirm-check");
 }
 

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { outlineItems, itemName, kindName, typedNumber, shortNumber, flyStep, lookStep, FLY_KEYS } from './src/editor/viewtools.mjs';
 import { isTypingTarget } from './src/editor/keys.mjs';
+import { canBeNamed } from './src/ops.mjs';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -38,7 +39,9 @@ export function mountViewTools({ app, say }) {
   });
 
   // ---- Inspector ----
-  const fields = ['pos-x', 'pos-y', 'pos-z'].map($);
+  const fields = ['pos-x', 'pos-y', 'pos-z'].map($), nameField = $('insp-name');
+  // a name belongs to the object it was typed for: a press on another object first does not move the text to that one
+  nameField.addEventListener('change', () => { const sel = app.selectedItem(); if (sel && nameField.dataset.for === `${sel.layer}/${sel.id}`) say(app.setNameSelected(nameField.value)); });
   const worldItem = (sel) => app.nlStore().getWorld().layers[sel.layer].items.find((i) => i.id === sel.id);
   function drawInspector() {
     if (inspector.hidden) return;
@@ -48,6 +51,9 @@ export function mountViewTools({ app, say }) {
     $('inspector-title').textContent = it ? itemName(it) : 'Inspector';
     $('inspector-sub').textContent = it ? 'Selected object' : 'Nothing selected. Click an object.';
     if (!it) return;
+    $('insp-name-row').hidden = !(['ground', 'build'].includes(sel.layer) && canBeNamed(it));
+    nameField.dataset.for = `${sel.layer}/${sel.id}`;
+    if (document.activeElement !== nameField) nameField.value = it.name ?? '';
     fields.forEach((f, i) => { if (document.activeElement !== f) f.value = shortNumber(sel.position[i]); });
     $('insp-rotation').textContent = `${shortNumber(it.rotationY ?? it.heading ?? 0)}°`;
     $('insp-scale').textContent = shortNumber(it.scale ?? 1);

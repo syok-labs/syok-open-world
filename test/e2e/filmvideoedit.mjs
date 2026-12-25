@@ -99,7 +99,7 @@ const steps = [
   { name: "videoedit send: .mov file accepted, request body has engine and resolution and no control or strength, estimate shows 1080P price", async run({ page, assert }) {
     await page.setInputFiles("#film-clip-file", { name: "clip.mov", mimeType: "video/quicktime", buffer: Buffer.alloc(2048) });
     await page.fill("#film-clip-link", LINK);
-    await page.click("#film-review");
+    await page.click("#film-real");
     const t = await text(page, "#film-confirm-text");
     assert.match(t, /wan2\.7-videoedit, 1080P, no depth or pose control/); assert.match(t, /US\$0\.15 per second/); assert.match(t, /estimate, not measured/);
     assert.equal(await cannotSend(page), true);
@@ -107,7 +107,7 @@ const steps = [
     assert.equal(await canSend(page), true);
     await page.selectOption("#film-resolution", "720P");                                           // any change to what would be sent drops the confirmation
     assert.equal(await cannotSend(page), true);
-    await page.click("#film-review"); await page.check("#film-confirm-check");
+    await page.click("#film-real"); await page.check("#film-confirm-check");
     await page.click("#film-real");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "done");
     const start = sends().find((l) => l.url === "/v1/qwen/repaint");
@@ -124,16 +124,16 @@ const steps = [
     await page.fill("#film-clip-link", LINK);
     await page.fill("#film-ref-image", "https://files.example.com/look.gif");
     const before = sends().length;
-    await page.click("#film-review");
+    await page.click("#film-real");
     assert.match(await text(page, "#film-status"), /\.png, \.jpg or \.webp/); assert.equal(await page.isHidden("#film-confirm"), true);
     await page.fill("#film-ref-image", "");
     await page.fill("#film-ref-image", REFPIC);
-    await page.click("#film-review");
+    await page.click("#film-real");
     assert.match(await text(page, "#film-confirm-text"), new RegExp("Reference picture Alibaba will download: " + REFPIC.replace(/\./g, "\\.")));
     await page.fill("#film-ref-image", REFPIC + "x");                                               // any edit drops the confirmation
     assert.equal(await cannotSend(page), true);
     await page.fill("#film-ref-image", REFPIC);
-    await page.click("#film-review"); await page.check("#film-confirm-check");
+    await page.click("#film-real"); await page.check("#film-confirm-check");
     assert.equal(sends().length, before);                                                          // still nothing sent before the second press
     await page.click("#film-real");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "done");

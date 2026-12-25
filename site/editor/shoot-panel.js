@@ -6,11 +6,12 @@
 //    userData.helper, which recorder.js hides while it draws (the same rule it uses for lines and the grid). So do the name labels above people and the ring under the selected one. Cast is NOT hidden.
 //  - The recorder calls scene.userData.setCastTime(t) before each frame so cast positions follow their routes; Preview uses the same function.
 import * as THREE from 'three';
-import { castList, cameraList, previewDuration, addCastOps, removeCastOps, buildCastPlan, poseAt, routeOf, addWaypointOps, removeLastWaypointOps, clearRouteOps, setSpeedOps, DEFAULT_SPEED, MAX_CROWD, MAX_SPEED, MAX_POINTS, addCameraOps, removeCameraOps, keyframeOps, cameraViews, cutRows, cutOps } from './src/editor/shoot-panel.mjs';
+import { castList, cameraList, previewDuration, addCastOps, removeCastOps, buildCastPlan, poseAt, routeOf, addWaypointOps, removeLastWaypointOps, clearRouteOps, setSpeedOps, DEFAULT_SPEED, MAX_CROWD, MAX_SPEED, MAX_POINTS, addCameraOps, removeCameraOps, keyframeOps, cameraViews, cutRows, cutOps, MAX_DURATION } from './src/editor/shoot-panel.mjs';
 import { BUILDS, BOTTOMS, HEADS, CARRIES, MIN_HEIGHT, MAX_HEIGHT, LIMBS, FIGURE_HEIGHT, figureParts, figureScale, limbPivots, strideOf } from './src/look.mjs';
 
 import { checkShots, summarise } from './src/shotcheck.mjs';
 import { animatePose, poseAngles, phaseOf } from './src/animate.mjs';
+import { places } from './src/director.mjs';
 import { addFacePersonOps, BODY_HEIGHT, NECK_Y, HEAD_CENTRE, DEFAULT_SKIN } from './src/face.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -54,7 +55,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Shoot: cast and cameras' }),
     el('div', { className: 'bar' }, addPerson, addFace, addVehicle, field('Crowd size (1 to 60)', crowdCount), addCrowd, addCam),
     el('p', { id: 'shoot-face-note', className: 'note', hidden: !faces, textContent: 'A person with a face gets a real human head (Google GNM Head, Apache-2.0). The first one downloads about 32 MB, once; nothing is downloaded before that. Change it by typing, for example: give face-1 a happy expression.' }),
-    list, el('div', { className: 'bar' }, field('Show names above people (never in recordings)', names)), detail,
+    list, el('div', { className: 'bar' }, field('Show names above people and places (never in recordings)', names)), detail,
     el('div', { className: 'bar' }, play, field('Preview time', scrub), timeText), cutBox, el('div', { className: 'bar' }, checkBtn, el('span', { className: 'note', textContent: 'Looks for problems before you pay for a video: a camera inside a building or through a wall, a subject too small, action no camera sees.' })), checkList, status));
   list.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-act]'); if (!b) return;
@@ -115,7 +116,9 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     s.scale.set((0.17 * c.width) / c.height, 0.17, 1); s.renderOrder = 10; s.userData.helper = true;
     return s;
   }
-  names.addEventListener('change', () => { labelGroup.visible = names.checked; });
+  const noteLabels = () => { root.dataset.placeLabels = names.checked ? JSON.stringify(placeLabels) : '[]'; };
+  let placeLabels = [];
+  names.addEventListener('change', () => { labelGroup.visible = names.checked; noteLabels(); });
   // ---- the real head of a person with a face, from the GNM model (loaded on first need; a box until then) ----
   const headGeos = new Map(); // JSON of the face -> [{ name, colour, roughness, geometry }]; kept between redraws, oldest dropped past 16
   function headGroup(face) {
@@ -162,6 +165,17 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
       object.userData.castId = e.id;
       castGroup.add(object); objs.set(e.id, { entry: e, object, rig, name });
     }
+    drawPlaceNames();
+  }
+  // The names people gave to places, above the top of each, in the same bubbles (and behind the same switch) as people's names.
+  const PLACE_LABEL = 8; // a place is looked at from much further off than a face, so its bubble is bigger
+  function drawPlaceNames() {
+    const w = world(); placeLabels = [];
+    if (['ground', 'build'].some((l) => w.layers[l].items.some((it) => it.name))) for (const p of places(w)) {
+      if (!p.item.name) continue;
+      const s = nameLabel(p.item.name); s.scale.multiplyScalar(PLACE_LABEL); s.position.set(p.at[0], p.item.position[1] + p.box.h + 0.6, p.at[1]); labelGroup.add(s); placeLabels.push(p.item.name);
+    }
+    noteLabels();
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3();
   function placeCast(time) {
@@ -284,9 +298,12 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
       undoWp.addEventListener('click', () => { try { run(removeLastWaypointOps(world(), m.id), 'Last waypoint removed.'); } catch (e) { tell(false, e.message); } });
       clear.addEventListener('click', () => { try { run(clearRouteOps(world(), m.id), 'Route cleared.'); } catch (e) { tell(false, e.message); } });
       speed.input.addEventListener('change', () => { try { if (run(setSpeedOps(world(), m.id, Number(speed.input.value)), 'Speed changed.')) return; } catch (e) { tell(false, e.message); } refresh(); });
-      const info = el('p', { id: 'shoot-route-info', className: 'note', textContent: n === 0 ? `${label(m)} has no route. It stands still.` : n === 1 ? `${label(m)} has 1 waypoint. Add a second one and it walks.` : `${label(m)} walks ${n} waypoints at ${r.speed} m/s, then stops at the last one.` });
+      const wait = num('shoot-start', 'Starts at (seconds)', { min: 0, max: MAX_DURATION, step: 0.5, value: r?.start ?? 0 });
+      wait.input.disabled = !n;
+      wait.input.addEventListener('change', () => { try { if (run(setSpeedOps(world(), m.id, r.speed, Number(wait.input.value)), 'Start time changed.')) return; } catch (e) { tell(false, e.message); } refresh(); });
+      const info = el('p', { id: 'shoot-route-info', className: 'note', textContent: n === 0 ? `${label(m)} has no route. It stands still.` : n === 1 ? `${label(m)} has 1 waypoint. Add a second one and it walks.` : `${label(m)}${r.start ? ` waits until ${r.start} s, then` : ''} walks ${n} waypoints at ${r.speed} m/s, then stops at the last one.` });
       detail.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: `Route of ${label(m)}` }),
-        el('div', { className: 'bar' }, field(speed.label, speed.input), draw), el('div', { className: 'bar' }, field(x.label, x.input), field(z.label, z.input), addWp, undoWp, clear), info));
+        el('div', { className: 'bar' }, field(speed.label, speed.input), field(wait.label, wait.input), draw), el('div', { className: 'bar' }, field(x.label, x.input), field(z.label, z.input), addWp, undoWp, clear), info));
       if (m.kind === 'person') detail.append(lookBox(m));
     } else {
       const c = cameraList(w).find((x) => x.id === selected.id); if (!c) return;

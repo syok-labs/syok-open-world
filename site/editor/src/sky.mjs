@@ -72,10 +72,11 @@ export const DEFAULT_SKY = { hour: 12, weather: 'clear', amount: 1 };
 // Returns an error string, or null when `sky` is a valid world.sky: { hour 0..24, weather in WEATHER, amount 0..1 }.
 export function checkSky(sky) {
   if (!sky || typeof sky !== 'object' || Array.isArray(sky)) return 'sky must be an object';
-  for (const k of Object.keys(sky)) if (!['hour', 'weather', 'amount'].includes(k)) return `sky has unknown field "${k}"`;
+  for (const k of Object.keys(sky)) if (!['hour', 'weather', 'amount', 'wind'].includes(k)) return `sky has unknown field "${k}"`;
   if (!Number.isFinite(sky.hour) || sky.hour < 0 || sky.hour > 24) return 'sky.hour must be a number from 0 to 24';
   if (!WEATHER.includes(sky.weather)) return `sky.weather must be one of ${WEATHER.join(', ')}`;
   if (!Number.isFinite(sky.amount) || sky.amount < 0 || sky.amount > 1) return 'sky.amount must be a number from 0 to 1';
+  if (sky.wind !== undefined && !(Number.isFinite(sky.wind) && sky.wind >= -1 && sky.wind <= 1)) return 'sky.wind must be a number from -1 to 1';
   return null;
 }
 
@@ -101,5 +102,5 @@ export function skyBackground(hour, weather = 'clear', amount = 1) {
 export function skyView(sky = DEFAULT_SKY) {
   const s = sky ?? DEFAULT_SKY;
   const st = skyState(s.hour, s.weather, s.amount), bg = skyBackground(s.hour, s.weather, s.amount);
-  return { hour: s.hour, weather: s.weather, amount: s.amount, ...st, background: bg.rgb, backgroundHex: bg.hex };
+  return { hour: s.hour, weather: s.weather, amount: s.amount, wind: s.wind ?? 0, ...st, background: bg.rgb, backgroundHex: bg.hex };
 }

@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
 import { mountPanels } from './panels.js';
+import { mountWeatherView } from './weather-view.js';
+import { mountPicturePanel } from './picture-panel.js';
 import { mountAreaPanel } from './area-panel.js';
 import { flyTo } from './src/streetsearch.mjs';
 import { mountLibraryPanel } from './library-panel.js';
@@ -129,6 +131,7 @@ mountVersionsPanel({ app, say }); // named snapshots of the world, kept on this 
 mountLibraryPanel({ app, say, adapter }); // takes, clips, references and sounds with stars, kept in this browser
 mountInteriorsPanel({ app, say });
 mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
+mountPicturePanel({ app }); // "Start from a picture": nothing is sent before its button is pressed
 
 // ---- words and voice (the model call goes only through window.SyokOpenWorldBridge) ----
 const wordsCtl = createNlController({
@@ -278,6 +281,7 @@ if (!renderer) {
     if (hit) app.select(hit.object.userData.layer, hit.object.userData.id); else app.clearSelection();
   });
   mountPanels({ app, scene, camera, controls, renderer, host, hemi, sun: dl, say });
+  const weatherView = mountWeatherView({ app, scene, invalidate, say });
   mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces });
   scene.userData.beforeRecord = () => (app.needsHeads() ? faces.ensure() : null); // heads must be real before frames are drawn
   mountFilmPanel({ app, say });
@@ -322,7 +326,7 @@ if (!renderer) {
     views?.step(now);
     controls.update(); // fires "change" while the camera is still moving
     if (scene.userData.recording) { invalidate(); return; }
-    if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < 500) return;
+    if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < (weatherView.animating() ? 33 : 500)) return;
     if (stale) stale--;
     drawnAt = now;
     // seam P3 begin
