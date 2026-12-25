@@ -40,6 +40,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node faces.mjs
+      - name: Run cast looks e2e (twelve different people, look fields with Undo, names and the selection ring never in the clip or the depth pass; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node looks.mjs
       - name: Run map loading e2e (Area panel, recorded tiles through route fulfilment, zero requests on load, blocked with a clear message when the Settings connection switch is off; software GL, no network)
         working-directory: test/e2e
         env:

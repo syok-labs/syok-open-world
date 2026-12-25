@@ -1,23 +1,24 @@
 // Shoot panel (browser layer): draws cast and cameras in the 3D view and lets you add, select, delete and edit them without typing JSON.
 // Browser only: three.js and the DOM. All logic and every world change is in ./src/editor/shoot-panel.mjs and goes through
 // store.apply (operations), so one click is one Undo step. Mounts into <div id="shoot-panel">.
-//  - Cast: person = capsule (a person with a `face` setting = a plain body plus a real human head from the GNM model, see ./faces.js), vehicle = box with four wheels, crowd = one instanced capsule mesh laid out by generateCrowd.
+//  - Cast: person = a small figure of simple shapes, each with its own look (./src/look.mjs; a `face` setting puts a real human head from the GNM model on it, see ./faces.js), vehicle = box with four wheels, crowd = one instanced capsule mesh laid out by generateCrowd.
 //  - Cameras: small camera glyph with a frustum outline. Glyphs, route lines and waypoint markers sit in groups flagged
-//    userData.helper, which recorder.js hides while it draws (the same rule it uses for lines and the grid). Cast is NOT hidden.
+//    userData.helper, which recorder.js hides while it draws (the same rule it uses for lines and the grid). So do the name labels above people and the ring under the selected one. Cast is NOT hidden.
 //  - The recorder calls scene.userData.setCastTime(t) before each frame so cast positions follow their routes; Preview uses the same function.
 import * as THREE from 'three';
 import { castList, cameraList, previewDuration, addCastOps, removeCastOps, buildCastPlan, poseAt, routeOf, addWaypointOps, removeLastWaypointOps, clearRouteOps, setSpeedOps, DEFAULT_SPEED, MAX_CROWD, MAX_SPEED, MAX_POINTS, addCameraOps, removeCameraOps, keyframeOps, cameraViews, cutRows, cutOps } from './src/editor/shoot-panel.mjs';
+import { BUILDS, BOTTOMS, HEADS, CARRIES, MIN_HEIGHT, MAX_HEIGHT, LIMBS, FIGURE_HEIGHT, figureParts, figureScale, limbPivots, strideOf } from './src/look.mjs';
 
 import { checkShots, summarise } from './src/shotcheck.mjs';
 import { animatePose, poseAngles, phaseOf } from './src/animate.mjs';
-import { addFacePersonOps, BODY_HEIGHT, BODY_WIDTH, BODY_COLOUR, NECK_Y, HEAD_CENTRE, DEFAULT_SKIN } from './src/face.mjs';
+import { addFacePersonOps, BODY_HEIGHT, NECK_Y, HEAD_CENTRE, DEFAULT_SKIN } from './src/face.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
 const num = (id, label, props) => ({ input: el('input', { id, type: 'number', ...props }), label });
-const PERSON = 0x00e5ff, VEHICLE = 0xffb000, CROWD = 0x7cff4f, SELECTED = 0xff2d55, CAMERA = 0xff00ff;
+const VEHICLE = 0xffb000, CROWD = 0x7cff4f, SELECTED = 0xff2d55, CAMERA = 0xff00ff;
 const deg = Math.PI / 180;
-const markerGeo = new THREE.SphereGeometry(0.2, 8, 6);
+const markerGeo = new THREE.SphereGeometry(0.2, 8, 6), ringGeo = new THREE.RingGeometry(0.38, 0.46, 32).rotateX(-Math.PI / 2);
 const HEIGHT = 1.7, RADIUS = 0.25;
 
 export function mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces = null }) {
@@ -42,6 +43,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   const addCrowd = btn('shoot-add-crowd', 'Add crowd'), addCam = btn('shoot-add-camera', 'Add camera');
   const addFace = btn('shoot-add-person-face', 'Add person with a face', { hidden: !faces });
   const list = el('ul', { id: 'shoot-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Cast and cameras');
+  const names = el('input', { id: 'shoot-names', type: 'checkbox', checked: true });
   const detail = el('div', { id: 'shoot-detail' });
   const play = btn('shoot-play', 'Play preview');
   const scrub = el('input', { id: 'shoot-scrub', type: 'range', min: 0, max: 10, step: 0.01, value: 0 }); scrub.setAttribute('aria-label', 'Preview time in seconds');
@@ -52,7 +54,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Shoot: cast and cameras' }),
     el('div', { className: 'bar' }, addPerson, addFace, addVehicle, field('Crowd size (1 to 60)', crowdCount), addCrowd, addCam),
     el('p', { id: 'shoot-face-note', className: 'note', hidden: !faces, textContent: 'A person with a face gets a real human head (Google GNM Head, Apache-2.0). The first one downloads about 32 MB, once; nothing is downloaded before that. Change it by typing, for example: give face-1 a happy expression.' }),
-    list, detail,
+    list, el('div', { className: 'bar' }, field('Show names above people (never in recordings)', names)), detail,
     el('div', { className: 'bar' }, play, field('Preview time', scrub), timeText), cutBox, el('div', { className: 'bar' }, checkBtn, el('span', { className: 'note', textContent: 'Looks for problems before you pay for a video: a camera inside a building or through a wall, a subject too small, action no camera sees.' })), checkList, status));
   list.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-act]'); if (!b) return;
@@ -68,8 +70,6 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   helperGroup.userData.helper = true;
   scene.add(castGroup, helperGroup);
   const capsule = new THREE.CapsuleGeometry(RADIUS, HEIGHT - 2 * RADIUS, 4, 10).translate(0, HEIGHT / 2, 0);
-  const nose = new THREE.ConeGeometry(0.09, 0.3, 8).rotateX(Math.PI / 2).translate(0, HEIGHT * 0.7, RADIUS + 0.12);
-  const legGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.75, 8).translate(0, -0.375, 0), armGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.55, 8).translate(0, -0.275, 0);
   const boxGeo = new THREE.BoxGeometry(1, 1, 1), wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.25, 14).rotateZ(Math.PI / 2);
   const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 });
   const disposables = [];
@@ -84,12 +84,43 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     for (const [x, z] of [[-0.9, 1.4], [0.9, 1.4], [-0.9, -1.4], [0.9, -1.4]]) { const wh = new THREE.Mesh(wheelGeo, dark); wh.position.set(x, 0.35, z); g.add(wh); }
     return g;
   }
-  // ---- a person with a face: plain body + head from the GNM model (loaded on first need; a box until then) ----
-  const faceBodyGeo = new THREE.CylinderGeometry(BODY_WIDTH / 2, BODY_WIDTH / 2, BODY_HEIGHT, 24).translate(0, BODY_HEIGHT / 2, 0);
+  // ---- a person: the parts of src/look.mjs (the same ones Export GLB writes), arms and legs on pivots so they can swing ----
+  const PART_GEO = { box: boxGeo, cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 16), cone: new THREE.ConeGeometry(0.5, 1, 20), sphere: new THREE.SphereGeometry(0.5, 16, 12) };
+  function person(e) {
+    const object = new THREE.Group(), pivots = limbPivots(e.look), realHead = !!(e.face && faces), mats = new Map();
+    const rig = { stride: strideOf(e.look) };
+    for (const l of LIMBS) { rig[l] = new THREE.Group(); rig[l].position.set(...pivots[l]); object.add(rig[l]); }
+    for (const p of figureParts(e.look, { realHead })) {
+      if (!mats.has(p.colour)) mats.set(p.colour, own(mat(p.colour)));
+      const m = new THREE.Mesh(PART_GEO[p.shape], mats.get(p.colour)), at = p.limb === 'body' ? [0, 0, 0] : pivots[p.limb];
+      m.scale.set(...p.size); m.position.set(p.offset[0] - at[0], p.offset[1] - at[1], p.offset[2] - at[2]); m.rotation.z = p.tilt * deg;
+      (rig[p.limb] ?? object).add(m);
+    }
+    if (realHead) object.add(headGroup(e.face));
+    object.scale.setScalar(e.scale * figureScale(e.look));
+    return { object, rig };
+  }
+  // ---- names above people: helpers, so the recorder and its depth range leave them out ----
+  const labelGroup = new THREE.Group(); labelGroup.userData.helper = true; labelGroup.userData.viewTool = true; scene.add(labelGroup);
+  function nameLabel(text) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), font = '600 44px system-ui, sans-serif';
+    const short = text.length > 24 ? `${text.slice(0, 23)}…` : text;
+    g.font = font; c.width = Math.ceil(g.measureText(short).width) + 36; c.height = 64;
+    g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(16,16,24,0.78)'; g.beginPath(); g.roundRect(0, 0, c.width, c.height, 18); g.fill();
+    g.fillStyle = '#ffffff'; g.fillText(short, c.width / 2, c.height / 2 + 2);
+    const map = own(new THREE.CanvasTexture(c)); map.colorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Sprite(own(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, toneMapped: false, fog: false })));
+    s.material.allowOverride = false; // "Show original" paints every shape one plain colour; a name stays a name
+    s.scale.set((0.17 * c.width) / c.height, 0.17, 1); s.renderOrder = 10; s.userData.helper = true;
+    return s;
+  }
+  names.addEventListener('change', () => { labelGroup.visible = names.checked; });
+  // ---- the real head of a person with a face, from the GNM model (loaded on first need; a box until then) ----
   const headGeos = new Map(); // JSON of the face -> [{ name, colour, roughness, geometry }]; kept between redraws, oldest dropped past 16
-  function headGroup(face, selectedNow) {
+  function headGroup(face) {
     const g = new THREE.Group(); g.position.y = BODY_HEIGHT - NECK_Y;
-    const skin = selectedNow ? SELECTED : (face.skin ?? DEFAULT_SKIN);
+    const skin = face.skin ?? DEFAULT_SKIN;
     if (faces.state() !== 'ready') {
       if (faces.state() === 'idle') faces.ensure();
       const box = new THREE.Mesh(boxGeo, own(mat(skin))); box.scale.set(0.26, 0.34, 0.3); box.position.set(...HEAD_CENTRE); g.add(box);
@@ -110,38 +141,32 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     for (const p of geos) g.add(new THREE.Mesh(p.geometry, own(new THREE.MeshStandardMaterial({ color: p.name === 'skin' ? skin : p.colour, roughness: p.roughness, metalness: 0 }))));
     return g;
   }
-  function facePerson(e, selectedNow) {
-    const g = new THREE.Group();
-    g.add(new THREE.Mesh(faceBodyGeo, own(mat(selectedNow ? SELECTED : BODY_COLOUR))), headGroup(e.face, selectedNow));
-    return g;
-  }
   function drawCast() {
     for (const o of objs.values()) castGroup.remove(o.object);
     while (disposables.length) disposables.pop().dispose();
-    objs = new Map();
+    objs = new Map(); labelGroup.clear();
     for (const e of plan) {
       const sel = selected?.type === 'cast' && selected.id === e.id;
-      let object, rig = null;
+      let object, rig = null, name = null;
       if (e.kind === 'vehicle') { object = vehicle(VEHICLE, sel); object.scale.setScalar(e.scale); }
-      else if (e.kind === 'person' && e.face && faces) { object = facePerson(e, sel); object.scale.setScalar(e.scale); }
       else if (e.kind === 'person') {
-        object = new THREE.Group(); const m = own(mat(sel ? SELECTED : PERSON)), limb = own(mat(sel ? SELECTED : 0x0097a7));
-        const body = new THREE.Group(); body.add(new THREE.Mesh(capsule, m), new THREE.Mesh(nose, own(mat(0xffffff))));
-        const pivot = (geo, x, y) => { const g = new THREE.Group(); g.position.set(x, y, 0); g.add(new THREE.Mesh(geo, limb)); return g; };
-        rig = { body, legL: pivot(legGeo, -0.12, 0.8), legR: pivot(legGeo, 0.12, 0.8), armL: pivot(armGeo, -(RADIUS + 0.07), 1.4), armR: pivot(armGeo, RADIUS + 0.07, 1.4) };
-        object.add(body, rig.legL, rig.legR, rig.armL, rig.armR); object.scale.setScalar(e.scale);
+        ({ object, rig } = person(e));
+        name = nameLabel(e.name || e.id); labelGroup.add(name);
+        if (sel) { // the person keeps their colours while they are being dressed; a ring on the ground shows who is selected
+          const ring = new THREE.Mesh(ringGeo, own(new THREE.MeshBasicMaterial({ color: SELECTED }))); ring.userData.helper = true; ring.position.y = 0.02; object.add(ring);
+        }
       } else {
         object = new THREE.InstancedMesh(capsule, own(mat(sel ? SELECTED : CROWD)), e.people.length);
         object.frustumCulled = false; // instances move; the bounding sphere is not kept up to date
       }
       object.userData.castId = e.id;
-      castGroup.add(object); objs.set(e.id, { entry: e, object, rig });
+      castGroup.add(object); objs.set(e.id, { entry: e, object, rig, name });
     }
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3();
   function placeCast(time) {
     let posed = false;
-    for (const { entry: e, object, rig } of objs.values()) {
+    for (const { entry: e, object, rig, name } of objs.values()) {
       const p = poseAt(e, time);
       if (e.kind === 'crowd') {
         const lead = animatePose(e, time); // procedural walk or idle (src/animate.mjs): same time, same pose, also while recording
@@ -152,10 +177,11 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
         });
         object.instanceMatrix.needsUpdate = true;
       } else if (e.kind === 'person') {
-        const a = animatePose(e, time); // procedural walk or idle (src/animate.mjs); a plain person also swings legs and arms
+        const a = animatePose(e, time); // procedural walk or idle (src/animate.mjs); legs and arms swing
         object.rotation.order = 'YXZ'; object.position.set(p.position[0], p.position[1] + a.bob * e.scale, p.position[2]); object.rotation.set(a.lean, p.heading * deg, a.sway);
         if (!posed) { posed = true; root.dataset.pose = JSON.stringify({ id: e.id, t: time, ...a }); } // first person only: lets a test read the pose
-        if (rig) { rig.legL.rotation.x = -a.legL; rig.legR.rotation.x = -a.legR; rig.armL.rotation.x = -a.armL; rig.armR.rotation.x = -a.armR; }
+        rig.legL.rotation.x = -a.legL * rig.stride; rig.legR.rotation.x = -a.legR * rig.stride; rig.armL.rotation.x = -a.armL; rig.armR.rotation.x = -a.armR;
+        name.position.set(p.position[0], p.position[1] + (FIGURE_HEIGHT + 0.32) * object.scale.y, p.position[2]);
       } else { object.position.set(...p.position); object.rotation.set(0, p.heading * deg, 0); }
     }
   }
@@ -222,7 +248,28 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
       list.append(el('li', { className: 'bar' }, s, d));
     }
   }
+  // Look of a person: one change = one set_look = one Undo step. The fields show what is drawn, whether the user chose it or it came from the id.
+  const WORDS = { short_hair: 'Short hair', long_hair: 'Long hair', bun: 'Hair in a bun', big_hair: 'Big hair', bald: 'Bald', cap: 'Cap', sun_hat: 'Sun hat', round_cap: 'Round cap', headscarf: 'Headscarf', guitar_case: 'Guitar case', none: 'Nothing' };
+  const words = (v) => WORDS[v] ?? v[0].toUpperCase() + v.slice(1);
+  function lookBox(m) {
+    const { look } = plan.find((e) => e.id === m.id), real = !!m.face;
+    const set = (name, value) => { const r = app.setLook(m.id, name, value); tell(r.ok, r.message); if (!r.ok) refresh(); };
+    const input = (name, props) => { const i = el('input', { id: `shoot-look-${name}`, value: look[name], ...props }); i.addEventListener('change', () => set(name, props.type === 'number' ? (i.value === '' ? null : Number(i.value)) : i.value)); return i; };
+    const select = (name, values) => { const n = el('select', { id: `shoot-look-${name}` }, ...values.map((v) => el('option', { value: v, textContent: words(v) }))); n.value = look[name]; n.addEventListener('change', () => set(name, n.value)); return n; };
+    const reset = btn('shoot-look-clear', 'Automatic look', { disabled: !m.look }); reset.addEventListener('click', () => set('clear'));
+    const hair = [field('Hair or hat', select('head', HEADS)), field('Hair or hat colour', input('headColour', { type: 'color' }))];
+    return el('fieldset', { className: 'panel' }, el('legend', { textContent: `Look of ${label(m)}` }),
+      el('div', { className: 'bar' }, field('Height (metres)', input('height', { type: 'number', min: MIN_HEIGHT, max: MAX_HEIGHT, step: 0.01, value: Math.round(look.height * 100) / 100 })), field('Build', select('build', BUILDS)), field('Skin', input('skin', { type: 'color', disabled: !!m.face?.skin }))),
+      el('div', { className: 'bar' }, field('Top colour', input('top', { type: 'color' })), field('Lower body', select('bottom', BOTTOMS)), field('Lower body colour', input('bottomColour', { type: 'color' }))),
+      el('div', { className: 'bar' }, ...(real ? [] : hair), field('Carries', select('carry', CARRIES)), reset),
+      el('p', { className: 'note', textContent: `Everyone gets their own look automatically. Change what you like; the rest stays.${real ? ' This person has a real head, so hair and hats are not drawn.' : ''}` }));
+  }
   function refreshDetail(w) {
+    const focus = detail.contains(document.activeElement) ? document.activeElement.id : null;
+    drawDetail(w);
+    if (focus) document.getElementById(focus)?.focus(); // the fields are rebuilt after a change; keep the keyboard where it was
+  }
+  function drawDetail(w) {
     detail.replaceChildren();
     if (!selected) { detail.append(el('p', { className: 'note', textContent: 'Select a cast member or camera to edit its route or keyframes.' })); return; }
     if (selected.type === 'cast') {
@@ -240,6 +287,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
       const info = el('p', { id: 'shoot-route-info', className: 'note', textContent: n === 0 ? `${label(m)} has no route. It stands still.` : n === 1 ? `${label(m)} has 1 waypoint. Add a second one and it walks.` : `${label(m)} walks ${n} waypoints at ${r.speed} m/s, then stops at the last one.` });
       detail.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: `Route of ${label(m)}` }),
         el('div', { className: 'bar' }, field(speed.label, speed.input), draw), el('div', { className: 'bar' }, field(x.label, x.input), field(z.label, z.input), addWp, undoWp, clear), info));
+      if (m.kind === 'person') detail.append(lookBox(m));
     } else {
       const c = cameraList(w).find((x) => x.id === selected.id); if (!c) return;
       const set = btn('shoot-keyframe', 'Set keyframe from current view');

@@ -76,6 +76,8 @@ const steps = [
     const [clip, depth, cp] = await Promise.all(dls.map((d, i) => save(d, ["clip.mp4", "depth.mp4", "path.json"][i])));
     assert.ok(["avc", "vp9", "av1"].includes(info.codec), "codec " + info.codec);
     assert.equal(info.frames, 240); assert.equal(info.fps, 24);
+    // the depth range follows the set, not the editor's helpers (the move handles are huge and once stretched it to 1000 m, which made the depth clip almost flat)
+    assert.ok(info.depthFar < 300, "depth range is stretched: far " + info.depthFar);
     assert.equal(info.clipBytes, clip.buf.length); assert.equal(info.depthBytes, depth.buf.length);
     checkClip(assert, clip, info.codec, "colour clip");
     checkClip(assert, depth, info.codec, "depth clip");
