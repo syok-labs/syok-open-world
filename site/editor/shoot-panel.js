@@ -13,6 +13,7 @@ import { createWorldDraw, CAST_COLOURS } from './src/worlddraw.mjs';
 
 import { checkShots, summarise } from './src/shotcheck.mjs';
 import { places } from './src/director.mjs';
+import { walkWarnings } from './src/navmesh.mjs';
 import { addFacePersonOps, BODY_HEIGHT, NECK_Y, HEAD_CENTRE } from './src/face.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -29,7 +30,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   const status = el('p', { id: 'shoot-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
   const run = (ops, message) => {
-    try { app.nlStore().apply(ops); tell(true, message); return true; }
+    try { app.nlStore().apply(ops); tell(true, [message, app.takeRouteNote()].filter(Boolean).join(' ')); return true; }
     catch (e) { tell(false, e.message.replace(/^operation \d+: /, '')); return false; }
   };
 
@@ -289,7 +290,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
 
   // ---- Check shots: the checks live in ./src/shotcheck.mjs; this only lists them ----
   checkBtn.addEventListener('click', () => {
-    const results = checkShots(world());
+    const results = [...checkShots(world()), ...walkWarnings(world())];
     checkList.replaceChildren(...results.map((r) => { const li = el('li', { className: 'note', textContent: `${r.level === 'block' ? 'Fix first' : 'Warning'}: ${r.message}` }); li.dataset.level = r.level; li.dataset.code = r.code; return li; }));
     root.dataset.checked = String(results.length);
     tell(!results.some((r) => r.level === 'block'), summarise(results));

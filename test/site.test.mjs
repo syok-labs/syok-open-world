@@ -57,6 +57,8 @@ const SEAM_FILES = [
   'phonecam-panel.js',
   // seam P9b end
 
+  // walking routes (Recast): loads the pinned library on first use
+  'walking.js',
   // tool book begin: hover descriptions and the tool opener
   'tip.js', 'toolopen.js',
   // tool book end
@@ -74,7 +76,7 @@ test('site files exist and nothing unexpected ships', () => {
   assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['frame.js', 'viewtools.js', 'clip-keeper.js', 'clipstore.js', 'media-probe.js', 'film-draw.js', 'film-sound.js', 'film-player.js', 'film-export.js', ...['view-maker', 'layout-builder', 'picture-maker', 'lighting', 'mesh-maker', 'splat-viewer', 'film-editor', 'library', 'templates', 'activity', 'connectors', 'settings', 'developer'].flatMap((r) => [`page-${r}.js`, `page-${r}.css`]), 'agent-panel.js', 'keepclear.js', 'area-panel.js', 'audio-length.js', 'bible-panel.js', 'captured-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'docread.js', 'edit-export.js', 'editor.js', 'entrygate.js', 'faces.js', 'film-depth.js', 'film-frames.js', 'film-library.js', 'film-panel.js', 'front-door.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'log-row.js', 'mapload.js', 'ocr.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shell.js', 'shoot-panel.js', 'sound-panel.js', 'splat-stage.js', 'src', 'tour.js', 'versions-panel.js', ...SEAM_FILES, ...(THUMB_IDS.length ? ['template-thumbs'] : [])].sort());
   // the Templates pictures: exactly the listed ones, each a real WebP picture
   for (const id of THUMB_IDS) { const b = readFileSync(new URL(`editor/template-thumbs/${id}.webp`, dir)); assert.equal(b.toString('latin1', 0, 4) + b.toString('latin1', 8, 12), 'RIFFWEBP', id); }
-  assert.deepEqual(vendorFiles, ['vendor/fonts/LICENSE-INTER', 'vendor/fonts/LICENSE-LORA', 'vendor/fonts/inter-latin-400-normal.woff2', 'vendor/fonts/inter-latin-500-normal.woff2', 'vendor/fonts/inter-latin-600-normal.woff2', 'vendor/fonts/lora-latin-400-normal.woff2', 'vendor/fonts/lora-latin-500-normal.woff2', 'vendor/fonts/lora-latin-600-normal.woff2', 'vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mammoth/LICENSE', 'vendor/mammoth/mammoth.browser.min.js', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/pdfjs/LICENSE', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/spark/LICENSE', 'vendor/spark/spark.module.min.js', 'vendor/tesseract/LICENSE', 'vendor/tesseract/LICENSE-CORE', 'vendor/tesseract/LICENSE-TESSDATA', 'vendor/tesseract/chi_sim.traineddata', 'vendor/tesseract/eng.traineddata', 'vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/addons/controls/TransformControls.js', 'vendor/three/addons/lights/RectAreaLightTexturesLib.js', 'vendor/three/addons/lights/RectAreaLightUniformsLib.js', 'vendor/three/addons/loaders/GLTFLoader.js', 'vendor/three/addons/postprocessing/Pass.js', 'vendor/three/addons/utils/BufferGeometryUtils.js', 'vendor/three/addons/utils/SkeletonUtils.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
+  assert.deepEqual(vendorFiles, ['vendor/fonts/LICENSE-INTER', 'vendor/fonts/LICENSE-LORA', 'vendor/fonts/inter-latin-400-normal.woff2', 'vendor/fonts/inter-latin-500-normal.woff2', 'vendor/fonts/inter-latin-600-normal.woff2', 'vendor/fonts/lora-latin-400-normal.woff2', 'vendor/fonts/lora-latin-500-normal.woff2', 'vendor/fonts/lora-latin-600-normal.woff2', 'vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mammoth/LICENSE', 'vendor/mammoth/mammoth.browser.min.js', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/pdfjs/LICENSE', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/recast/LICENSE', 'vendor/recast/LICENSE-RECAST', 'vendor/recast/recast-core.mjs', 'vendor/recast/recast-navigation.wasm-compat.js', 'vendor/spark/LICENSE', 'vendor/spark/spark.module.min.js', 'vendor/tesseract/LICENSE', 'vendor/tesseract/LICENSE-CORE', 'vendor/tesseract/LICENSE-TESSDATA', 'vendor/tesseract/chi_sim.traineddata', 'vendor/tesseract/eng.traineddata', 'vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/addons/controls/TransformControls.js', 'vendor/three/addons/lights/RectAreaLightTexturesLib.js', 'vendor/three/addons/lights/RectAreaLightUniformsLib.js', 'vendor/three/addons/loaders/GLTFLoader.js', 'vendor/three/addons/postprocessing/Pass.js', 'vendor/three/addons/utils/BufferGeometryUtils.js', 'vendor/three/addons/utils/SkeletonUtils.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
   const router = 'https://syok-ai-router.hosehmanagement.workers.dev';
@@ -143,6 +145,14 @@ test('the editor code makes no network calls of its own', () => {
       assert.equal(text.match(/import\s*\(/g).length, 1, 'splat-stage.js: exactly one dynamic import');
       assert.ok(text.includes("const SPARK = '../vendor/spark/spark.module.min.js';") && text.includes('await import(SPARK)'));
       text = text.replace('await import(SPARK)', '');
+    }
+    // Walking routes may load exactly two things dynamically, only when a route first runs into something or the Walking map is pressed:
+    // our own pinned Recast files, by constant relative paths.
+    if (f === 'editor/walking.js') {
+      assert.equal(text.match(/import\s*\(/g).length, 2, 'walking.js: exactly two dynamic imports');
+      assert.ok(text.includes("const CORE = '../vendor/recast/recast-core.mjs';") && text.includes('await import(CORE)'));
+      assert.ok(text.includes("const WASM = '../vendor/recast/recast-navigation.wasm-compat.js';") && text.includes('await import(WASM)'));
+      text = text.replace('await import(CORE)', '').replace('await import(WASM)', '');
     }
     assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/.test(text), f);
   }
@@ -360,7 +370,8 @@ test('mapload.js is the only file that fetches map data, and it follows the fetc
     const re = f === 'editor/faces.js' ? /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b/ : FORBIDDEN_API;
     // docread.js has exactly two pinned same-origin dynamic imports (pdf.js, mammoth; checked by 'the editor code makes no network calls of its own'); the rest of it is held to the full rule
     // ocr.js has exactly one pinned same-origin dynamic import (tesseract.js; checked by the same test) and is otherwise held to the full rule
-    const body = f === 'editor/docread.js' ? read(f).replace('await import(PDFJS)', '').replace('await import(MAMMOTH)', '') : f === 'editor/ocr.js' ? read(f).replace('(await import(TESSERACT)).default', '') : f === 'editor/captured-panel.js' || f === 'editor/page-view-maker.js' || f === 'editor/splat-stage.js' || f === 'editor/page-lighting.js' ? read(f).replace('await import(SPARK)', '') : read(f);
+    // walking.js has exactly two pinned same-origin dynamic imports (the two Recast files; checked by the same test) and is otherwise held to the full rule
+    const body = f === 'editor/docread.js' ? read(f).replace('await import(PDFJS)', '').replace('await import(MAMMOTH)', '') : f === 'editor/ocr.js' ? read(f).replace('(await import(TESSERACT)).default', '') : f === 'editor/captured-panel.js' || f === 'editor/page-view-maker.js' || f === 'editor/splat-stage.js' || f === 'editor/page-lighting.js' ? read(f).replace('await import(SPARK)', '') : f === 'editor/walking.js' ? read(f).replace('await import(CORE)', '').replace('await import(WASM)', '') : read(f);
     assert.ok(!re.test(body), f + ' must not call the network');
   }
   const t = read('editor/mapload.js');
@@ -740,4 +751,18 @@ test('Film Editor: preview and export share one drawing and one mixing function,
   for (const f of ['page-film-editor', 'film-draw', 'film-sound', 'film-player']) assert.ok(!net.test(code(`editor/${f}.js`)), f);
   for (const f of ['page-film-editor', 'film-draw', 'film-sound', 'film-player', 'film-export']) assert.ok(!/bridge|\.api\(|https?:/i.test(code(`editor/${f}.js`)), f);
   for (const f of ['film-player', 'film-export']) { assert.match(code(`editor/${f}.js`), /import \{ drawFrame,/); assert.match(code(`editor/${f}.js`), /from '\.\/film-sound\.js'/); }
+});
+
+test('vendored Recast (walking routes) is the pinned npm files, MIT and Zlib, with both licence texts, loaded only on demand', () => {
+  const { entries } = JSON.parse(readFileSync(new URL('policy/vendor.json', repo)));
+  const rc = entries.filter((e) => e.component.startsWith('recast'));
+  assert.deepEqual(rc.map((e) => e.path).sort(), ['site/vendor/recast/LICENSE', 'site/vendor/recast/LICENSE-RECAST', 'site/vendor/recast/recast-core.mjs', 'site/vendor/recast/recast-navigation.wasm-compat.js']);
+  for (const e of rc) assert.equal(e.version, '0.44.0');
+  assert.match(read('vendor/recast/LICENSE'), /The MIT License/);
+  assert.match(read('vendor/recast/LICENSE-RECAST'), /Mikko Mononen[\s\S]*'as-is'/);
+  const notice = readFileSync(new URL('NOTICE', repo), 'utf8');
+  assert.match(notice, /recast-navigation-js 0\.44\.0/);
+  assert.match(notice, /Mikko Mononen/);
+  assert.ok(!/vendor\/recast/.test(read('index.html')), 'the page does not load it at start');
+  assert.ok(!/^\s*import\s[^;]*vendor\/recast/m.test(read('editor/walking.js')));
 });

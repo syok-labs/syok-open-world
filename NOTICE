@@ -315,3 +315,10 @@ Three.js 0.188.0 addon TransformControls (MIT, three.js authors, site/vendor/thr
 
 Three.js 0.188.0 addons (MIT, three.js authors, site/vendor/three/LICENSE), unmodified from the npm package: GLTFLoader, BufferGeometryUtils, SkeletonUtils,
 RectAreaLightUniformsLib and RectAreaLightTexturesLib (site/vendor/three/addons/). Used by the Lighting page.
+
+recast-navigation-js 0.44.0 by Isaac Mason, MIT (site/vendor/recast/LICENSE), https://github.com/isaac-mason/recast-navigation-js.
+It holds Recast and Detour, Copyright (c) 2009 Mikko Mononen memon@inside.org, zlib licence (site/vendor/recast/LICENSE-RECAST),
+https://github.com/recastnavigation/recastnavigation, compiled to WebAssembly. The build also holds the FastLZ compressor used by Detour's
+tile cache (MIT, Copyright (C) 2007 Ariya Hidayat) and the Emscripten runtime (MIT or University of Illinois/NCSA, Copyright the Emscripten authors).
+site/vendor/recast/recast-core.mjs (from @recast-navigation/core) and recast-navigation.wasm-compat.js (from @recast-navigation/wasm) are the
+unmodified files of the npm packages. Used only to find walking routes; loaded only when one is first needed.

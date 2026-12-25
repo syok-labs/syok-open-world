@@ -331,7 +331,7 @@ export function compileIntents(world, intents, context = {}) {
     if (!Array.isArray(intents) || !intents.length || intents.length > MAX_INTENTS) throw new Refuse('The director could not read that request.');
     let w = world;
     const ops = [], notes = [];
-    let last = context.last ?? null, internal = false;
+    let last = context.last ?? null, internal = false, needsWalkMap = false;
     const run = (batch, opts) => { w = applyOperations(w, batch, opts); ops.push(...batch); };
 
     const person = (ref, path) => {
@@ -461,7 +461,12 @@ export function compileIntents(world, intents, context = {}) {
           const c = [[p.box.x0, p.box.z0], [p.box.x1, p.box.z0], [p.box.x1, p.box.z1], [p.box.x0, p.box.z1]].map((v) => add(p.at, turn(v, p.rot)));
           return { minX: Math.min(...c.map((v) => v[0])), maxX: Math.max(...c.map((v) => v[0])), minZ: Math.min(...c.map((v) => v[1])), maxZ: Math.max(...c.map((v) => v[1])) };
         }).filter((b) => b.maxX - b.minX < 40 && b.maxZ - b.minZ < 40).slice(0, 200);
-        try { leg = rerouteAroundBoxes(leg, boxes, { margin: 0.3 }); } catch { notes.push('Something may be in the way of the path.'); }
+        // context.walk (the walking map, ./navmesh.mjs) goes round buildings, fences, walls and water for people and animals
+        if (context.walk && m.kind !== 'vehicle' && m.kind !== 'crowd') {
+          const way = context.walk(w, leg);
+          leg = way.points; needsWalkMap ||= way.needsMap;
+          if (way.note && !notes.includes(way.note)) notes.push(way.note);
+        } else try { leg = rerouteAroundBoxes(leg, boxes, { margin: 0.3 }); } catch { notes.push('Something may be in the way of the path.'); }
         points.push(...leg.slice(1).map((v) => v.map(r3)));
       }
       if (points.length < 2) throw new Refuse(`${shownName(m)} is already there.`);
@@ -755,7 +760,7 @@ export function compileIntents(world, intents, context = {}) {
       } else throw new Refuse('The director cannot do that yet. It makes paths, shots, follow cameras and reverse shots.');
     });
     if (!ops.length) return { ok: false, ops: [], message: 'Nothing to change.' };
-    return { ok: true, ops, message: notes.join(' '), last, internal };
+    return { ok: true, ops, message: notes.join(' '), last, internal, ...(needsWalkMap ? { needsWalkMap } : {}) };
   } catch (e) {
     if (e instanceof Ask) {
       if (e.ask.choices.length < 2) return { ok: false, ops: [], message: e.ask.question };
