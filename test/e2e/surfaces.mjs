@@ -127,5 +127,6 @@ const steps = [
   { name: "nothing left this site", async run({ assert }) { assert.deepEqual(outside, []); } },
 ];
 
-const r = await runPage(steps, { path: day, screenshot: "surfaces.png", timeout: 90000,   // software drawing of the Look is slow, above all while a page is replaced beforeGoto: watch });
+// software drawing of the Look is slow, above all while one page replaces another, so each wait may take longer than in the other files
+const r = await runPage(steps, { path: day, screenshot: "surfaces.png", timeout: 90000, beforeGoto: watch });
 process.exit(r.ok ? 0 : 1);
