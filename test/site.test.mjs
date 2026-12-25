@@ -20,12 +20,12 @@ const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;
 
 /* updated: entrygate.js added to the exact site/editor file listing below, and to the no-network check list further down (no assertion loosened). */
 /* updated: the Lighting page adds five unchanged three.js 0.188.0 addon files (model loader and area-light tables) to the exact vendor list below (no assertion loosened). */
-/* updated: the clip library adds clip-keeper.js, clipstore.js and media-probe.js to the exact site/editor listing (no assertion loosened). */
+/* updated: the clip library adds clip-keeper.js, clipstore.js and media-probe.js, and the Film Editor adds its page and film-draw, film-sound, film-player and film-export.js, to the exact site/editor listing (no assertion loosened). */
 test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
   // updated: the Atlas-frame build adds frame.js, viewtools.js and one page-<route>.js/.css pair per route.
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['frame.js', 'viewtools.js', 'clip-keeper.js', 'clipstore.js', 'media-probe.js', ...['view-maker', 'layout-builder', 'picture-maker', 'lighting', 'mesh-maker', 'splat-viewer', 'library', 'activity', 'settings', 'developer'].flatMap((r) => [`page-${r}.js`, `page-${r}.css`]), 'agent-panel.js', 'keepclear.js', 'area-panel.js', 'audio-length.js', 'bible-panel.js', 'captured-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'docread.js', 'edit-export.js', 'editor.js', 'entrygate.js', 'faces.js', 'film-panel.js', 'front-door.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'log-row.js', 'mapload.js', 'ocr.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shell.js', 'shoot-panel.js', 'sound-panel.js', 'splat-stage.js', 'src', 'tour.js', 'versions-panel.js'].sort());
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['frame.js', 'viewtools.js', 'clip-keeper.js', 'clipstore.js', 'media-probe.js', 'film-draw.js', 'film-sound.js', 'film-player.js', 'film-export.js', ...['view-maker', 'layout-builder', 'picture-maker', 'lighting', 'mesh-maker', 'splat-viewer', 'film-editor', 'library', 'activity', 'settings', 'developer'].flatMap((r) => [`page-${r}.js`, `page-${r}.css`]), 'agent-panel.js', 'keepclear.js', 'area-panel.js', 'audio-length.js', 'bible-panel.js', 'captured-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'docread.js', 'edit-export.js', 'editor.js', 'entrygate.js', 'faces.js', 'film-panel.js', 'front-door.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'log-row.js', 'mapload.js', 'ocr.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shell.js', 'shoot-panel.js', 'sound-panel.js', 'splat-stage.js', 'src', 'tour.js', 'versions-panel.js'].sort());
   assert.deepEqual(vendorFiles, ['vendor/fonts/LICENSE-INTER', 'vendor/fonts/LICENSE-LORA', 'vendor/fonts/inter-latin-400-normal.woff2', 'vendor/fonts/inter-latin-500-normal.woff2', 'vendor/fonts/inter-latin-600-normal.woff2', 'vendor/fonts/lora-latin-400-normal.woff2', 'vendor/fonts/lora-latin-500-normal.woff2', 'vendor/fonts/lora-latin-600-normal.woff2', 'vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mammoth/LICENSE', 'vendor/mammoth/mammoth.browser.min.js', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/pdfjs/LICENSE', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/spark/LICENSE', 'vendor/spark/spark.module.min.js', 'vendor/tesseract/LICENSE', 'vendor/tesseract/LICENSE-CORE', 'vendor/tesseract/LICENSE-TESSDATA', 'vendor/tesseract/chi_sim.traineddata', 'vendor/tesseract/eng.traineddata', 'vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/addons/controls/TransformControls.js', 'vendor/three/addons/lights/RectAreaLightTexturesLib.js', 'vendor/three/addons/lights/RectAreaLightUniformsLib.js', 'vendor/three/addons/loaders/GLTFLoader.js', 'vendor/three/addons/postprocessing/Pass.js', 'vendor/three/addons/utils/BufferGeometryUtils.js', 'vendor/three/addons/utils/SkeletonUtils.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
@@ -306,7 +306,7 @@ const ROUTER = 'https://syok-ai-router.hosehmanagement.workers.dev';
 const WORKERS = 'https://*.workers.dev';
 test('mapload.js is the only file that fetches map data, and it follows the fetch rules exactly', () => {
   for (const f of ours) {
-    if (f === 'editor/mapload.js' || f === 'bridge.js' || f === 'editor/recorder.js') continue; // bridge.js calls the router; recorder.js has its own exact test
+    if (f === 'editor/mapload.js' || f === 'bridge.js' || f === 'editor/recorder.js' || f === 'editor/film-export.js') continue; // bridge.js calls the router; recorder.js and film-export.js have their own exact tests
     // faces.js has one pinned same-origin dynamic import of the head model (checked by its own tests); it still may not use any network API
     const re = f === 'editor/faces.js' ? /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b/ : FORBIDDEN_API;
     // docread.js has exactly two pinned same-origin dynamic imports (pdf.js, mammoth; checked by 'the editor code makes no network calls of its own'); the rest of it is held to the full rule
@@ -670,4 +670,13 @@ test('Kept clips: only clipstore.js touches the browser database, nothing about 
   assert.match(code('editor/clipstore.js'), /indexedDB\.open\(DB, 1\)/);
   for (const f of ['editor/clipstore.js', 'editor/clip-keeper.js', 'editor/media-probe.js']) assert.ok(!/bridge|\.api\(|https?:/i.test(code(f)), f);
   assert.match(code('editor/recorder.js'), /'syok-depth-ready'/);
+});
+test('Film Editor: preview and export share one drawing and one mixing function, nothing reaches the network, and the export loads only the pinned Mediabunny', () => {
+  const code = (f) => read(f).replace(/^\s*\/\/.*$/gm, ''), net = /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/;
+  const ex = code('editor/film-export.js');
+  assert.ok(ex.includes("const MEDIABUNNY = '../vendor/mediabunny/mediabunny.min.mjs';")); assert.equal(ex.match(/import\s*\(/g).length, 1);
+  assert.ok(!net.test(ex.replace('await import(MEDIABUNNY)', '')));
+  for (const f of ['page-film-editor', 'film-draw', 'film-sound', 'film-player']) assert.ok(!net.test(code(`editor/${f}.js`)), f);
+  for (const f of ['page-film-editor', 'film-draw', 'film-sound', 'film-player', 'film-export']) assert.ok(!/bridge|\.api\(|https?:/i.test(code(`editor/${f}.js`)), f);
+  for (const f of ['film-player', 'film-export']) { assert.match(code(`editor/${f}.js`), /import \{ drawFrame,/); assert.match(code(`editor/${f}.js`), /from '\.\/film-sound\.js'/); }
 });
