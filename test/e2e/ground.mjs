@@ -8,7 +8,15 @@ import { createWorld } from "../../src/world.mjs";
 import { applyOperations } from "../../src/ops.mjs";
 import { worldToFragment } from "../../src/share.mjs";
 
-const world = applyOperations(createWorld("Field"), [{ op: "add_item", layer: "build", id: "house-1", kind: "house", position: [-9, 0, -4] }]);
+const world = applyOperations(createWorld("Field"), [
+  { op: "add_item", layer: "build", id: "house-1", kind: "house", position: [-9, 0, -4] },
+  { op: "add_camera", id: "cam-a", name: "front", keyframes: [{ t: 0, position: [0, 14, 30], target: [0, 0, -6], focalLength: 30 }] },
+]);
+const shot = (page) => page.evaluate(async () => {
+  const detail = { shot: { cameraId: "cam-a", start: 0, end: 0.1 }, want: "ends" };
+  document.dispatchEvent(new CustomEvent("syok-shot-render", { detail }));
+  return (await detail.promise).first;
+});
 const outside = [];
 
 async function saved(page) {
@@ -58,10 +66,13 @@ const steps = [
     assert.match(await page.locator("#nl-status").textContent(), /^Made a hill 3 m high behind the house with the Ground tool\./);
     const w = await saved(page);
     assert.ok(Math.max(...ground(w).heights) > 2.5);
+    const frame = await shot(page);
+    assert.equal(await shot(page), frame, "a recorded frame of shaped ground is the same every time");
     await undo(page);
     assert.deepEqual(await saved(page), start);
     await page.evaluate(() => document.getElementById("redo").click());
     assert.deepEqual(await saved(page), w);
+    assert.equal(await shot(page), frame, "and again after Undo and Redo");
   } },
   { name: "the paint brush changes the colour in the view and the saved world", async run({ page, assert }) {
     await reveal(page, "#terrain-tool");
