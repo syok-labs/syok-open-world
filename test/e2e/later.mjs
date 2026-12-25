@@ -65,6 +65,33 @@ const steps = [
     const line = layersOf(await saved(page)).events.items.find((i) => i.kind === "sound_dialogue");
     assert.deepEqual([line.text, line.t], ["New words from the card", 0.7]);
   } },
+  { name: "the Film Editor sits in the canvas frame, says it is saved, and after an export the page does not scroll at 1536x864 or 1366x768", async run({ page, assert }) {
+    await page.setViewportSize({ width: 1536, height: 864 });
+    await page.evaluate(() => { location.hash = "#/film-editor"; });
+    await page.waitForSelector('#route-film-editor[data-ready="true"]');
+    assert.equal(await page.locator("#crumb-saved").innerText(), "Saved in this browser");
+    const frame = await page.evaluate(() => { const s = getComputedStyle(document.getElementById("route-film-editor")); return { radius: s.borderTopLeftRadius, grid: /gradient/.test(s.backgroundImage) }; });
+    assert.deepEqual(frame, { radius: "18px", grid: true });
+    await page.click("#fe-title");
+    await page.click("#fe-export");
+    await page.waitForFunction(() => document.getElementById("route-film-editor").dataset.exported, null, { timeout: 60000 });
+    for (const [width, height] of [[1536, 864], [1366, 768]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(250);
+      assert.equal(await page.isVisible("#fe-export-box"), true);
+      const m = await page.evaluate(() => {
+        const route = document.getElementById("route-film-editor"), r = route.getBoundingClientRect(), doc = document.scrollingElement;
+        const outside = [...route.querySelectorAll(".fe-top, .fe-tools, #fe-export-box, #fe-time, #fe-add-sound-layer, #fe-export")].filter((n) => n.getBoundingClientRect().bottom > r.bottom + 0.5).map((n) => n.id || n.className);
+        return { route: route.scrollHeight - route.clientHeight, wide: route.scrollWidth - route.clientWidth, doc: doc.scrollHeight - doc.clientHeight, outside, picture: document.getElementById("fe-canvas").getBoundingClientRect().height };
+      });
+      assert.ok(m.route <= 0 && m.wide <= 0 && m.doc <= 0, `${width}x${height} ${JSON.stringify(m)}`);
+      assert.deepEqual(m.outside, [], `${width}x${height}`);
+      assert.ok(m.picture >= 150, `the preview stays usable: ${m.picture}`);
+      await page.screenshot({ path: `out/later-film-${width}x${height}.png` });
+    }
+    await page.setViewportSize({ width: 1280, height: 640 });
+    await page.evaluate(() => { location.hash = "#/scene-builder"; });
+  } },
 ];
 
 await main(steps, { screenshot: "later.png", revealQueries: false });

@@ -44,7 +44,7 @@ export function mountPage({ root, frame }) {
   const undoBtn = btn('fe-undo', 'Undo', () => step(T.undo, 'Undid the last change.')), redoBtn = btn('fe-redo', 'Redo', () => step(T.redo, 'Redid the change.'));
   const splitBtn = btn('fe-split', 'Split', split), copyBtn = btn('fe-copy', 'Duplicate', copy), delBtn = btn('fe-delete', 'Delete', () => remove(false)), closeBtn = btn('fe-delete-close', 'Delete and close gap', () => remove(true));
   const exportBtn = btn('fe-export', 'Export MP4', startExport, { className: 'fe-primary' });
-  const bar = attrs(el('div', { className: 'fe-row fe-tools' }, btn('fe-title', 'Add title', addTitle), splitBtn, copyBtn, delBtn, closeBtn, undoBtn, redoBtn, el('span', { className: 'fe-space' }),
+  const bar = attrs(el('div', { className: 'fe-row fe-tools fe-group' }, btn('fe-title', 'Add title', addTitle), splitBtn, copyBtn, delBtn, closeBtn, undoBtn, redoBtn, el('span', { className: 'fe-space' }),
     btn('fe-zoom-out', '−', () => setZoom(zoom - 1), { title: 'Show more time' }), btn('fe-zoom-in', '+', () => setZoom(zoom + 1), { title: 'Show less time' }), sizeSel, btn('fe-new', 'New film', newFilm), exportBtn), { role: 'toolbar', 'aria-label': 'Film tools' });
   bar.querySelector('#fe-zoom-out').setAttribute('aria-label', 'Show more time'); bar.querySelector('#fe-zoom-in').setAttribute('aria-label', 'Show less time');
 
@@ -56,7 +56,7 @@ export function mountPage({ root, frame }) {
   const ruler = el('div', { id: 'fe-ruler', className: 'fe-ruler' }), rows = el('div', { className: 'fe-rows' }), head = el('div', { id: 'fe-playhead', className: 'fe-playhead' });
   const lanes = el('div', { id: 'fe-lanes', className: 'fe-lanes' }, ruler, rows, head);
   const time = attrs(el('section', { id: 'fe-time', className: 'fe-box fe-time', tabIndex: -1 }, lanes), { 'aria-label': 'Layers of the film' });
-  const layerBar = el('div', { className: 'fe-row' }, btn('fe-add-picture-layer', 'Add picture layer', () => addLayer('picture')), btn('fe-add-sound-layer', 'Add sound layer', () => addLayer('sound')),
+  const layerBar = el('div', { className: 'fe-row fe-group' }, btn('fe-add-picture-layer', 'Add picture layer', () => addLayer('picture')), btn('fe-add-sound-layer', 'Add sound layer', () => addLayer('sound')),
     el('span', { className: 'fe-hint', textContent: 'Higher layers cover lower ones. Drag an item to move it, drag its ends to trim it. Keys: Space plays, S splits, Delete removes, arrows step one frame.' }));
   root.replaceChildren(el('h1', { className: 'fe-hidden', textContent: 'Film Editor' }), el('div', { className: 'fe-top' }, binBox, view, inspector), bar, status, exportBox, time, layerBar);
 
@@ -67,8 +67,9 @@ export function mountPage({ root, frame }) {
   }, onLoading: (on) => { if (on) clock.textContent = 'Getting the sound ready...'; } });
 
   // ---- changing the film ----
-  function save() { try { Promise.resolve(adapter.put(T.FILM_KEY, T.toJson(film()))).catch(notSaved); } catch { notSaved(); } }
-  const notSaved = () => tell('This browser would not save the film. Export it before you close the page.', false);
+  function save() { try { Promise.resolve(adapter.put(T.FILM_KEY, T.toJson(film()))).then(() => crumb(), notSaved); } catch { notSaved(); } }
+  const crumb = (saved = 'Saved in this browser') => frame.setCrumb({ session: 'My film', saved }, 'film-editor');
+  const notSaved = () => (crumb(null), tell('This browser would not save the film. Export it before you close the page.', false));
   function show() { if (!item()) selected = null; player.setFilm(film()); draw(); }
   // work returns a new film, or { film, id } to select what it made. A refused change is explained and changes nothing.
   function change(work, message = '') {
@@ -304,7 +305,7 @@ export function mountPage({ root, frame }) {
   }
 
   // ---- start ----
-  draw(); player.setFilm(film());
+  crumb(); draw(); player.setFilm(film());
   (async () => {
     let problem = '';
     try { const text = await adapter.get(T.FILM_KEY); if (text) history = T.createHistory(T.fromJson(text)); }
