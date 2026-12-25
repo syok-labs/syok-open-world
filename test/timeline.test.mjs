@@ -103,3 +103,45 @@ test('boxes, words, time and undo', () => {
   let h = T.createHistory(f); const g = three(); h = T.commit(h, g); assert.equal(T.undo(h).now, f); assert.equal(T.redo(T.undo(h)).now, g); assert.equal(T.undo(T.undo(h)).now, f);
   assert.equal(T.sizeOf(T.setSize(f, 'tall-1080')), 'tall-1080'); assert.throws(() => T.setSize(f, 'x'), /listed/);
 });
+
+// ---- guide layers ----
+const guided = () => {
+  let f = T.createFilm();
+  f = { ...f, tracks: [{ id: 'notes', kind: 'picture', name: 'Shot notes', muted: false, hidden: false, guide: true }, ...f.tracks] };
+  f = T.addItem(f, 'notes', { kind: 'title', text: 'Shot 1' }, 0).film;           // 0 to 72
+  f = T.addItem(f, 'notes', { kind: 'title', text: 'Shot 2' }, 72).film;          // 72 to 144
+  return T.addItem(f, 'titles', { kind: 'title', text: 'Real words' }, 24).film;  // 24 to 96
+};
+test('a guide layer is left out of the saved picture and length, and shown only when asked', () => {
+  const f = guided();
+  assert.equal(T.validateFilm(f), null);
+  assert.equal(T.filmLength(f), 144); assert.equal(T.exportLength(f), 96);
+  assert.deepEqual(T.picturesAt(f, 30).map((p) => p.item.text), ['Real words']);
+  assert.deepEqual(T.picturesAt(f, 30, { guides: true }).map((p) => [p.item.text, p.guide ?? false]), [['Real words', false], ['Shot 1', true]]);
+  assert.deepEqual(T.picturesAt(T.setTrack(f, 'notes', { hidden: true }), 30, { guides: true }).map((p) => p.item.text), ['Real words']);
+  assert.equal(T.exportLength(T.deleteItem(f, 'item-3')), 0, 'notes alone make no film');
+});
+test('the guide flag survives saving, loading and undo, and a film without it is read as before', () => {
+  const f = guided(), back = T.fromJson(T.toJson(f));
+  assert.deepEqual(back, f); assert.equal(back.tracks[0].guide, true);
+  const h = T.commit(T.createHistory(f), T.deleteItem(f, 'item-1'));
+  assert.equal(T.undo(h).now.tracks[0].guide, true); assert.equal(T.redo(T.undo(h)).now.tracks[0].guide, true);
+  const old = three();
+  assert.ok(old.tracks.every((t) => !('guide' in t)));
+  assert.equal(T.exportLength(old), T.filmLength(old));
+  assert.deepEqual(T.picturesAt(old, 80), T.picturesAt(old, 80, { guides: true }));
+});
+test('a guide layer takes notes only, is always a picture layer, and never is the only picture layer', () => {
+  const f = guided(), words = /A guide layer holds notes only/;
+  assert.throws(() => T.addItem(f, 'notes', { kind: 'image', asset: 'clip-1a2b3c4d', name: 'p' }, 200), words);
+  assert.throws(() => T.addItem(f, 'notes', { kind: 'video', asset: 'clip-1a2b3c4d', name: 'v', seconds: 1 }, 200), words);
+  const withClip = T.addItem(f, 'main', { kind: 'video', asset: 'clip-1a2b3c4d', name: 'v', seconds: 1 }, 0);
+  assert.throws(() => T.moveItem(withClip.film, withClip.id, 200, 'notes'), words);
+  const flag = (id, guide) => T.validateFilm({ ...f, tracks: f.tracks.map((t) => (t.id === id ? { ...t, guide } : t)) });
+  assert.equal(flag('voice', true), 'a layer is not valid'); assert.equal(flag('over', 'yes'), 'a layer is not valid');
+  const bare = { ...T.createFilm(), items: [] };
+  assert.match(T.validateFilm({ ...bare, tracks: bare.tracks.map((t) => (t.kind === 'picture' ? { ...t, guide: true } : t)) }), /not a guide/);
+  const two = { ...bare, tracks: bare.tracks.filter((t) => !['over', 'main'].includes(t.id)).concat({ id: 'layer-1', kind: 'picture', name: 'g', muted: false, hidden: false, guide: true }) };
+  assert.throws(() => T.removeTrack(two, 'titles'), /at least one picture layer/);
+  assert.equal(T.removeTrack(two, 'layer-1').tracks.some((t) => t.id === 'layer-1'), false);
+});

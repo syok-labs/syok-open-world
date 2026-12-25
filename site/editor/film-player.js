@@ -15,7 +15,7 @@ export function createPlayer({ canvas, file, onFrame, onLoading }) {
   const stills = new Map();           // clip id -> <img>
   const sounds = new Map();           // clip id -> AudioBuffer or null (no sound)
   const address = (asset) => { if (!addresses.has(asset)) addresses.set(asset, file(asset).then((b) => (b ? URL.createObjectURL(b) : null), () => null)); return addresses.get(asset); };
-  const redraw = () => { if (film) drawFrame(g, film, frame, pictureOf); };
+  const redraw = () => { if (film) drawFrame(g, film, frame, pictureOf, { guides: true }); };
 
   function videoFor(item) {
     let v = videos.get(item.id);
@@ -24,6 +24,10 @@ export function createPlayer({ canvas, file, onFrame, onLoading }) {
       const el = document.createElement('video'); el.muted = true; el.playsInline = true; el.preload = 'auto';
       v = { el, asset: item.asset }; videos.set(item.id, v);
       for (const e of ['seeked', 'loadeddata']) el.addEventListener(e, () => { if (!playing) redraw(); });
+      // Those two events can come before the new frame can be drawn (Chrome then paints nothing, or the frame before), and nothing would draw again.
+      // The browser calls this each time a frame really is ready, so the still preview is drawn once more then.
+      const painted = () => { if (videos.get(item.id) !== v) return; if (!playing) redraw(); el.requestVideoFrameCallback(painted); };
+      el.requestVideoFrameCallback?.(painted);
       address(item.asset).then((url) => { if (url && videos.get(item.id) === v) { el.src = url; if (!playing) place(item, el); } });
     }
     return v.el;

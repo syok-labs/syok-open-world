@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ENTRIES } from '../src/templates/films.mjs';
-import { validateFilm, toJson, fromJson, filmLength, itemsOn, picturesAt, soundPlan, addItem } from '../src/timeline.mjs';
+import { validateFilm, toJson, fromJson, filmLength, exportLength, endOf, itemsOn, picturesAt, soundPlan, addItem } from '../src/timeline.mjs';
 
 test('at least ten film layouts with the exact catalogue shape', () => {
   assert.ok(ENTRIES.length >= 10);
@@ -31,13 +31,18 @@ test('every layout passes the timeline checks, is the same twice, survives savin
 
 test('shot notes run end to end with no gap, and the sound notes never show in the picture', () => {
   for (const e of ENTRIES) {
-    const f = e.film(), shots = itemsOn(f, 'over');
+    const f = e.film(), shots = itemsOn(f, 'layer-3');
     assert.ok(shots.length >= 3, e.id);
     let at = 0;
     for (const [i, s] of shots.entries()) { assert.equal(s.start, at, e.id); assert.match(s.text, new RegExp(`^Shot ${i + 1}: `)); at += s.length; }
     assert.equal(at, filmLength(f), `${e.id}: nothing runs past the last shot`);
-    assert.ok(f.tracks.filter((t) => t.id.startsWith('layer-')).every((t) => t.hidden), e.id);
+    assert.deepEqual(f.tracks.filter((t) => t.guide).map((t) => [t.name, t.hidden]), [['Shot notes', false], ['Voice ideas', true], ['Music ideas', true]], e.id);
+    assert.deepEqual(itemsOn(f, 'over'), [], `${e.id}: the On top layer is left free`);
     for (let frame = 0; frame < at; frame += 24) assert.ok(picturesAt(f, frame).every(({ item }) => !item.track.startsWith('layer-')), e.id);
+    // even with every guide layer shown, the saved picture holds no note, and the saved length is that of the real title cards
+    const shown = { ...f, tracks: f.tracks.map((t) => ({ ...t, hidden: false })) };
+    for (let frame = 0; frame < at; frame += 24) assert.ok(picturesAt(shown, frame).every(({ item }) => item.track === 'titles'), e.id);
+    assert.equal(exportLength(shown), Math.max(...itemsOn(f, 'titles').map(endOf)), e.id);
   }
 });
 

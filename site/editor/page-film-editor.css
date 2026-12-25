@@ -51,6 +51,10 @@
 #route-film-editor .fe-layer button{padding:2px 6px;font-size:11px}
 #route-film-editor .fe-layer .fe-layer-name{flex:1;font-size:12px;font-weight:500;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #route-film-editor .fe-lane{position:relative;flex:1}
+#route-film-editor .fe-track[data-guide="true"]{height:58px}
+#route-film-editor .fe-track[data-guide="true"] .fe-layer{flex-wrap:wrap;align-content:center;row-gap:2px}
+#route-film-editor .fe-guide{flex-basis:100%;font-size:11px;line-height:1.3;color:var(--muted);white-space:nowrap}
+#route-film-editor .fe-track[data-guide="true"] .fe-item{border-style:dashed}
 #route-film-editor .fe-track[data-off="true"] .fe-lane{opacity:.4}
 #route-film-editor .fe-item{position:absolute;top:3px;bottom:3px;box-sizing:border-box;min-width:3px;display:flex;align-items:center;justify-content:space-between;overflow:hidden;border:1px solid var(--line-2);border-radius:7px;background:var(--tile-2) left center/auto 100% no-repeat;cursor:grab;touch-action:none;user-select:none;font-size:12px}
 #route-film-editor .fe-item[data-kind="title"]{background-color:var(--warn-bg)}

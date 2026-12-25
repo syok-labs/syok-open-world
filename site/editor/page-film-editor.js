@@ -96,7 +96,7 @@ export function mountPage({ root, frame }) {
 
   // The layer a new item goes to: the one the person marked, when it fits, else the usual one for its kind.
   function trackFor(kind, seconds = 0) {
-    const fits = film().tracks.filter((t) => t.kind === T.trackKindFor(kind));
+    const fits = film().tracks.filter((t) => t.kind === T.trackKindFor(kind) && (!t.guide || (kind === 'title' && t.id === target)));   // a guide layer takes notes, and only when marked
     const usual = { title: 'titles', image: 'over', video: 'main', audio: seconds > 30 ? 'music' : 'voice' }[kind];
     return (fits.find((t) => t.id === target) ?? fits.find((t) => t.id === usual) ?? fits[0]).id;
   }
@@ -165,7 +165,9 @@ export function mountPage({ root, frame }) {
       if (t.kind === 'sound' || f.items.some((i) => i.track === t.id && i.kind === 'video')) flags.push(attrs(btn(`fe-mute-${t.id}`, t.muted ? 'Unmute' : 'Mute', `${t.muted ? 'Turns on' : 'Silences'} the sound of ${t.name}.`, () => change(() => T.setTrack(film(), t.id, { muted: !t.muted }))), { 'aria-label': `${t.muted ? 'Unmute' : 'Mute'} ${t.name}` }));
       if (t.id.startsWith('layer-') && !f.items.some((i) => i.track === t.id)) flags.push(attrs(btn(`fe-drop-${t.id}`, 'Remove', 'Takes this empty row away.', () => change(() => T.removeTrack(film(), t.id), 'Removed the empty layer.')), { 'aria-label': `Remove ${t.name}` }));
       const lane = el('div', { className: 'fe-lane' }, ...T.itemsOn(f, t.id).map((it) => drawItem(it, k)));
+      if (t.guide) flags.push(el('span', { className: 'fe-guide', textContent: 'Guide: not in the saved film' }));
       const row = el('div', { className: 'fe-track' }, el('div', { className: 'fe-layer' }, name, ...flags), lane);
+      if (t.guide) row.dataset.guide = 'true';
       row.dataset.track = t.id; row.dataset.kind = t.kind; row.dataset.off = String(t.kind === 'picture' ? t.hidden : t.muted);
       return row;
     }));
@@ -248,6 +250,7 @@ export function mountPage({ root, frame }) {
     if (!it) { inspector.replaceChildren(el('h2', { textContent: 'Selected item' }), el('p', { className: 'fe-hint', textContent: 'Press an item on a layer to change its volume, fades, size or words.' })); return; }
     const secs = (id, key) => field(key === 'fadeIn' ? 'Fade in (seconds)' : 'Fade out (seconds)', number(id, Math.round(it[key] / fps * 100) / 100, 0, 60, 0.1), (n) => ({ [key]: Math.round(Number(n.value) * fps) }));
     const out = [el('h2', { textContent: it.name }), el('p', { className: 'fe-hint', textContent: `Starts at ${T.timecode(it.start, fps)}, lasts ${(it.length / fps).toFixed(2)} seconds.` })];
+    if (film().tracks.find((t) => t.id === it.track)?.guide) out.push(el('p', { className: 'fe-hint', textContent: 'This is a guide note. It is not in the saved film.' }));
     if (it.kind === 'title') {
       const font = el('select', { id: 'fe-font' }, ...T.FONTS.map((f) => el('option', { value: f, textContent: f }))); font.value = it.font;
       out.push(field('Words', el('textarea', { id: 'fe-text', rows: 2, maxLength: T.MAX_TEXT, value: it.text }), (n) => ({ text: n.value })),
@@ -290,7 +293,7 @@ export function mountPage({ root, frame }) {
     try {
       const r = await exportFilm({ film: film(), file: getClipFile, sounds: player.sounds, signal: exporting.signal, progress: (n, all) => { progress.value = n / all; exportText.textContent = `Frame ${n} of ${all}`; } });
       result = r.blob; saveResult(); saveBtn.hidden = keepBtn.hidden = false;
-      exportText.textContent = `Film saved as an MP4: ${r.picture} picture, ${r.sound ? `${r.sound} sound` : 'no sound'}, ${lengthText(T.filmLength(film()) / film().fps)}. ${r.notes.join(' ')}`;
+      exportText.textContent = `Film saved as an MP4: ${r.picture} picture, ${r.sound ? `${r.sound} sound` : 'no sound'}, ${lengthText(r.frames / film().fps)}. ${r.notes.join(' ')}`;
       root.dataset.exported = JSON.stringify({ picture: r.picture, sound: r.sound, bytes: r.blob.size });
       frame.log({ task: 'Film exported', status: 'Succeeded', detail: `${film().items.length} items` });
     } catch (e) {

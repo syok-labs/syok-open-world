@@ -1,6 +1,6 @@
 // Film export (browser layer): renders the film frame by frame, mixes the sound and writes one MP4 with the vendored Mediabunny (loaded only when Export is pressed).
 // Each source video is decoded at the exact time a film frame needs, so the result does not depend on how fast this computer is. Everything stays on this page.
-import { filmLength, soundPlan, endOf } from './src/timeline.mjs';
+import { exportLength, soundPlan, endOf } from './src/timeline.mjs';
 import { CODEC_LADDER } from './src/recorder-ui.mjs';
 import { drawFrame, loadFonts } from './film-draw.js';
 import { readSounds, renderMix, RATE } from './film-sound.js';
@@ -12,10 +12,10 @@ const PIECE = 10;   // seconds of sound mixed at a time
 
 // file(clipId) gives the kept Blob or undefined. progress(done, total) counts frames. signal stops the work (it then throws an AbortError).
 // sounds holds the sound the preview has already decoded, and gets the rest.
-// Returns { blob, picture, sound, notes }: the MP4, the codecs used (sound null when the film is silent) and plain remarks for the person.
+// Returns { blob, frames, picture, sound, notes }: the MP4, its length in frames, the codecs used (sound null when the film is silent) and plain remarks for the person.
 export async function exportFilm({ film, file, sounds, progress = () => {}, signal }) {
-  const total = filmLength(film), fps = film.fps, notes = [];
-  if (!total) throw new Error('The film is empty. Add a clip first.');
+  const total = exportLength(film), fps = film.fps, notes = [];   // guide notes are neither drawn (drawFrame below) nor counted
+  if (!total) throw new Error(film.items.length ? 'The film holds only guide notes. Add a clip or a title first.' : 'The film is empty. Add a clip first.');
   const mb = await import(MEDIABUNNY);
   const picture = await mb.getFirstEncodableVideoCodec(CODEC_LADDER, { width: film.width, height: film.height });
   if (!picture) throw new Error('This browser cannot write video at this size. Try a smaller picture size, or use the newest Chrome or Edge.');
@@ -84,7 +84,7 @@ export async function exportFilm({ film, file, sounds, progress = () => {}, sign
       progress(frame + 1, total);
     }
     await output.finalize();
-    return { blob: new Blob([output.target.buffer], { type: 'video/mp4' }), picture: PICTURE_NAMES[picture], sound: SOUND_NAMES[sound] ?? null, notes };
+    return { blob: new Blob([output.target.buffer], { type: 'video/mp4' }), frames: total, picture: PICTURE_NAMES[picture], sound: SOUND_NAMES[sound] ?? null, notes };
   } catch (e) {
     if (output && output.state !== 'finalized') await output.cancel().catch(() => {});
     throw e;
