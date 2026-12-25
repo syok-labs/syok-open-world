@@ -11,8 +11,8 @@ const STAND_INS = {
   people: `export const ENTRIES = Object.freeze([{ id: 't_baker', name: 'Test baker', type: 'character', category: 'Characters', tags: ['baker'], about: 'A baker and a helper.',
     cast: () => [{ id: 'a', kind: 'person', label: 'hand_made', position: [0, 0, 0], heading: 0, scale: 1, name: 'Baker', look: { build: 'heavy', top: '#d62828', bottomColour: '#d62828' } },
       { id: 'b', kind: 'person', label: 'hand_made', position: [1.5, 0, 0], heading: 90, scale: 1 }] }]);`,
-  animals: `export const ENTRIES = Object.freeze([{ id: 't_critter', name: 'Test critter', type: 'animal', category: 'Animals', tags: ['critter'], about: 'A stand-in animal made of a bush.',
-    cast: () => [{ id: 'bush', kind: 'bush', label: 'hand_made', position: [0, 0, 0] }] }]);`,
+  animals: `export const ENTRIES = Object.freeze([{ id: 't_critter', name: 'Test critter', type: 'animal', category: 'Animals', tags: ['critter'], about: 'A stand-in animal.',
+    cast: () => [{ id: 'dog', kind: 'animal_dog', label: 'hand_made', position: [0, 0, 0], heading: 0, scale: 1, name: 'Critter' }] }]);`,
   films: `import { createFilm, addItem } from '../timeline.mjs';
     export const ENTRIES = Object.freeze([{ id: 't_cut', name: 'Test film layout', type: 'film', category: 'Film layouts', tags: ['intro'], about: 'A title and an empty slot.',
     film: () => addItem(createFilm(), 'titles', { kind: 'title', text: 'Your opening words' }, 0).film }]);`,
@@ -217,7 +217,7 @@ const steps = [
     await onRoute(page, "layout-builder");
     now = await readWorld(page);
     assert.equal(now.layers.cast.items.length, before.layers.cast.items.length + 1);
-    assert.equal(now.layers.cast.items.at(-1).kind, "bush");
+    assert.deepEqual([now.layers.cast.items.at(-1).kind, now.layers.cast.items.at(-1).name], ["animal_dog", "Critter"]);
     await page.click("#undo");
     assert.deepEqual(await readWorld(page), before);
   } },
@@ -297,7 +297,7 @@ const steps = [
     await page.keyboard.press("Escape");
     assert.deepEqual(outside, []);
   } },
-  { name: "with the real content modules every card still has a picture and a tip", async run({ page, assert }) {
+  { name: "with the real content modules every card has a picture and a tip, the counts are true, and a character and a group can be used twice", async run({ page, assert }) {
     await page.unroute(pattern);
     await page.setViewportSize({ width: 1280, height: 640 });
     await page.reload({ waitUntil: "load" });
@@ -307,6 +307,32 @@ const steps = [
     await page.waitForFunction(() => { const i = document.querySelector('.tp-card[data-id="farm"] img'); return !!i && i.complete && i.naturalWidth === 480; });
     await page.screenshot({ path: path.join(shots, "templates-catalogue-pictures.png") });
     assert.deepEqual(await untipped(page), []);
+    const counts = {};
+    for (const type of ["place", "character", "animal", "film"]) {
+      await page.click(`.tp-seg button[data-type="${type}"]`);
+      const chips = await page.locator("#tp-chips button").evaluateAll((n) => n.map((b) => [b.dataset.category || "all", Number(b.querySelector("b").textContent)]));
+      assert.equal((await visibleCards(page)).length, chips[0][1], type);
+      assert.equal(chips.slice(1).reduce((sum, c) => sum + c[1], 0), chips[0][1], `${type}: the categories add up`);
+      counts[type] = Object.fromEntries(chips);
+      if (type !== "place") await page.screenshot({ path: path.join(shots, `templates-real-${type}.png`) });
+    }
+    console.log(`     real cards: ${JSON.stringify(counts)}`);
+    assert.ok(counts.character.all >= 20 && counts.animal.all >= 23 && counts.film.all >= 12, JSON.stringify(counts));
+    await page.click('.tp-seg button[data-type=""]');
+    const before = await readWorld(page);
+    for (const id of ["person_chef", "person_chef", "animal_flock_of_sheep", "animal_flock_of_sheep"]) {
+      await use(page, id, "scene-builder");
+      await onRoute(page, "scene-builder");
+      assert.match(await page.innerText("#status"), /Added /);
+    }
+    const added = (await readWorld(page)).layers.cast.items.slice(before.layers.cast.items.length);
+    assert.equal(added.length, 14);
+    assert.equal(new Set(added.map((i) => i.id)).size, 14, "every one has its own id");
+    const sheep = ["Sheep 1", "Sheep 2", "Sheep 3", "Sheep 4", "Sheep 5", "Sheep 6"];
+    assert.deepEqual(added.map((i) => i.name), ["Chef", "Chef", ...sheep, ...sheep]);
+    assert.deepEqual(added.slice(0, 2).map((i) => i.look?.head), ["round_cap", "round_cap"]);
+    await page.click("#undo");
+    assert.equal((await readWorld(page)).layers.cast.items.length, before.layers.cast.items.length + 8, "one Use is one undo step");
     assert.deepEqual(outside, []);
   } },
 ];

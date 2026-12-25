@@ -1,5 +1,5 @@
 import { checkSky } from './sky.mjs';
-import { validateCastMember, CAST_KINDS } from './cast.mjs';
+import { validateCastMember, isCastKind } from './cast.mjs';
 import { validateCamera, createShoot, MAX_DURATION, MAX_FPS } from './shoot.mjs';
 import { checkMapCredits } from './geo.mjs';
 import { validateSoundItem } from './soundplan.mjs';
@@ -69,12 +69,12 @@ function checkMapLayers(layers) {
   return out;
 }
 
-// Cast layer: items whose kind is person, vehicle or crowd must be valid cast members (cast.mjs). Other kinds (the build kinds
+// Cast layer: items whose kind is person, vehicle, crowd or an animal must be valid cast members (cast.mjs). Other kinds (the build kinds
 // used by older worlds and templates) are left alone, so existing world files stay valid.
 function checkCastLayer(layer) {
   const out = [];
   if (!layer || !Array.isArray(layer.items)) return out;
-  for (const it of layer.items) if (it && CAST_KINDS.includes(it.kind)) { const e = validateCastMember(it); if (e) out.push(`cast item "${it.id}": ${e}`); }
+  for (const it of layer.items) if (it && isCastKind(it.kind)) { const e = validateCastMember(it); if (e) out.push(`cast item "${it.id}": ${e}`); }
   return out;
 }
 

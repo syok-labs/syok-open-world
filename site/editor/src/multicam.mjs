@@ -130,11 +130,11 @@ function inPicture(camera, state, plan, t) {
   const tv = Math.tan((state.vfov * rad) / 2), th = Math.tan((state.hfov * rad) / 2);
   const out = [];
   for (const e of plan) {
-    const p = poseAt(e, t).position, point = [p[0], p[1] + HEAD[e.kind] * e.scale, p[2]], d = sub(point, state.position), z = dot(d, f);
+    const p = poseAt(e, t).position, point = [p[0], p[1] + (HEAD[e.kind] ?? 0.85 * e.height) * e.scale, p[2]], d = sub(point, state.position), z = dot(d, f);
     if (z <= camera.near) continue;
     const x = dot(d, r) / z / th, y = dot(d, u) / z / tv;
     if (Math.abs(x) > 1 || Math.abs(y) > 1) continue;
-    out.push({ id: e.id, point, size: Math.min(1, (TALL[e.kind] * e.scale) / (2 * z * tv)), off: Math.hypot(x, y) });
+    out.push({ id: e.id, point, size: Math.min(1, ((TALL[e.kind] ?? e.height) * e.scale) / (2 * z * tv)), off: Math.hypot(x, y) });
   }
   return out;
 }

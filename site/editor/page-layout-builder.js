@@ -10,6 +10,7 @@ import { terrainMesh, MATERIAL_COLOURS } from './src/terrain.mjs';
 import { createWorld, saveWorld, loadWorld } from './src/world.mjs';
 import { openEnvelope, ENVELOPE_FORMAT } from './src/storage.mjs';
 import { CAST_KINDS } from './src/cast.mjs';
+import { isAnimalKind } from './src/kinds-animals.mjs';
 import { createNl } from './src/nl.mjs';
 import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { createNlController } from './src/editor/ui-nl.mjs';
@@ -719,7 +720,7 @@ export async function mountPage({ root, frame }) {
   function drawAddList() {
     const q = addFilter.value.trim().toLowerCase().replace(/_/g, ' ');
     const names = [...Object.keys(KINDS), ...HIDDEN].filter((k) => !q || L.kindLabel(k).toLowerCase().includes(q));
-    addList.replaceChildren(...[['Buildings and landscape', names.filter((k) => !HIDDEN.has(k))], ['Furniture, street and event props', names.filter((k) => HIDDEN.has(k))]]
+    addList.replaceChildren(...[['Buildings and landscape', names.filter((k) => !HIDDEN.has(k))], ['Furniture, street and event props', names.filter((k) => HIDDEN.has(k) && !isAnimalKind(k))], ['Animals', names.filter((k) => isAnimalKind(k))]]
       .filter(([, list]) => list.length).flatMap(([title, list]) => [el('h6', { textContent: title }), el('div', { className: 'lb-kinds' }, ...list.map((k) => {
         const b = el('button', { type: 'button', textContent: L.kindLabel(k), title: kindDef(k).description });
         b.dataset.kind = k;
@@ -732,7 +733,7 @@ export async function mountPage({ root, frame }) {
     const c = tilted ? controls.target : { x: view.cx, z: view.cz };
     const op = L.addItemOp(world(), kind, c.x, c.z, prefs.snap ? prefs.snapSize : 0);
     setOpen('add', false);
-    if (apply([op], `Added a ${L.kindLabel(kind).toLowerCase()} at the middle of the view. Undo takes it back.`)) { app.select('build', op.id); addBtn.focus(); }
+    if (apply([op], `Added ${/^[aeiou]/i.test(L.kindLabel(kind)) ? 'an' : 'a'} ${L.kindLabel(kind).toLowerCase()} at the middle of the view. Undo takes it back.`)) { app.select(op.layer ?? 'cast', op.id); addBtn.focus(); }
   }
   addFilter.addEventListener('input', drawAddList);
 

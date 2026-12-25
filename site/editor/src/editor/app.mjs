@@ -68,7 +68,10 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       catch (e) { return fail(e); }
     },
     // ---- a character or animal from Templates (src/templatecatalog.mjs castOps makes the operations). ONE undo step; nothing is replaced. ----
+    // Narrow on purpose (internal operations are allowed here): only new cast members, checked by the cast validators, and the look and face of those members.
     addFromTemplate(ops) {
+      const added = new Set(Array.isArray(ops) ? ops.filter((o) => o?.op === 'add_cast').map((o) => o.id) : []);
+      if (!added.size || !ops.every((o) => ['add_cast', 'set_look', 'set_face'].includes(o?.op) && added.has(o.id))) return { ok: false, message: 'Only new characters and animals can be added this way.' };
       try { store.apply(ops, { internal: true }); } catch (e) { return fail(e); }
       return { ok: true, message: 'Added. Undo takes it back.' };
     },

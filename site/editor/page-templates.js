@@ -17,7 +17,10 @@ const ROUTE_TIPS = { 'scene-builder': 'Open this in the 3D editor.', 'layout-bui
 function paintShapes(ctx, width, height, world, view) {
   const { shapes, bounds } = C.drawing(world, view);
   if (!bounds) return;
-  const at = fitPlan(bounds, width, height, { margin: 0.08, maxPpm: 70 });
+  // a place is fitted like the plan view; a character or animal is fitted to its own size, so a cat fills its card as a horse does
+  const fit = (size, span) => (size * 0.8) / Math.max(span, 0.3);
+  const at = view === 'front' ? { cx: (bounds.minX + bounds.maxX) / 2, cz: (bounds.minZ + bounds.maxZ) / 2, ppm: Math.min(fit(width, bounds.maxX - bounds.minX), fit(height, bounds.maxZ - bounds.minZ)) }
+    : fitPlan(bounds, width, height, { margin: 0.08, maxPpm: 70 });
   for (const s of shapes) {
     const [x, y] = worldToScreen(at, width, height, s.x, s.y), w = Math.max(1.5, s.w * at.ppm), h = Math.max(1.5, s.h * at.ppm);
     ctx.save(); ctx.translate(x, y); ctx.rotate(s.turn);

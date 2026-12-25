@@ -5,6 +5,8 @@ import * as C from '../src/templatecatalog.mjs';
 import { TEMPLATE_NAMES, buildTemplate } from '../src/templates.mjs';
 import { createWorld, loadWorld, validateWorld } from '../src/world.mjs';
 import { createStore } from '../src/editor/store.mjs';
+import { createEditorApp } from '../src/editor/app.mjs';
+import { memoryAdapter } from '../src/storage.mjs';
 import { createFilm, addItem, toJson } from '../src/timeline.mjs';
 import { makeCastMember } from '../src/cast.mjs';
 import { FACE_DEFAULTS, makeFace } from '../src/face.mjs';
@@ -15,7 +17,7 @@ const person = (id, x, extra = {}) => makeCastMember({ id, kind: 'person', posit
 const titled = () => addItem(createFilm(), 'titles', { kind: 'title', text: 'Your opening words' }, 0).film;
 const FIXTURES = [
   { id: 't_baker', name: 'Test baker', type: 'character', category: 'Characters', tags: ['baker'], about: 'A baker in an apron.', cast: () => [person('a', 0, { name: 'Baker', look: { build: 'heavy' } }), person('b', 1, { face: makeFace({ ...FACE_DEFAULTS, seed: 4 }) })] },
-  { id: 't_critter', name: 'Test critter', type: 'animal', category: 'Animals', tags: ['critter'], about: 'A stand-in animal made of a bush.', cast: () => [{ id: 'bush', kind: 'bush', position: [0, 0, 0], rotationY: 90, label: 'hand_made' }] },
+  { id: 't_critter', name: 'Test critter', type: 'animal', category: 'Animals', tags: ['critter'], about: 'A stand-in animal.', cast: () => [makeCastMember({ id: 'dog', kind: 'animal_dog', position: [0, 0, 0], heading: 90, name: 'Dog' })] },
   { id: 't_cut', name: 'Test film layout', type: 'film', category: 'Film layouts', tags: ['intro'], about: 'A title and an empty slot.', film: titled },
 ];
 const all = () => C.buildCatalogue([C.BUILT_IN_ENTRIES, FIXTURES]);
@@ -114,8 +116,8 @@ test('adding a character or animal is one undo step, keeps every id new and does
   const animal = C.castOps(store.getWorld(), FIXTURES[1].cast(), { x: -3, z: 7 });
   store.apply(animal.ops, { internal: true });
   now = store.getWorld();
-  const bush = now.layers.cast.items.find((i) => i.id === animal.ids[0]);
-  assert.deepEqual([bush.kind, bush.position, bush.rotationY], ['bush', [-3, 0, 7], 90]);
+  const dog = now.layers.cast.items.find((i) => i.id === animal.ids[0]);
+  assert.deepEqual([dog.kind, dog.position, dog.heading, dog.name], ['animal_dog', [-3, 0, 7], 90, 'Dog']);
   assert.equal(C.castOps(now, FIXTURES[1].cast(), { x: 1e9, z: NaN }).ops[0].position[0], 1000);
 });
 
@@ -168,8 +170,42 @@ test('a cast entry arrives in the world with its name, role, look, face, scale a
   assert.equal(store.getWorld().layers.cast.items.length, 0);
 });
 
-test('a plain thing in a cast list is refused when it holds something that adding it would drop', () => {
-  const bush = { id: 'bush', kind: 'bush', position: [0, 0, 0] };
-  assert.equal(C.checkCast([bush]), null);
-  for (const [field, value] of [['name', 'Spike'], ['role', 'hedge'], ['scale', 2], ['heading', 90], ['look', { build: 'slim' }]]) assert.equal(C.checkCast([{ ...bush, [field]: value }]), `a bush in the cast cannot keep its ${field}`);
+test('a cast list holds cast members only: a plain thing, or a member the cast checks refuse, keeps the entry out', () => {
+  assert.equal(C.checkCast([makeCastMember({ id: 'dog', kind: 'animal_dog', position: [0, 0, 0] })]), null);
+  assert.match(C.checkCast([{ id: 'bush', kind: 'bush', position: [0, 0, 0] }]), /does not pass the cast checks/);
+  assert.match(C.checkCast([{ id: 'a', kind: 'person', position: [0, 0, 0], heading: 0, scale: 99 }]), /scale/);
+});
+
+test('every real character and animal, used twice through the app, arrives twice with new ids and nothing changed', () => {
+  const entries = C.catalogue().entries.filter((e) => e.type === 'character' || e.type === 'animal');
+  assert.ok(entries.length >= 43);
+  const rest = ({ id, position, ...m }) => m;
+  for (const e of entries) {
+    const app = createEditorApp({ adapter: memoryAdapter() });
+    const start = app.nlStore().getWorld().layers.cast.items.length;
+    const ids = [];
+    for (let i = 0; i < 2; i++) {
+      const made = C.castOps(app.nlStore().getWorld(), e.cast());
+      assert.equal(app.addFromTemplate(made.ops).ok, true, e.id);
+      ids.push(...made.ids);
+    }
+    const added = app.nlStore().getWorld().layers.cast.items.slice(start);
+    assert.equal(new Set(added.map((m) => m.id)).size, 2 * e.cast().length, e.id);
+    assert.deepEqual(added.map((m) => m.id), ids, e.id);
+    assert.deepEqual(added.map(rest), [...e.cast(), ...e.cast()].map(rest), e.id);
+    app.undo();
+    assert.equal(app.nlStore().getWorld().layers.cast.items.length, start + e.cast().length, `${e.id}: one Use is one undo step`);
+  }
+});
+
+test('the way in for templates takes nothing but new cast members and their own look and face', () => {
+  const app = createEditorApp({ adapter: memoryAdapter() });
+  app.addFromTemplate([{ op: 'add_cast', id: 'old', kind: 'person', position: [0, 0, 0] }]);
+  const before = JSON.stringify(app.nlStore().getWorld());
+  const add = { op: 'add_cast', id: 'new', kind: 'person', position: [2, 0, 0] };
+  for (const ops of [null, [], [{ op: 'remove_cast', id: 'old' }], [add, { op: 'set_look', id: 'old', build: 'slim' }], [add, { op: 'set_bible', bible: {} }],
+    [add, { op: 'add_item', layer: 'build', id: 'h', kind: 'house' }], [add, { op: 'set_look', id: 'new', build: 'huge' }], [{ ...add, kind: 'bush' }]]) {
+    assert.equal(app.addFromTemplate(ops).ok, false, JSON.stringify(ops));
+    assert.equal(JSON.stringify(app.nlStore().getWorld()), before);
+  }
 });

@@ -190,7 +190,7 @@ export function checkShots(world) {
   // 2 + 3: cast members, too small / not covered / hidden behind an imported model
   const models = modelBoxes(world);
   for (const m of plan) {
-    const h = (SUBJECT_HEIGHT[m.kind] ?? 1.7) * (m.scale ?? 1);
+    const h = (m.height ?? SUBJECT_HEIGHT[m.kind] ?? 1.7) * (m.scale ?? 1);
     const moving = !!m.route;
     let seen = 0, best = 0, bestT = 0;
     const gaps = []; let gap = null;
