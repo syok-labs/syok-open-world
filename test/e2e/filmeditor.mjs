@@ -222,6 +222,12 @@ const steps = [
       return out;
     }, [bytes, [0, 30, 150, 263, 300, 359]]);
     assert.equal(r.packets, 360);
+    // "Bring back my earlier film" swaps two kept films: the guide flag goes out and comes back with each
+    await page.evaluate(() => localStorage.setItem("syok-open-world:film-editor:before-template", localStorage.getItem("syok-open-world:film-editor:film")));
+    await page.reload(); await page.waitForSelector("#route-film-editor[data-ready]");
+    await page.click("#fe-new"); assert.equal(await page.locator('.fe-track[data-guide="true"]').count(), 0);
+    await page.click("#fe-earlier");
+    await page.waitForFunction(() => document.querySelectorAll('.fe-track[data-guide="true"]').length === 3);
     for (const f of r.frames) { assert.equal(f.notes, 0, `a guide note is in exported frame ${f.n}`); assert.ok(f.n < 264 ? f.middle === 0 : f.middle > 500, `frame ${f.n}: ${f.middle} lit pixels in the middle`); }
     // with the title card gone there are only notes left: nothing is exported, and the page says why
     const card = await page.locator('[data-track="titles"] .fe-item').getAttribute("data-item");
