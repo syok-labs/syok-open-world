@@ -35,6 +35,7 @@ const unfold = (page) => page.evaluate(() => { for (const d of document.querySel
 const frames = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpUuQAAAABJRU5ErkJggg==", "base64");
 
+const picturesIn = (page) => page.evaluate(() => Promise.all([...document.querySelectorAll('img[src*="template-thumbs"]')].map((i) => { i.loading = "eager"; return i.complete ? null : new Promise((done) => { i.onload = i.onerror = done; }); })));
 const steps = [
   { name: "every control on every page, panel and section has its own description", async run({ page, assert }) {
     await page.waitForSelector("#viewport canvas", { state: "attached" });
@@ -100,6 +101,7 @@ const steps = [
   } },
   ...[[1536, 864], [390, 844]].map(([width, height]) => ({ name: `a description shows on hover, focus and long press, and Escape hides it, at ${width}x${height}`, async run({ page, assert }) {
     await page.setViewportSize({ width, height });
+    await picturesIn(page);   // the sweep opens Templates, whose pictures load lazily; reloading while they load aborts them
     await page.reload({ waitUntil: "load" });
     await page.waitForSelector("#viewport canvas", { state: "attached" });
     await press(page, "#door-skip");
