@@ -173,7 +173,7 @@ const noKeys = async (page, assert) => {
 const steps = [
   { name: "opens from the sidebar after Activity; signed out, everything is off and nothing is asked", async run({ page, assert }) {
     await page.setViewportSize({ width: 1536, height: 864 });
-    assert.deepEqual(await page.locator('#side-studio nav[aria-label="Workspace"] a').allInnerTexts(), ["Library", "Activity", "Connectors"]);
+    assert.deepEqual(await page.locator('#side-studio nav[aria-label="Workspace"] a').allInnerTexts(), ["Library", "Templates", "Activity", "Connectors"]); // updated: the Templates page
     await page.click('#sidebar a[data-route="connectors"]');
     await page.waitForSelector("#route-connectors:not([hidden])");
     assert.equal(await text(page, "#route-connectors h1"), "Connectors");
