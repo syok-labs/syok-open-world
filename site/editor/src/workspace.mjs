@@ -31,7 +31,9 @@ export const SORT_LABELS = Object.freeze({ newest: 'Newest first', oldest: 'Olde
    'picture'), although the library stores it as a reference. */
 export const libraryTab = (type) => (type === 'reference' ? 'uploads' : 'outputs');
 export const isPicture = (r) => Array.isArray(r.tags) && r.tags.includes('picture');
-export const inTab = (rows, tab) => rows.filter((r) => (isPicture(r) ? 'outputs' : libraryTab(r.type)) === tab);
+/* An imported 3D model came from outside too, so it sits with the uploads. */
+export const tabFor = (type) => (type === 'model' ? 'uploads' : libraryTab(type));
+export const inTab = (rows, tab) => rows.filter((r) => (isPicture(r) ? 'outputs' : tabFor(r.type)) === tab);
 
 /* ---- Settings ---- */
 export const SETTINGS_GROUPS = Object.freeze([

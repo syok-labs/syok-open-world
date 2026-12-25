@@ -156,5 +156,8 @@ Each package edits only its own block below. "Not started" means only the empty 
 <!-- seam P5 begin -->
 | Item | Status | Evidence |
 |---|---|---|
-| GLB import into the main scene | not started | stub src/glbimport.mjs |
+| GLB import into the main scene | built: "Import my model (GLB)" in Build (pick or drop .glb, or .gltf with its data inside), checked (50 MB, 1,000,000 triangles), own textures kept, `place_model` with one Undo step, stand-in for a person, Library type Model, missing file shows a labelled box and "Pick the file again", recorded in colour and depth, Export GLB keeps the textures | src/glbimport.mjs, src/glbmerge.mjs, test/glbimport.test.mjs, test/e2e/glbimport.mjs |
+| Imported models: not done | rigged or morphing models are shown in their file pose and not animated; a stand-in takes only the person's position and turn; the agent API export, Layout Builder export and shot checks leave models out; the model file is not sent with a share link or a saved version (the other side sees the box) | |
+
+Taking a model from Syok 3D Studio: the hand-off is a file. 3D Studio saves a .glb, and it is brought in here with "Import my model (GLB)". Nothing is built across the two apps.
 <!-- seam P5 end -->
