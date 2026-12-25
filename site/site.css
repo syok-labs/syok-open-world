@@ -17,7 +17,14 @@ button{padding:7px 14px;border-radius:10px;border:1px solid var(--line-2);backgr
 button:hover:not(:disabled){background:var(--hover)}
 button:disabled{opacity:.5;cursor:not-allowed}
 select,input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),textarea{font-size:16px;padding:7px 10px;border-radius:10px;border:1px solid var(--line-2);background:var(--surface)}
-input[type="checkbox"],input[type="radio"],input[type="range"],progress{accent-color:var(--accent)}
+input[type="checkbox"],input[type="radio"],progress{accent-color:var(--accent)}
+/* every slider in the app: one light look (the browser's own track can come out dark) */
+input[type="range"]{-webkit-appearance:none;appearance:none;background:transparent;height:20px;padding:0;margin:4px 0;border:0;cursor:pointer}
+input[type="range"]:disabled{opacity:.5;cursor:not-allowed}
+input[type="range"]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}
+input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;margin-top:-5px;border:2px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+input[type="range"]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+input[type="range"]::-moz-range-thumb{width:12px;height:12px;border:2px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .note{color:var(--muted);font-size:12px;margin:8px 0 0}
 a{color:var(--accent-text)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -467,9 +474,7 @@ html[data-gate="open"]{overflow:hidden}
 #multicam-view .mc-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 #multicam-view h2{margin:0 8px 0 0;font:500 21px var(--font-head)}
 #multicam-view h3{margin:14px 0 6px;font-size:14px}
-#multicam-view #multicam-scrub{flex:1 1 140px;min-width:100px;height:6px;padding:0;border:0;border-radius:3px;background:var(--line);appearance:none;-webkit-appearance:none}
-#multicam-scrub::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border:0;border-radius:50%;background:var(--accent)}
-#multicam-scrub::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:var(--accent)}
+#multicam-view #multicam-scrub{flex:1 1 140px;min-width:100px}
 #multicam-view #multicam-time{margin:0;min-width:56px}
 #multicam-view .primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 #multicam-view .primary:hover:not(:disabled){background:var(--accent-text)}
