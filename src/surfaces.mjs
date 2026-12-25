@@ -22,6 +22,13 @@ export function registerSurface(kind, factory) {
   return () => { if (was) factories.set(kind, was); else factories.delete(kind); };
 }
 
+// Takes every registration away and returns a function that puts them all back. For tests that need to say exactly what is plugged in.
+export function resetSurfaces() {
+  const was = new Map(factories);
+  factories.clear();
+  return () => { factories.clear(); for (const [kind, factory] of was) factories.set(kind, factory); };
+}
+
 export function surfaceMaterial(THREE, spec, ctx = {}) {
   const special = ctx.level && ctx.level !== 'plain' && spec.kind ? factories.get(spec.kind) : null;
   const made = special?.(THREE, spec, ctx);

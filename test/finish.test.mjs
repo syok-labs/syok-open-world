@@ -1,11 +1,12 @@
-// The Look's seam: the pure rules, the registries, and that with no detailed shape registered (and always at level plain) a world is drawn
-// into exactly the same three.js objects as before.
+// The Look's seam: the pure rules, the registries, and that at level plain (and with no finish at all) a world is drawn into exactly the same
+// three.js objects as before the Look, whatever is plugged in. Above plain, a part with no detailed shape goes through surfaces.mjs.
+// Tests that need to say exactly what is plugged in take every registration away first (resetRich, resetSurfaces) and put them back after.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../site/vendor/three/three.module.js';
 import { LOOK_STYLES, DEFAULT_STYLE, LEVELS, DEFAULT_WEAR, validateFinish, finishOf, levelFor, isSoftwareRenderer, envFor, checkSetFinish, parseFinish } from '../src/finish.mjs';
-import { registerRich, richFor, seedOf } from '../src/richdraw.mjs';
-import { registerSurface, surfaceMaterial, partGeometry, partSurface } from '../src/surfaces.mjs';
+import { registerRich, resetRich, richFor, seedOf } from '../src/richdraw.mjs';
+import { registerSurface, resetSurfaces, surfaceMaterial, partGeometry, partSurface } from '../src/surfaces.mjs';
 import { createWorldDraw, CAST_COLOURS } from '../src/worlddraw.mjs';
 import { createWorld, validateWorld, saveWorld, loadWorld } from '../src/world.mjs';
 import { applyOperations } from '../src/ops.mjs';
@@ -93,29 +94,78 @@ function before(scene) {
 }
 const drawn = (draw, scene, finish) => { const g = new THREE.Group(); draw.itemsInto(g, scene.meshes, { finish }); return g.children; };
 
-test('with no finish, at plain, and at good with nothing registered, the objects are the same as before the Look', () => {
+const strip = ({ uuid, metadata, ...m }) => m;
+const oldGround = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, wireframe: false });
+// runs `fn` with nothing plugged in, then puts every registration back
+const bare = (fn) => { const backRich = resetRich(), backSurfaces = resetSurfaces(); try { return fn(); } finally { backRich(); backSurfaces(); } };
+const tri = (extra = {}) => ({ positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), indices: new Uint32Array([0, 1, 2]), surface: { colour: '#00ff00' }, ...extra });
+
+// The promise that never ends: no finish, and level plain, are exactly the drawing of before the Look.
+function plainIsOld() {
   const draw = createWorldDraw(THREE), scene = buildScene(world(), { layer: 'build', id: 'house-1' }), want = before(scene);
-  for (const finish of [undefined, { style: 'film', level: 'plain' }]) assert.deepEqual(drawn(draw, scene, finish).map(flat), want, JSON.stringify(finish));
-  // at good the surfaces (surfaces.mjs) give the plain parts their own edges and materials; where each thing is, its size and whose it is stay the same
-  const where = (o) => ({ position: o.position, rotation: o.rotation, scale: o.scale, userData: { layer: o.userData.layer, id: o.userData.id } });
-  assert.deepEqual(drawn(draw, scene, { style: 'film', level: 'good' }).filter((o) => o.isMesh).map((o) => where(flat(o))), want.map(where));
   const terrain = scene.meshes.find((m) => m.type === 'terrain');
-  const old = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, wireframe: false });
-  const strip = ({ uuid, metadata, ...m }) => m;
-  for (const finish of [undefined, { level: 'good' }]) {
+  for (const finish of [undefined, { style: 'film', level: 'plain' }, { style: 'plain', level: 'plain', wear: 1 }]) {
+    assert.deepEqual(drawn(draw, scene, finish).map(flat), want, JSON.stringify(finish));
     const obj = draw.terrainObject(terrain, { finish });
-    assert.deepEqual(strip(obj.material.toJSON()), strip(old.toJSON()));
+    assert.deepEqual(strip(obj.material.toJSON()), strip(oldGround().toJSON()));
     assert.deepEqual(obj.userData, { ground: true });
     assert.equal(draw.terrainExtras(terrain, { finish }), null);
   }
-  assert.equal(partGeometry(THREE, scene.meshes[0], {}), null);
-  assert.deepEqual(partSurface({ type: 'box', colour: '#112233' }, {}), { colour: '#112233' });
+}
+test('with no finish and at plain the objects are the same as before the Look, with whatever this build plugs in', plainIsOld);
+
+test('with no finish and at plain the objects are the same as before the Look, also with a detailed shape for every kind and a surface for the ground', () => {
+  let calls = 0;
+  const kinds = [...new Set(buildScene(world()).meshes.map((m) => m.kind)), 'heightgrid'];
+  const offs = [registerRich(kinds, { id: 'test-all', build: () => { calls++; return { meshes: [tri()] }; } }),
+    registerSurface('ground', (T) => { calls++; return { material: new T.MeshBasicMaterial() }; })];
+  try { plainIsOld(); } finally { for (const off of offs) off(); }
+  assert.equal(calls, 0, 'nothing of the Look runs at plain');
+});
+
+test('above plain with nothing plugged in, every part is drawn through surfaces.mjs and stays where it was', () => bare(() => {
+  const draw = createWorldDraw(THREE), scene = buildScene(world()), finish = { style: 'film', level: 'good' };
+  const ctx = (m) => ({ level: 'good', style: 'film', wear: DEFAULT_WEAR, seed: seedOf(m.id) });
+  const parts = scene.meshes.filter((m) => m.type !== 'terrain'), old = before(scene), got = drawn(draw, scene, finish);
+  assert.equal(got.length, parts.length);
+  got.forEach((o, i) => {
+    const m = parts[i], shape = partGeometry(THREE, m, ctx(m));
+    if (shape) assert.equal(o.geometry, shape, 'the shape partGeometry gave'); else assert.deepEqual(flat(o).geometry, old[i].geometry);
+    const made = surfaceMaterial(THREE, partSurface(m, ctx(m)), { ...ctx(m), vertexColors: false, instanced: false, sway: false });
+    assert.deepEqual(strip(o.material.toJSON()), strip(made.material.toJSON()), `${m.id} is made of what surfaces.mjs says`);
+    assert.deepEqual([o.position.toArray(), o.rotation.toArray(), o.scale.toArray()], [old[i].position, old[i].rotation, old[i].scale]);
+    assert.deepEqual([o.userData.layer, o.userData.id, o.userData.rich], [m.layer, m.id, undefined]);
+  });
+  // the ground: surface kind 'ground' with vertex colours; with no such surface registered it is the old material
+  const terrain = scene.meshes.find((m) => m.type === 'terrain'), obj = draw.terrainObject(terrain, { finish });
+  assert.deepEqual(strip(obj.material.toJSON()), strip(oldGround().toJSON()));
+  assert.deepEqual(obj.userData, { ground: true });
+  assert.equal(draw.terrainExtras(terrain, { finish }), null);
+  let asked = null;
+  const off = registerSurface('ground', (T, spec, c) => { asked = [spec, c]; return { material: new T.MeshBasicMaterial() }; });
+  try {
+    const mine = draw.terrainObject(terrain, { finish });
+    assert.ok(mine.material.isMeshBasicMaterial && mine.material.polygonOffset, 'the registered ground surface, still pushed back behind flat roads');
+    assert.deepEqual(asked, [{ colour: '#ffffff', roughness: 0.95, kind: 'ground' }, { level: 'good', style: 'film', wear: DEFAULT_WEAR, vertexColors: true, instanced: false, sway: false }]);
+  } finally { off(); }
+}));
+
+test('resetRich and resetSurfaces take everything away and put everything back', () => {
+  const offRich = registerRich('test-kind', { id: 'kept', build: () => null }), offSurface = registerSurface('test-kept', () => null);
+  try {
+    const backRich = resetRich(), backSurfaces = resetSurfaces();
+    assert.equal(richFor('test-kind'), null);
+    let ran = 0; const offInside = registerSurface('test-kept', () => { ran++; return null; });
+    surfaceMaterial(THREE, { colour: '#ffffff', kind: 'test-kept' }, { level: 'good' }); assert.equal(ran, 1, 'only what was registered after the reset runs');
+    offInside(); backRich(); backSurfaces();
+    assert.equal(richFor('test-kind').id, 'kept');
+    surfaceMaterial(THREE, { colour: '#ffffff', kind: 'test-kept' }, { level: 'good' }); assert.equal(ran, 1, 'what was registered inside the reset is gone again');
+  } finally { offRich(); offSurface(); }
 });
 
 // ---- a registered detailed shape ----
-const tri = (extra = {}) => ({ positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), indices: new Uint32Array([0, 1, 2]), surface: { colour: '#00ff00' }, ...extra });
 
-test('a registered drawer replaces the parts above plain only, is placed, picked, ticked, kept between drawings and dropped when unused', () => {
+test('a registered drawer replaces the parts above plain only, is placed, picked, ticked, kept between drawings and dropped when unused', () => bare(() => {
   let builds = 0, ctxSeen = null, ticks = [];
   const offSurface = registerSurface('test-leaf', (T, spec, ctx) => ({ material: new T.MeshBasicMaterial({ color: spec.colour }), tick: (time, env) => ticks.push([time, env.wind, ctx.sway]) }));
   const off = registerRich(['house'], { id: 'test', build(item, ctx) {
@@ -154,9 +204,9 @@ test('a registered drawer replaces the parts above plain only, is placed, picked
   } finally { off(); offSurface(); }
   assert.equal(richFor('house'), null);
   assert.ok(surfaceMaterial(THREE, { colour: '#ffffff', kind: 'test-leaf' }, { level: 'best' }).material.isMeshStandardMaterial, 'taken back');
-});
+}));
 
-test('a drawer for the height grid adds extras on top of the ground', () => {
+test('a drawer for the height grid adds extras on top of the ground', () => bare(() => {
   const off = registerRich('heightgrid', { id: 'grass', build: () => ({ meshes: [tri()] }) });
   try {
     const draw = createWorldDraw(THREE), terrain = buildScene(world()).meshes.find((m) => m.type === 'terrain');
@@ -165,7 +215,7 @@ test('a drawer for the height grid adds extras on top of the ground', () => {
     assert.equal(extras.children.length, 1);
     assert.deepEqual(extras.children[0].userData, { layer: 'ground', id: 'terrain', ground: true, rich: true });
   } finally { off(); }
-});
+}));
 
 test('seedOf is the same every time', () => {
   assert.equal(seedOf('tree-1'), seedOf('tree-1')); assert.notEqual(seedOf('tree-1'), seedOf('tree-2')); assert.equal(seedOf(''), 2166136261);
