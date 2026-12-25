@@ -1,0 +1,67 @@
+/* Film Editor. Every rule is under #route-film-editor. */
+#route-film-editor{padding:14px}
+#route-film-editor:not([hidden]){display:flex;flex-direction:column;gap:10px}
+#route-film-editor [hidden]{display:none!important}
+#route-film-editor .fe-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#route-film-editor h2{font:600 14px/1.4 var(--font-ui);margin:0;color:var(--fg);overflow-wrap:anywhere}
+#route-film-editor .fe-box{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:10px}
+#route-film-editor .fe-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#route-film-editor .fe-mid{justify-content:center;margin-top:8px}
+#route-film-editor .fe-space{flex:1}
+#route-film-editor .fe-hint{color:var(--muted);font-size:12px;margin:0}
+#route-film-editor :is(button,select,input,textarea){font:inherit;font-size:13px;color:var(--fg);background:var(--surface);border:1px solid var(--line-2);border-radius:8px;padding:5px 10px;margin:0;min-height:0;min-width:0;box-shadow:none}
+#route-film-editor button{cursor:pointer}
+#route-film-editor button:hover:not(:disabled){background:var(--hover)}
+#route-film-editor button:disabled{color:var(--faint);cursor:default}
+#route-film-editor button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
+#route-film-editor .fe-primary:not(:disabled){background:var(--accent-text);border-color:var(--accent-text);color:var(--accent-ink);font-weight:600}
+#route-film-editor .fe-primary:hover:not(:disabled){background:var(--accent)}
+#route-film-editor :is(button,select,input,textarea,.fe-item):focus-visible{outline:2px solid var(--accent-text);outline-offset:1px}
+#route-film-editor .fe-top{display:grid;grid-template-columns:220px minmax(0,1fr) 230px;gap:10px;height:clamp(300px,46vh,560px);flex:none}
+#route-film-editor .fe-top>.fe-box{min-height:0;overflow:auto}
+#route-film-editor .fe-left .fe-row{justify-content:space-between;margin-bottom:8px}
+#route-film-editor .fe-bin{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#route-film-editor .fe-bin .fe-hint{grid-column:1/-1}
+#route-film-editor .fe-clip{display:block;width:100%;padding:4px;text-align:left}
+#route-film-editor .fe-clip :is(img,.fe-note-icon){display:grid;place-items:center;width:100%;height:50px;object-fit:cover;border-radius:5px;background:var(--tile-2);color:var(--muted);font-size:22px;pointer-events:none}
+#route-film-editor .fe-clip-name{display:block;font-size:12px;line-height:1.3;margin-top:4px;max-height:2.6em;overflow:hidden;overflow-wrap:anywhere}
+#route-film-editor .fe-clip-info{font-size:11px;color:var(--muted)}
+#route-film-editor .fe-view{display:flex;flex-direction:column}
+#route-film-editor .fe-screen{flex:1;min-height:0;display:grid;place-items:center;background:var(--fg);border-radius:8px;overflow:hidden}
+#route-film-editor #fe-canvas{display:block;max-width:100%;max-height:100%;min-height:0;background:#000}
+#route-film-editor .fe-clock{font-family:var(--font-mono);font-size:12px;color:var(--muted)}
+#route-film-editor .fe-right{display:flex;flex-direction:column;gap:8px}
+#route-film-editor .fe-field{display:flex;flex-direction:column;gap:3px;margin:0;font-size:12px;font-weight:400;color:var(--muted)}
+#route-film-editor .fe-field :is(input:not([type="checkbox"]),select,textarea){width:100%}
+#route-film-editor .fe-field [type="color"]{height:32px;padding:3px}
+#route-film-editor .fe-field [type="checkbox"]{align-self:flex-start}
+#route-film-editor .fe-status{margin:0;font-size:13px;color:var(--muted);min-height:1.4em}
+#route-film-editor .fe-status[data-ok="false"]{color:var(--bad)}
+#route-film-editor .fe-time{padding:0;overflow:auto;flex:none;position:relative}
+#route-film-editor .fe-lanes{position:relative}
+#route-film-editor .fe-ruler{height:24px;position:relative;cursor:ew-resize;border-bottom:1px solid var(--line);touch-action:none;user-select:none}
+#route-film-editor .fe-ruler span{position:absolute;top:4px;font-size:11px;color:var(--muted);border-left:1px solid var(--line-2);padding-left:4px;pointer-events:none}
+#route-film-editor .fe-track{display:flex;height:42px;border-bottom:1px solid var(--line)}
+#route-film-editor .fe-track[data-kind="sound"]{background:var(--bg)}
+#route-film-editor .fe-layer{position:sticky;left:0;z-index:3;width:190px;flex:none;display:flex;gap:4px;align-items:center;padding:0 6px;background:var(--surface);border-right:1px solid var(--line)}
+#route-film-editor .fe-layer button{padding:2px 6px;font-size:11px}
+#route-film-editor .fe-layer .fe-layer-name{flex:1;font-size:12px;font-weight:500;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#route-film-editor .fe-lane{position:relative;flex:1}
+#route-film-editor .fe-track[data-off="true"] .fe-lane{opacity:.4}
+#route-film-editor .fe-item{position:absolute;top:3px;bottom:3px;box-sizing:border-box;min-width:3px;display:flex;align-items:center;justify-content:space-between;overflow:hidden;border:1px solid var(--line-2);border-radius:7px;background:var(--tile-2) left center/auto 100% no-repeat;cursor:grab;touch-action:none;user-select:none;font-size:12px}
+#route-film-editor .fe-item[data-kind="title"]{background-color:var(--warn-bg)}
+#route-film-editor .fe-item[data-kind="audio"]{background-color:var(--ok-bg)}
+#route-film-editor .fe-item[data-lost="true"]{background:var(--bad-bg);color:var(--bad)}
+#route-film-editor .fe-item[aria-pressed="true"]{border:2px solid var(--accent-text);z-index:1}
+#route-film-editor .fe-item-name{flex:1;min-width:0;padding:0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+#route-film-editor .fe-item[data-kind="video"] .fe-item-name,#route-film-editor .fe-item[data-kind="image"] .fe-item-name{padding-left:70px}
+#route-film-editor .fe-grip{position:absolute;top:0;bottom:0;left:0;width:8px;max-width:33%;cursor:ew-resize;background:rgba(20,20,19,.14)}
+#route-film-editor .fe-grip:last-child{left:auto;right:0}
+#route-film-editor .fe-playhead{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--bad);pointer-events:none;z-index:2}
+#route-film-editor #fe-progress{width:220px}
+@media (max-width:1000px){
+  #route-film-editor .fe-top{grid-template-columns:1fr;height:auto}
+  #route-film-editor .fe-view{order:-1}
+  #route-film-editor .fe-screen{height:40vh;flex:none}
+  #route-film-editor .fe-left{max-height:240px}
+}

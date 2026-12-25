@@ -9,6 +9,7 @@ import { logRow } from './log-row.js';
 import { ACCEPT, mediaType, kindOf, checkClipFile, titleFrom, fileNameFor, lengthText, sizeText } from './src/clips.mjs';
 import { listClips, getClipFile, removeClip } from './clipstore.js';
 import { keepClip } from './clip-keeper.js';
+import { FILM_KEY } from './src/timeline.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
@@ -122,7 +123,7 @@ export function mountLibraryPanel({ app, say, adapter }) {
       }
       if (r.from === 'library' && r.type === 'version') { const rb = el('button', { type: 'button', textContent: 'Restore' }); rb.dataset.act = 'restore'; rb.dataset.id = r.id; rb.id = `library-restore-${r.id}`; rb.setAttribute('aria-label', `Restore ${r.title}`); acts.append(rb); }
       const kept = files.get(r.clip);
-      if (kept) for (const [act, label] of [['play', kept.kind === 'image' ? 'View' : 'Play'], ['download', 'Download']]) { const b = el('button', { type: 'button', textContent: label }); b.dataset.act = act; b.dataset.id = r.id; b.id = `library-${act}-${r.id}`; b.setAttribute('aria-label', `${label} ${r.title}`); acts.append(b); }
+      if (kept) for (const [act, label] of [['play', kept.kind === 'image' ? 'View' : 'Play'], ['download', 'Download'], ['film', 'Put in film']]) { const b = el('button', { type: 'button', textContent: label }); b.dataset.act = act; b.dataset.id = r.id; b.id = `library-${act}-${r.id}`; b.setAttribute('aria-label', `${label} ${r.title}`); acts.append(b); }
       if (r.from === 'library') { const d = el('button', { type: 'button', textContent: armed === r.id ? 'Press again to delete' : 'Delete' }); d.dataset.act = 'delete'; d.dataset.id = r.id; d.id = `library-delete-${r.id}`; d.setAttribute('aria-label', `Delete ${r.title}`); acts.append(d); }
       const facts = kept ? factsOf(kept) : r.clip ? 'The file is not in this browser' : '';
       li.append(el('div', { className: 'lib-thumb' }, picture(r), acts), name, el('div', { className: 'lib-age', textContent: [ageText(r.createdAt), facts].filter(Boolean).join(', ') }), ...(r.note ? [el('div', { className: 'lib-note', textContent: r.note })] : []));
@@ -189,11 +190,14 @@ export function mountLibraryPanel({ app, say, adapter }) {
         pendingRestore = b.dataset.id; confirmText.textContent = `Replace the world you have open with "${t}"? Press Undo afterwards to get your current world back.`; confirmBox.hidden = false; confirmYes.focus(); return;
       }
       if (b.dataset.act === 'star') { const cur = lib.items.find((i) => i.id === b.dataset.id)?.stars; const n = Number(b.dataset.n); await change(setStars(lib, b.dataset.id, cur === n ? 0 : n), `Set ${b.dataset.id} to ${cur === n ? 0 : n} star${cur === n ? 's' : n > 1 ? 's' : ''}.`); }
+      else if (b.dataset.act === 'film') { const { clip } = lib.items.find((i) => i.id === b.dataset.id); document.dispatchEvent(new CustomEvent('syok:navigate', { detail: 'film-editor' })); document.dispatchEvent(new CustomEvent('syok:film-add', { detail: clip })); }
       else if (b.dataset.act === 'play' || b.dataset.act === 'download') { const r = lib.items.find((i) => i.id === b.dataset.id); await (b.dataset.act === 'play' ? play(r) : download(r)); }
       else {
         const { id } = b.dataset, clip = lib.items.find((i) => i.id === id)?.clip;
         if (files.has(clip) && armed !== id) { // a real file goes for good, so it takes a second press
-          armed = id; render(); document.getElementById(b.id)?.focus(); tell(true, 'This deletes the file from this browser for good. Press again to delete.'); return;
+          armed = id; render(); document.getElementById(b.id)?.focus(); 
+          const inFilm = String((await adapter.get(FILM_KEY)) ?? '').includes(clip);
+          tell(true, `${inFilm ? 'This file is used in your film, which will miss it. ' : ''}This deletes the file from this browser for good. Press again to delete.`); return;
         }
         armed = null; await change(removeItem(lib, id), `Deleted ${id}.`);
         if (clip && !lib.items.some((i) => i.id === id || i.clip === clip)) { await removeClip(clip); document.dispatchEvent(new CustomEvent('syok:library')); }
