@@ -124,3 +124,37 @@ export function soundExportOf(world) {
   }
   return out;
 }
+
+// Unsaved cues meet a world that changed underneath them (a line edited, added or deleted in a person's card, or an Undo). The world is the
+// one source of truth: `base` is what the draft started from, `now` is what the world holds, both as cuesInShot returns them.
+// A field the draft did not touch follows the world. Where both changed it, the world wins and the id is listed in `lost`.
+// A cue only the draft has is kept (under a new id when the world has since used its id). -> { draft, changed, lost }
+export function mergeCues(world, base, draft, now) {
+  const byId = (list) => new Map(list.map((c) => [c.id, c]));
+  const was = byId(base), is = byId(now), mine = byId(draft);
+  const same = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => a[k] === b[k]);
+  const changed = base.length !== now.length || now.some((c) => !was.has(c.id) || !same(c, was.get(c.id)));
+  if (!changed) return { draft, changed, lost: [] };
+  const out = [], lost = [], taken = [...is.keys(), ...mine.keys()];
+  for (const c of draft) {
+    const b = was.get(c.id), n = is.get(c.id);
+    if (!b) {   // new in the draft
+      if (!n) { out.push(c); continue; }
+      const id = nextId(world, taken); taken.push(id); out.push({ ...c, id }); continue;
+    }
+    if (!n) { if (!same(c, b)) lost.push(c.id); continue; }   // deleted in the world
+    const merged = { ...c };
+    for (const k of new Set([...Object.keys(b), ...Object.keys(c), ...Object.keys(n)])) {
+      if (n[k] === b[k]) continue;   // the world did not touch this field: the draft's value stands
+      if (c[k] !== b[k] && c[k] !== n[k]) lost.push(c.id);
+      if (n[k] === undefined) delete merged[k]; else merged[k] = n[k];
+    }
+    out.push(merged);
+  }
+  for (const n of now) {
+    const b = was.get(n.id), m = mine.get(n.id);
+    if (!b) out.push({ ...n });   // added in the world
+    else if (!m && !same(n, b)) { out.push({ ...n }); lost.push(n.id); }   // the draft removed it, but it was changed since: keep the change
+  }
+  return { draft: out, changed, lost: [...new Set(lost)] };
+}

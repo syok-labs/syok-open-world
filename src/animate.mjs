@@ -44,6 +44,6 @@ export function animatePose(entry, t, phase = phaseOf(entry?.id ?? '')) {
   if (!Number.isFinite(t)) throw new Error('t must be a number');
   const route = entry?.route;
   if (!route) return poseAngles({ moving: false, t, phase });
-  const s = sampleRoute(route.points, route.speed, t);
-  return poseAngles({ moving: !s.done, speed: route.speed, t, phase });
+  const since = t - (route.start ?? 0), s = sampleRoute(route.points, route.speed, since);
+  return poseAngles({ moving: since >= 0 && !s.done, speed: route.speed, t, phase });   // waiting for the start time: standing
 }

@@ -105,7 +105,8 @@ function routeOfCast(world, castId) {
   const pts = evs.filter((i) => i.kind === 'route_point' && vec3(i.position)).sort((a, b) => Number(a.id.slice(p.length)) - Number(b.id.slice(p.length)));
   if (!pts.length) return null;
   const sp = evs.find((i) => i.kind === 'route_speed');
-  return { points: pts.map((i) => [r4(i.position[0]), r4(i.position[2])]), speed: sp && vec3(sp.position) ? r4(sp.position[0]) : 1.4 };
+  return { points: pts.map((i) => [r4(i.position[0]), r4(i.position[2])]), speed: sp && vec3(sp.position) ? r4(sp.position[0]) : 1.4,
+    ...(sp && vec3(sp.position) && sp.position[1] > 0 ? { start: r4(sp.position[1]) } : {}) };   // seconds the cast waits before setting off
 }
 
 export function levelManifest(world) {
