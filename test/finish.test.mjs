@@ -1,0 +1,169 @@
+// The Look's seam: the pure rules, the registries, and that with no detailed shape registered (and always at level plain) a world is drawn
+// into exactly the same three.js objects as before.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from '../site/vendor/three/three.module.js';
+import { LOOK_STYLES, DEFAULT_STYLE, LEVELS, DEFAULT_WEAR, validateFinish, finishOf, levelFor, isSoftwareRenderer, envFor, checkSetFinish, parseFinish } from '../src/finish.mjs';
+import { registerRich, richFor, seedOf } from '../src/richdraw.mjs';
+import { registerSurface, surfaceMaterial, partGeometry, partSurface } from '../src/surfaces.mjs';
+import { createWorldDraw, CAST_COLOURS } from '../src/worlddraw.mjs';
+import { createWorld, validateWorld, saveWorld, loadWorld } from '../src/world.mjs';
+import { applyOperations } from '../src/ops.mjs';
+import { buildScene } from '../src/editor/scene.mjs';
+import { clampParams } from '../src/kinds.mjs';
+
+const world = () => applyOperations(createWorld('Look'), [
+  { op: 'add_item', layer: 'build', id: 'house-1', kind: 'house', position: [2, 0, -3], rotationY: 30, params: { width: 6 } },
+  { op: 'add_item', layer: 'build', id: 'wall-1', kind: 'wall', position: [-6, 0, 0] },
+  { op: 'add_item', layer: 'ground', id: 'pond-1', kind: 'pond', position: [8, 0, 4] },
+  { op: 'terrain_create', size: 9, cell: 2, amplitude: 1, seed: 4 },
+  { op: 'set_material', layer: 'build', id: 'wall-1', material: 'brick' },
+], { internal: true });
+
+test('styles, levels and the saved field', () => {
+  assert.deepEqual(LOOK_STYLES, ['film', 'natural', 'plain']); assert.equal(DEFAULT_STYLE, 'film'); assert.deepEqual(LEVELS, ['plain', 'good', 'best']);
+  assert.equal(validateFinish(undefined), null);
+  assert.equal(validateFinish({ style: 'natural', wear: 0.8 }), null);
+  for (const bad of [null, [], {}, { style: 'oil' }, { style: 'film', wear: 2 }, { style: 'film', wear: '1' }, { style: 'film', extra: 1 }]) assert.equal(typeof validateFinish(bad), 'string', JSON.stringify(bad));
+  assert.deepEqual(finishOf(createWorld()), { style: 'film', wear: DEFAULT_WEAR });
+  assert.deepEqual(finishOf({ finish: { style: 'plain', wear: 1 } }), { style: 'plain', wear: 1 });
+  assert.deepEqual(validateWorld({ ...createWorld('x'), finish: { style: 'plain' } }), []);
+  assert.equal(validateWorld({ ...createWorld('x'), finish: { style: 'oil' } }).length, 1);
+});
+
+test('set_finish is internal, one field or two, and the usual look is not stored', () => {
+  const w = createWorld('x');
+  assert.throws(() => applyOperations(w, [{ op: 'set_finish', style: 'plain' }]), /unknown operation/);
+  const set = (from, o) => applyOperations(from, [{ op: 'set_finish', ...o }], { internal: true });
+  const plain = set(w, { style: 'plain' });
+  assert.deepEqual(plain.finish, { style: 'plain' });
+  assert.deepEqual(loadWorld(saveWorld(plain)).finish, { style: 'plain' });
+  assert.equal(set(plain, { style: 'film' }).finish, undefined);
+  assert.deepEqual(set(w, { wear: 0.9 }).finish, { style: 'film', wear: 0.9 });
+  assert.deepEqual(set(set(w, { wear: 0.9 }), { style: 'natural' }).finish, { style: 'natural', wear: 0.9 });
+  for (const bad of [{ op: 'set_finish' }, { op: 'set_finish', style: 'x' }, { op: 'set_finish', wear: -1 }, { op: 'set_finish', style: 'film', level: 'best' }]) assert.equal(typeof checkSetFinish(bad), 'string');
+});
+
+test('levelFor and the software renderer names', () => {
+  assert.equal(levelFor({}), 'good');
+  assert.equal(levelFor({ fast: true }), 'best');
+  assert.equal(levelFor({ slow: true, fast: true }), 'plain');
+  assert.equal(levelFor({ software: true }), 'plain');
+  assert.equal(levelFor({ software: true, quality: 'high' }), 'best');
+  assert.equal(levelFor({ quality: 'low', fast: true }), 'good');
+  assert.equal(levelFor({ quality: 'high', slow: true }), 'best');
+  assert.equal(levelFor({ recording: true, slow: true }), 'best');
+  assert.equal(levelFor({ recording: true, software: true }), 'plain');
+  assert.equal(levelFor({ style: 'plain', quality: 'high', recording: true }), 'plain');
+  for (const n of ['Google SwiftShader', 'llvmpipe (LLVM 15)', 'Software Rasterizer', 'Microsoft Basic Render Driver']) assert.ok(isSoftwareRenderer(n), n);
+  assert.ok(!isSoftwareRenderer('ANGLE (Intel, Intel(R) UHD Graphics 620)'));
+  assert.deepEqual(envFor({ wind: -0.5, direction: [1, 0, 0], sunColor: [1, 0.5, 0] }, 'best'), { wind: -0.5, sunDir: [1, 0, 0], sunColour: [1, 0.5, 0], level: 'best' });
+});
+
+test('sentences about the look, and sentences that are not', () => {
+  for (const [s, style] of [['Make it look like a film.', 'film'], ['make everything look real', 'film'], ['natural look', 'natural'], ['Plain look, please', 'plain'], ['turn the film look off', 'plain'], ['turn off the film look', 'plain'], ['turn on the film look', 'film']]) assert.deepEqual(parseFinish(s), { style }, s);
+  for (const s of ['add a film crew', 'make the house look real big', 'make a natural park', 'plain wooden house', 'record a film', 'turn off the rain']) assert.equal(parseFinish(s), null, s);
+});
+
+test('buildScene attaches the item to every shape of a parametric kind and to the height grid', () => {
+  const scene = buildScene(world());
+  const house = scene.meshes.filter((m) => m.id === 'house-1');
+  assert.ok(house.length > 1 && house.every((m) => m.item === house[0].item));
+  assert.deepEqual(house[0].item, { id: 'house-1', layer: 'build', kind: 'house', params: clampParams('house', { width: 6 }), position: [2, 0, -3], rotationY: 30, scale: 1 });
+  assert.equal(scene.meshes.find((m) => m.id === 'wall-1').item.material, 'brick');
+  const ground = scene.meshes.find((m) => m.type === 'terrain');
+  assert.deepEqual(Object.keys(ground.item.params), ['size', 'cell', 'heights', 'materials']);
+});
+
+// ---- what is drawn ----
+const flat = (o) => ({
+  type: o.type, geometry: [o.geometry.type, o.geometry.attributes.position.count], position: o.position.toArray(), rotation: o.rotation.toArray(), scale: o.scale.toArray(), userData: o.userData,
+  material: (({ uuid, metadata, ...m }) => m)(o.material.toJSON()),
+});
+// the drawing of one plain part as it was before the Look
+function before(scene) {
+  return scene.meshes.filter((m) => m.type !== 'terrain').map((m) => {
+    const geometry = { box: new THREE.BoxGeometry(1, 1, 1), cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 24), cone: new THREE.ConeGeometry(0.5, 1, 24), sphere: new THREE.SphereGeometry(0.5, 24, 16), plane: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2) }[m.type];
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: m.colour, side: m.type === 'plane' ? THREE.DoubleSide : THREE.FrontSide, ...(m.material ? { roughness: m.material.roughness, metalness: m.material.metalness } : {}) }));
+    mesh.position.set(...m.position); mesh.rotation.set(...m.rotation.map((v) => v * Math.PI / 180));
+    mesh.scale.set(m.size[0] || 1, m.type === 'plane' ? 1 : m.size[1], m.size[2] || 1);
+    mesh.userData = { layer: m.layer, id: m.id };
+    return flat(mesh);
+  });
+}
+const drawn = (draw, scene, finish) => { const g = new THREE.Group(); draw.itemsInto(g, scene.meshes, { finish }); return g.children; };
+
+test('with no finish, at plain, and at good with nothing registered, the objects are the same as before the Look', () => {
+  const draw = createWorldDraw(THREE), scene = buildScene(world(), { layer: 'build', id: 'house-1' }), want = before(scene);
+  for (const finish of [undefined, { style: 'film', level: 'plain' }, { style: 'film', level: 'good' }]) assert.deepEqual(drawn(draw, scene, finish).map(flat), want, JSON.stringify(finish));
+  const terrain = scene.meshes.find((m) => m.type === 'terrain');
+  const old = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, wireframe: false });
+  const strip = ({ uuid, metadata, ...m }) => m;
+  for (const finish of [undefined, { level: 'good' }]) {
+    const obj = draw.terrainObject(terrain, { finish });
+    assert.deepEqual(strip(obj.material.toJSON()), strip(old.toJSON()));
+    assert.deepEqual(obj.userData, { ground: true });
+    assert.equal(draw.terrainExtras(terrain, { finish }), null);
+  }
+  assert.equal(partGeometry(THREE, scene.meshes[0], {}), null);
+  assert.deepEqual(partSurface({ type: 'box', colour: '#112233' }, {}), { colour: '#112233' });
+});
+
+// ---- a registered detailed shape ----
+const tri = (extra = {}) => ({ positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), indices: new Uint32Array([0, 1, 2]), surface: { colour: '#00ff00' }, ...extra });
+
+test('a registered drawer replaces the parts above plain only, is placed, picked, ticked, kept between drawings and dropped when unused', () => {
+  let builds = 0, ctxSeen = null, ticks = [];
+  const offSurface = registerSurface('test-leaf', (T, spec, ctx) => ({ material: new T.MeshBasicMaterial({ color: spec.colour }), tick: (time, env) => ticks.push([time, env.wind, ctx.sway]) }));
+  const off = registerRich(['house'], { id: 'test', build(item, ctx) {
+    builds++; ctxSeen = ctx;
+    const copies = new Float32Array(32); new THREE.Matrix4().toArray(copies, 0); new THREE.Matrix4().makeTranslation(3, 0, 0).toArray(copies, 16);
+    return { meshes: [tri({ colors: new Float32Array(9), sway: new Float32Array(3), surface: { colour: '#ffffff', kind: 'test-leaf' } }), tri({ instances: copies, finishOnly: true })] };
+  } });
+  try {
+    assert.equal(richFor('house').id, 'test');
+    const draw = createWorldDraw(THREE), finish = { style: 'natural', level: 'best', wear: 0.6 }, scene = buildScene(world());
+    assert.deepEqual(drawn(draw, scene, { style: 'film', level: 'plain' }).map(flat), before(scene));
+    assert.equal(builds, 0);
+    const group = new THREE.Group(); draw.itemsInto(group, scene.meshes, { finish });
+    const house = group.children.filter((o) => o.userData.id === 'house-1');
+    assert.equal(house.length, 2);
+    assert.deepEqual(ctxSeen, { level: 'best', style: 'natural', wear: 0.6, seed: seedOf('house-1') });
+    const [leaf, many] = house;
+    assert.deepEqual([leaf.userData.layer, leaf.userData.id, leaf.userData.rich], ['build', 'house-1', true]);
+    assert.deepEqual(leaf.position.toArray(), [2, 0, -3]);
+    assert.ok(Math.abs(leaf.rotation.y - Math.PI / 6) < 1e-12);
+    assert.ok(leaf.geometry.attributes.color && leaf.geometry.attributes.sway && leaf.geometry.index);
+    assert.ok(many.isInstancedMesh && many.count === 2 && many.userData.finishOnly);
+    assert.ok(group.children.some((o) => o.userData.id === 'wall-1' && !o.userData.rich), 'other kinds are drawn as before');
+    assert.equal(draw.tick(group, 2.5, envFor({ wind: 0.4 }, 'best')), 1);
+    assert.deepEqual(ticks, [[2.5, 0.4, true]]);
+    // the same item again: not built again, the same geometry
+    const again = drawn(draw, buildScene(world()), finish).find((o) => o.userData.id === 'house-1');
+    assert.equal(builds, 1); assert.equal(again.geometry, leaf.geometry);
+    // selected: the same geometry in the selection colour
+    const marked = drawn(draw, buildScene(world(), { layer: 'build', id: 'house-1' }), finish).find((o) => o.userData.id === 'house-1');
+    assert.equal(marked.material.color.getHex(), CAST_COLOURS.selected); assert.equal(builds, 1);
+    // no longer drawn: let go
+    let gone = 0; leaf.geometry.addEventListener('dispose', () => gone++);
+    drawn(draw, scene, { level: 'plain' });
+    assert.equal(gone, 1);
+  } finally { off(); offSurface(); }
+  assert.equal(richFor('house'), null);
+  assert.ok(surfaceMaterial(THREE, { colour: '#ffffff', kind: 'test-leaf' }, { level: 'best' }).material.isMeshStandardMaterial, 'taken back');
+});
+
+test('a drawer for the height grid adds extras on top of the ground', () => {
+  const off = registerRich('heightgrid', { id: 'grass', build: () => ({ meshes: [tri()] }) });
+  try {
+    const draw = createWorldDraw(THREE), terrain = buildScene(world()).meshes.find((m) => m.type === 'terrain');
+    assert.equal(draw.terrainExtras(terrain, { finish: { level: 'plain' } }), null);
+    const extras = draw.terrainExtras(terrain, { finish: { level: 'good' } });
+    assert.equal(extras.children.length, 1);
+    assert.deepEqual(extras.children[0].userData, { layer: 'ground', id: 'terrain', ground: true, rich: true });
+  } finally { off(); }
+});
+
+test('seedOf is the same every time', () => {
+  assert.equal(seedOf('tree-1'), seedOf('tree-1')); assert.notEqual(seedOf('tree-1'), seedOf('tree-2')); assert.equal(seedOf(''), 2166136261);
+});

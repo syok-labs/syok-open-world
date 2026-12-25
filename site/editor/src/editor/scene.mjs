@@ -7,9 +7,11 @@
 // A mesh is { key, layer, id, kind, type, size, position, rotation, scale, colour, label, selected }:
 //   type is one of box|cylinder|cone|sphere|plane (or terrain, or trimesh for a loaded building or road, with a `trimesh` mesh), size is the full extent on each axis
 //   (cylinder/cone/sphere: diameter, height, diameter; plane: [w,0,d]); rotation is Euler degrees.
+// The meshes of a parametric kind and the height grid also carry `item` (the same object for all meshes of one item), for detailed drawing
+// (richdraw.mjs): { id, layer, kind, params (clamped; height grid: { size, cell, heights, materials }), material?, position, rotationY, scale }.
 import { isDigItem, validateDigItem, digSurface, ROCK_COLOUR } from '../dig.mjs';
 import { LAYERS } from '../world.mjs';
-import { buildKind } from '../kinds.mjs';
+import { buildKind, clampParams } from '../kinds.mjs';
 import { isAnimalKind } from '../kinds-animals.mjs';
 import { validateTerrain, terrainMesh, MATERIAL_COLOURS, MATERIALS, TERRAIN_KIND } from '../terrain.mjs';
 import { skyView } from '../sky.mjs';
@@ -76,6 +78,8 @@ export function buildScene(world, selected = null) {
           key: `${layerName}/${item.id}#0`, layer: layerName, id: item.id, kind: item.kind, type: 'terrain', size: [e, 0, e],
           position: [r6(base[0]), r6(base[1]), r6(base[2])], rotation: [0, 0, 0], scale: [1, 1, 1], colour: MATERIAL_COLOURS[0], label, selected: isSel,
           terrain: { size: item.size, cell: item.cell, heights: item.heights, materials: item.materials },
+          item: { id: item.id, layer: layerName, kind: item.kind, params: { size: item.size, cell: item.cell, heights: item.heights, materials: item.materials },
+            position: [r6(base[0]), r6(base[1]), r6(base[2])], rotationY: 0, scale: 1 },
         });
         continue;
       }
@@ -116,8 +120,10 @@ export function buildScene(world, selected = null) {
         });
         continue;
       }
-      let parts = null;
+      let parts = null, whole = null;
       try { parts = buildKind(item.kind, item.params); } catch { parts = null; }
+      if (parts) whole = { id: item.id, layer: layerName, kind: item.kind, params: clampParams(item.kind, item.params), ...(item.material ? { material: item.material } : {}),
+        position: [r6(base[0]), r6(base[1]), r6(base[2])], rotationY: r6(rotY), scale: k };
       if (!parts) {
         const f = fallbackShape(item);
         parts = [{ shape: f.type, size: f.size, offset: [0, f.type === 'plane' ? 0 : f.size[1] / 2, 0], colour: LABEL_COLOURS[label] }];
@@ -140,6 +146,7 @@ export function buildScene(world, selected = null) {
           label,
           selected: isSel,
           ...(mat ? { material: { name: mat.name, roughness: mat.roughness, metalness: mat.metalness } } : {}),
+          ...(whole ? { item: whole } : {}),
         });
       });
     }
