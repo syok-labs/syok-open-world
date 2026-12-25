@@ -6,7 +6,7 @@
 //   finalError(error), pollOptions, confirmLines(request, sent) }
 import { ENGINE_IDS, DEFAULT_ENGINE, engineInfo, PROMPT_LIMIT } from './film.mjs';
 import { sendProblems, buildSendRequest, sendEstimate, confirmSummary, buildStartCall, buildPollCall, parseStart, parsePoll, checkResultVideo, shotEngineFor, maxSecondsFor, minSecondsFor, resolutionsFor, SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, MAX_CLIP_BYTES, SEND_RULE } from './filmsend.mjs';
-import { DEPTH_ENGINES, depthClipProblem, lookProblem, depthPromptProblem, depthEstimate, depthStartCall, parseDepthStart, depthJobCall, parseDepthJob, offerProblem, DEPTH_PROMPT_MAX, DEPTH_DONE, DEPTH_POLL_FOR_MS, MAX_SEND_BYTES } from './filmsend-depth.mjs';
+import { DEPTH_ENGINES, depthClipProblem, lookProblem, depthPromptProblem, depthEstimate, depthStartCall, depthBody, depthEstimateCall, quoteText, parseDepthStart, depthJobCall, parseDepthJob, offerProblem, DEPTH_PROMPT_MAX, DEPTH_DONE, DEPTH_POLL_FOR_MS, MAX_SEND_BYTES } from './filmsend-depth.mjs';
 import { MODAL_ID, DEPTH_GUIDED_ID, DEPTH_GUIDED_LABEL, DEPTH_GUIDED_WHY, MODAL_MAX_SECONDS, MODAL_PROMPT_MAX, MODAL_RESOLUTIONS, MODAL_SIZES, GPU_RATE, modalProblems, modalEstimate, buildModalRequest, buildModalStart, parseModalStart, buildModalPoll, parseModalPoll, modalFinalError, durationFor } from './filmsend-modal.mjs';
 
 const verdict = (reasons) => ({ ok: reasons.length === 0, reasons });
@@ -85,18 +85,19 @@ function depth(e) {
       const { from, type, bytes, seconds, width, height } = ctx.clip;
       return { engine: e.id, shotId: shot.id, take: shot.takes.length, resolution, prompt, clip: { from, type, bytes, seconds, width, height }, look: ctx.look ? { from: ctx.look.from, type: ctx.look.type, bytes: ctx.look.bytes } : null };
     },
-    start: depthStartCall,                       // the request plus videoUrl (and imageUrl) once the files are lent
+    quote: (lent) => { const body = depthBody(lent); return { body, call: depthEstimateCall(body) }; },   // lent = the request plus videoUrl (and imageUrl)
+    start: depthStartCall,                       // { requestId, send: the estimate's body plus confirmToken }
     parseStart: (answer) => { const job = parseDepthStart(answer); return { taskId: job, job, done: null }; },
     pollCall: (task) => depthJobCall(task.job),
     parseStatus: parseDepthJob,
     finalError: () => false,
     pollOptions: { provider: e.provider, where: `your ${e.provider} account`, timeoutMs: DEPTH_POLL_FOR_MS, check: (u) => (u === DEPTH_DONE ? '' : 'no video') },
-    confirmLines: (request, sent) => [
+    confirmLines: (request, sent, quote) => [
       `Repaint one ${Math.round(request.clip.seconds * 10) / 10} s clip (${request.clip.from === 'shot' ? 'this shot, recorded just now' : 'the clip you chose from your Library'}) with ${e.label} on your own ${e.provider} key, through your own Syok router, at ${request.resolution}.`,
       `The clip${request.look ? ', your look picture' : ''} and the words below are sent: your router lends the file${request.look ? 's' : ''} to ${e.provider} for an hour.`,
       `Words sent: ${request.prompt}`,
-      `Cost: ${depthEstimate({ engine: e.id, resolution: request.resolution, clip: request.clip }).text}`,
-      'Nothing is spent until you tick the box and press Make it real again.',
+      quote ? `Cost: ${quoteText({ engine: e.id, resolution: request.resolution, quote, pageUsd: depthEstimate({ engine: e.id, resolution: request.resolution, clip: request.clip }).usd })}` : `Cost: ${depthEstimate({ engine: e.id, resolution: request.resolution, clip: request.clip }).text}`,
+      `${quote ? `The files are on your router now; nothing has gone to ${e.provider} yet. ` : ''}Nothing is spent until you tick the box and press Make it real again.`,
       `${SEND_RULE} Sends that started a job in this tab and did not fail: ${sent}. A failed send is not counted.`,
     ],
   });

@@ -1,6 +1,6 @@
 // The Film panel's box for the depth-guided engines (browser layer): which clip is repainted (this shot, or a video from the Library), an optional
 // look picture, the size, and what the person's router offers. It also carries these engines' three router calls through the page's bridge: asking
-// what is offered, lending the files for an hour, and fetching the finished video. It starts nothing: the Film panel does that after the tick.
+// what is offered, lending the files for an hour, and fetching the finished video. It decides nothing about sending: the Film panel asks the price and, only after the tick, sends the start call through send().
 import * as D from './src/filmsend-depth.mjs';
 import { libraryFile } from './film-library.js';
 
@@ -15,7 +15,7 @@ export function createDepthBox({ onChange }) {
     el('p', { className: 'note', textContent: `${D.DEPTH_NOTE} It keeps the shapes and the camera move of the clip and paints what your words describe.` }),
     el('div', { className: 'bar' }, field('Clip to repaint ', clipSel), field('Size ', sizeSel)),
     el('div', { className: 'bar' }, field('Look picture (optional, from your Library) ', lookSel)), lookNote, keyNote);
-  let videos = [], pictures = [], offered = null, asking = null, again = null, engineId = '';
+  let videos = [], pictures = [], offered = null, asking = null, again = null, engineId = '', outdated = false;
   const fill = (sel, first, list) => { const keep = sel.value; sel.replaceChildren(option('', first), ...list.map((c) => option(c.id, c.title))); if (list.some((c) => c.id === keep)) sel.value = keep; };
   fill(clipSel, 'This shot (recorded when you press Make it real)', []); fill(lookSel, 'None', []);
   for (const s of [clipSel, lookSel, sizeSel]) s.addEventListener('change', () => onChange());
@@ -24,12 +24,14 @@ export function createDepthBox({ onChange }) {
     const e = D.depthEngine(engineId); if (!e) return;
     if (sizeSel.dataset.engine !== e.id) { const keep = sizeSel.value; sizeSel.replaceChildren(...e.resolutions.map((r) => option(r, r))); sizeSel.dataset.engine = e.id; if (e.resolutions.includes(keep)) sizeSel.value = keep; }
     lookNote.textContent = lookSel.value ? e.picture : '';
-    const why = D.offerProblem(offered, e);
+    const why = outdated ? D.OUTDATED : D.offerProblem(offered, e);
     keyNote.textContent = why || `Your ${e.provider} key is saved in your Syok account.`;
   }
   return {
     node,
     show(id) { engineId = id; draw(); },
+    // The router answered 404 to the price question: it is older than this page. Cleared when it gives a price.
+    setOutdated(on) { outdated = on; draw(); },
     setLibrary(choices) { videos = choices.videos; pictures = choices.pictures; fill(clipSel, 'This shot (recorded when you press Make it real)', videos); fill(lookSel, 'None', pictures); draw(); },
     // null = this shot; else the chosen Library video as the engines read it
     libraryClip() { const c = videos.find((v) => v.id === clipSel.value); return c ? { ...asInfo(c), clipId: c.clip.id, tags: c.tags, title: c.title } : null; },
@@ -51,6 +53,8 @@ export function createDepthBox({ onChange }) {
         });
       return asking;
     },
+    // One price or start call, made by the Film panel.
+    send: (bridge, call) => bridge.api(call.path, call.init),
     // Lends the clip (and the look picture) to the person's router for an hour -> { videoUrl, imageUrl? }
     async lend(bridge, request, shotBlob) {
       const host = async (blob) => { if (!blob) throw new Error('This file is no longer in this browser.'); const c = D.hostCall(blob); return D.parseHost(await bridge.api(c.path, c.init)); };
