@@ -16,12 +16,15 @@ const world = (app) => app.nlStore().getWorld();
 function room(guestCount = 1) {
   const owner = createEditorApp({});
   const toOwner = [], toGuest = new Map(), notes = [], guests = [];
-  const olink = createOwnerLink({ base: () => owner.liveBase(), send: (m, to) => { for (const g of guests) if (!to || to === g.id) toGuest.get(g.id).push(JSON.parse(JSON.stringify(m))); } });
+  let time = 0;                     // the owner page's clock, moved by hand: an ask for the world that is waiting is answered once nothing else is queued
+  const timers = [];
+  const olink = createOwnerLink({ base: () => owner.liveBase(), send: (m, to) => { for (const g of guests) if (!to || to === g.id) toGuest.get(g.id).push(JSON.parse(JSON.stringify(m))); },
+    now: () => time, later: (fn, ms) => timers.push({ fn, at: time + ms }) });
   owner.setLiveLink(olink);
   const flush = () => {
     for (let n = 0; n < 1000; n++) {
       const g = guests.find((x) => toGuest.get(x.id).length);
-      if (toOwner.length) { const [id, m] = toOwner.shift(); olink.receive(id, m); } else if (g) g.link.receive(toGuest.get(g.id).shift()); else return;
+      if (toOwner.length) { const [id, m] = toOwner.shift(); olink.receive(id, m); } else if (g) g.link.receive(toGuest.get(g.id).shift()); else if (timers.length) { const t = timers.shift(); time = t.at; t.fn(); } else return;
     }
     throw new Error('messages never settle');
   };

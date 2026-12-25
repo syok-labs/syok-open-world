@@ -1,5 +1,6 @@
 // The phone's page: after one tap, send which way the phone points (and how far a finger has slid) to the editor, at most 30 times a second.
 // It needs the same Syok account as the editor. The connection is opened only by window.SyokOpenWorldBridge.
+import { checkRoom, checkToPhone } from './src/livemsg.mjs';
 const $ = (id) => document.getElementById(id);
 const bridge = window.SyokOpenWorldBridge;
 const code = /^#c=([A-Z0-9]{6,16})$/.exec(location.hash)?.[1] ?? null;
@@ -37,10 +38,11 @@ async function start() {
     const t = await bridge.api('/v1/owlive/ticket', { method: 'POST', body: JSON.stringify({ code, role: 'phone' }) });
     room = bridge.openLive({ code, ticket: t.ticket, onClose: () => lost('The connection was lost. Tap Start to try again.'),
       onMessage: (v) => {
+        if (checkRoom(v)) return;
         if (v.t === 'hello') { running = true; sent = ''; show(); say(v.owner ? 'Connected. Turn your phone to turn the camera.' : 'Connected. Waiting for the editor...'); }
         else if (v.t === 'owner') { sent = ''; say(v.online ? 'The editor is back.' : 'The editor is away.'); }
         else if (v.t === 'closed') lost(v.reason === 'sign_in' ? 'Sign in with the same account as on your computer.' : 'The link has ended. Make a new one on your computer.');
-        else if (v.t === 'msg' && v.m?.k === 'status') { recording = v.m.recording === true; show(); say(String(v.m.text).slice(0, 300)); }
+        else if (v.t === 'msg' && !checkToPhone(v.m)) { recording = v.m.recording; show(); say(v.m.text.slice(0, 300)); }
       } });
     if (!room) { say('Your own Worker is not set up yet. Open the editor on your computer and sign in once.'); return; }
     window.addEventListener('deviceorientation', onTurn);

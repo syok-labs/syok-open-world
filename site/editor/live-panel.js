@@ -3,6 +3,7 @@
 // by window.SyokOpenWorldBridge, and only after a button is pressed here.
 import * as THREE from 'three';
 import { createOwnerLink, createGuestLink, VIEW_ONLY } from './src/livelink.mjs';
+import { checkRoom } from './src/livemsg.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const CODE_RE = /^#live=([A-Z0-9]{6,16})&at=([a-z0-9-]+\.[a-z0-9-]+)$/;
@@ -103,11 +104,13 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
     } catch (e) { finish(e.message); }
     start.disabled = false;
   });
+  const why = (reason) => (Object.hasOwn(CLOSED, reason) ? CLOSED[reason] : 'The live room closed.');
   function ownerMessage(v) {
-    if (v.t === 'join' && String(v.id).startsWith('g')) link.join(v.id, v.name);
+    if (checkRoom(v)) return;
+    if (v.t === 'join' && v.id.startsWith('g')) link.join(v.id, v.name);
     else if (v.t === 'leave') link.leave(v.id);
     else if (v.t === 'msg') link.receive(v.from, v.m);
-    else if (v.t === 'closed') finish(CLOSED[v.reason] ?? 'The live room closed.');
+    else if (v.t === 'closed') finish(why(v.reason));
     else if (v.t === 'err') tell(false, 'One change was too big to send to your friends.');
   }
   copy.addEventListener('click', async () => {
@@ -125,18 +128,20 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
   };
   function join(code, at, name) {
     const glink = createGuestLink({ base: () => app.liveBase(), send: (m) => room?.send({ m }), changed, note: (t) => tell(t !== VIEW_ONLY, t),
-      leave: () => { finish(''); tell(true, "You opened another world, so you left the friend's world."); } });
+      leave: () => { finish(''); tell(true, "You opened another world, so you left the friend's world."); },
+      bail: (reason) => finish(reason, { copyOf: inside }) });
     let inside = false;
     room = bridge()?.openLive?.({ worker: at, code, name, key: tabKey(), onClose: () => finish('The connection to the world was lost. You keep a copy.', { copyOf: inside }),
       onMessage: (v) => {
+        const bad = checkRoom(v);
+        if (bad) { if (bad !== 'unknown') finish(`The owner's page sent something this page will not accept (${bad}), so you left.`, { copyOf: inside }); return; }
         if (v.t === 'hello') { if (v.owner) glink.hello(); else tell(true, 'Waiting for the owner to come back...'); }
         else if (v.t === 'owner') { if (v.online) glink.hello(); else tell(false, 'The owner is away. Changes wait until they are back.'); }
-        else if (v.t === 'closed') finish(CLOSED[v.reason] ?? 'The live room closed.', { copyOf: inside });
+        else if (v.t === 'closed') finish(why(v.reason), { copyOf: inside });
         else if (v.t === 'msg') {
           if (!inside) {
-            if (v.m?.k !== 'welcome') return;
+            if (v.m?.k !== 'welcome' || !glink.receive(v.m)) return;   // taken in: the guest's copy is now the owner's world
             inside = true;
-            glink.receive(v.m);                       // the guest's copy becomes the owner's world
             app.openWorld(app.liveBase().getWorld()); // and the view points at it
             mode = 'guest'; link = glink; lock(true); app.setLiveLink(glink); changed();
             tell(true, "You are in. Your changes show for everyone.");
@@ -166,6 +171,7 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
   // ---- selections and pointers ----
   const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
   let at = null, last = 0, sentKey = '';
+  const shownTags = new Map();   // key -> node; a Map, so a friend's words are never part of a selector or an object key
   function share() {
     if (mode !== 'owner' && mode !== 'guest') return;
     const sel = app.selection.get(), key = JSON.stringify([sel, at]);
@@ -200,10 +206,10 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
       if (it?.position) want.push([`${p.id}-sel`, `${p.name}: ${p.sel.id}`, 'live-tag selected', [it.position[0], it.position[1] + (it.size?.[1] ?? 2), it.position[2]]]);
       if (p.at) want.push([`${p.id}-at`, p.name, 'live-tag', p.at]);
     }
-    for (const n of [...tags.children]) if (!want.some((w) => w[0] === n.dataset.tag)) n.remove();
+    for (const [key, n] of shownTags) if (!n.isConnected || !want.some((w) => w[0] === key)) { n.remove(); shownTags.delete(key); }
     for (const [key, text, cls, pos] of want) {
-      let n = tags.querySelector(`[data-tag="${key}"]`);
-      if (!n) { n = el('span', {}); n.dataset.tag = key; tags.append(n); }
+      let n = shownTags.get(key);
+      if (!n) { n = el('span', {}); n.dataset.tag = key; shownTags.set(key, n); tags.append(n); }
       if (n.textContent !== text) n.textContent = text;
       n.className = cls;
       place(n, pos);

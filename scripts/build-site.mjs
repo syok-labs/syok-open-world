@@ -32,6 +32,7 @@ export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'editor/app.mjs', 'editor/store
 
   // seam P9b begin
   'livelink.mjs',
+  'livemsg.mjs',
   'phonepose.mjs',
   'qr.mjs',
   // seam P9b end

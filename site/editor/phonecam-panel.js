@@ -3,6 +3,7 @@
 import { rigPose, keyPose, RIG_DEFAULTS, MAX_SMOOTHING_SECONDS } from './src/camrig.mjs';
 import { cleanPose, phoneCamera, steady, takeKeyframes, takeOps, MAX_TAKE_SECONDS, POSE_HZ } from './src/phonepose.mjs';
 import { qrMatrix } from './src/qr.mjs';
+import { checkRoom, checkFromPhone } from './src/livemsg.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const CLOSED = { idle: 'The phone link closed because nothing happened for a while.', expired: 'The phone link reached its time limit.', too_fast: 'The phone link was closed: too many messages.', replaced: 'The phone link was opened in another tab.' };
@@ -133,10 +134,11 @@ export function mountPhonecamPanel({ app, scene, camera: view, controls, say, in
     if (message) tell(false, message);
   }
   function onMessage(v) {
+    if (checkRoom(v)) return;
     if (v.t === 'join' && v.id === 'p') { connected = true; latest = null; tell(true, 'Phone connected. Tap "Start" on it.'); refresh(); phone('Connected to the editor.'); }
     else if (v.t === 'leave' && v.id === 'p') { endTake(); connected = false; latest = null; release(); tell(false, 'The phone disconnected.'); refresh(); }
-    else if (v.t === 'closed') end(CLOSED[v.reason] ?? 'The phone link closed.');
-    else if (v.t === 'msg' && v.from === 'p' && v.m) {
+    else if (v.t === 'closed') end(Object.hasOwn(CLOSED, v.reason) ? CLOSED[v.reason] : 'The phone link closed.');
+    else if (v.t === 'msg' && v.from === 'p' && !checkFromPhone(v.m)) {
       if (v.m.k === 'pose') {
         const pose = cleanPose(v.m);
         if (!pose) return;

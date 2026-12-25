@@ -3,7 +3,8 @@
 // sends it on. Undo is per person: it takes back only what that person changed, and never something another person has since changed or built on.
 // The caller supplies send(); messages are plain objects. See site/editor/live-panel.js for the room and the screen.
 import { applyOperations, checkOperation } from './ops.mjs';
-import { validateWorld } from './world.mjs';
+import { validateWorld, LAYERS } from './world.mjs';
+import { checkToOwner, checkToGuest, hasForbidden } from './livemsg.mjs';
 import { worldToFragment, fragmentToWorld, NOTICE_KEY } from './share.mjs';
 
 export const HISTORY = 50;                 // undo steps kept per person
@@ -12,6 +13,8 @@ export const MAX_SEND_CHARS = 120000;      // a bigger change goes as a whole-wo
 export const OWNER = 'o';
 export const OWNER_ONLY = 'Only the owner can change that.';
 export const VIEW_ONLY = 'You can only look. Ask the owner to let you build.';
+export const REPACK_MS = 2000;             // the owner packs the whole world for one guest at most this often
+export const MAX_BAD = 3;                  // failed updates in a row before a guest gives up and leaves
 
 // The plain words for a refused operation: an operation that only the owner's own buttons may use says so.
 function guestError(o) {
@@ -75,7 +78,15 @@ function stillNeeded(w, id) {
   return Object.values(w.layers).some((layer) => layer.items.some((x) => x.id.includes(`~${id}~`) || refersTo(x, id, ''))
     || Object.entries(layer).some(([k, v]) => k !== 'items' && refersTo(v, id, k)));
 }
+// A change may only name one of the world's own layers, and never a word that reaches an object's prototype.
+const safeChange = (c) => !!c && !hasForbidden(c) && (c.at === 'world' ? typeof c.field === 'string' && c.field !== 'layers'
+  : LAYERS.includes(c.layer) && (c.at === 'item' ? typeof c.id === 'string' : c.at === 'layer' && typeof c.field === 'string' && c.field !== 'items'));
+// The fields a friend's copy accepts from the owner. Anything else makes it ask for the whole world instead.
+const WORLD_FIELDS = new Set(['format', 'version', 'name', 'sky', 'bible']);
+const LAYER_FIELDS = new Set(['label', 'duration', 'fps', 'cuts', 'credit']);
+const knownChange = (c) => safeChange(c) && (c.at === 'item' ? [c.was, c.now].every((x) => x === undefined || x?.id === c.id) : (c.at === 'world' ? WORLD_FIELDS : LAYER_FIELDS).has(c.field));
 export function applyChanges(world, changes) {
+  if (!changes.every(safeChange)) throw new Error('bad change');
   const w = structuredClone(world);
   for (const c of changes) put(w, c);
   return w;
@@ -100,13 +111,13 @@ export function hookStore(base, getLink) {
     endGroup: () => { const l = getLink(); if (l) l.group(false); else base.endGroup(); } };
 }
 
-const cleanSel = (s) => (s && typeof s.layer === 'string' && typeof s.id === 'string' && s.id.length <= 200 && s.layer.length <= 20 ? { layer: s.layer, id: s.id } : null);
+const cleanSel = (s) => (s && LAYERS.includes(s.layer) && typeof s.id === 'string' && s.id.length <= 200 ? { layer: s.layer, id: s.id } : null);
 const cleanAt = (p) => (Array.isArray(p) && p.length === 3 && p.every((v) => Number.isFinite(v) && Math.abs(v) <= 1e5) ? p.map((v) => Math.round(v * 100) / 100) : null);
 
 // ---- the owner's side ----
 // base(): the plain store of the world now open. send(message, to): to one guest id, or to every guest when `to` is left out.
 // changed(): something the screen shows has changed.
-export function createOwnerLink({ base, send, changed = () => {}, note = () => {} }) {
+export function createOwnerLink({ base, send, changed = () => {}, note = () => {}, now = () => Date.now(), later = (fn, ms) => setTimeout(fn, ms) }) {
   const people = new Map();   // id -> { id, name, canEdit, sel, at, ready }
   const hist = new Map();     // id -> { undo: [], redo: [], group: false, pushed: false }
   let seq = 0, closed = false;
@@ -156,6 +167,24 @@ export function createOwnerLink({ base, send, changed = () => {}, note = () => {
   const list = () => [{ id: OWNER, name: 'Owner', canEdit: true }, ...joined().map(({ id, name, canEdit }) => ({ id, name, canEdit }))];
   const tellPeople = () => { out({ k: 'people', list: list() }); changed(); };
 
+  // The whole world for one guest (on arrival, or when their copy is out of step). Packing it is the costly part, so a guest who keeps
+  // asking gets one answer per REPACK_MS: the extra asks wait and are answered together.
+  function welcome(p) {
+    p.packed = now(); p.waiting = false;
+    const world = base().getWorld(), text = snapshot(world);
+    p.ready = true;
+    if (!text) { out({ k: 'toobig' }, p.id); return; }
+    out({ k: 'welcome', you: { id: p.id, name: p.name, canEdit: p.canEdit }, seq, world: text, h: fingerprint(world) }, p.id);
+    stateTo(p.id); tellPeople();
+  }
+  function askWorld(p) {
+    if (p.waiting) return;
+    const wait = p.packed === null ? 0 : p.packed + REPACK_MS - now();
+    if (wait <= 0) { welcome(p); return; }
+    p.waiting = true;
+    later(() => { if (!closed && people.get(p.id) === p) welcome(p); }, wait);
+  }
+
   return {
     role: 'owner',
     apply: (ops, opts) => applyAs(OWNER, ops, opts),
@@ -174,24 +203,21 @@ export function createOwnerLink({ base, send, changed = () => {}, note = () => {
     group(on) { const h = of(OWNER); h.group = on; h.pushed = false; },
     replaced() { hist.clear(); seq++; if (joined().length) sendWorld(OWNER); },     // a new world was opened
     // ---- the room ----
-    join(id, name) { people.set(id, { id, name: String(name ?? '').slice(0, 24) || 'Friend', canEdit: true, sel: null, at: null, ready: false }); changed(); },
+    join(id, name) { people.set(id, { id, name: String(name ?? '').slice(0, 24) || 'Friend', canEdit: true, sel: null, at: null, ready: false, packed: null, waiting: false }); changed(); },
     leave(id) { people.delete(id); hist.delete(id); tellPeople(); },
     receive(id, m) {
       const p = people.get(id);
-      if (!p || !m || typeof m !== 'object') return;
-      if (m.k === 'hello' || m.k === 'resync') {
-        const world = base().getWorld(), text = snapshot(world);
-        p.ready = true;
-        if (!text) { out({ k: 'toobig' }, id); return; }
-        out({ k: 'welcome', you: { id, name: p.name, canEdit: p.canEdit }, seq, world: text, h: fingerprint(world) }, id);
-        stateTo(id); tellPeople();
+      if (!p) return;
+      const refuse = (error) => out({ k: 'refused', rid: Number.isSafeInteger(m?.rid) && m.rid > 0 ? m.rid : 0, error: String(error).slice(0, 300) }, id);
+      const bad = checkToOwner(m);
+      if (bad) {
+        if (bad !== 'unknown' && p.ready && m && m.k === 'propose') refuse(Array.isArray(m.ops) || hasForbidden(m) ? 'That change was not understood, so it was not made.' : `A change holds 1 to ${MAX_GUEST_OPS} operations.`);
         return;
       }
+      if (m.k === 'hello' || m.k === 'resync') { askWorld(p); return; }
       if (!p.ready) return;
       if (m.k === 'sel') { p.sel = cleanSel(m.sel); p.at = cleanAt(m.at); for (const q of joined()) if (q.id !== id) out({ k: 'sel', id, name: p.name, sel: p.sel, at: p.at }, q.id); changed(); return; }
       if (m.k === 'group') { const h = of(id); h.group = m.on === true; h.pushed = false; return; }
-      const refuse = (error) => out({ k: 'refused', rid: Number(m.rid) || 0, error: String(error).slice(0, 300) }, id);
-      if (m.k !== 'propose' && m.k !== 'undo' && m.k !== 'redo') return;
       if (!p.canEdit) { refuse(VIEW_ONLY); return; }
       if (m.k !== 'propose') { const r = m.k === 'undo' ? step(id, 'undo', 'redo') : step(id, 'redo', 'undo'); if (!r.ok) refuse(r.error); else changed(); return; }
       if (!Array.isArray(m.ops) || !m.ops.length || m.ops.length > MAX_GUEST_OPS) { refuse(`A change holds 1 to ${MAX_GUEST_OPS} operations.`); return; }
@@ -203,19 +229,26 @@ export function createOwnerLink({ base, send, changed = () => {}, note = () => {
     },
     setEdit(id, canEdit) { const p = people.get(id); if (!p) return; p.canEdit = canEdit === true; out({ k: 'perm', canEdit: p.canEdit }, id); tellPeople(); },
     select(sel, at) { out({ k: 'sel', id: OWNER, name: 'Owner', sel: cleanSel(sel), at: cleanAt(at) }); },
-    people: () => joined().map((p) => ({ ...p })),
+    people: () => joined().map(({ packed, waiting, ...p }) => ({ ...p })),
     end() { closed = true; people.clear(); changed(); },
   };
 }
 
 // ---- a guest's side ----
 // base(): the plain store holding the guest's copy. send(message): to the owner. A guest never changes the copy itself: it asks, and applies what comes back.
-export function createGuestLink({ base, send, changed = () => {}, note = () => {}, leave = () => {} }) {
-  let seq = 0, rid = 0, canEdit = true, canUndo = false, canRedo = false, waiting = false;
+// bail(why): the owner's side sent something this page will not accept, so the guest should leave.
+export function createGuestLink({ base, send, changed = () => {}, note = () => {}, leave = () => {}, bail = note }) {
+  let seq = 0, rid = 0, canEdit = true, canUndo = false, canRedo = false, waiting = false, failed = 0, dead = false;
+  const giveUp = (why) => { dead = true; bail(`The owner's page sent something this page will not accept (${why}), so you left.`); };
   const others = new Map();
   let list = [], me = null;
   const resync = () => { if (waiting) return; waiting = true; send({ k: 'resync' }); };
-  const take = (text) => { const w = bare(fragmentToWorld(text, { remix: false })); base().replace(w); };
+  const take = (text) => {
+    const w = bare(fragmentToWorld(text, { remix: false }));   // throws on a world that is not valid
+    if (hasForbidden(w)) { giveUp('a world holding a forbidden word'); return false; }
+    base().replace(w);
+    return true;
+  };
   const may = () => { if (!canEdit) throw new Error(VIEW_ONLY); };
   return {
     role: 'guest',
@@ -235,27 +268,37 @@ export function createGuestLink({ base, send, changed = () => {}, note = () => {
     group(on) { send({ k: 'group', on }); },
     replaced() { leave(); },                              // the guest opened something else
     hello() { send({ k: 'hello' }); },
+    // -> true when the message was taken in.
     receive(m) {
-      if (!m || typeof m !== 'object') return;
+      if (dead) return false;
+      const bad = checkToGuest(m);
+      if (bad === 'unknown') return false;
+      if (bad) { giveUp(bad); return false; }
       try {
-        if (m.k === 'welcome') { seq = m.seq; canEdit = m.you.canEdit; me = m.you; waiting = false; take(m.world); }
-        else if (m.k === 'world') { seq = m.seq; waiting = false; take(m.world); }
+        if (m.k === 'welcome') { waiting = false; if (!take(m.world)) return false; seq = m.seq; canEdit = m.you.canEdit; me = m.you; failed = 0; }
+        else if (m.k === 'world') { waiting = false; if (!take(m.world)) return false; seq = m.seq; failed = 0; }
         else if (m.k === 'op' || m.k === 'patch') {
-          if (waiting) return;
-          if (m.seq !== seq + 1) { resync(); return; }
+          if (waiting) return false;
+          if (m.seq !== seq + 1) { resync(); return false; }
+          if (m.k === 'patch' && !m.patch.every(knownChange)) throw new Error('a change to something this page does not know');
           const next = m.k === 'op' ? applyOperations(base().getWorld(), m.ops, { internal: true }) : applyChanges(base().getWorld(), m.patch);
-          seq = m.seq;
+          if (validateWorld(next).length) throw new Error('the result is not a valid world');
+          seq = m.seq; failed = 0;
           base().replace(next);
           if (fingerprint(next) !== m.h) resync();
-        } else if (m.k === 'state') { canUndo = m.canUndo === true; canRedo = m.canRedo === true; }
-        else if (m.k === 'perm') { canEdit = m.canEdit === true; note(canEdit ? 'You can build now.' : VIEW_ONLY); }
-        else if (m.k === 'people') { list = Array.isArray(m.list) ? m.list : []; for (const id of others.keys()) if (!list.some((p) => p.id === id)) others.delete(id); }
-        else if (m.k === 'sel') others.set(m.id, { id: m.id, name: String(m.name).slice(0, 24), sel: cleanSel(m.sel), at: cleanAt(m.at) });
-        else if (m.k === 'refused') note(String(m.error));
+        } else if (m.k === 'state') { canUndo = m.canUndo; canRedo = m.canRedo; }
+        else if (m.k === 'perm') { canEdit = m.canEdit; note(canEdit ? 'You can build now.' : VIEW_ONLY); }
+        else if (m.k === 'people') { list = m.list; for (const id of others.keys()) if (!list.some((p) => p.id === id)) others.delete(id); }
+        else if (m.k === 'sel') others.set(m.id, { id: m.id, name: m.name.slice(0, 24), sel: cleanSel(m.sel), at: cleanAt(m.at) });
+        else if (m.k === 'refused') note(m.error);
         else if (m.k === 'toobig') note('This world is too big to send, so your copy may be behind. Ask the owner to make it smaller.');
-        else return;
-      } catch { resync(); return; }
+      } catch (e) {
+        if (++failed > MAX_BAD) giveUp(e.message.slice(0, 120));
+        else { waiting = false; resync(); }
+        return false;
+      }
       changed();
+      return true;
     },
     select(sel, at) { send({ k: 'sel', sel: cleanSel(sel), at: cleanAt(at) }); },
     people: () => others,
