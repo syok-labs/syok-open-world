@@ -5,7 +5,8 @@
 //   warn  = it may not give you what you want (the subject is tiny, or action happens off camera): your call.
 // Cameras are only checked while they are the camera on screen (the cut list). Buildings are map "extrusion" items
 // (any layer) and building-like parametric kinds (house, shop, warehouse, tower, lighthouse), taken as the box around their parts.
-import { createShoot, sampleCamera } from './shoot.mjs';
+import { createShoot } from './shoot.mjs';
+import { rigPose } from './camrig.mjs';
 import { buildKind } from './kinds.mjs';
 import { EXTRUSION_KIND, checkExtrusion } from './mapitems.mjs';
 import { buildCastPlan, poseAt } from './editor/shoot-panel.mjs';
@@ -84,8 +85,8 @@ function samples(shoot) {
   for (const cut of shoot.cuts) {
     const cam = shoot.cameras.find((c) => c.id === cut.camera);
     const step = Math.max(1 / shoot.fps, (cut.end - cut.start) / MAX_SAMPLES_PER_CUT);
-    for (let t = cut.start; t < cut.end - 1e-9; t += step) out.push({ t, cut, cam, ...sampleCamera(cam, t), sensorHeight: cam.sensorWidth / cam.aspect });
-    out.push({ t: cut.end, last: true, cut, cam, ...sampleCamera(cam, cut.end), sensorHeight: cam.sensorWidth / cam.aspect });
+    for (let t = cut.start; t < cut.end - 1e-9; t += step) out.push({ t, cut, cam, ...rigPose(cam, shoot.world, t), sensorHeight: cam.sensorWidth / cam.aspect });
+    out.push({ t: cut.end, last: true, cut, cam, ...rigPose(cam, shoot.world, cut.end), sensorHeight: cam.sensorWidth / cam.aspect });
   }
   return out;
 }
@@ -127,7 +128,7 @@ export function checkShots(world) {
   let shoot;
   try {
     const cameras = cams.map(({ kind, label, position, hfov, vfov, sensorHeight, ...cam }) => cam);
-    shoot = createShoot({ duration: layer.duration ?? 10, fps: layer.fps ?? 24, cameras, cuts: layer.cuts });
+    shoot = createShoot({ duration: layer.duration ?? 10, fps: layer.fps ?? 24, cameras, cuts: layer.cuts, world });
   } catch (e) { return [{ code: 'bad_shoot', level: 'block', message: `The shoot is not set up correctly: ${e.message}`, ids: [] }]; }
   const results = [], S = samples(shoot), buildings = buildingsOf(world), plan = buildCastPlan(world);
 
