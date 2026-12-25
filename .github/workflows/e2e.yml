@@ -213,6 +213,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node crowdwalk.mjs
+      - name: Run Dig e2e (rock carved by hand and by words, a cave seen from inside)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node dig.mjs
       - name: Run Play e2e (walk the scene at eye height, walls stop the walker, Escape and on-screen arrows, world unchanged, library blocked, zero outside requests; software GL)
         working-directory: test/e2e
         env:

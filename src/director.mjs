@@ -13,6 +13,7 @@
 //   { do:'rig', camera, mode?, follow? }      { do:'act', who, text, start?, end? }
 //   { do:'sway', set:'off'|'on'|'softer'|'stiffer', who?, part?, by? }   how loose parts sway (./swaywords.mjs; never asked of the model)
 //   { do:'effect', effect, place?, prep?, size?, start?, length? }   fire, smoke, an explosion ... (./effects.mjs; never asked of the model)
+//   { do:'dig', verb, shape, into?, place?, prep?, factor? }   caves, tunnels and rock arches (./dig.mjs; never asked of the model)
 import { weatherIntent, weatherWords } from './weather.mjs';
 import { applyOperations } from './ops.mjs';
 import { castList, cameraList, addCastOps, addCameraOps, addWaypointOps, clearRouteOps, setSpeedOps, routeOf, buildCastPlan, poseAt, previewDuration } from './editor/shoot-panel.mjs';
@@ -26,6 +27,7 @@ import { rigPose } from './camrig.mjs';
 import { parseFall, compileFall } from './falling.mjs';
 import { parseSway, compileSway } from './swaywords.mjs';
 import { effectIntent, effectDef, addEffectOp } from './effects.mjs';
+import { digIntent, compileDig, isDigItem, shapesIn } from './dig.mjs';
 import { sampleHeight, TERRAIN_ID, TERRAIN_KIND, validateTerrain } from './terrain.mjs';
 
 export const DIRECTOR_PROMPT_MAX = 2000;
@@ -80,6 +82,7 @@ export function findPeople(world, ref) {
 
 // ---- places: things on the ground that have a position, with the words that can name them ----
 function footprint(item) {
+  if (isDigItem(item) && Array.isArray(item.size)) return { x0: -item.size[0] / 2, x1: item.size[0] / 2, z0: -item.size[2] / 2, z1: item.size[2] / 2, h: item.size[1] };
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, h = 0;
   if (Array.isArray(item.ring)) for (const [x, z] of item.ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); h = item.y1 ?? 3; }
   else {
@@ -104,11 +107,11 @@ export function places(world) {
     const model = it.model?.name ? String(it.model.name).replace(/\.[a-z0-9]+$/i, '') : null;
     const full = norm(it.id), stem = full.replace(/(?: \d+)+$/, '');
     const name = it.name || model || null;
-    const kind = it.kind === 'extrusion' ? 'building' : it.kind === 'ribbon' ? 'road' : it.kind === 'model' ? null : norm(it.kind);
+    const kind = it.kind === 'extrusion' ? 'building' : it.kind === 'ribbon' ? 'road' : isDigItem(it) ? 'rock block' : it.kind === 'model' ? null : norm(it.kind);
     out.push({
       id: it.id, layer, item: it, at: [it.position[0], it.position[2]], rot: Number(it.rotationY) || 0, box: footprint(it),
-      label: name || (stem && stem !== kind && !/^(?:g|b|c|m|item|obj|e)$/.test(stem) && /[a-z]{3}/.test(stem) ? stem : kind || stem),
-      exact: [name, it.id, full].filter(Boolean).map(bare), loose: [...new Set([stem, kind, ...Object.entries(ALIASES).filter(([, v]) => v === it.kind).map(([k]) => k)].filter(Boolean))],
+      label: name || (stem && !isDigItem(it) && stem !== kind && !/^(?:g|b|c|m|item|obj|e)$/.test(stem) && /[a-z]{3}/.test(stem) ? stem : kind || stem),
+      exact: [name, it.id, full].filter(Boolean).map(bare), loose: [...new Set([stem, kind, ...(isDigItem(it) && Array.isArray(it.strokes) ? shapesIn(it) : []), ...Object.entries(ALIASES).filter(([, v]) => v === it.kind).map(([k]) => k)].filter(Boolean))],
     });
   }
   return out;
@@ -293,6 +296,8 @@ export function parseIntents(sentence, world) {
   if (sw) return [sw];
   const fall = parseFall(sentence, world, FIND);   // falling and colliding: read as a whole, before clauses are split
   if (fall) return [fall];
+  const dug = digIntent(sentence, world);   // rock blocks: caves, tunnels, arches and overhangs
+  if (dug) return [{ do: 'dig', ...dug }];
   const fx = effectIntent(sentence);
   if (fx) return [{ do: 'effect', ...fx }];
   const out = [];
@@ -794,6 +799,14 @@ export function compileIntents(world, intents, context = {}) {
       notes.push(`Added ${def.phrase} ${where}${it.start ? `, starting after ${it.start} seconds` : ''}.`);
     };
 
+    const dig = (it) => {
+      const r = compileDig(w, it, { centre: context.centre ? [context.centre.x, context.centre.z] : [0, 0], viewFrom: context.viewFrom ? [context.viewFrom.x ?? context.viewFrom[0], context.viewFrom.z ?? context.viewFrom[2]] : null,
+        find: (ref) => findPlaces(w, ref).hits.filter((p) => !isDigItem(p.item)) });
+      if (r.error) throw new Refuse(r.error);
+      later(r.ops, 'Rock blocks');
+      notes.push(r.message);
+    };
+
     intents.forEach((it, i) => {
       if (!it || typeof it !== 'object') throw new Refuse('The director could not read that request.');
       if (it.do === 'move') move(it, i);
@@ -813,6 +826,7 @@ export function compileIntents(world, intents, context = {}) {
         notes.push(r.message);
       }
       else if (it.do === 'effect') effect(it);
+      else if (it.do === 'dig') dig(it);
       else if (it.do === 'weather') {
         const { do: _, ...sky } = it;
         run([{ op: 'set_sky', ...sky }]);

@@ -7,6 +7,7 @@
 // A mesh is { key, layer, id, kind, type, size, position, rotation, scale, colour, label, selected }:
 //   type is one of box|cylinder|cone|sphere|plane (or terrain, or trimesh for a loaded building or road, with a `trimesh` mesh), size is the full extent on each axis
 //   (cylinder/cone/sphere: diameter, height, diameter; plane: [w,0,d]); rotation is Euler degrees.
+import { isDigItem, validateDigItem, digSurface, ROCK_COLOUR } from '../dig.mjs';
 import { LAYERS } from '../world.mjs';
 import { buildKind } from '../kinds.mjs';
 import { isAnimalKind } from '../kinds-animals.mjs';
@@ -93,6 +94,17 @@ export function buildScene(world, selected = null) {
         list.forEach((m, n) => meshes.push({ key: `${layerName}/${item.id}#${n}`, layer: layerName, id: item.id, kind: item.kind, ...m, colour: isSel ? SELECTED_COLOUR : m.colour, label, selected: isSel }));
         continue;
       }
+      if (isDigItem(item) && !validateDigItem(item)) {
+        // A rock block (src/dig.mjs): its surface as one triangle mesh, turned as the block is turned.
+        const mesh = digSurface(item);
+        if (mesh.indices.length) meshes.push({
+          key: `${layerName}/${item.id}#0`, layer: layerName, id: item.id, kind: item.kind, type: 'trimesh', size: [...item.size],
+          position: [r6(base[0]), r6(base[1]), r6(base[2])], rotation: [0, r6(item.rotationY ?? 0), 0], scale: [1, 1, 1],
+          colour: isSel ? SELECTED_COLOUR : ROCK_COLOUR, label, selected: isSel, flat: true,
+          trimesh: { positions: mesh.positions, normals: mesh.normals, indices: mesh.indices },
+        });
+        continue;
+      }
       if (isMapItem(item) && !checkMapItem(item)) {
         // A loaded building or road: one triangle mesh, drawn by the page and written to the GLB as a trimesh.
         const mesh = cachedMesh(item);
@@ -150,7 +162,7 @@ export function sceneToGlbParts(scene, headPieces = null) {
       const t = m.terrain, mesh = terrainMesh({ kind: TERRAIN_KIND, ...t });
       return mesh.groups.map((g) => ({ id: `${m.key}/${MATERIALS[g.material]}`, kind: 'trimesh', position: [...m.position], positions: mesh.positions, normals: mesh.normals, indices: g.indices, color: MATERIAL_COLOURS[g.material], roughness: 0.95 }));
     }
-    if (m.type === 'trimesh') return [{ id: m.key, kind: 'trimesh', position: [...m.position], positions: m.trimesh.positions, normals: m.trimesh.normals, indices: m.trimesh.indices, color: m.colour, roughness: 0.9 }];
+    if (m.type === 'trimesh') return [{ id: m.key, kind: 'trimesh', position: [...m.position], ...(m.rotation?.some((v) => v) ? { rotation: [...m.rotation] } : {}), positions: m.trimesh.positions, normals: m.trimesh.normals, indices: m.trimesh.indices, color: m.colour, roughness: 0.9 }];
     const part = { id: m.key, kind: m.type, position: [...m.position], rotation: [...m.rotation], color: m.colour };
     if (m.material) { part.roughness = m.material.roughness; part.metallic = m.material.metalness; }
     if (m.type === 'box' || m.type === 'plane') part.size = [...m.size];

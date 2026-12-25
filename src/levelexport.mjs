@@ -21,6 +21,7 @@
 // Version stays 1: every addition (agent, slope, several boxes per object, ids like col-build/h1#0) is a new field or a finer list, so a version-1 reader that ignores unknown fields still works.
 // Several boxes per object: arch, stairs, bridge, pier, gazebo, bus_stop, swing_set and house (src/colliderkinds.mjs). A box with approximate: true is a rough stand-in (house roof peak, loaded buildings).
 // Stated caps: see CAPS. When a cap is hit the list is cut at the cap, `truncated` names it and a warning says so.
+import { isDigItem, validateDigItem, digBoxes, toWorld } from './dig.mjs';
 import { isEffectItem, validateEffectItem } from './effects.mjs';
 import { buildKind } from './kinds.mjs';
 import { TERRAIN_KIND, validateTerrain, heightRange } from './terrain.mjs';
@@ -177,6 +178,16 @@ export function levelManifest(world) {
         const center = [r4(b0[0]), r4(b0[1] + size[1] / 2), r4(b0[2])];
         colliders.push({ id: `col-${source}`, source, shape: 'box', center, size, rotationY: rotY, approximate: true });
         obstacles.push({ source, polygon: rectPoly(center[0], center[2], size[0], size[2], rotY) });
+        continue;
+      }
+      if (isDigItem(it)) {   // a rock block: a stand-in of boxes that leaves the caves and tunnels open (src/dig.mjs)
+        if (validateDigItem(it)) { skippedList.push(source); continue; }
+        const turned = r4(isNum(it.rotationY) ? it.rotationY : 0);
+        digBoxes(it).forEach((b, n) => {
+          const center = toWorld(it, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2).map(r4), size = [r4(b.x1 - b.x0), r4(b.y1 - b.y0), r4(b.z1 - b.z0)];
+          colliders.push({ id: `col-${source}#${n}`, source, shape: 'box', center, size, rotationY: turned, approximate: true });
+          if (b.y0 === 0) obstacles.push({ source, polygon: rectPoly(center[0], center[2], size[0], size[2], turned) });
+        });
         continue;
       }
       if (FLAT_KINDS.has(it.kind)) continue;

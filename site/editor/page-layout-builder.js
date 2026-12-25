@@ -388,8 +388,9 @@ export async function mountPage({ root, frame }) {
     const depthOnly = () => new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
     let mesh;
     if (m.type === 'trimesh') {
-      mesh = new THREE.Mesh(trimeshGeometry(m.trimesh), blueprint ? depthOnly() : new THREE.MeshStandardMaterial({ color: m.colour, roughness: 0.9, polygonOffset: m.kind === 'ribbon', polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+      mesh = new THREE.Mesh(trimeshGeometry(m.trimesh), blueprint ? depthOnly() : new THREE.MeshStandardMaterial({ color: m.colour, roughness: 0.9, polygonOffset: m.kind === 'ribbon', polygonOffsetFactor: -1, polygonOffsetUnits: -1, flatShading: !!m.flat }));
       mesh.position.set(...m.position);
+      if (m.rotation) mesh.rotation.set(m.rotation[0] * deg, m.rotation[1] * deg, m.rotation[2] * deg);
     } else {
       mesh = new THREE.Mesh(GEO[m.type] ?? GEO.box, blueprint ? depthOnly() : new THREE.MeshStandardMaterial({ color: m.colour, side: m.type === 'plane' ? THREE.DoubleSide : THREE.FrontSide }));
       mesh.position.set(...m.position);

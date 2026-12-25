@@ -69,6 +69,7 @@ const REACH = [
   ['add my scan to the world', 'captured'],
   ['open the story bible', 'story-bible'],
   ['add fire', 'effects'], ['make an explosion', 'effects'], ['add a campfire', 'effects'], ['open effects', 'effects'], ['smoke', 'effects'],
+  ['open dig', 'dig'], ['dig a cave', 'dig'], ['make a tunnel', 'dig'], ['carve the rock', 'dig'],
   ['bring in a model', 'glb-import'], ['import my glb', 'glb-import'],
   ['start from a picture', 'start-picture'], ['build from a photo', 'start-picture'],
   ['show the cast', 'cast'], ['draw a walking route', 'cast'],
@@ -97,7 +98,7 @@ test('plain sentences reach their tool', () => {
 });
 
 const BUILD = [
-  'add a house by the road', 'put a lighthouse on the left', 'make hills', 'add a camera', 'add three people walking to the market', 'remove the tree',
+  'add a house by the road', 'add an arch', 'add a rock by the house', 'dig a pond', 'add a cabin by the hill', 'put a lighthouse on the left', 'make hills', 'add a camera', 'add three people walking to the market', 'remove the tree',
   'make it night', 'add a red car', 'move the boat closer to the pier', 'turn the house around', 'build a seaside town with a lighthouse', 'make the road wider',
   'add wind and rain', 'follow her with a handheld camera', 'give me a sunny beach', 'put a table and two chairs on the patio', 'add a bridge over the river',
   'delete all the cars', 'make the building taller', 'add ten trees along the street', 'a fisherman mends a net', 'paint the wall blue', 'add a fire near the tent',
