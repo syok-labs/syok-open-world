@@ -126,18 +126,33 @@ export function notDrawn(world) {
 // ---------- framing ----------
 // A camera position and target from which the whole box is in the picture. azimuth is turned from +z (south) towards +x, elevation is above the ground.
 // fov is the up-down angle in degrees. margin 1 touches the edges; more leaves room. Used by View Maker and the template thumbnails.
-export function frameBox({ min, max }, { fov = 60, aspect = 16 / 9, azimuth = 39, elevation = 27, margin = 1.08 } = {}) {
+// With `points` (for example the corners of every object) the picture is fitted to and centred on those instead of the corners of one big box, so it is filled better.
+export function frameBox({ min, max }, { fov = 60, aspect = 16 / 9, azimuth = 39, elevation = 27, margin = 1.08, points = null } = {}) {
   const rad = Math.PI / 180, a = azimuth * rad, e = elevation * rad;
   const dir = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)];   // from the target to the camera
   const right = [Math.cos(a), 0, -Math.sin(a)];
   const up = [-Math.sin(a) * Math.sin(e), Math.cos(e), -Math.cos(a) * Math.sin(e)];
-  const target = [0, 1, 2].map((i) => (min[i] + max[i]) / 2);
   const tanV = Math.tan((fov * rad) / 2), tanH = tanV * aspect, dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
-  let distance = 0.5;
-  for (let n = 0; n < 8; n++) {
-    const rel = [0, 1, 2].map((i) => ((n >> i) & 1 ? max[i] : min[i]) - target[i]);
-    const toward = dot(rel, dir);
-    distance = Math.max(distance, toward + (Math.abs(dot(rel, right)) * margin) / tanH, toward + (Math.abs(dot(rel, up)) * margin) / tanV);
+  const all = points?.length ? points : Array.from({ length: 8 }, (_, n) => [0, 1, 2].map((i) => ((n >> i) & 1 ? max[i] : min[i])));
+  let target = [0, 1, 2].map((i) => (min[i] + max[i]) / 2), distance = 0.5;
+  const fit = () => {
+    distance = 0.5;
+    for (const p of all) {
+      const rel = [0, 1, 2].map((i) => p[i] - target[i]), toward = dot(rel, dir);
+      distance = Math.max(distance, toward + (Math.abs(dot(rel, right)) * margin) / tanH, toward + (Math.abs(dot(rel, up)) * margin) / tanV);
+    }
+  };
+  fit();
+  // move the aim so what is seen sits in the middle, then fit again
+  for (let n = 0; points?.length && n < 6; n++) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const p of all) {
+      const rel = [0, 1, 2].map((i) => p[i] - target[i]), depth = distance - dot(rel, dir), x = dot(rel, right) / depth, y = dot(rel, up) / depth;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    const dx = ((x0 + x1) / 2) * distance, dy = ((y0 + y1) / 2) * distance;
+    target = target.map((v, i) => v + right[i] * dx + up[i] * dy);
+    fit();
   }
   return { position: target.map((v, i) => v + dir[i] * distance), target, distance };
 }

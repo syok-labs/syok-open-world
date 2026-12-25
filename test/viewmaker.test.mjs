@@ -129,6 +129,18 @@ test('frameBox: every corner is inside the picture, seen from above and to the s
     }
   }
 });
+test('frameBox with points: the picture is centred on them and filled', () => {
+  const points = [[0, 0, 0], [20, 0, 0], [0, 0, 20], [1, 12, 1]], box = { min: [0, 0, 0], max: [20, 12, 20] };
+  const { position, target } = frameBox(box, { fov: 36, aspect: 1.6, azimuth: 30, elevation: 30, margin: 1, points });
+  const sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unit = (a) => a.map((v) => v / Math.hypot(...a));
+  const f = unit(sub(target, position)), right = unit(cross(f, [0, 1, 0])), up = cross(right, f), tanV = Math.tan((18 * Math.PI) / 180);
+  const seen = points.map((p) => { const rel = sub(p, position), d = dot(rel, f); return [dot(rel, right) / d / (tanV * 1.6), dot(rel, up) / d / tanV]; });
+  for (const axis of [0, 1]) { const v = seen.map((s) => s[axis]); assert.ok(Math.abs(Math.max(...v) + Math.min(...v)) < 0.05, `centred on axis ${axis}: ${v}`); }
+  const widest = Math.max(...seen.flat().map(Math.abs));
+  assert.ok(widest <= 1.0001 && widest > 0.95, `${widest}`);
+});
 test('world drawing: items, height grid, sun and cast become three.js objects', () => {
   const draw = createWorldDraw(THREE), group = new THREE.Group(), w = buildTemplate('village');
   w.layers.cast.items.push({ id: 'p', kind: 'person', position: [1, 0, 2], heading: 90, scale: 1 }, { id: 'v', kind: 'vehicle', position: [4, 0, 2], heading: 0, scale: 1 }, { id: 'c', kind: 'crowd', position: [8, 0, 2], heading: 0, scale: 1, count: 3 });
