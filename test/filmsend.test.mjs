@@ -15,7 +15,7 @@ test('limits are the plan\'s: 5 s and 50 MB; every send is confirmed on its own,
   assert.equal(S.MAX_CLIP_SECONDS, 5); assert.equal(S.MAX_CLIP_BYTES, 50 * 1048576);
   // updated: the silent "2 sends per tab" cap was replaced by the confirm-each-send rule (owner plan item 1)
   assert.equal(S.MAX_SENDS_PER_SESSION, undefined);
-  assert.equal(S.SEND_RULE, 'Every send needs its own estimate, your tick and a press of Send to engine. Nothing is ever sent twice by itself.');
+  assert.equal(S.SEND_RULE, 'Every send needs its own estimate, your tick and a second press of Make it real. Nothing is ever sent twice by itself.');
   assert.deepEqual(S.TASK_STATES, ['queued', 'running', 'done', 'failed', 'cancelled']);
 });
 test('checkLink: only a public https .mp4 link is accepted', () => {
@@ -193,8 +193,8 @@ test('later fixes: no send limit message is left, and the confirm text does not 
 });
 
 test('estimate wording: plain sentences for a beginner are pinned, and no number or rule moved', () => {
-  assert.equal(S.ESTIMATE_EXPLAIN, 'This is an estimate, not a price. The provider measures the real usage and charges for that. Nothing is spent until you press Send to engine and confirm.');
-  assert.equal(S.ESTIMATE_EXPLAIN_CONFIRM, 'This is an estimate, not a price. Alibaba measures the real usage and charges your own Alibaba account for that. Nothing is spent until you tick the box and press Send to engine.');
+  assert.equal(S.ESTIMATE_EXPLAIN, 'This is an estimate, not a price. The provider measures the real usage and charges for that. Nothing is spent until you confirm and press Make it real again.');
+  assert.equal(S.ESTIMATE_EXPLAIN_CONFIRM, 'This is an estimate, not a price. Alibaba measures the real usage and charges your own Alibaba account for that. Nothing is spent until you tick the box and press Make it real again.');
   const r = req(), e = S.sendEstimate(r);
   assert.equal(e.lowUsd, 0); assert.equal(e.highUsd, 0); assert.equal(S.sendEstimate({ ...r, seconds: 5 }, 0).lowUsd, 0.5);   // numbers as before
   assert.ok(S.confirmSummary(r, 0).lines.includes(S.ESTIMATE_EXPLAIN_CONFIRM));

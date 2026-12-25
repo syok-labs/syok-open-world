@@ -100,7 +100,7 @@ Smallest honest design (built): the owner saves the clip to Storage, My files (t
 the link (https, public host, ends in .mp4) and the chosen file's name and size (MP4, 50 MB or less; the file is not read or uploaded), then shows the
 estimate, then needs a ticked confirm box, then sends through the page's own bridge: `window.SyokOpenWorldBridge.api`. The bridge adds the sign-in
 header and picks the owner's own Worker; the panel never sees or stores a key or token. Updated 25 Dec 2026: the old "2 sends per session" cap is
-gone. Every send needs its own estimate, a tick and a press of Send to engine; the tab keeps a count only, and a failed send is not counted.
+gone. Every send needs its own estimate, a tick and a second press of Make it real; the tab keeps a count only, and a failed send is not counted.
 
 Not built (the next step, needs a decision): uploading the clip from the page. It needs the recorder to keep the clip bytes (today it only
 downloads them) and one more bridge call to `PUT /v1/store/files`. The page would then ask for the link itself. The router call is a draft and lives

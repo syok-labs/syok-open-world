@@ -6,6 +6,9 @@
 import http from "node:http";
 import { runPage } from "./page.mjs";
 
+// updated: there is one button now. "Cannot send" = nothing is confirmed, and with the estimate on screen the button is also off.
+const cannotSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "false" && ((await page.isHidden("#film-confirm")) || (await page.isDisabled("#film-real")));
+const canSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "true" && (await page.isEnabled("#film-real"));
 const ROUTER = "https://syok-ai-router.hosehmanagement.workers.dev";   // the host the page's policy already allows
 const TOKEN = "FAKE-TOKEN-ZZZ-0000";
 const RESULT = "https://result-fixture.aliyuncs.com/out/fake-result.mp4";   // text only: nothing ever requests it
@@ -64,7 +67,7 @@ const beforeGoto = async (page, srv) => {
 const text = (page, sel) => page.locator(sel).innerText();
 const posts = (path) => log.filter((l) => l.method === "POST" && l.url === path);
 const panel = (page, name) => page.getAttribute("#film-panel", name);
-const force = (page) => page.evaluate(() => { const b = document.getElementById("film-send"); b.disabled = false; b.click(); });
+const force = (page) => page.evaluate(() => { const b = document.getElementById("film-real"); b.disabled = false; b.click(); });
 const taskIs = (page, s) => page.waitForFunction((v) => document.getElementById("film-panel").dataset.task === v, s);
 
 const steps = [
@@ -102,11 +105,11 @@ const steps = [
     assert.equal(frames, Math.round(seconds * 24));
     assert.ok(frames < 240, "not the whole 10 s shoot");
     assert.match(await text(page, "#film-confirm-text"), /estimate, not measured/);
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await cannotSend(page), true);
     await force(page);
     assert.equal(posts("/v1/qwen/repaint").length, 0);
     await page.check("#film-confirm-check");
-    await page.click("#film-send");
+    await page.click("#film-real");
     await taskIs(page, "done");
     assert.equal(posts("/v1/qwen/repaint").length, 1);
     assert.equal(JSON.parse(posts("/v1/qwen/repaint")[0].body).videoUrl, "oss://dashscope-instant/fake0001/shot.mp4");
@@ -123,7 +126,7 @@ const steps = [
     await page.waitForSelector("#film-confirm:not([hidden])");
     const t = await text(page, "#film-confirm-text");
     for (const re of [/estimate, not measured/, /US\$0\.04/, /US\$0\.000747 a second/, /modal\.com\/pricing, read 24 Dec 2026/, /camera move between the two pictures is not guaranteed/, /Words sent: The street wakes up\./]) assert.match(t, re);
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await cannotSend(page), true);
     await force(page);
     assert.match(await text(page, "#film-status"), /Confirm the send first/);
     assert.equal(posts("/v1/gen/run").length, 0);
@@ -131,19 +134,19 @@ const steps = [
   { name: "a failed send is not counted and does not block the next one", async run({ page, assert }) {
     state.modalMode = "fail";
     await page.check("#film-confirm-check");
-    await page.click("#film-send");
+    await page.click("#film-real");
     await page.waitForFunction(() => /This failed send is not counted/.test(document.getElementById("film-status").textContent));
     assert.equal(posts("/v1/gen/run").length, 1);
     assert.equal(await panel(page, "data-sends"), "1", "still only the Alibaba one");
     assert.equal(await page.isEnabled("#film-real"), true);
-    assert.equal(await page.isDisabled("#film-send"), true, "the confirmation was used up");
+    assert.equal(await cannotSend(page), true, "the confirmation was used up");
   } },
   { name: "Modal send: exactly the router's request; the job is polled; the data: clip is not loaded until Play is pressed", async run({ page, assert }) {
     state.modalMode = "ok";
     await page.click("#film-real");
     await page.waitForSelector("#film-confirm:not([hidden])");
     await page.check("#film-confirm-check");
-    await page.click("#film-send");
+    await page.click("#film-real");
     await taskIs(page, "done");
     assert.equal(posts("/v1/gen/run").length, 2);
     const start = posts("/v1/gen/run")[1], body = JSON.parse(start.body);

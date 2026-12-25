@@ -30,7 +30,7 @@ export const SUCCESSOR_MAX_TOTAL_SECONDS = 30;
 export const SUCCESSOR_SEND = Object.freeze({ minSeconds: 2, maxSeconds: SUCCESSOR_MAX_CLIP_SECONDS, resolutions: Object.freeze(['480P', '720P', '1080P']), defaultResolution: '480P' });
 export const SUCCESSOR_DRAFT = Object.freeze({ width: 1280, height: 720, label: '720P' });   // our reading of "720P", as for the VACE entry
 
-export const SUCCESSOR_NOTE = 'Test entry, never run. This route (Alibaba wan3.0-video) has not been tried: no real request was ever made to it from here, so nobody knows yet whether it keeps the layout of your whitebox shot. It cannot lock the layout with depth the way wan2.1-vace-plus can; it only follows your clip and your words. Send to engine is built for it (estimate and confirm first, 480P by default, 2 to 15 s) and spends your own Alibaba credit only when you confirm; the first run is a test.';
+export const SUCCESSOR_NOTE = 'Test entry, never run. This route (Alibaba wan3.0-video) has not been tried: no real request was ever made to it from here, so nobody knows yet whether it keeps the layout of your whitebox shot. It cannot lock the layout with depth the way wan2.1-vace-plus can; it only follows your clip and your words. Sending is built for it (estimate and confirm first, 480P by default, 2 to 15 s) and spends your own Alibaba credit only when you confirm; the first run is a test.';
 export const SUCCESSOR_WARNING = 'This route is a test entry that has never been run. It has no depth, pose or layout control, so it may not keep the camera path and the object positions of your shot. Check the result before relying on it.';
 
 // The engine entry. Same shape as the entries in film.mjs ENGINES.
@@ -64,7 +64,7 @@ export const setSuccessorRuntime = (status) => { runtime = status === 'on' ? 'on
 export const getSuccessorRuntime = () => runtime;
 export function successorMissing(status = runtime) {
   if (status === 'off') return ['The successor test entry is switched off. Turn it on in Settings > Advanced (tick the risk box, then Apply).'];
-  return ['Make draft sends nothing. To send, use Send to engine in the Film panel: it needs the clip link, the estimate review and the confirm tick. This route has never been run, so the first send is a test and it spends your own Alibaba credit.'];
+  return ['Make draft sends nothing. To send, use Make it real in the Film panel: it needs the clip link, the estimate review and the confirm tick. This route has never been run, so the first send is a test and it spends your own Alibaba credit.'];
 }
 // Length rule for a send: a WHOLE number of seconds, 2 to 15 (the router refuses anything else). '' when fine, else one plain sentence.
 export function successorSecondsProblem(seconds) {

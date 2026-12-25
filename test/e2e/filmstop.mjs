@@ -66,7 +66,7 @@ const steps = [
     await page.click("#film-make-draft");
     const t = await text(page, "#film-estimate");
     assert.match(t, /estimate, not measured/);
-    assert.match(t, /This is an estimate, not a price\. The provider measures the real usage and charges for that\. Nothing is spent until you press Send to engine and confirm\./);
+    assert.match(t, /This is an estimate, not a price\. The provider measures the real usage and charges for that\. Nothing is spent until you confirm and press Make it real again\./);
     assert.equal(await page.isHidden("#film-stop"), true);                                         // nothing to stop yet
     assert.equal(log.length, 0);
   } },
@@ -75,12 +75,12 @@ const steps = [
     await page.fill("#film-clip-link", LINK);
     await page.click("#film-review");
     const t = await text(page, "#film-confirm-text");
-    assert.match(t, /This is an estimate, not a price\. Alibaba measures the real usage and charges your own Alibaba account for that\. Nothing is spent until you tick the box and press Send to engine\./);
+    assert.match(t, /This is an estimate, not a price\. Alibaba measures the real usage and charges your own Alibaba account for that\. Nothing is spent until you tick the box and press Make it real again\./);
     assert.equal(log.length, 0);
   } },
   { name: "a started job shows its job id and the warning; Stop waiting stops the polling, makes no new request, and says the job is NOT cancelled", async run({ page, assert }) {
     await page.check("#film-confirm-check");
-    await page.click("#film-send");
+    await page.click("#film-real");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "running" || document.getElementById("film-panel").dataset.task === "queued");
     await page.waitForFunction(() => document.getElementById("film-stop") && !document.getElementById("film-stop").hidden);
     assert.equal(await page.innerText("#film-stop"), "Stop waiting");

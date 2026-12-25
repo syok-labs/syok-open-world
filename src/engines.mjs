@@ -50,7 +50,7 @@ const modal = Object.freeze({
     'Your start picture, your end picture and the words below are sent to Modal. The camera move between the two pictures is not guaranteed.',
     `Words sent: ${request.prompt}`,
     `Cost: ${modalEstimate().text}`,
-    'This is an estimate, not a price. Modal measures the real GPU time and charges your own Modal account for it. Nothing is spent until you tick the box and press Send to engine.',
+    'This is an estimate, not a price. Modal measures the real GPU time and charges your own Modal account for it. Nothing is spent until you tick the box and press Make it real again.',
     `${SEND_RULE} Sends that started a job in this tab and did not fail: ${sent}. A failed send is not counted.`,
   ],
 });
@@ -96,7 +96,7 @@ function depth(e) {
       `The clip${request.look ? ', your look picture' : ''} and the words below are sent: your router lends the file${request.look ? 's' : ''} to ${e.provider} for an hour.`,
       `Words sent: ${request.prompt}`,
       `Cost: ${depthEstimate({ engine: e.id, resolution: request.resolution, clip: request.clip }).text}`,
-      'Nothing is spent until you tick the box and press Send to engine.',
+      'Nothing is spent until you tick the box and press Make it real again.',
       `${SEND_RULE} Sends that started a job in this tab and did not fail: ${sent}. A failed send is not counted.`,
     ],
   });

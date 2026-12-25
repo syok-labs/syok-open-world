@@ -127,7 +127,7 @@ test('stage call: ?engine=wan30, mp4 only (the router stages MP4 or WebM and the
 });
 test('honest wording: never run stays true, "sending is not built" is gone, needs and missing say what is real', () => {
   const e = W.SUCCESSOR_ENGINE;
-  assert.equal(e.neverRun, true); assert.match(e.name, /never run/); assert.match(e.uiNote, /never run/); assert.match(e.uiNote, /Send to engine is built for it/);
+  assert.equal(e.neverRun, true); assert.match(e.name, /never run/); assert.match(e.uiNote, /never run/); assert.match(e.uiNote, /Sending is built for it/);
   assert.doesNotMatch(e.uiNote + W.SUCCESSOR_WARNING + W.successorMissing('on').join(' '), /not built/i);
   assert.match(W.successorMissing('on').join(' '), /never been run/); assert.match(W.successorMissing('off').join(' '), /switched off/);
   assert.ok(e.needs.some((n) => /wan30 engine/.test(n)) && !e.needs.some((n) => /does not exist yet/.test(n)));

@@ -5,6 +5,9 @@
 // the finished video lands in the Library and plays; failures say why and a job that may have started is never sent again by itself.
 import { main, goRoute, reveal } from "./page.mjs";
 
+// updated: there is one button now. "Cannot send" = nothing is confirmed, and with the estimate on screen the button is also off.
+const cannotSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "false" && ((await page.isHidden("#film-confirm")) || (await page.isDisabled("#film-real")));
+const canSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "true" && (await page.isEnabled("#film-real"));
 const HOST = "https://me.example.workers.dev";
 const log = [], outside = [];
 const mode = { state: "working", clip: 200, start: 200, connected: true, offered: true, id: 1234 };
@@ -43,7 +46,7 @@ const starts = () => log.filter((l) => l.step === "depth/start").length;
 const says = (page, re) => page.waitForFunction((s) => new RegExp(s).test(document.getElementById("film-status").textContent), re.source, { timeout: 30000 });
 const fast = (page, ms = 80) => page.evaluate((v) => { document.getElementById("film-panel").dataset.pollMs = String(v); }, ms);
 const library = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("syok-open-world:syok-open-world-library") ?? "{\"items\":[]}").items);
-const force = (page) => page.evaluate(() => { const b = document.getElementById("film-send"); b.disabled = false; b.click(); });
+const force = (page) => page.evaluate(() => { const b = document.getElementById("film-real"); b.disabled = false; b.click(); });
 const toFilm = async (page) => { await reveal(page, "#film-real"); await page.waitForTimeout(1000); if (await page.getAttribute("#film-panel", "data-shots") === "0") { await reveal(page, "#starter-shoot"); await page.click("#starter-shoot"); await reveal(page, "#film-real"); } await page.waitForFunction(() => document.getElementById("film-panel").dataset.shots === "3"); await page.locator("#film-list li:nth-child(1) button").click(); };
 const pickEngine = async (page, id = "depth-ws-ltx2") => { await page.selectOption("#film-engine", id); await page.waitForFunction(() => document.getElementById("film-depth-clip").options.length > 1); };
 // Pick the Library clip and the words, then Make it real -> the estimate with its tick box.
@@ -52,7 +55,7 @@ const review = async (page, clip = "Cave walk") => {
   await page.fill("#film-prompt", "A wet limestone cave at night"); await page.dispatchEvent("#film-prompt", "change");
   await page.click("#film-real"); await page.waitForSelector("#film-confirm:not([hidden])", { timeout: 60000 });
 };
-const go = async (page) => { await review(page); await page.check("#film-confirm-check"); await page.click("#film-send"); };
+const go = async (page) => { await review(page); await page.check("#film-confirm-check"); await page.click("#film-real"); };
 
 const steps = [
   { name: "a clip in the Library; a router without these engines keeps Send off and says so", async run({ page, assert }) {
@@ -85,22 +88,22 @@ const steps = [
     await page.click("#film-real"); await page.waitForSelector("#film-confirm:not([hidden])", { timeout: 90000 });
     const t = await text(page, "#film-confirm-text");
     for (const re of [/this shot, recorded just now/, /your own WaveSpeed key/, /US\$0\.15 \(charged as 5 s at 480p\)/, /estimate, not measured/]) assert.match(t, re);
-    assert.equal(await page.isDisabled("#film-send"), true); await force(page);
+    assert.equal(await cannotSend(page), true); await force(page);
     assert.equal(starts(), 0); assert.equal(sent.length, 0);
     assert.ok(Number(await page.getAttribute("#film-panel", "data-shot-clip-frames")) < 240, "one shot, not the whole shoot");
   } },
   { name: "any change takes the tick back: the size, then the clip, then the look picture list", async run({ page, assert }) {
     for (const [sel, v] of [["#film-depth-size", "720p"], ["#film-depth-clip", { label: "Cave walk" }]]) {
       if (await page.isHidden("#film-confirm")) { await page.click("#film-real"); await page.waitForSelector("#film-confirm:not([hidden])"); }
-      await page.check("#film-confirm-check"); assert.equal(await page.isDisabled("#film-send"), false);
+      await page.check("#film-confirm-check"); assert.equal(await canSend(page), true);
       await page.selectOption(sel, v);
-      assert.equal(await page.isHidden("#film-confirm"), true, sel); assert.equal(await page.isDisabled("#film-send"), true, sel);
+      assert.equal(await page.isHidden("#film-confirm"), true, sel); assert.equal(await cannotSend(page), true, sel);
     }
     assert.equal(starts(), 0);
   } },
   { name: "one press lends the Library's own file and starts one job; it cannot be started twice", async run({ page, assert }) {
     await fast(page);
-    await review(page); await page.check("#film-confirm-check"); await page.locator("#film-send").dblclick();
+    await review(page); await page.check("#film-confirm-check"); await page.locator("#film-real").dblclick();
     await says(page, /Started|is working/);
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "running");
     assert.deepEqual(sent, [{ ext: "mp4", size: media.length, head: "ftyp" }]); assert.equal(starts(), 1);
@@ -108,7 +111,7 @@ const steps = [
     assert.deepEqual(Object.keys(b), ["engine", "resolution", "prompt", "seconds", "width", "height", "videoUrl"]);
     assert.deepEqual([b.engine, b.resolution, Math.round(b.seconds), b.width, b.height, b.videoUrl], ["ws-ltx2", "480p", 2, 320, 180, HOST + "/pub/fx/lent-mp4"]);
     assert.ok(b.prompt.startsWith("A wet limestone cave at night"));
-    assert.equal(await page.isDisabled("#film-send"), true); assert.equal(await page.isDisabled("#film-real"), true);
+    assert.equal(await cannotSend(page), true); assert.equal(await page.isDisabled("#film-real"), true);
   } },
   { name: "the page is closed and opened again: the job is picked up; a video that cannot be fetched yet is not lost", async run({ page, assert }) {
     mode.state = "done"; mode.clip = 502;
@@ -151,12 +154,12 @@ const steps = [
     await page.bringToFront(); await fast(page, 1500); await go(page); await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "running");
     const n = starts();
     await two.bringToFront(); if (await two.isHidden("#film-confirm")) await review(two);
-    await two.check("#film-confirm-check"); await two.click("#film-send"); await says(two, /is still waiting/); assert.equal(starts(), n);
+    await two.check("#film-confirm-check"); await two.click("#film-real"); await says(two, /is still waiting/); assert.equal(starts(), n);
     await two.close(); await page.bringToFront(); mode.state = "done"; await says(page, /It is in your Library as/); assert.equal((await library(page)).length, 4);
   } },
   { name: "a finished video the Library cannot keep can still be saved to the computer, and is not forgotten", async run({ page, assert }) {
     const good = media; media = Buffer.from("not a video the page can read"); mode.type = "video/x-odd";
-    await fast(page); sent = []; await review(page); await page.check("#film-confirm-check"); await page.click("#film-send"); await says(page, /the Library could not keep it/);
+    await fast(page); sent = []; await review(page); await page.check("#film-confirm-check"); await page.click("#film-real"); await says(page, /the Library could not keep it/);
     const [d] = await Promise.all([page.waitForEvent("download"), page.click("#film-kept-save")]); assert.equal(d.suggestedFilename(), "Finished clip.mp4");
     assert.equal(await page.isVisible("#film-kept"), true);
     await page.click("#film-kept-forget"); assert.equal(await page.isVisible("#film-kept-save"), false); media = good; mode.type = null;

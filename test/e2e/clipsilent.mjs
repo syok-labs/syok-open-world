@@ -7,6 +7,9 @@ import { runPage } from "./page.mjs";
 // Without ffmpeg there are no test clips to make: say so and stop (CI installs ffmpeg for this step, so it runs there).
 if (spawnSync("ffmpeg", ["-version"]).error) { console.log("     ffmpeg not installed: silent sound track e2e skipped"); process.exit(0); }
 
+// updated: there is one button now. "Cannot send" = nothing is confirmed, and with the estimate on screen the button is also off.
+const cannotSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "false" && ((await page.isHidden("#film-confirm")) || (await page.isDisabled("#film-real")));
+const canSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "true" && (await page.isEnabled("#film-real"));
 const outside = [];
 const beforeGoto = async (page, srv) => {
   await page.route("**/*", async (route) => { const u = route.request().url(); if (u.startsWith(srv.url) || u.startsWith("data:") || u.startsWith("blob:")) return route.continue(); outside.push(u); return route.abort(); });
@@ -49,7 +52,7 @@ const steps = [
     assert.equal(await row(page, "clip_silent"), null);
   } },
   { name: "advice only and nothing left the page", async run({ page, assert }) {
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await cannotSend(page), true);
     assert.equal(await page.getAttribute("#film-panel", "data-send-ready"), "false");
     assert.deepEqual(outside, []);
   } },

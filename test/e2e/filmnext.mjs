@@ -5,6 +5,9 @@
 import fs from "node:fs";
 import { runPage } from "./page.mjs";
 
+// updated: there is one button now. "Cannot send" = nothing is confirmed, and with the estimate on screen the button is also off.
+const cannotSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "false" && ((await page.isHidden("#film-confirm")) || (await page.isDisabled("#film-real")));
+const canSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "true" && (await page.isEnabled("#film-real"));
 const outside = [];
 const fakeBridge = () => {
   window.__bridgeCalls = 0;
@@ -58,18 +61,20 @@ const steps = [
     assert.deepEqual(await engines(page), WITH_TEST); // updated: same entries, sendable ones first
     await page.selectOption("#film-engine", "alibaba-wan30-video");
     assert.equal(await page.isVisible("#film-engine-note"), true);
-    assert.match(await text(page, "#film-engine-note"), /has not been tried/); assert.match(await text(page, "#film-engine-note"), /cannot lock the layout with depth/); assert.match(await text(page, "#film-engine-note"), /Send to engine is built for it/); assert.doesNotMatch(await text(page, "#film-engine-note"), /not built/);   // updated: sending is now built; the never-run wording stays
+    assert.match(await text(page, "#film-engine-note"), /has not been tried/); assert.match(await text(page, "#film-engine-note"), /cannot lock the layout with depth/); assert.match(await text(page, "#film-engine-note"), /Sending is built for it/); assert.doesNotMatch(await text(page, "#film-engine-note"), /not built/);   // updated: sending is now built; the never-run wording stays
     assert.equal(await page.isVisible("#film-send-box"), true, "the send box is there for the test entry (updated: sending is built)");
-    assert.equal(await page.isDisabled("#film-send"), true);
-    assert.match(await text(page, "#film-send-missing"), /Send to engine is off\. Missing: .*Make a draft first.*Choose the clip file/);   // updated: sending is built, so the reasons are the normal ones
+    assert.equal(await cannotSend(page), true);
+    assert.match(await text(page, "#film-send-missing"), /Nothing is sent yet\. Missing: .*Make a draft first.*Choose the clip file/);   // updated: sending is built, so the reasons are the normal ones
     assert.match(await text(page, "#film-estimate"), /US\$[\d.]+ for [\d.]+ billed s of drafts at 480P \(estimate, not measured\)/);   // updated: the estimate follows the send resolution (480P first)
     assert.match(await text(page, "#film-estimate"), /never been run/);
     await page.click("#film-make-draft");
     const pkg = JSON.parse(await text(page, "#film-package"));
     assert.equal(pkg.engine, "alibaba-wan30-video"); assert.equal(pkg.sent, false); assert.equal(pkg.send.enabled, false);
     assert.ok(pkg.warnings.some((w) => /no depth, pose or layout control/.test(w)));
-    await page.evaluate(() => { const b = document.getElementById("film-send"); b.disabled = false; b.click(); });   // forced click: nothing may go out
-    assert.equal(await page.isDisabled("#film-send"), true);
+    // updated: there is no separate Send button to force any more. With nothing reviewed, a press of the one button only PREPARES the shot (for this route it saves the clip in storage), so it is not pressed here;
+    // that a press without the tick starts no engine job is forced in filmsend.mjs, filmwan30.mjs and filmdepth.mjs. What is checked here: nothing can be sent and no estimate is up.
+    assert.equal(await page.isHidden("#film-confirm"), true);
+    assert.equal(await cannotSend(page), true);
     const dump = await page.evaluate(() => JSON.stringify({ l: Object.entries(localStorage), s: Object.entries(sessionStorage), c: document.cookie }));
     assert.ok(!/token|secret|password|key=/i.test(dump), "no secret-looking text in storage");
     await noTraffic(page, assert);

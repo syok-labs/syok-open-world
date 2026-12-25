@@ -37,7 +37,7 @@ test('status: on only when successorOn is exactly true', () => {
 test('the entry is data only and says honestly that it has never been run', () => {
   const e = S.SUCCESSOR_ENGINE;
   assert.equal(e.neverRun, true); assert.equal(e.isDefault, false); assert.equal(e.optional, true);
-  assert.match(e.name, /never run/); assert.match(e.uiNote, /never been tried|Test entry, never run/); assert.match(e.uiNote, /cannot lock the layout with depth/); assert.match(e.uiNote, /Send to engine is built for it/); assert.doesNotMatch(e.uiNote, /not built/);   // updated: sending is now built (router engine wan30), so the old claim is gone; the never-run wording stays
+  assert.match(e.name, /never run/); assert.match(e.uiNote, /never been tried|Test entry, never run/); assert.match(e.uiNote, /cannot lock the layout with depth/); assert.match(e.uiNote, /Sending is built for it/); assert.doesNotMatch(e.uiNote, /not built/);   // updated: sending is now built (router engine wan30), so the old claim is gone; the never-run wording stays
   assert.deepEqual(e.modelNames, { standard: 'wan3.0-video', prime: 'wan3.0-video-prime' });
   assert.equal(e.maxClipSeconds.value, 15);
   assert.equal(e.usdPerClipSecond.unverified, true); assert.equal(e.freeAllowance.value, null); assert.equal(e.freeAllowance.unverified, true);

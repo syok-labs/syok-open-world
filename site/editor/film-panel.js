@@ -1,9 +1,9 @@
 // Film panel (browser layer): lists one shot per camera of the shoot, lets you pick an engine, shows a cost estimate, and walks a shot through
 // Make draft, Approve, Retake and Drop, and has ONE "Make it real" button per shot: it prepares the chosen engine's request (the engines are
-// adapters in ./src/engines.mjs), shows the estimate, and after the tick and Send the finished clip appears on this page. DOM only: no three.js and no network call of its own. All logic is in ./src/film.mjs and ./src/filmsend.mjs.
+// adapters in ./src/engines.mjs), shows the estimate, and after the tick a second press sends and the finished clip appears on this page. DOM only: no three.js and no network call of its own. All logic is in ./src/film.mjs and ./src/filmsend.mjs.
 // "Make draft" ONLY builds the film job package (files, size, engine, prompt text) and shows it.
 // "Upload clip" (own button: the owner pressing it) puts the clip the recorder just made into Alibaba's temporary storage (kept 48 hours, under the owner's own key) through the same bridge, and fills the link box with the oss:// link. It never starts an engine job.
-// "Send to engine" works for the Alibaba routes (wan2.1-vace-plus; wan2.7-videoedit can be chosen under Send route; wan3.0-video is the send route of the successor test entry, which
+// Sending (the second press of Make it real) works for the Alibaba routes (wan2.1-vace-plus; wan2.7-videoedit can be chosen under Send route; wan3.0-video is the send route of the successor test entry, which
 // exists only while its switch is on in Settings > Advanced) and for LTX-2 on the person's own Modal account (first and last frame, the default). It stays disabled, with a plain reason,
 // until what the engine needs is there, the estimate has been reviewed and the confirm box ticked: EVERY send needs that, and a failed send is not counted. It sends only through
 // window.SyokOpenWorldBridge.api (the page's own signed-in bridge to the owner's router: the panel never sees or stores a key or token).
@@ -89,7 +89,6 @@ export function mountFilmPanel({ app, say }) {
     el('div', { className: 'bar' }, el('label', { textContent: 'Target size ' }, upTarget), el('label', { textContent: 'Method ' }, upMethod), el('label', { textContent: 'Model ' }, upModel), el('label', { textContent: 'Frame rate ' }, upFps)),
     upNote, upRecipe);
   const make = btn('film-make-draft', 'Make draft'), approve = btn('film-approve', 'Approve'), retake = btn('film-retake', 'Retake'), drop = btn('film-drop', 'Drop');
-  const send = btn('film-send', 'Send to engine', { disabled: true }); send.setAttribute('aria-disabled', 'true'); send.setAttribute('aria-describedby', 'film-send-missing');
   const missing = el('p', { id: 'film-send-missing', className: 'note' });
   // Alibaba route only: the clip file (name and size are checked, the file is not read or uploaded) and the public link to it.
   // Send route (Alibaba only): vace is the default and unchanged; videoedit (wan2.7-videoedit) has no control picker, takes 2 to 10 s and is priced per second by resolution.
@@ -129,8 +128,8 @@ export function mountFilmPanel({ app, say }) {
     el('div', { className: 'bar' }, el('label', { textContent: 'Public link to the clip ' }, clipLink), review));
   // Shared by every engine that can send: the estimate and tick, the job line, and the finished clip.
   const saveResult = btn('film-result-save', 'Save clip', { hidden: true });
-  const runBox = el('div', { id: 'film-run-box', hidden: true }, confirmBox, el('div', { className: 'bar' }, stopBtn), taskNote, resultNote, el('div', { className: 'bar' }, playBtn, saveResult), resultVideo);
-  const real = btn('film-real', 'Make it real', { className: 'primary' }); real.setAttribute('aria-describedby', 'film-real-note');
+  const runBox = el('div', { id: 'film-run-box', hidden: true }, el('div', { className: 'bar' }, stopBtn), taskNote, resultNote, el('div', { className: 'bar' }, playBtn, saveResult), resultVideo);
+  const real = btn('film-real', 'Make it real', { className: 'primary', disabled: true }); real.setAttribute('aria-describedby', 'film-real-note film-send-missing');   // the one button: first press shows the estimate, the second (after the tick) sends
   const realNote = el('p', { id: 'film-real-note', className: 'note' });
   const framesBox = createFramesBox({ onChange: () => { unstage(); draw(); }, say: (ok, message) => tell(ok, message) });
   const depthBox = createDepthBox({ onChange: () => { unstage(); draw(); } });
@@ -138,7 +137,7 @@ export function mountFilmPanel({ app, say }) {
   const keptNote = el('p', { id: 'film-kept-note', className: 'note', role: 'status' }); keptNote.setAttribute('aria-live', 'polite');
   const keptAgain = btn('film-kept-again', 'Check again'), keptForget = btn('film-kept-forget', 'Forget this video'), keptSave = btn('film-kept-save', 'Save the video to this computer', { hidden: true });
   const keptBox = el('div', { id: 'film-kept', hidden: true }, keptNote, el('div', { className: 'bar' }, keptAgain, keptSave, keptForget));
-  // "Check this shot": hand-written rules (./src/shotchecks.mjs) run on the selected shot. A failed 'block' result keeps Send to engine off until it is fixed or the owner ticks "send anyway".
+  // "Check this shot": hand-written rules (./src/shotchecks.mjs) run on the selected shot. A failed 'block' result keeps sending off until it is fixed or the owner ticks "send anyway".
   const checksNote = el('p', { id: 'film-checks-summary', className: 'note', role: 'status' }); checksNote.setAttribute('aria-live', 'polite');
   const checksList = el('ul', { id: 'film-checks', className: 'shoot-list' }); checksList.setAttribute('aria-label', 'Check this shot');
   const overrideCheck = el('input', { id: 'film-checks-override', type: 'checkbox' });
@@ -194,10 +193,10 @@ export function mountFilmPanel({ app, say }) {
     el('div', { className: 'bar' }, el('label', { textContent: 'Engine ' }, engine), el('label', { textContent: 'Retakes you expect ' }, retakeCount)),
     el('label', { textContent: 'Prompt text ' }, prompt), engineNote, estimate,
     checksNote, checksList, overrideBox,
-    el('div', { className: 'bar' }, real), realNote, framesBox.node, depthBox.node,
-    el('div', { className: 'bar' }, make, approve, retake, drop, send), missing, runBox, clipBox, takesList, sendBox, out);
+    framesBox.node, depthBox.node, confirmBox, el('div', { className: 'bar' }, real), realNote, missing, runBox,
+    el('div', { className: 'bar' }, make, approve, retake, drop), clipBox, takesList, sendBox, out);
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Film: shots to finished video' }),
-    el('p', { className: 'note', textContent: 'One shot per camera. Press Make it real on a shot: you see the estimate first, and nothing is sent until you tick the box and press Send to engine. Every send needs that; a failed send is not counted. Make draft only builds the package and sends nothing.' }),
+    el('p', { className: 'note', textContent: 'One shot per camera, or one per cut once there is a cut list. Press Make it real to see the estimate. Tick the box and press it again to send; nothing goes to an engine before that. Every send needs both; a failed send is not counted. Make draft only builds the package.' }),
     keptBox, list, detail, sizes, upBox, status));
 
   const cur = () => shots.find((s) => s.id === selected) ?? null;
@@ -220,7 +219,7 @@ export function mountFilmPanel({ app, say }) {
     persist();
     root.dataset.shots = String(shots.length);
     root.dataset.clipName = clip && typeof clip.name === 'string' && clip.name ? clip.name : (lastClip && typeof lastClip.name === 'string' ? lastClip.name : '');   // the clip file the owner chose, else the one the recorder just made: the Edit export names it in the files
-    root.dataset.dropped = JSON.stringify(shots.filter((x) => x.status === 'dropped').map((x) => x.cameraId));
+    root.dataset.dropped = JSON.stringify(shots.filter((x) => x.status === 'dropped').map((x) => x.dropKey ?? x.cameraId));
     document.dispatchEvent(new CustomEvent('syok-film-changed'));
     const s = cur();
     detail.hidden = !s; upBox.hidden = !s;
@@ -296,7 +295,7 @@ export function mountFilmPanel({ app, say }) {
     const b = e.target.closest('button[data-n]'), s = cur(); if (!b || !s) return;
     try { const n = Number(b.dataset.n); replace(setPick(s, s.pick === n ? null : n)); draw(); } catch (err) { tell(false, err.message); }
   });
-  // ---- Send to engine (Alibaba route only) ----
+  // ---- sending ----
   const unstage = () => { staged = null; gate.unstage(); confirmCheck.checked = false; confirmBox.hidden = true; };
   const active = () => task && !isTerminal(task);
   const signedIn = () => { const b = bridge(); return !b || typeof b.signedIn !== 'function' || b.signedIn(); };
@@ -423,21 +422,23 @@ export function mountFilmPanel({ app, say }) {
       review.disabled = problems.length > 0 || running;
       if (problems.length) { off = `Missing: ${problems.join(' ')}`; unstage(); }
       else if (running) off = 'A send is running. Wait for it to finish or press Stop waiting.';
-      else if (!gate.state().confirmed) off = modal || depth ? 'Missing: press "Make it real", read the estimate and tick the confirm box.' : 'Missing: press "Review before sending", read the estimate and tick the confirm box.';
+      else if (!gate.state().confirmed) off = staged ? 'Missing: tick the confirm box, then press "Make it real" again to send.' : 'Missing: press "Make it real", read the estimate and tick the confirm box.';
       else if (checkBlocked()) off = 'Check this shot found a problem to fix first (see the list above), or tick "Send anyway".';
     }
     const locked = s.status !== 'draft' && s.status !== 'retaken';
-    real.disabled = !sendable || running || realBusy || locked;
+    const ready = staged !== null && off === '' && !realBusy && !locked;
+    // With the estimate on screen the button sends, so it works only once ticked; before that it prepares the shot.
+    real.disabled = staged !== null ? !ready : !sendable || running || realBusy || locked;
+    realNote.hidden = staged !== null;
     realNote.textContent = !sendable ? `Make it real cannot use this engine: ${buildJobPackage(s).send.missing.join(' ')} Pick another under Engine.`
       : locked ? `This shot is ${s.status}, so it is not sent again. Pick another shot.`
-      : modal ? 'Make it real draws this shot\'s first and last frame, then shows the estimate. Nothing is sent until you tick the box and press Send to engine.'
-      : depth ? 'Make it real records this shot only (or takes the Library video you chose), then shows the estimate. Nothing is sent until you tick the box and press Send to engine.'
-      : 'Make it real records this shot only, saves it in Alibaba\'s temporary storage for 48 hours under your own Alibaba key (no charge, no job), then shows the estimate. Nothing is sent to an engine until you tick the box and press Send to engine.';
+      : modal ? 'The first press draws this shot\'s first and last frame.'
+      : depth ? 'The first press records this shot only, or takes the Library video you chose.'
+      : 'The first press records this shot only and saves it in Alibaba\'s temporary storage for 48 hours under your own Alibaba key (no charge, no job).';
     if (alibaba) drawUpload();
-    send.disabled = off !== '';
-    send.setAttribute('aria-disabled', String(send.disabled));
-    missing.textContent = off ? `Send to engine is off. ${off}` : 'Ready: this exact request was confirmed. Pressing Send to engine sends it once.';
-    root.dataset.sendReady = String(!send.disabled);
+    real.setAttribute('aria-disabled', String(real.disabled));
+    missing.textContent = ready ? 'Ready: this exact request was confirmed. Pressing Make it real sends it once.' : `Nothing is sent yet. ${off}`;
+    root.dataset.sendReady = String(ready);
     const t = task && task.shotId === s.id ? task : null;
     stopBtn.hidden = !active();
     taskNote.textContent = taskLine(t);
@@ -578,10 +579,10 @@ export function mountFilmPanel({ app, say }) {
       const request = requestFor(s), a = adapterFor(s.engine, route());
       staged = request; gate.stage(request); confirmCheck.checked = false;
       confirmText.textContent = a.confirmLines(request, gate.state().used).join(' ');
-      confirmBox.hidden = false; tell(true, 'Read the estimate, then tick the box to confirm. Nothing has been sent.');
+      confirmBox.hidden = false; tell(true, 'Read the estimate, tick the box, then press Make it real again. Nothing has been sent.');
     } catch (e) { unstage(); tell(false, e.message); }
     draw();
-    if (!confirmBox.hidden) confirmBox.scrollIntoView({ block: 'nearest' });   // the estimate comes to the person, not the other way round
+    if (!confirmBox.hidden) { confirmBox.scrollIntoView({ block: 'nearest' }); real.scrollIntoView({ block: 'nearest' }); }   // the estimate and the button come to the person
   }
   // Asks the recorder (recorder.js) for this shot alone: its end frames, or its clip.
   async function renderShot(s, want) {
@@ -592,7 +593,7 @@ export function mountFilmPanel({ app, say }) {
   }
   const shotKey = (s) => JSON.stringify([s.cameraId, s.start, s.end, cameraOf(s), world().layers?.cast ?? null, world().layers?.events ?? null]);
   let madeLink = null;   // { link, key }: the storage link Make it real filled in, and the shot it holds
-  // The one button: get this shot ready for the chosen engine and show the estimate. It never sends to an engine.
+  // The first press of the one button: get this shot ready for the chosen engine and show the estimate. It never sends to an engine.
   async function makeReal() {
     let s = cur(); if (!s || realBusy || sending || active()) return;
     realBusy = true; unstage(); draw();
@@ -632,7 +633,7 @@ export function mountFilmPanel({ app, say }) {
     } catch (e) { tell(false, e.message); }
     finally { realBusy = false; draw(); }
   }
-  real.addEventListener('click', makeReal);
+  real.addEventListener('click', () => (staged ? doSend() : makeReal()));
   refImage.addEventListener('input', () => { unstage(); draw(); });
   for (const c of [sendEngine, controlPick, resolutionPick]) c.addEventListener('change', () => { unstage(); draw(); });   // any change to what would be sent takes the confirmation back
   clipFile.addEventListener('change', () => { const f = clipFile.files && clipFile.files[0]; clip = f ? { name: f.name, type: f.type, bytes: f.size } : null; unstage(); draw(); });
@@ -659,7 +660,6 @@ export function mountFilmPanel({ app, say }) {
   prompt.addEventListener('change', draw);
   retakeCount.addEventListener('change', () => { const v = Number(retakeCount.value); if (Number.isInteger(v) && v >= 0 && v <= 20) { retakes = v; tell(true, 'Estimate updated.'); } else tell(false, 'Retakes must be a whole number from 0 to 20.'); draw(); });
   list.addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (!b) return; selected = b.dataset.id; pkg = null; unstage(); draw(); });
-  send.addEventListener('click', doSend);
   upload.addEventListener('click', doUpload);
   // An optional engine (LTX, the successor test entry) was switched on or off in Settings > Advanced: a shot that was waiting on one that is now off goes back to the default engine; the list is rebuilt either way.
   document.addEventListener('syok-ltx-changed', () => {

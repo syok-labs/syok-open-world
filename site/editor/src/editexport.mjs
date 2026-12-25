@@ -206,7 +206,7 @@ export function editFileName(title, ext) {
 export function keptTakes(shoot, droppedCameras = []) {
   if (!shoot || !Array.isArray(shoot.cuts)) throw new Error('shoot must come from createShoot');
   const gone = new Set(droppedCameras);
-  return shoot.cuts.map((c, i) => ({ cut: i, kept: !gone.has(c.camera) }));
+  return shoot.cuts.map((c, i) => ({ cut: i, kept: !gone.has(c.camera) && !gone.has(`${c.camera}#${i}`) }));   // <camera>#<cut index> drops one cut of a camera that is cut to twice
 }
 export function keptCutCount(shoot, droppedCameras = []) { return keptTakes(shoot, droppedCameras).filter((t) => t.kept).length; }
 // media: the real clip file name when the caller knows it; left out, the usual "Whitebox clip.mp4" is used.

@@ -28,7 +28,7 @@ export const POLL_TIMEOUT_MS = 10 * 60 * 1000;
 export const MAX_POLL_ERRORS = 3;
 export const MAX_RESULT_BYTES = 60 * 1024 * 1024;   // the largest finished clip taken as a data: address
 // The cost guard is the confirm step, not a count: every send needs its own estimate, tick and press.
-export const SEND_RULE = 'Every send needs its own estimate, your tick and a press of Send to engine. Nothing is ever sent twice by itself.';
+export const SEND_RULE = 'Every send needs its own estimate, your tick and a second press of Make it real. Nothing is ever sent twice by itself.';
 export const TASK_STATES = Object.freeze(['queued', 'running', 'done', 'failed', 'cancelled']);
 
 // ---------- the link ----------
@@ -113,8 +113,8 @@ export function buildSendRequest({ shot, pkg, clipLink, strength = DEFAULT_STREN
 
 // ---------- the estimate shown before sending ----------
 // Plain words for a beginner: what the number on screen is. Shown next to the estimate in the Film panel and in the confirm step. No number or rule depends on them.
-export const ESTIMATE_EXPLAIN = 'This is an estimate, not a price. The provider measures the real usage and charges for that. Nothing is spent until you press Send to engine and confirm.';
-export const ESTIMATE_EXPLAIN_CONFIRM = 'This is an estimate, not a price. Alibaba measures the real usage and charges your own Alibaba account for that. Nothing is spent until you tick the box and press Send to engine.';
+export const ESTIMATE_EXPLAIN = 'This is an estimate, not a price. The provider measures the real usage and charges for that. Nothing is spent until you confirm and press Make it real again.';
+export const ESTIMATE_EXPLAIN_CONFIRM = 'This is an estimate, not a price. Alibaba measures the real usage and charges your own Alibaba account for that. Nothing is spent until you tick the box and press Make it real again.';
 export const SUCCESSOR_RATE_NOTE = `wan3.0-video costs about US$${SUCCESSOR_PRICE_PER_SECOND['480P'].toFixed(2)} per billed second at 480P, US$${SUCCESSOR_PRICE_PER_SECOND['720P'].toFixed(2)} at 720P and US$${SUCCESSOR_PRICE_PER_SECOND['1080P'].toFixed(2)} at 1080P, and the billed time is the clip you send plus the clip you get back, with no free part counted here.`;
 const usd = (v) => `US$${v.toFixed(2)}`;
 export function sendEstimate(request, freeSecondsLeft) {

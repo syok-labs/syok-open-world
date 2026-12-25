@@ -11,6 +11,7 @@ import { LTX_ENGINE, LTX_ID, getLtxRuntime, ltxMissing, buildLtxJob, ltxEstimate
 import { MODAL_ID, MODAL_ENGINE, MODAL_PROMPT_MAX, modalEstimate } from './filmsend-modal.mjs';
 import { DEPTH_ENGINES, DEPTH_IDS, DEPTH_PROMPT_MAX, depthEstimate, DEPTH_NOTE } from './filmsend-depth.mjs';
 import { SUCCESSOR_ENGINE, SUCCESSOR_ID, SUCCESSOR_WARNING, getSuccessorRuntime, successorMissing, successorEstimate } from './successor.mjs';
+import { shotSegments } from './multicam.mjs';
 export { UPSCALE_TARGETS, UPSCALE_METHODS, UPSCALE_LABEL, DEFAULT_UPSCALE_TARGET, DEFAULT_UPSCALE_METHOD, planUpscale, upscaleNotes, upscaleDataText, upscaleFromData, defaultFpsFor } from './upscale.mjs';
 
 // Sizes. The draft is 544 pixels high and NOT 540 because 960 by 544 is the size LTX's own first stage works at, and video models work in
@@ -224,22 +225,18 @@ export function setEngine(shot, engine) {
 export function setPrompt(shot, prompt) { return { ...shot, prompt: text(prompt, 'prompt') }; }
 export function setLookPicture(shot, name) { return { ...shot, lookPicture: name === null ? null : text(name, 'lookPicture', 200) }; }
 
-// Shots from the world's shoot layer: one per camera, the time range from the cut list (a camera cut in twice gets its first range and the
-// total seconds). With no cut list every camera gets the whole preview length. Existing shots keep their state, takes, engine and prompt.
+// Shots from the world's shoot layer (shotSegments in multicam.mjs): with a cut list, one per cut, so a camera cut to twice gets two shots and
+// nothing overlaps; with none, one per camera for the whole preview length. Existing shots (matched by id) keep their state, takes, engine and prompt.
 export function shotsFromWorld(world, previous = [], engine = DEFAULT_ENGINE) {
-  const layer = world?.layers?.shoot; if (!layer) throw new Error('the world has no shoot layer');
-  const cams = (layer.items ?? []).filter((i) => i.kind === 'camera');
-  const total = layer.duration ?? 10, cuts = layer.cuts ?? [];
-  const old = new Map(previous.map((s) => [s.cameraId, s]));
+  if (!world?.layers?.shoot) throw new Error('the world has no shoot layer');
+  const old = new Map(previous.map((s) => [s.id, s]));
   // castText: the words about the people this shot sees (./actions.mjs), worked out again on every call; it is never stored.
   const people = (shot) => { const { castText, ...rest } = shot, pieces = castPieces(world, rest); return pieces.length ? { ...rest, castText: pieces } : rest; };
-  return cams.map((c) => {
-    const mine = cuts.filter((k) => k.camera === c.id);
-    const start = mine.length ? Math.min(...mine.map((k) => k.start)) : 0;
-    const end = mine.length ? Math.max(...mine.map((k) => k.end)) : total;
-    const prev = old.get(c.id);
-    if (prev) return people({ ...prev, cameraName: c.name ?? c.id, start, end, seconds: Math.round((end - start) * 1000) / 1000, whiteboxClips: [{ ...prev.whiteboxClips[0], start, end }] });
-    return people(createShot({ id: `shot-${c.id}`, cameraId: c.id, cameraName: c.name ?? c.id, start, end, engine }));
+  return shotSegments(world).map(({ id, cameraId, name, start, end, slot, dropKey }) => {
+    const parts = { ...(slot ? { slot } : {}), ...(dropKey ? { dropKey } : {}) };
+    const { slot: s0, dropKey: d0, ...prev } = old.get(id) ?? {};
+    if (old.has(id)) return people({ ...prev, cameraName: name, start, end, seconds: Math.round((end - start) * 1000) / 1000, whiteboxClips: [{ ...prev.whiteboxClips[0], start, end }], ...parts });
+    return people({ ...createShot({ id, cameraId, cameraName: name, start, end, engine }), ...parts });
   });
 }
 
@@ -294,7 +291,7 @@ export function serializeShots(world, shots) {
   const key = worldKey(world);
   if (!key || !Array.isArray(shots)) return null;
   const rows = shots.filter((s) => s && typeof s.cameraId === 'string').slice(0, MAX_KEEP_SHOTS).map((s) => ({
-    cameraId: s.cameraId, status: s.status, engine: s.engine,
+    cameraId: s.cameraId, ...(s.slot ? { part: s.slot } : {}), status: s.status, engine: s.engine,
     prompt: typeof s.prompt === 'string' ? s.prompt.slice(0, MAX_KEEP_PROMPT) : '',
     takes: Array.isArray(s.takes) ? Math.min(s.takes.length, MAX_KEEP_TAKES) : 0,
   }));
@@ -303,12 +300,14 @@ export function serializeShots(world, shots) {
   const log = {}, picks = {};
   for (const s of shots.slice(0, MAX_KEEP_SHOTS)) {
     if (!s || typeof s.cameraId !== 'string') continue;
-    if (Array.isArray(s.takeLog) && s.takeLog.length) log[s.cameraId] = s.takeLog.slice(0, MAX_KEEP_TAKES).map((t) => ({ n: t.n, engine: t.engine, prompt: String(t.prompt ?? '').slice(0, MAX_LOG_PROMPT) }));
-    if (Number.isInteger(s.pick)) picks[s.cameraId] = s.pick;
+    if (Array.isArray(s.takeLog) && s.takeLog.length) log[keptKey(s)] = s.takeLog.slice(0, MAX_KEEP_TAKES).map((t) => ({ n: t.n, engine: t.engine, prompt: String(t.prompt ?? '').slice(0, MAX_LOG_PROMPT) }));
+    if (Number.isInteger(s.pick)) picks[keptKey(s)] = s.pick;
   }
   return JSON.stringify({ format: KEEP_FORMAT, version: KEEP_VERSION, world: key, shots: rows, ...(Object.keys(log).length ? { log } : {}), ...(Object.keys(picks).length ? { picks } : {}) });
 }
 
+// Which kept row belongs to a shot: the camera, or for a later cut of the same camera that part of it.
+function keptKey(s) { return s.slot ?? s.cameraId; }
 const isInt = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
 // One stored row checked against its shot; the cleaned row, or null to ignore it.
 function checkRow(r, shot) {
@@ -327,16 +326,16 @@ export function applyKept(raw, world, shots) {
   let data; try { data = JSON.parse(raw); } catch { return same; }
   if (!data || typeof data !== 'object' || data.format !== KEEP_FORMAT || data.version !== KEEP_VERSION || !Array.isArray(data.shots) || data.shots.length > MAX_KEEP_SHOTS) return same;
   if (typeof data.world !== 'string' || data.world === '' || data.world !== worldKey(world)) return same;
-  const byCamera = new Map(); for (const r of data.shots) if (r && typeof r === 'object' && typeof r.cameraId === 'string') byCamera.set(r.cameraId, r);
+  const byCamera = new Map(); for (const r of data.shots) if (r && typeof r === 'object' && typeof r.cameraId === 'string') byCamera.set(typeof r.part === 'string' ? r.part : r.cameraId, r);
   let restored = 0;
   const out = shots.map((s) => {
-    const r = checkRow(byCamera.get(s.cameraId), s); if (!r) return s;
+    const r = checkRow(byCamera.get(keptKey(s)), s); if (!r) return s;
     restored += 1;
     const takes = Array.from({ length: r.takes }, (_, i) => ({ n: i + 1, engine: r.engine, size: { ...engineOf(r.engine).draftSize }, packageBuilt: true, rendered: false }));
     const next = { ...s, status: r.status, engine: r.engine, prompt: r.prompt.trim(), takes };
-    const lg = own(data.log, s.cameraId);
+    const lg = own(data.log, keptKey(s));
     if (Array.isArray(lg) && lg.length === r.takes && lg.every((t, i) => t && typeof t === 'object' && t.n === i + 1 && known(t.engine) && typeof t.prompt === 'string' && t.prompt.length <= MAX_LOG_PROMPT)) next.takeLog = lg.map((t) => ({ n: t.n, engine: t.engine, prompt: t.prompt }));
-    const pk = own(data.picks, s.cameraId);
+    const pk = own(data.picks, keptKey(s));
     if (Number.isInteger(pk) && pk >= 1 && pk <= r.takes) next.pick = pk;
     return next;
   });

@@ -391,7 +391,8 @@ test('the Film panel is wired in: mount point, editor.js mounts it, it imports o
   const specs = [...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
   assert.deepEqual(specs, ['./src/film.mjs', './src/filmsend.mjs', './src/shotchecks.mjs', './src/clipcheck.mjs', './clip-reader.js', './src/clipupload.mjs', './src/engines.mjs', './src/filmsend-depth.mjs', './src/filmjob.mjs', './film-depth.js', './film-library.js', './src/filmsend-modal.mjs', './film-frames.js', './clip-keeper.js']); // updated: the Film panel also imports the engine registry, the Modal and depth-guided limits, the two picker boxes, the kept-job record and the Library's clip keeper
   assert.ok(existsSync(new URL('editor/src/film.mjs', dir)));
-  assert.match(js, /'film-send', 'Send to engine', \{ disabled: true \}/);
+  assert.match(js, /btn\('film-real', 'Make it real', \{ className: 'primary', disabled: true \}\)/); // updated: one button (estimate and tick, then a second press sends) replaces the separate Send to engine button
+  assert.doesNotMatch(js, /'film-send'|'Send to engine'/);
   assert.match(js, /btn\('film-stop', 'Stop waiting', \{ hidden: true \}\)/);
   assert.match(js, /\$\{ESTIMATE_EXPLAIN\}/); assert.match(js, /taskLine\(t\)/);
   assert.ok(existsSync(new URL('editor/src/filmsend.mjs', dir)) && existsSync(new URL('editor/src/filmsend-alibaba.mjs', dir)) && existsSync(new URL('editor/src/videoedit.mjs', dir)));

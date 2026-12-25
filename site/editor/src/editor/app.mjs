@@ -159,6 +159,12 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       try { store.apply([op], { internal: true }); } catch (e) { return fail(e); }
       return { ok: true, message: 'Actions saved. Undo takes it back.' };
     },
+    // ---- the cut track of the Multicam view (src/multicam.mjs builds the operation; site/editor/multicam-panel.js). ONE undo step. ----
+    setCuts(op) {
+      if (!op || op.op !== 'set_cut_list') return { ok: false, message: 'Could not do that: this is not a cut list.' };
+      try { store.apply([op]); } catch (e) { return fail(e); }
+      return { ok: true, message: 'Cut track saved. Undo takes it back.' };
+    },
     // ---- interiors (src/interiors.mjs builds the operation; site/editor/interiors-panel.js asks for it). ONE undo step. ----
     furnishRoom(op) {
       if (!op || op.op !== 'furnish_room') return { ok: false, message: 'Could not do that: this is not a room.' };

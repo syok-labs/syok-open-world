@@ -6,9 +6,10 @@ import { createStore } from '../src/editor/store.mjs';
 import { createWorld } from '../src/world.mjs';
 import { starterShootOps, shootFromWorld, frameStates, shotFrames } from '../src/recorder-ui.mjs';
 import * as P from '../src/editor/shoot-panel.mjs';
-import { createShot, transition, buildJobPackage, ENGINE_IDS, DEFAULT_ENGINE, ENGINES, PROMPT_LIMIT, shotsFromWorld } from '../src/film.mjs';
+import { createShot, transition, setEngine, buildJobPackage, ENGINE_IDS, DEFAULT_ENGINE, ENGINES, PROMPT_LIMIT, shotsFromWorld } from '../src/film.mjs';
 import * as S from '../src/filmsend.mjs';
 import * as M from '../src/filmsend-modal.mjs';
+import * as D from '../src/filmsend-depth.mjs';
 import { setSuccessorRuntime } from '../src/successor.mjs';
 import { ADAPTERS, adapterById, adapterFor, canEverSend, firstSendable, engineOptions } from '../src/engines.mjs';
 
@@ -179,4 +180,30 @@ test('prompt: the draft package carries the words and says when notes were left 
   assert.ok(buildJobPackage({ ...createShot(base), prompt: 'z'.repeat(795) }, { world }).prompt.length > PROMPT_LIMIT);
   const full = buildJobPackage({ ...createShot({ ...base, engine: S.SEND_ENGINE }), prompt: 'z'.repeat(795) }, { world });
   assert.equal(full.prompt, 'z'.repeat(795)); assert.ok(full.warnings.some((w) => /did not fit/.test(w)), full.warnings.join(' '));
+});
+
+test('an A-B-A cut: three shots, each sendable with its own span of its camera and nothing of the others', () => {
+  const store = worldWithShoot();
+  const [a, b] = store.getWorld().layers.shoot.items.filter((i) => i.kind === 'camera').map((c) => c.id);
+  const cuts = [{ camera: a, start: 0, end: 3 }, { camera: b, start: 3, end: 5 }, { camera: a, start: 5, end: 9 }];
+  store.apply([{ op: 'set_cut_list', cuts, duration: 9 }]);
+  const world = store.getWorld();
+  const shots = shotsFromWorld(world, [], M.MODAL_ID).map((s) => transition(s, 'make_draft'));
+  assert.deepEqual(shots.map((s) => [s.id, s.cameraId, s.start, s.end, s.seconds, s.engine]), [
+    [`shot-${a}`, a, 0, 3, 3, M.MODAL_ID], [`shot-${b}`, b, 3, 5, 2, M.MODAL_ID], [`shot-${a}~2`, a, 5, 9, 4, M.MODAL_ID]]);
+  const offered = D.DEPTH_ENGINES.map((e) => ({ id: e.router, connected: true }));
+  for (const [i, s] of shots.entries()) {
+    const { shoot, states } = shotFrames(world, s);                       // what the recorder films for this shot
+    assert.equal(states.length, cuts[i].end * shoot.fps - cuts[i].start * shoot.fps, s.id);
+    assert.equal(states[0].t, cuts[i].start, s.id); assert.ok(states.at(-1).t < cuts[i].end, s.id);
+    assert.ok(states.every((f) => f.camera === s.cameraId), s.id);
+    const modal = adapterById(M.MODAL_ID), mctx = { shot: s, signedIn: true, startPicture: JPG, endPicture: PNG };
+    assert.deepEqual(modal.canSend(mctx).reasons, [], s.id);
+    assert.equal(modal.buildRequest(s, { ...mctx, pkg: buildJobPackage(s, { world }) }).seconds, s.seconds, s.id);
+    const d = setEngine({ ...s, status: 'retaken' }, 'depth-ws-ltx2'), draft = transition(d, 'make_draft');
+    const clip = { from: 'shot', type: 'video/mp4', bytes: 1000, seconds: states.length / shoot.fps, width: 960, height: 544 };
+    const dctx = { shot: draft, signedIn: true, offered, clip, fromShot: true, look: null, pkg: buildJobPackage(draft, { world }), resolution: '480p' };
+    assert.deepEqual(adapterById('depth-ws-ltx2').canSend(dctx).reasons, [], s.id);
+    assert.equal(adapterById('depth-ws-ltx2').buildRequest(draft, dctx).clip.seconds, s.seconds, s.id);
+  }
 });

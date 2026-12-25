@@ -1,9 +1,12 @@
 // e2e for the Film panel (headless Chrome, software GL). Proves: the panel lists one shot per camera of the Starter shoot, the engine list and the
 // labelled estimate show, Make draft builds the package and shows it, Approve / Retake / Drop move the state exactly as src/film.mjs says,
-// "Send to engine" stays disabled and says what is missing, and the page makes NO request at all while the Film panel is used
+// nothing can be sent and says what is missing, and the page makes NO request at all while the Film panel is used
 // (every request in the whole run must go to the page's own server, and from the first Make draft click on there must be no request at all).
 import { main } from "./page.mjs";
 
+// updated: there is one button now. "Cannot send" = nothing is confirmed, and with the estimate on screen the button is also off.
+const cannotSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "false" && ((await page.isHidden("#film-confirm")) || (await page.isDisabled("#film-real")));
+const canSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "true" && (await page.isEnabled("#film-real"));
 const text = (page, sel) => page.locator(sel).innerText();
 let beforeMake = null;
 
@@ -22,13 +25,13 @@ const steps = [
     assert.match(await text(page, "#film-estimate"), /estimate, not measured/);
     assert.match(await text(page, "#film-sizes"), /960 by 544.*1920 by 1088.*544, not 540/);
   } },
-  { name: "buttons: Approve and Retake are off until a draft is made; Send to engine is disabled and says what is missing", async run({ page, assert }) {
+  { name: "buttons: Approve and Retake are off until a draft is made; nothing can be sent and the page says what is missing", async run({ page, assert }) {
     assert.equal(await page.isDisabled("#film-approve"), true);
     assert.equal(await page.isDisabled("#film-retake"), true);
     assert.equal(await page.isEnabled("#film-make-draft"), true);
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await cannotSend(page), true);
     // updated: the default engine can send, so what is missing is the draft and the two pictures; the old "not built" sentence is still checked on that engine
-    assert.match(await text(page, "#film-send-missing"), /Send to engine is off\. Missing: .*Make a draft first.*Attach a realistic start picture.*Attach a realistic end picture/);
+    assert.match(await text(page, "#film-send-missing"), /Nothing is sent yet\. Missing: .*Make a draft first.*Attach a realistic start picture.*Attach a realistic end picture/);
     await page.selectOption("#film-engine", "wan21-vace-modal");
     assert.match(await text(page, "#film-real-note"), /Make it real cannot use this engine: .*not built/);
     assert.equal(await page.isDisabled("#film-real"), true);
@@ -78,7 +81,7 @@ const steps = [
     assert.match(await text(page, "#film-status"), /Estimate updated/);
     await page.fill("#film-retakes", "99"); await page.dispatchEvent("#film-retakes", "change");
     assert.match(await text(page, "#film-status"), /whole number from 0 to 20/);
-    await page.evaluate(() => document.getElementById("film-send").click()); // a disabled button gets no real click; this proves the handler cannot send either
+    await page.evaluate(() => document.getElementById("film-real").click()); // a disabled button gets no real click; this proves the handler cannot send either
     await page.click("#shoot-delete-cam-wide");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.shots === "2");
   } },

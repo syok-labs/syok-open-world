@@ -3,6 +3,9 @@
 // request it would send; switching it off removes it again; and in every step no request left the page (fake bridge calls = 0, outside requests = 0).
 import { runPage } from "./page.mjs";
 
+// updated: there is one button now. "Cannot send" = nothing is confirmed, and with the estimate on screen the button is also off.
+const cannotSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "false" && ((await page.isHidden("#film-confirm")) || (await page.isDisabled("#film-real")));
+const canSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "true" && (await page.isEnabled("#film-real"));
 const outside = [];
 const fakeBridge = () => {
   window.__bridgeCalls = 0;
@@ -54,8 +57,8 @@ const steps = [
     assert.deepEqual(await engines(page), WITH_LTX);
     await page.selectOption("#film-engine", "ltx");
     assert.equal(await page.isHidden("#film-send-box"), true, "no Alibaba send box for LTX");
-    assert.equal(await page.isDisabled("#film-send"), true);
-    assert.match(await text(page, "#film-send-missing"), /Send to engine is off\..*named "LTX"/);
+    assert.equal(await cannotSend(page), true);
+    assert.match(await text(page, "#film-send-missing"), /Nothing is sent yet\..*named "LTX"/);
     assert.match(await text(page, "#film-estimate"), /unknown for \d+(\.\d+)? s of drafts \(estimate, not measured\)/);
     await page.click("#film-make-draft");
     const pkg = JSON.parse(await text(page, "#film-package"));
@@ -63,8 +66,8 @@ const steps = [
     assert.equal(pkg.ltx.refusal, null);
     assert.deepEqual(Object.keys(pkg.ltx.request), ["pipeline", "prompt", "width", "height", "num_frames", "frame_rate", "seed"]);
     assert.equal(pkg.ltx.request.width, 960); assert.equal(pkg.ltx.request.height, 512); assert.equal((pkg.ltx.request.num_frames - 1) % 8, 0);
-    assert.equal(await page.isDisabled("#film-send"), true);
-    await page.evaluate(() => { const b = document.getElementById("film-send"); b.disabled = false; b.click(); });   // forced click: nothing may go out
+    assert.equal(await cannotSend(page), true);
+    await page.evaluate(() => { const b = document.getElementById("film-real"); b.disabled = false; b.click(); });   // forced click: nothing may go out
     await noTraffic(page, assert);
   } },
   { name: "on with an endpoint saved as LTX: still no send (sending is not built), the reason is in words, no key is stored", async run({ page, assert }) {
@@ -78,9 +81,9 @@ const steps = [
     assert.deepEqual(JSON.parse(await stored(page)), { connectionsOff: false, endpoints: [{ name: "LTX", kind: "gpu", url: "https://me--syok-ltx-example-ltx-generate.modal.run" }], ltxOn: true });
     assert.equal(await page.inputValue("#film-engine"), "ltx");
     assert.match(await text(page, "#film-send-missing"), /not built in this version/);
-    assert.equal(await page.isDisabled("#film-send"), true);
-    await page.evaluate(() => { const b = document.getElementById("film-send"); b.disabled = false; b.click(); });
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await cannotSend(page), true);
+    await page.evaluate(() => { const b = document.getElementById("film-real"); b.disabled = false; b.click(); });
+    assert.equal(await cannotSend(page), true);
     const dump = await page.evaluate(() => JSON.stringify({ l: Object.entries(localStorage), s: Object.entries(sessionStorage), c: document.cookie }));
     assert.ok(!/token|secret|password|key=|Modal-Key/i.test(dump), "no secret-looking text in storage");
     await noTraffic(page, assert);

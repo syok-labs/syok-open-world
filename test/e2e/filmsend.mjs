@@ -1,4 +1,4 @@
-// e2e for Film "Send to engine" (Alibaba route), with a FAKE bridge and a FAKE local router (a node http server on 127.0.0.1).
+// e2e for sending from the Film step (Alibaba route), with a FAKE bridge and a FAKE local router (a node http server on 127.0.0.1).
 // The page never reaches a real host: every request is intercepted, the router host in the page's own policy is answered by the local mock,
 // and any other host is aborted and counted (that count must be 0). Proves: nothing is sent before the confirm step, the confirm step shows the
 // labelled estimate, no key or token is in any request address or in the page's storage, polling reaches done and failed, every send needs its own
@@ -6,6 +6,9 @@
 import http from "node:http";
 import { runPage } from "./page.mjs";
 
+// updated: there is one button now. "Cannot send" = nothing is confirmed, and with the estimate on screen the button is also off.
+const cannotSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "false" && ((await page.isHidden("#film-confirm")) || (await page.isDisabled("#film-real")));
+const canSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "true" && (await page.isEnabled("#film-real"));
 const ROUTER = "https://syok-ai-router.hosehmanagement.workers.dev";   // the host the page's policy already allows (bridge.js calls it)
 const TOKEN = "FAKE-TOKEN-ZZZ-0000";                                    // exists only inside the fake bridge's header; it must never reach a URL or storage
 const LINK = "https://files.example.com/m/clip1.mp4";
@@ -68,10 +71,10 @@ const steps = [
     assert.equal(await page.isHidden("#film-send-box"), true);                                   // other engines: no send box
     await page.selectOption("#film-engine", "alibaba-wan21-vace-plus");
     assert.equal(await page.isVisible("#film-send-box"), true);
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await cannotSend(page), true);
     assert.match(await text(page, "#film-send-missing"), /Missing: Make a draft first/);
     await page.click("#film-make-draft");
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await cannotSend(page), true);
     assert.match(await text(page, "#film-send-missing"), /Missing: Choose the clip file.*The clip link is empty/);
     assert.equal(await page.isDisabled("#film-review"), true);
     assert.equal(log.length, 0);
@@ -84,11 +87,11 @@ const steps = [
     assert.match(await text(page, "#film-send-missing"), /public https link/);
     await page.fill("#film-clip-link", "https://files.example.com/m/clip1.png");
     assert.match(await text(page, "#film-send-missing"), /\.mp4/);
-    assert.equal(await page.isDisabled("#film-review"), true); assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await page.isDisabled("#film-review"), true); assert.equal(await cannotSend(page), true);
     await page.fill("#film-clip-link", LINK);
     assert.equal(await page.isEnabled("#film-review"), true);
-    assert.equal(await page.isDisabled("#film-send"), true);                                      // a good link alone is not enough: no confirm yet
-    assert.match(await text(page, "#film-send-missing"), /press "Review before sending"/);
+    assert.equal(await cannotSend(page), true);                                      // a good link alone is not enough: no confirm yet
+    assert.match(await text(page, "#film-send-missing"), /press "Make it real"/);
     assert.equal(log.length, 0);
   } },
   { name: "Review shows the labelled estimate; Send stays off and a forced click sends nothing until the box is ticked", async run({ page, assert }) {
@@ -96,23 +99,23 @@ const steps = [
     const t = await text(page, "#film-confirm-text");
     assert.match(t, /estimate, not measured/); assert.ok(t.includes(LINK)); assert.match(t, /Every send needs its own estimate, your tick/); assert.match(t, /did not fail: 0\./); assert.match(t, /your own Alibaba key/); // updated: was "send 1 of 2"
     assert.equal(await page.isVisible("#film-confirm"), true);
-    assert.equal(await page.isDisabled("#film-send"), true);
-    await page.evaluate(() => { const b = document.getElementById("film-send"); b.disabled = false; b.click(); });   // force past the disabled button: the handler itself must refuse
-    assert.equal(await page.isDisabled("#film-send"), true);                                      // and the page puts the button back off
+    assert.equal(await cannotSend(page), true);
+    await page.evaluate(() => { const b = document.getElementById("film-real"); b.disabled = false; b.click(); });   // force past the disabled button: the handler itself must refuse
+    assert.equal(await cannotSend(page), true);                                      // and the page puts the button back off
     assert.match(await text(page, "#film-status"), /Confirm the send first/);
     assert.equal(log.length, 0);
     await page.check("#film-confirm-check");
-    assert.equal(await page.isEnabled("#film-send"), true);
+    assert.equal(await canSend(page), true);
     assert.match(await text(page, "#film-send-missing"), /^Ready: this exact request was confirmed/);
     await page.fill("#film-clip-link", LINK);                       // editing the link (even to the same text) drops the confirmation
-    assert.equal(await page.isDisabled("#film-send"), true); assert.equal(await page.isHidden("#film-confirm"), true);
+    assert.equal(await cannotSend(page), true); assert.equal(await page.isHidden("#film-confirm"), true);
     assert.equal(await page.isChecked("#film-confirm-check"), false);
     assert.equal(log.length, 0);
   } },
   { name: "send 1 (fixture says failed): one request goes out, the poll reaches failed, and the reason is shown", async run({ page, assert }) {
     state.mode = "failed";
     await page.click("#film-review"); await page.check("#film-confirm-check");
-    await page.click("#film-send");
+    await page.click("#film-real");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "failed");
     assert.equal(sends().length, 1);
     const start = sends()[0];
@@ -125,7 +128,7 @@ const steps = [
     assert.match(await text(page, "#film-task"), /Take 1: failed\. Free quota used up \(fixture\)\./);
     assert.equal(await page.isHidden("#film-result"), true);
     assert.equal(await page.getAttribute("#film-panel", "data-sends"), "0"); // updated: a failed send is not counted (was "1")
-    assert.equal(await page.isDisabled("#film-send"), true);                                      // the confirmation was used up by that send
+    assert.equal(await cannotSend(page), true);                                      // the confirmation was used up by that send
     assert.equal(await page.isHidden("#film-confirm"), true);
   } },
   { name: "send 2 (fixture says done): poll reaches done and the returned clip link is shown, once", async run({ page, assert }) {
@@ -133,7 +136,7 @@ const steps = [
     await page.click("#film-review");
     assert.match(await text(page, "#film-confirm-text"), /did not fail: 0\./); // updated: the failed one is not counted (was "send 2 of 2")
     await page.check("#film-confirm-check");
-    await page.click("#film-send");
+    await page.click("#film-real");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "done");
     assert.equal(sends().length, 2);
     assert.equal(await page.isVisible("#film-result"), true);
@@ -146,15 +149,15 @@ const steps = [
     assert.equal(await page.isDisabled("#film-review"), true);
     assert.match(await text(page, "#film-send-missing"), /This take already has its result/);
     let before = log.length;
-    await page.evaluate(() => { for (const id of ["film-review", "film-send"]) { const b = document.getElementById(id); b.disabled = false; b.click(); } });   // forced past the disabled buttons
+    await page.evaluate(() => { for (const id of ["film-review", "film-real"]) { const b = document.getElementById(id); b.disabled = false; b.click(); } });   // forced past the disabled buttons
     assert.equal(log.length, before);
     await page.click("#film-retake"); await page.click("#film-make-draft");
     await page.click("#film-review");
     assert.match(await text(page, "#film-confirm-text"), /did not fail: 1\./);
     before = log.length;
-    await page.evaluate(() => { const b = document.getElementById("film-send"); b.disabled = false; b.click(); });   // no tick: nothing goes out
+    await page.evaluate(() => { const b = document.getElementById("film-real"); b.disabled = false; b.click(); });   // no tick: nothing goes out
     assert.equal(log.length, before);
-    await page.check("#film-confirm-check"); await page.click("#film-send");
+    await page.check("#film-confirm-check"); await page.click("#film-real");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "done");
     assert.equal(sends().length, 3);
     assert.equal(await page.getAttribute("#film-panel", "data-sends"), "2");

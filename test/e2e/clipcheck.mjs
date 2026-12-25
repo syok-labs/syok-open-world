@@ -4,6 +4,9 @@
 // and the page called no outside host.
 import { runPage } from "./page.mjs";
 
+// updated: there is one button now. "Cannot send" = nothing is confirmed, and with the estimate on screen the button is also off.
+const cannotSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "false" && ((await page.isHidden("#film-confirm")) || (await page.isDisabled("#film-real")));
+const canSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "true" && (await page.isEnabled("#film-real"));
 const outside = [];
 const beforeGoto = async (page, srv) => {
   await page.route("**/*", async (route) => { const u = route.request().url(); if (u.startsWith(srv.url) || u.startsWith("data:") || u.startsWith("blob:")) return route.continue(); outside.push(u); return route.abort(); });
@@ -77,7 +80,7 @@ const steps = [
     assert.match((await rule(page, "clip_size")).text, new RegExp(`${recorded.width} by ${recorded.height}`));
   } },
   { name: "advice only: the check never unlocks Send or the upload, and results stay with the shot they were made for", async run({ page, assert }) {
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await cannotSend(page), true);
     assert.equal(await page.getAttribute("#film-panel", "data-send-ready"), "false");
     const first = await page.getAttribute("#film-panel", "data-selected");
     await page.click("#film-list li:nth-child(2) button");

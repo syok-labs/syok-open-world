@@ -5,6 +5,9 @@
 import http from "node:http";
 import { runPage } from "./page.mjs";
 
+// updated: there is one button now. "Cannot send" = nothing is confirmed, and with the estimate on screen the button is also off.
+const cannotSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "false" && ((await page.isHidden("#film-confirm")) || (await page.isDisabled("#film-real")));
+const canSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "true" && (await page.isEnabled("#film-real"));
 const ROUTER = "https://syok-ai-router.hosehmanagement.workers.dev";   // the host the page's policy already allows (bridge.js calls it)
 const TOKEN = "FAKE-TOKEN-ZZZ-0000";                                    // exists only inside the fake bridge's header; it must never reach a URL or storage
 const LINK = "https://files.example.com/m/clip1.mp4";
@@ -90,7 +93,7 @@ const steps = [
     assert.equal(await page.inputValue("#film-resolution"), "480P");
     assert.match(await text(page, "#film-estimate"), /US\$\d+\.\d\d for \d+ billed s of drafts at 480P \(estimate, not measured\)/);
     assert.match(await text(page, "#film-estimate"), /input plus output/);
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await cannotSend(page), true);
     assert.equal(log.length, 0);
   } },
   { name: "Upload clip stages with the engine wan30 query (mp4), fills the oss link, starts no engine job", async run({ page, assert }) {
@@ -106,15 +109,15 @@ const steps = [
     await page.click("#film-review");
     const t = await text(page, "#film-confirm-text");
     assert.match(t, /wan3\.0-video, 480P, no depth or pose control, a test route that has never been run/); assert.match(t, /US\$\d+\.\d\d for \d+ billed s at 480P/); assert.match(t, /estimate, not measured/); assert.match(t, /spent/i);
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await cannotSend(page), true);
     await page.check("#film-confirm-check");
-    assert.equal(await page.isEnabled("#film-send"), true);
+    assert.equal(await canSend(page), true);
     await page.selectOption("#film-resolution", "720P");
-    assert.equal(await page.isDisabled("#film-send"), true, "a change drops the confirmation");
+    assert.equal(await cannotSend(page), true, "a change drops the confirmation");
     await page.selectOption("#film-resolution", "480P");
     await page.click("#film-review"); await page.check("#film-confirm-check");
-    assert.equal(sends().length, before, "nothing sent before Send to engine");
-    await page.click("#film-send");
+    assert.equal(sends().length, before, "nothing sent before the second press");
+    await page.click("#film-real");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "done");
     const start = sends().find((l) => l.url === "/v1/qwen/repaint");
     const body = JSON.parse(start.body);
@@ -130,7 +133,7 @@ const steps = [
     await page.fill("#film-ref-image", REFPIC);
     await page.fill("#film-clip-link", LINK);
     await page.click("#film-review"); await page.check("#film-confirm-check");
-    await page.click("#film-send");
+    await page.click("#film-real");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.sends === "2");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "done");
     const body = JSON.parse(sends().filter((l) => l.url === "/v1/qwen/repaint").pop().body);
@@ -142,10 +145,10 @@ const steps = [
     const count = sends().length;
     await page.click("#film-review");
     assert.match(await text(page, "#film-confirm-text"), /Every send needs its own estimate.*did not fail: 2\./);
-    assert.equal(await page.isDisabled("#film-send"), true);
-    await page.evaluate(() => { const b = document.getElementById("film-send"); b.disabled = false; b.click(); });   // no tick: nothing goes out
+    assert.equal(await cannotSend(page), true);
+    await page.evaluate(() => { const b = document.getElementById("film-real"); b.disabled = false; b.click(); });   // no tick: nothing goes out
     assert.equal(sends().length, count);
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await cannotSend(page), true);
   } },
   { name: "switch off again: the entry disappears, the shot goes back to the default engine, no key in any request, no real host called", async run({ page, assert }) {
     await openAdv(page);
@@ -153,7 +156,7 @@ const steps = [
     assert.ok(!(await engines(page)).includes(SUCC));
     assert.equal(await page.isHidden("#film-send-engine"), true);
     const n = log.length;
-    await page.evaluate(() => { const b = document.getElementById("film-send"); b.disabled = false; b.click(); });
+    await page.evaluate(() => { const b = document.getElementById("film-real"); b.disabled = false; b.click(); });
     assert.equal(log.length, n, "a forced click sends nothing");
     for (const l of log) { assert.ok(!l.url.includes(TOKEN) && !/token|key|secret/i.test(l.url), l.url); assert.ok(!l.body.includes(TOKEN), "body of " + l.url); }
     assert.deepEqual(realHostCalls, []);
