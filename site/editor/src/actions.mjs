@@ -3,7 +3,7 @@
 // World file: events layer items { id, kind:'action_row', cast, start, end, text } (label and position like any item).
 // A cast member may also carry `role` (checked in cast.mjs). A world without either loads unchanged.
 // Spoken lines are NOT stored here: they are the Sound panel's `sound_dialogue` items (soundplan.mjs), edited through set_sound.
-import { sampleCamera } from './shoot.mjs';
+import { rigPose } from './camrig.mjs';
 import { buildCastPlan, poseAt } from './editor/shoot-panel.mjs';
 import { bodyInFrame, SUBJECT_HEIGHT } from './shotcheck.mjs';
 import { estimateSpeechSeconds, MAX_DURATION } from './soundplan.mjs';
@@ -138,7 +138,7 @@ export function visibleCast(world, shot) {
   const views = [];
   for (let i = 0; i < SAMPLES; i++) {
     const t = shot.start + ((shot.end - shot.start) * i) / (SAMPLES - 1);
-    views.push({ t, s: { cam, ...sampleCamera(cam, t), sensorHeight: cam.sensorWidth / cam.aspect } });
+    views.push({ t, s: { cam, ...rigPose(cam, world, t), sensorHeight: cam.sensorWidth / cam.aspect } });
   }
   const members = new Map(world.layers.cast.items.map((m) => [m.id, m]));
   return buildCastPlan(world).filter((e) => {

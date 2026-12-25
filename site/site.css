@@ -433,6 +433,14 @@ html[data-gate="open"]{overflow:hidden}
 /* seam P3 end */
 
 /* seam P4 begin: styles of the camera feel package only */
+#camrig-panel .camrig-row{display:grid;grid-template-columns:5.5rem minmax(0,1fr) auto;align-items:center;gap:6px 8px;margin:0 0 8px}
+#camrig-panel .camrig-row label{margin:0}
+#camrig-panel .camrig-row select,#camrig-panel .camrig-row input{width:100%;min-width:0;grid-column:2/-1}
+#camrig-panel .camrig-row input[type="range"]{grid-column:2}
+#camrig-panel .camrig-row output{margin:0;min-width:2.8rem;text-align:right}
+#camrig-panel .camrig-row input[type="number"]{grid-column:2}
+#camrig-panel .camrig-row button{grid-column:2}
+#camrig-panel [hidden]{display:none}
 /* seam P4 end */
 
 /* seam P5 begin: styles of the GLB import package only */
