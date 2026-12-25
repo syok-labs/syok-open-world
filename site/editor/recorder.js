@@ -73,7 +73,16 @@ export function mountRecorder({ app, scene }) {
     };
   }
 
-  const sceneBounds = () => { const b = new THREE.Box3().setFromObject(scene); return b.isEmpty() ? { min: [-1, 0, -1], max: [1, 1, 1] } : { min: b.min.toArray(), max: b.max.toArray() }; };
+  // The box around the set only. Editor helpers (grid, move handles, camera outlines, lines) and hidden objects are not in the recording,
+  // and the move handles are huge, so counting them stretched the depth range to 1000 m for any world.
+  const setBox = (o, box) => {
+    if (!o.visible || o.isLine || o.isLineSegments || o.isGridHelper || o.userData.helper) return box;
+    const kids = o.children; o.children = []; // measure this object alone; its children are checked one by one below
+    try { box.expandByObject(o); } finally { o.children = kids; }
+    for (const c of o.children) setBox(c, box);
+    return box;
+  };
+  const sceneBounds = () => { scene.updateMatrixWorld(true); const b = setBox(scene, new THREE.Box3()); return b.isEmpty() ? { min: [-1, 0, -1], max: [1, 1, 1] } : { min: b.min.toArray(), max: b.max.toArray() }; };
 
   async function encodePass(mb, codec, label, shoot, states, size, depth) {
     const drawer = makeDrawer(size.width, size.height, !depth, depth);
