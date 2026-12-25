@@ -76,6 +76,7 @@ const REACH = [
   ['open the director', 'director'], ['direct my scene', 'director'],
   ['camera shake settings', 'camera-feel'], ['make the camera steady', 'camera-feel'],
   ['turn on gravity', 'falling'], ['add physics', 'falling'],
+  ['walk around my scene', 'play'], ['first person view', 'play'], ['explore it on foot', 'play'],
   ['show all cameras at once', 'multicam'], ['switch between cameras', 'multicam'],
   ['record a video', 'record'], ['record a clip', 'record'],
   ['use my phone as a camera', 'phone-camera'], ['connect my phone', 'phone-camera'],
