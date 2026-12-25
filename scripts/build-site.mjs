@@ -42,6 +42,8 @@ export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'worlddraw.mjs', 'editor/app.mj
   'phonepose.mjs',
   'qr.mjs',
   // seam P9b end
+  // Templates: urban places
+  'templates/urban.mjs',
   // templates: nature places
   'templates/nature.mjs', 'kinds-nature.mjs',
   // Templates: indoor places
