@@ -10,7 +10,8 @@ import { generateCrowd, MAX_CROWD } from '../cast.mjs';
 import { castLooks, FIGURE_HEIGHT } from '../look.mjs';
 import { faceScale, faceWithSkin } from '../face.mjs';
 import { sampleRoute, checkRoute, MAX_POINTS, MAX_COORD, MAX_SPEED } from '../routes.mjs';
-import { sampleCamera, validateCutList, createShoot, MAX_DURATION, MAX_FPS } from '../shoot.mjs';
+import { rigPose } from '../camrig.mjs';
+import { validateCutList, createShoot, MAX_DURATION, MAX_FPS } from '../shoot.mjs';
 
 export const ROUTE_POINT = 'route_point';
 export const ROUTE_SPEED = 'route_speed';
@@ -171,9 +172,9 @@ export function keyframeOps(world, id, t, view) {
   const before = cam.keyframes.filter((k) => k.t < time).pop() ?? cam.keyframes[0];
   return [{ op: 'add_keyframe', camera: id, t: time, position: view.position.map(r3), target: view.target.map(r3), focalLength: before ? before.focalLength : cam.focalLength }];
 }
-// Camera position and view at time t, for the glyph. Cameras with no keyframes are skipped.
+// Camera position and view at time t (camera feel included), for the glyph and any other live view. Cameras with no keyframes are skipped.
 export function cameraViews(world, t) {
-  return cameraList(world).filter((c) => c.keyframes.length).map((c) => ({ id: c.id, name: c.name, ...sampleCamera(c, t), aspect: c.aspect }));
+  return cameraList(world).filter((c) => c.keyframes.length).map((c) => ({ id: c.id, name: c.name, ...rigPose(c, world, t), aspect: c.aspect }));
 }
 // Deleting a camera that is in the cut list gives its time to the cut before it (or after it, for the first cut).
 export function removeCameraOps(world, id) {
