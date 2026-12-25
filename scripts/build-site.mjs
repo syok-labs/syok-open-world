@@ -34,6 +34,8 @@ export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'editor/app.mjs', 'editor/store
 
   // plan item 9: talk to build
   'talk.mjs',
+  // Connectors page
+  'connectors.mjs',
   // seam P9b begin
   'livelink.mjs',
   'livemsg.mjs',

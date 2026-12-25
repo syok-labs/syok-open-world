@@ -1,0 +1,55 @@
+/* connectors page, scoped to its own route section */
+#route-connectors .ws-head{margin:0 0 20px}
+#route-connectors h1{font:600 30px/1.3 var(--font-head);margin:0 0 8px;color:var(--fg)}
+#route-connectors h2{font:600 21px/1.35 var(--font-head);margin:24px 0 10px;color:var(--fg)}
+#route-connectors h3{font:600 16px/1.4 var(--font-head);margin:22px 0 8px;color:var(--fg)}
+#route-connectors .ws-sub{color:var(--muted);font-size:15px;margin:0;max-width:760px}
+#route-connectors a{color:var(--accent-text);font-weight:500}
+#route-connectors .ws-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0}
+#route-connectors .ws-space{flex:1}
+#route-connectors select,#route-connectors input[type="text"],#route-connectors input[type="password"],#route-connectors textarea{font:inherit;font-size:16px;color:var(--fg);background:var(--surface);border:1px solid var(--line-2);border-radius:9px;padding:6px 11px;max-width:100%;width:100%;min-width:0;box-sizing:border-box}
+#route-connectors textarea{resize:vertical}
+#route-connectors #cx-api-text,#route-connectors #cx-plug-text{font-family:var(--font-mono);font-size:13px}
+#route-connectors button,#route-connectors .ws-btn{font:inherit;font-size:14px;color:var(--fg);background:var(--surface);border:1px solid var(--line-2);border-radius:10px;padding:7px 14px;cursor:pointer;text-decoration:none;display:inline-block;max-width:100%}
+#route-connectors button.primary,#route-connectors .ws-btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+#route-connectors button:disabled{color:var(--faint);background:var(--surface);border-color:var(--line);cursor:default}
+#route-connectors :is(button,a,select,input,textarea,summary,pre,h2):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#route-connectors .ws-seg{display:inline-flex;background:var(--hover);border-radius:10px;padding:3px}
+#route-connectors .ws-seg button{border:0;background:transparent;color:var(--muted);font-weight:500;border-radius:8px;padding:6px 20px}
+#route-connectors .ws-seg button[aria-selected="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(20,20,19,.13)}
+#route-connectors .cx-tabs{margin-top:30px}
+#route-connectors .ws-box{border:1px solid var(--line);border-radius:14px;background:var(--surface);margin:12px 0}
+#route-connectors .cx-pad{padding:4px 18px 14px}
+#route-connectors .ws-pill{display:inline-block;background:var(--tile-2);color:var(--muted);border-radius:6px;padding:2px 8px;font-size:12px}
+#route-connectors .ws-pill.ok{background:var(--ok-bg);color:var(--ok)}
+#route-connectors .ws-note{color:var(--muted);margin:8px 0;max-width:760px}
+#route-connectors .cx-status{margin:6px 0;color:var(--fg-2)}
+#route-connectors .cx-status:empty{margin:0}
+#route-connectors .cx-status[data-bad="true"],#route-connectors .cx-bad{color:var(--bad)}
+#route-connectors .cx-warn{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:8px 12px;margin:8px 0;overflow-wrap:anywhere}
+#route-connectors .cx-set{border:0;margin:0;padding:0;min-width:0}
+#route-connectors .cx-list,#route-connectors .cx-sub{list-style:none;padding:0;margin:0}
+#route-connectors .cx-list{max-width:960px}
+#route-connectors .cx-list>li{border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin:10px 0;min-width:0;overflow-wrap:anywhere}
+#route-connectors .cx-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#route-connectors .cx-head p{margin:4px 0 0;color:var(--muted);font-size:13px}
+#route-connectors .cx-grow{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+#route-connectors small{display:block;color:var(--muted);font-size:13px;font-weight:400}
+#route-connectors .cx-under:not(:empty){border-top:1px solid var(--line);margin-top:8px;padding-top:4px}
+#route-connectors .cx-sub{max-height:420px;overflow:auto}
+#route-connectors .cx-sub>li{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+#route-connectors .cx-sub p{margin:2px 0;font-size:13px;color:var(--fg-2)}
+#route-connectors .cx-pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#route-connectors .cx-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;margin:8px 0;max-width:960px;align-items:start}
+#route-connectors .cx-field{display:flex;flex-direction:column;gap:4px;min-width:0;margin:6px 0;max-width:960px;overflow-wrap:anywhere}
+#route-connectors .cx-field>span{font-size:13px;font-weight:600;color:var(--fg-2)}
+#route-connectors .ws-bar>.cx-field{flex:1 1 220px;max-width:420px;margin:0}
+#route-connectors .cx-adv{margin:8px 0}
+#route-connectors .cx-adv summary{cursor:pointer;font-weight:500}
+#route-connectors #cx-try{max-width:960px}
+#route-connectors .cx-confirm{border-top:1px solid var(--line);margin-top:14px;padding-top:6px}
+#route-connectors .cx-strong{font-weight:600;overflow-wrap:anywhere}
+#route-connectors .cx-tick{display:flex;gap:8px;align-items:flex-start;margin:8px 0}
+#route-connectors pre{font-family:var(--font-mono);font-size:13px;background:var(--tile);border-radius:10px;padding:10px 12px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
+#route-connectors [hidden]{display:none!important}
+@media (max-width:760px){#route-connectors.route{padding:20px 16px}}
