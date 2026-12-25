@@ -24,6 +24,7 @@ import { isMapItem, checkMapItem, mapItemMesh, DEFAULT_COLOURS } from '../mapite
 import { isActionRow } from '../actions.mjs';
 import { isModelItem } from '../glbimport.mjs';
 import { isEffectItem } from '../effects.mjs';
+import { keepOut } from '../groundcover.mjs';
 
 // Used only for items whose kind is not a parametric kind (for example the terrain grid or an unknown name).
 function fallbackShape(item) {
@@ -54,6 +55,7 @@ const r6 = (n) => { const v = Math.round(n * 1e6) / 1e6; return v === 0 ? 0 : v;
 export function buildScene(world, selected = null) {
   const meshes = [];
   const looks = castLooks(world.layers.cast.items);
+  let keep;   // what stands on the ground, in world places: the Look grows no grass there (../groundcover.mjs)
   for (const layerName of LAYERS) {
     const layer = world.layers[layerName];
     for (const item of layer.items) {
@@ -78,7 +80,7 @@ export function buildScene(world, selected = null) {
           key: `${layerName}/${item.id}#0`, layer: layerName, id: item.id, kind: item.kind, type: 'terrain', size: [e, 0, e],
           position: [r6(base[0]), r6(base[1]), r6(base[2])], rotation: [0, 0, 0], scale: [1, 1, 1], colour: MATERIAL_COLOURS[0], label, selected: isSel,
           terrain: { size: item.size, cell: item.cell, heights: item.heights, materials: item.materials },
-          item: { id: item.id, layer: layerName, kind: item.kind, params: { size: item.size, cell: item.cell, heights: item.heights, materials: item.materials },
+          item: { id: item.id, layer: layerName, kind: item.kind, params: { size: item.size, cell: item.cell, heights: item.heights, materials: item.materials, keep: keep ??= keepOut(world) },
             position: [r6(base[0]), r6(base[1]), r6(base[2])], rotationY: 0, scale: 1 },
         });
         continue;

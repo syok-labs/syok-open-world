@@ -75,7 +75,7 @@ let plainFrame, plainView;
 
 const steps = [
   { name: "at plain: the Look box says Film and why nothing shows, every button has a hover note", async run({ page, assert, url }) {
-    await page.setViewportSize({ width: 900, height: 600 });
+    await page.setViewportSize({ width: 720, height: 420 });
     await open(page, url, "", hashes.field);
     assert.deepEqual(await attrs(page), ["plain", "film", null]);
     const box = await page.$eval("#look-box", (b) => ({ pressed: [...b.querySelectorAll("button")].map((x) => `${x.id}=${x.getAttribute("aria-pressed")}`), tips: [...b.querySelectorAll("button")].every((x) => x.dataset.tip?.endsWith(".")), note: b.querySelector("#look-note").textContent }));

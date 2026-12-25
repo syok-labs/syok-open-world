@@ -73,7 +73,7 @@ test('buildScene attaches the item to every shape of a parametric kind and to th
   assert.deepEqual(house[0].item, { id: 'house-1', layer: 'build', kind: 'house', params: clampParams('house', { width: 6 }), position: [2, 0, -3], rotationY: 30, scale: 1 });
   assert.equal(scene.meshes.find((m) => m.id === 'wall-1').item.material, 'brick');
   const ground = scene.meshes.find((m) => m.type === 'terrain');
-  assert.deepEqual(Object.keys(ground.item.params), ['size', 'cell', 'heights', 'materials']);
+  assert.deepEqual(Object.keys(ground.item.params), ['size', 'cell', 'heights', 'materials', 'keep']);
 });
 
 // ---- what is drawn ----

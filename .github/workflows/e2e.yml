@@ -243,6 +243,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node film-look.mjs
+      - name: Run Look ground e2e (forced level on a tiny ground, grass and natural colour, painting and one Undo, the rock picked, the same frames twice, snow, 390 px wide; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node ground-look.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
