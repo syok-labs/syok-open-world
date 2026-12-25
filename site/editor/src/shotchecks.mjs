@@ -10,6 +10,8 @@ import { ENGINES, DEFAULT_ENGINE, engineInfo } from './film.mjs';
 import { buildingsOf, pointInBuilding, segmentCrossesWall, bodySeen, SUBJECT_HEIGHT } from './shotcheck.mjs';
 import { modelBoxes } from './glbimport.mjs';
 import { buildKind } from './kinds.mjs';
+import { URBAN_SOLID } from './kinds-urban.mjs';
+import { NATURE_SOLID_KINDS } from './kinds-nature.mjs';
 import { FURNITURE_KINDS } from './interiors.mjs';
 import { INDOOR_SOLID_KINDS } from './kinds-indoor.mjs';
 import { buildCastPlan, poseAt } from './editor/shoot-panel.mjs';
@@ -33,9 +35,10 @@ export const LIMITS = Object.freeze({
 //         market_table (a table top with a cloth front): compact closed shapes, a camera sitting inside one is a real mistake.
 //  passable (left out on purpose): truss, scaffolding, barrier_fence, tent_marquee and tram_stop are open frames, rails or roofed shelters a camera can legitimately sit under, between or look through,
 //         exactly like bridge, arch, gazebo and bus_stop, so their box would block good shots.
+//  urban template kinds (src/kinds-urban.mjs): URBAN_SOLID there is solid; its other kinds (flat ground, open frames, shelters) are passable by not being listed.
 const EXTRA_SOLID = Object.freeze(['fountain', 'picnic_table', 'traffic_light', 'pallet_rack', 'crate_stack', 'forklift', 'statue', 'stage', 'speaker_stack', 'food_stall', 'shipping_pallet', 'market_table']);
 export const PASSABLE_KINDS = Object.freeze(['gazebo', 'bus_stop', 'swing_set', 'truss', 'tent_marquee', 'barrier_fence', 'scaffolding', 'tram_stop']);
-export const SOLID_KINDS = Object.freeze(['tree', 'rock', 'car', 'boat', 'tent', 'container', 'wall', 'column', 'bush', 'bench', 'lamp_post', ...EXTRA_SOLID, ...FURNITURE_KINDS, ...INDOOR_SOLID_KINDS]);
+export const SOLID_KINDS = Object.freeze(['tree', 'rock', 'car', 'boat', 'tent', 'container', 'wall', 'column', 'bush', 'bench', 'lamp_post', ...EXTRA_SOLID, ...FURNITURE_KINDS, ...INDOOR_SOLID_KINDS, ...NATURE_SOLID_KINDS, ...URBAN_SOLID]);
 export const RULES = Object.freeze(['camera_inside_solid', 'path_through_geometry', 'subject_in_frame', 'shot_length', 'lens_range', 'cut_jump', 'camera_speed']);
 const STEP = 0.1, MAX_SAMPLES = 600;
 const r1 = (v) => Math.round(v * 10) / 10;
