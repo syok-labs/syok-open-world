@@ -1,5 +1,8 @@
 // View Maker page: the pure rules. No DOM, no three.js, no network, no storage.
-// A "camera" is { number, position: [x, y, z], target: [x, y, z] } in the splat's world. Each one gives one PNG view of the splat.
+// A "camera" is { number, position: [x, y, z], target: [x, y, z] } in the splat's (or world's) space. Each one gives one PNG view.
+import { loadWorld } from './world.mjs';
+import { SPLAT_KIND } from './splatlayer.mjs';
+import { isModelItem } from './glbimport.mjs';
 
 export const MAX_CAMERAS = 8;
 export const VIEW_WIDTH = 1920, VIEW_HEIGHT = 1080;      // size of a saved view
@@ -78,3 +81,63 @@ export function anglesOf([x, y, z]) {
   return { yaw: Math.atan2(-x, -z), pitch: Math.asin(Math.max(-1, Math.min(1, y / len))) };
 }
 export const look = ({ yaw, pitch }, dx, dy, speed = 0.005) => ({ yaw: yaw + dx * speed, pitch: Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pitch + dy * speed)) });
+
+// ---------- opening a world (from the Templates page, from Scene Builder or from a file) ----------
+// The Templates page leaves { v: 1, name, world: <text as saveWorld gives it> } under this name; View Maker reads it once and removes it.
+export const PREFILL_KEY = 'view-maker:prefill';
+export const MAX_WORLD_CHARS = 20_000_000;
+export const MAX_PREFILL_NAME = 120;
+export const NOT_A_WORLD = 'That is not a world made by Syok Open World, so nothing was opened.';
+export const BAD_PREFILL = 'What was sent here is not a world this page can read, so nothing was opened.';
+
+// World text (the format saveWorld writes) -> { ok, world } or { ok: false, message }. Never throws.
+export function readWorldText(text) {
+  if (typeof text !== 'string' || !text || text.length > MAX_WORLD_CHARS) return { ok: false, message: NOT_A_WORLD };
+  try { return { ok: true, world: loadWorld(text) }; } catch { return { ok: false, message: NOT_A_WORLD }; }
+}
+// Strict: exactly v, name and world, each of the right type, and a world that passes validation.
+export function parsePrefill(text) {
+  const bad = { ok: false, message: BAD_PREFILL };
+  if (typeof text !== 'string' || text.length > 2 * MAX_WORLD_CHARS) return bad;
+  let o;
+  try { o = JSON.parse(text); } catch { return bad; }
+  if (!o || typeof o !== 'object' || Array.isArray(o) || Object.keys(o).sort().join() !== 'name,v,world') return bad;
+  if (o.v !== 1 || typeof o.name !== 'string' || !o.name.trim() || o.name.length > MAX_PREFILL_NAME) return bad;
+  const r = readWorldText(o.world);
+  return r.ok ? { ok: true, name: o.name.trim(), world: r.world, text: o.world } : bad;
+}
+// A number that changes when the world changes, so cameras are remembered for the world they were set on (FNV-1a).
+export function textHash(text) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0;
+  return h;
+}
+// What this page does not draw, as one plain sentence ('' when it draws everything).
+export function notDrawn(world) {
+  const items = Object.values(world.layers).flatMap((l) => l.items);
+  const models = items.filter(isModelItem).length, splats = world.layers.ground.items.filter((i) => i.kind === SPLAT_KIND).length;
+  const out = [];
+  if (models) out.push(`${models} imported model${models === 1 ? '' : 's'}`);
+  if (splats) out.push('the captured splat');
+  if (world.sky?.weather === 'rain' || world.sky?.weather === 'snow') out.push(`falling ${world.sky.weather}`);
+  return out.length ? `Not drawn here: ${out.join(', ')}.` : '';
+}
+
+// ---------- framing ----------
+// A camera position and target from which the whole box is in the picture. azimuth is turned from +z (south) towards +x, elevation is above the ground.
+// fov is the up-down angle in degrees. margin 1 touches the edges; more leaves room. Used by View Maker and the template thumbnails.
+export function frameBox({ min, max }, { fov = 60, aspect = 16 / 9, azimuth = 39, elevation = 27, margin = 1.08 } = {}) {
+  const rad = Math.PI / 180, a = azimuth * rad, e = elevation * rad;
+  const dir = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)];   // from the target to the camera
+  const right = [Math.cos(a), 0, -Math.sin(a)];
+  const up = [-Math.sin(a) * Math.sin(e), Math.cos(e), -Math.cos(a) * Math.sin(e)];
+  const target = [0, 1, 2].map((i) => (min[i] + max[i]) / 2);
+  const tanV = Math.tan((fov * rad) / 2), tanH = tanV * aspect, dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  let distance = 0.5;
+  for (let n = 0; n < 8; n++) {
+    const rel = [0, 1, 2].map((i) => ((n >> i) & 1 ? max[i] : min[i]) - target[i]);
+    const toward = dot(rel, dir);
+    distance = Math.max(distance, toward + (Math.abs(dot(rel, right)) * margin) / tanH, toward + (Math.abs(dot(rel, up)) * margin) / tanV);
+  }
+  return { position: target.map((v, i) => v + dir[i] * distance), target, distance };
+}

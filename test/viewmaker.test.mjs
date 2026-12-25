@@ -2,6 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_CAMERAS, MAX_KEPT_FILES, PITCH_LIMIT, addCamera, removeCamera, viewName, viewFileName, flipCameras, fileKey, readKept, writeKept, gateLines, gateSummary, moveAxes, directionOf, anglesOf, look } from '../src/viewmaker.mjs';
 import { buildSplatJob } from '../src/splatjob.mjs';
+import * as THREE from '../site/vendor/three/three.module.js';
+import { PREFILL_KEY, BAD_PREFILL, NOT_A_WORLD, parsePrefill, readWorldText, textHash, notDrawn, frameBox } from '../src/viewmaker.mjs';
+import { templateText, buildTemplate } from '../src/templates.mjs';
+import { saveWorld, createWorld } from '../src/world.mjs';
+import { buildScene } from '../src/editor/scene.mjs';
+import { buildCastPlan } from '../src/editor/shoot-panel.mjs';
+import { createWorldDraw } from '../src/worlddraw.mjs';
 
 const cam = (list, p = [0, 1, 5]) => addCamera(list, { position: p, target: [0, 0, 0] });
 
@@ -66,4 +73,77 @@ test('fly controls: key axes, direction and angles agree, pitch is limited', () 
   }
   assert.equal(look({ yaw: 0, pitch: 0 }, 0, 100000).pitch, PITCH_LIMIT);
   assert.equal(look({ yaw: 0, pitch: 0 }, 0, -100000).pitch, -PITCH_LIMIT);
+});
+
+// ---------- opening a world ----------
+const village = templateText('village');
+const wrap = (o) => JSON.stringify({ v: 1, name: 'Village', world: village, ...o });
+
+test('prefill: a good one gives its name and world', () => {
+  assert.equal(PREFILL_KEY, 'view-maker:prefill');
+  const r = parsePrefill(wrap());
+  assert.equal(r.ok, true);
+  assert.equal(r.name, 'Village');
+  assert.equal(saveWorld(r.world), village);
+  assert.equal(r.text, village);
+});
+test('prefill: anything else is refused with one plain sentence, never a throw', () => {
+  const broken = village.replace('"version": 1', '"version": 2');
+  for (const bad of [null, undefined, 5, '', 'not json', '[]', 'null', wrap({ v: 2 }), wrap({ v: '1' }), wrap({ name: '' }), wrap({ name: '   ' }), wrap({ name: 7 }), wrap({ name: 'x'.repeat(121) }),
+    wrap({ world: JSON.parse(village) }), wrap({ world: '{}' }), wrap({ world: broken }), wrap({ world: 'nonsense' }), wrap({ extra: true }), JSON.stringify({ v: 1, world: village })]) {
+    assert.deepEqual(parsePrefill(bad), { ok: false, message: BAD_PREFILL }, String(bad).slice(0, 60));
+  }
+  assert.match(BAD_PREFILL, /nothing was opened\.$/);
+});
+test('world text: the saved format only', () => {
+  assert.equal(readWorldText(village).ok, true);
+  for (const bad of [null, '', '{}', 'x', village.replace('syok-open-world', 'other')]) assert.deepEqual(readWorldText(bad), { ok: false, message: NOT_A_WORLD });
+  assert.notEqual(textHash(village), textHash(village + ' '));
+});
+test('what is not drawn is said plainly', () => {
+  const w = buildTemplate('village');
+  assert.equal(notDrawn(w), '');
+  w.sky = { hour: 12, weather: 'snow', amount: 1 };
+  w.layers.ground.items.push({ id: 's', kind: 'splat', position: [0, 0, 0] });
+  w.layers.build.items.push({ id: 'm', kind: 'model', position: [0, 0, 0], model: { hash: 'a'.repeat(64), name: 'm.glb', size: 1 } });
+  assert.equal(notDrawn(w), 'Not drawn here: 1 imported model, the captured splat, falling snow.');
+});
+test('frameBox: every corner is inside the picture, seen from above and to the side', () => {
+  for (const box of [{ min: [-30, 0, -20], max: [30, 8, 20] }, { min: [-0.3, 0, -0.3], max: [0.3, 1.8, 0.3] }, { min: [100, 0, 100], max: [101, 60, 101] }]) {
+    for (const aspect of [1.6, 0.6]) {
+      const { position, target, distance } = frameBox(box, { fov: 40, aspect });
+      assert.ok(position[1] > target[1]);
+      const sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+      const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      const unit = (a) => a.map((v) => v / Math.hypot(...a));
+      const f = unit(sub(target, position)), right = unit(cross(f, [0, 1, 0])), up = cross(right, f), tanV = Math.tan((20 * Math.PI) / 180);
+      let widest = 0;
+      for (let n = 0; n < 8; n++) {
+        const rel = sub([0, 1, 2].map((i) => ((n >> i) & 1 ? box.max[i] : box.min[i])), position), depth = dot(rel, f);
+        assert.ok(depth > 0);
+        const x = Math.abs(dot(rel, right)) / depth / (tanV * aspect), y = Math.abs(dot(rel, up)) / depth / tanV;
+        assert.ok(x <= 1 && y <= 1, `corner ${n} at ${x},${y}`);
+        widest = Math.max(widest, x, y);
+      }
+      assert.ok(distance <= 0.5 || widest > 0.8, `fills the picture (${widest})`);
+    }
+  }
+});
+test('world drawing: items, height grid, sun and cast become three.js objects', () => {
+  const draw = createWorldDraw(THREE), group = new THREE.Group(), w = buildTemplate('village');
+  w.layers.cast.items.push({ id: 'p', kind: 'person', position: [1, 0, 2], heading: 90, scale: 1 }, { id: 'v', kind: 'vehicle', position: [4, 0, 2], heading: 0, scale: 1 }, { id: 'c', kind: 'crowd', position: [8, 0, 2], heading: 0, scale: 1, count: 3 });
+  const desc = buildScene(w);
+  draw.itemsInto(group, desc.meshes);
+  assert.equal(group.children.length, desc.meshes.filter((m) => m.layer !== 'cast').length, 'the cast is not drawn as plain boxes');
+  const made = buildCastPlan(w).map((e) => { const o = draw.castObject(e, { own: (m) => m }); draw.poseCast(e, o.object, o.rig, 0); return o.object; });
+  assert.equal(made.length, 3);
+  assert.deepEqual(made[0].position.toArray().map((v) => Math.round(v) + 0), [1, 0, 2]);
+  assert.equal(made[2].count, 3);
+  const scene = new THREE.Scene(), { hemi, sun } = draw.makeLights();
+  draw.applySky(desc.sky, { scene, sun, hemi, centre: new THREE.Vector3() });
+  assert.equal(`#${scene.background.getHexString()}`, desc.sky.backgroundHex);
+  const t = createWorld('t');
+  t.layers.ground.items.push({ id: 'g', kind: 'heightgrid', label: 'hand_made', position: [0, 0, 0], size: 3, cell: 2, heights: Array(9).fill(0), materials: Array(9).fill(0) });
+  const terrain = buildScene(t).meshes.find((m) => m.type === 'terrain');
+  assert.ok(draw.terrainObject(terrain).geometry.getAttribute('position').count >= 9);
 });

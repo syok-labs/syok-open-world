@@ -1,11 +1,19 @@
-// View Maker page. Two routes in, both honest about what works:
+// View Maker page. Three routes in, all honest about what works:
 // (1) "Open a splat file": the file is read here, drawn with our vendored Spark copy, and up to 8 cameras can be placed to save PNG views. Nothing is uploaded.
 // (2) "Photos": the capture gate (./src/capturegate.mjs through ./src/splatjob.mjs) checks the photos on this device and shows the job that would go to the
 //     owner's own "SPLAT" endpoint. Sending is not built (same as the Captured panel), so the send button stays disabled with the reason. No network call here.
+// (3) "Open a world": from the Templates page, from Scene Builder or from a saved world file. It is drawn by ./src/worlddraw.mjs, the code Scene Builder
+//     draws with, and is only looked at: nothing here changes the world or the editor.
 import * as THREE from 'three';
 import { inspectSplat, HEADER_BYTES } from './src/splatlayer.mjs';
 import { getSplatRuntime, buildSplatJob, describeJob, splatMissing, laplacianVariance, fitLongSide, MAX_PHOTOS, MIN_PHOTOS, ITERATIONS, LONG_SIDE, MATCHERS, DEFAULT_MATCHER } from './src/splatjob.mjs';
-import { MAX_CAMERAS, VIEW_WIDTH, VIEW_HEIGHT, CAMERAS_KEY, addCamera, removeCamera, viewName, viewFileName, flipCameras, flipPoint, fileKey, readKept, writeKept, gateLines, gateSummary, moveAxes, directionOf, anglesOf, look } from './src/viewmaker.mjs';
+import { MAX_CAMERAS, VIEW_WIDTH, VIEW_HEIGHT, CAMERAS_KEY, addCamera, removeCamera, viewName, viewFileName, flipCameras, flipPoint, fileKey, readKept, writeKept, gateLines, gateSummary, moveAxes, directionOf, anglesOf, look, PREFILL_KEY, NOT_A_WORLD, MAX_WORLD_CHARS, readWorldText, parsePrefill, textHash, notDrawn, frameBox } from './src/viewmaker.mjs';
+import { buildScene } from './src/editor/scene.mjs';
+import { buildCastPlan } from './src/editor/shoot-panel.mjs';
+import { collectCredits } from './src/geo.mjs';
+import { saveWorld } from './src/world.mjs';
+import { createWorldDraw } from './src/worlddraw.mjs';
+import { createFaces } from './faces.js';
 
 const SPARK = '../vendor/spark/spark.module.min.js';
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -29,7 +37,9 @@ const button = (id, label, cls = 'vm-btn vm-quiet') => el('button', { id, type: 
 
 export function mountPage({ root, frame }) {
   let spark = null, renderer = null, scene = null, camera = null, markers = null, mesh = null, sparkMod = null;
-  let current = null;                  // { file, name, count, key, radius, centre }
+  let splatStage = null, worldStage = null;   // { renderer, scene, ... }; renderer and scene above are the ones in use
+  let stamp = 0, drawn = '';                  // a world is drawn again only when something changed
+  let current = null;                  // { kind: 'splat'|'world', file, name, count, key, radius, centre }
   let cameras = [], flipped = false, placing = false, yaw = 0, pitch = 0, loadRun = 0, busy = false, raf = 0, last = 0, photoRun = 0;
   const keys = new Set();
 
@@ -48,15 +58,20 @@ export function mountPage({ root, frame }) {
   const textTile = tile('vm-tile-text', 'text', 'Text', 'Type what the place looks like', 'Not built yet: make a picture in Picture Maker first', true);
   const toPicture = el('a', { id: 'vm-to-picture', href: '#/picture-maker', textContent: 'Go to Picture Maker' });
   const openFile = el('button', { id: 'vm-open', type: 'button', className: 'vm-btn vm-open' }, icon('file'), 'Open a splat file');
+  const tip = (n, text) => attr(n, { 'data-tip': text });
+  const useScene = tip(button('vm-world-scene', 'Use the world open in Scene Builder'), 'Takes a copy of your Scene Builder world to photograph.');
+  const openWorldBtn = tip(button('vm-world-open', 'Open a world file'), 'Picks a saved world file from your computer.');
+  const worldInput = tip(attr(el('input', { id: 'vm-world-file', type: 'file', accept: '.json,application/json', hidden: true }), { 'aria-label': 'World file (.json)' }), 'Chooses the saved world file to open.');
   const howBtn = el('button', { id: 'vm-how', type: 'button', className: 'vm-tut' }, el('span', { className: 'vm-pv' }, icon('info', 20)), el('span', {}, el('b', { textContent: 'How it works' }), el('small', { textContent: 'View Maker in four short steps' })));
   const docsBtn = el('button', { id: 'vm-docs', type: 'button', className: 'vm-docs' }, el('b', { textContent: 'API docs' }), el('small', { textContent: 'Get started' }), icon('expand', 16));
   const k = (t) => el('i', { className: 'vm-k', textContent: t });
   const start = el('div', { className: 'vm-card', id: 'vm-start' },
     el('h1', {}, icon('view', 22), 'View Maker'),
-    el('p', { className: 'vm-sub', textContent: 'Open a splat of a place, or check photos of it, then set cameras to get new views.' }),
+    el('p', { className: 'vm-sub', textContent: 'Open a splat of a place or a world, or check photos of a place, then set cameras to get new views.' }),
     el('div', { className: 'vm-sf' }, el('b', { textContent: 'Start from' }), el('span', { className: 'vm-chips' }, el('span', { className: 'vm-chip', textContent: 'Photos need your own GPU endpoint' }), el('span', { className: 'vm-chip', textContent: 'Cost unknown until measured' }))),
     el('div', { className: 'vm-opts' }, photosTile, imageTile, el('div', { className: 'vm-optwrap' }, textTile, toPicture)),
     el('div', { className: 'vm-filerow' }, openFile, el('small', { textContent: 'Have a .ply, .splat or .spz? It stays on this device.' })),
+    el('div', { className: 'vm-filerow vm-worldrow' }, el('b', { textContent: 'Open a world' }), useScene, openWorldBtn),
     el('div', { className: 'vm-tuts' }, howBtn, docsBtn),
     el('div', { className: 'vm-hints' }, el('span', {}, 'Move ', ...['W', 'A', 'S', 'D', 'Q', 'E'].map(k)), el('span', {}, 'Look around ', k('Right click'), ' or ', k('Two-finger drag'))));
 
@@ -93,9 +108,10 @@ export function mountPage({ root, frame }) {
   const tools = el('div', { className: 'vm-tools', id: 'vm-tools', hidden: true }, el('div', { className: 'vm-title' }, nameOut, infoOut), setBtn, addHere, flipBtn, toScene, another, closeBtn);
   const camList = attr(el('ul', { id: 'vm-cameras' }), { 'aria-label': 'Cameras' });
   const camCount = el('small', { id: 'vm-count' });
+  const worldNote = el('small', { id: 'vm-world-note', hidden: true });
+  const viewNote = el('small', { id: 'vm-view-note' });
   const allBtn = button('vm-all', 'Download all views');
-  const camPanel = el('aside', { className: 'vm-panel', id: 'vm-panel', hidden: true }, el('h2', { textContent: 'Cameras' }), camCount, camList, allBtn,
-    el('small', { textContent: `Each view is a ${VIEW_WIDTH} x ${VIEW_HEIGHT} PNG drawn from the splat. Places the capture never saw stay empty.` }));
+  const camPanel = el('aside', { className: 'vm-panel', id: 'vm-panel', hidden: true }, el('h2', { textContent: 'Cameras' }), camCount, camList, allBtn, viewNote, worldNote);
 
   const how = el('dialog', { id: 'vm-how-dialog', className: 'vm-dialog' });
   how.setAttribute('aria-labelledby', 'vm-how-title');
@@ -105,10 +121,11 @@ export function mountPage({ root, frame }) {
     el('li', { textContent: 'Fly with W A S D Q E. Look around with a right drag or a two-finger drag.' }),
     el('li', { textContent: `Press Set cameras, then click the view. A camera is placed where you stand, turned to the spot you clicked. Up to ${MAX_CAMERAS}.` }),
     el('li', { textContent: 'Download each camera as a PNG view.' })),
+    el('p', { textContent: 'You can also open a world: the one in Scene Builder, a saved world file, or a template. Cameras and PNG views work the same way, and the world is not changed.' }),
     el('p', { textContent: 'No splat yet? Photos can be checked here, but building a splat from them is not built into this page. The Captured panel in Scene Builder describes Brush, a free trainer that runs in your own browser; nobody has tried that route with Syok Open World yet.' }), howClose);
 
   canvasBox.append(view, start, photosCard, tools, camPanel, full, status);
-  root.append(canvasBox, fileInput, how);
+  root.append(canvasBox, fileInput, worldInput, how);
 
   // ---------- small helpers ----------
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); frame.say(message); };
@@ -117,38 +134,61 @@ export function mountPage({ root, frame }) {
   const shown = () => !root.hidden && root.isConnected;
   const screen = (which) => {
     start.hidden = which !== 'start'; photosCard.hidden = which !== 'photos';
-    view.hidden = which !== 'splat'; tools.hidden = which !== 'splat'; camPanel.hidden = which !== 'splat';
+    const open3d = which === 'splat' || which === 'world';
+    view.hidden = !open3d; tools.hidden = !open3d; camPanel.hidden = !open3d;
     canvasBox.dataset.screen = which; status.textContent = '';
-    if (which !== 'splat') { placing = false; stop(); }
+    if (!open3d) { placing = false; stop(); }
   };
 
   // ---------- 3D ----------
-  async function ensureView() {
-    if (renderer) return;
-    sparkMod = await import(SPARK);
-    renderer = new THREE.WebGLRenderer({ antialias: false });
-    renderer.setClearColor(0xffffff, 1);
-    renderer.domElement.id = 'vm-gl';
-    view.append(renderer.domElement);
-    scene = new THREE.Scene();
+  function ensureCamera() {
+    if (camera) return;
     camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 5000);
-    spark = new sparkMod.SparkRenderer({ renderer });
     markers = new THREE.Group();
-    scene.add(spark, markers);
     new ResizeObserver(resize).observe(view);
+  }
+  function newRenderer(id, antialias) {
+    const r = new THREE.WebGLRenderer({ antialias });
+    r.setClearColor(0xffffff, 1);
+    r.domElement.id = id;
+    view.append(r.domElement);
+    return r;
+  }
+  function use(stage) {
+    renderer = stage.renderer; scene = stage.scene;
+    for (const s of [splatStage, worldStage]) if (s) s.renderer.domElement.hidden = s !== stage;
+    scene.add(markers); drawn = '';
+  }
+  async function ensureView() {
+    ensureCamera();
+    if (!splatStage) {
+      sparkMod = await import(SPARK);
+      const r = newRenderer('vm-gl', false), s = new THREE.Scene();
+      spark = new sparkMod.SparkRenderer({ renderer: r });
+      s.add(spark);
+      splatStage = { renderer: r, scene: s };
+    }
+  }
+  function ensureWorldStage() {
+    ensureCamera();
+    if (worldStage) return;
+    const draw = createWorldDraw(THREE), s = new THREE.Scene(), { hemi, sun } = draw.makeLights();
+    s.add(hemi, sun, sun.target);
+    worldStage = { renderer: newRenderer('vm-world-gl', true), scene: s, draw, hemi, sun, group: null, owned: [], faces: null };
   }
   function resize() {
     if (!renderer || busy || !view.clientWidth || !view.clientHeight) return;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(view.clientWidth, view.clientHeight, false);
     camera.aspect = view.clientWidth / view.clientHeight; camera.updateProjectionMatrix();
+    drawn = '';
   }
   const aim = () => { const d = directionOf(yaw, pitch); camera.lookAt(camera.position.x + d[0], camera.position.y + d[1], camera.position.z + d[2]); };
   const frameNo = () => new Promise((r) => requestAnimationFrame(r));
   function tick(t) {
     raf = requestAnimationFrame(tick);
     const dt = Math.min((t - last) / 1000 || 0, 0.1); last = t;
-    if (busy || !shown() || !mesh) return;
+    if (busy || !shown() || !current) return;
     const [r, u, f] = moveAxes(keys);
     if (r || u || f) {
       const step = current.radius * 0.6 * dt, d = directionOf(yaw, pitch);
@@ -156,7 +196,9 @@ export function mountPage({ root, frame }) {
       camera.position.addScaledVector(new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), r * step);
       camera.position.y += u * step;
     }
-    aim(); renderer.render(scene, camera);
+    aim();
+    const state = `${camera.position.toArray()}|${yaw}|${pitch}|${stamp}`;
+    if (current.kind === 'splat' || state !== drawn) { renderer.render(scene, camera); drawn = state; }
     view.dataset.eye = camera.position.toArray().map((v) => v.toFixed(4)).join(',');
     view.dataset.look = `${yaw.toFixed(4)},${pitch.toFixed(4)}`;
   }
@@ -169,11 +211,13 @@ export function mountPage({ root, frame }) {
     aim();
   }
   function overview() {
+    if (current.kind === 'world') { const v = frameBox(current.box, { fov: camera.fov, aspect: camera.aspect }); goTo(v.position, v.target); return; }
     const c = current.centre.toArray(), r = current.radius;
     goTo([c[0], c[1] + r * 0.5, c[2] + r * 1.2], c);
   }
   // A small wire pyramid at each camera, pointing where it looks. Hidden while a view is being saved.
   function drawMarkers() {
+    stamp++;
     for (const m of [...markers.children]) { markers.remove(m); m.geometry.dispose(); m.material.dispose(); }
     const s = current.radius * 0.06;
     for (const c of cameras) {
@@ -185,7 +229,7 @@ export function mountPage({ root, frame }) {
       const q = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => p.clone().addScaledVector(f, s).addScaledVector(right, a * s * 0.7).addScaledVector(up, b * s * 0.45));
       const pts = [];
       for (let i = 0; i < 4; i++) pts.push(p, q[i], q[i], q[(i + 1) % 4]);
-      const line = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xd97757, depthTest: false, transparent: true }));
+      const line = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xd97757, depthTest: false, transparent: true, fog: false }));
       line.renderOrder = 999; markers.add(line);   // transparent + last, so the splats do not paint over it
     }
     view.dataset.markers = String(markers.children.length);
@@ -227,7 +271,7 @@ export function mountPage({ root, frame }) {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((x - b.left) / b.width) * 2 - 1, -((y - b.top) / b.height) * 2 + 1), camera);
     let hit = null;
-    try { hit = ray.intersectObject(mesh, false)[0] ?? null; } catch { hit = null; }
+    try { hit = ray.intersectObject(current.kind === 'world' ? worldStage.group : mesh, current.kind === 'world')[0] ?? null; } catch { hit = null; }
     return (hit ? hit.point : ray.ray.at(Math.max(camera.position.distanceTo(current.centre), current.radius * 0.5), new THREE.Vector3())).toArray();
   }
 
@@ -244,21 +288,24 @@ export function mountPage({ root, frame }) {
     return false;
   }
   async function saveViews(list) {
-    if (busy || !mesh || !list.length) return;
+    if (busy || !current || !list.length) return;
     busy = true; drawList(); for (const n of [setBtn, flipBtn, toScene, another, closeBtn]) n.disabled = true;
     const eye = camera.position.clone(), was = [yaw, pitch], run0 = loadRun;
     let done = 0;
     try {
+      if (current.kind === 'world' && current.heads) { tell(true, 'Waiting for the human heads to load...'); await worldStage.faces.ensure(); if (run0 !== loadRun) return; }
       renderer.setPixelRatio(1); renderer.setSize(VIEW_WIDTH, VIEW_HEIGHT, false);
       camera.aspect = VIEW_WIDTH / VIEW_HEIGHT; camera.updateProjectionMatrix();
       markers.visible = false;
       for (const c of list) {
         tell(true, `Drawing ${viewName(c)}...`);
         goTo(c.position, c.target);
-        if (!(await settle())) throw new Error('the splats did not finish sorting');
+        if (current.kind === 'splat') { if (!(await settle())) throw new Error('the splats did not finish sorting'); }
+        else await frameNo();
         if (run0 !== loadRun) return;
         renderer.render(scene, camera);
-        const blob = await new Promise((r) => renderer.domElement.toBlob(r, 'image/png'));
+        const picture = current.kind === 'world' && current.credits.length ? credited(renderer.domElement, current.credits) : renderer.domElement;   // read at once, before the screen is refreshed
+        const blob = await new Promise((r) => picture.toBlob(r, 'image/png'));
         if (!blob) throw new Error('the browser could not make the picture');
         const name = viewFileName(current.name, c);
         const a = el('a', { href: URL.createObjectURL(blob), download: name });
@@ -279,6 +326,149 @@ export function mountPage({ root, frame }) {
     }
   }
 
+  // Map data must keep its credit, so it is written along the bottom of each picture.
+  function credited(source, credits) {
+    const out = el('canvas', { width: source.width, height: source.height }), g = out.getContext('2d');
+    g.drawImage(source, 0, 0);
+    g.font = '16px system-ui, sans-serif'; g.textBaseline = 'middle';
+    credits.forEach((line, i) => {
+      const y = out.height - 14 - (credits.length - 1 - i) * 24, w = Math.min(g.measureText(line).width, out.width - 24);
+      g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillRect(6, y - 12, w + 12, 24);
+      g.fillStyle = '#141413'; g.fillText(line, 12, y, out.width - 24);
+    });
+    return out;
+  }
+
+  // ---------- opening a world ----------
+  function clearWorld() {
+    if (!worldStage?.group) return;
+    const { group, owned, scene: s } = worldStage;
+    s.remove(group);
+    group.traverse((o) => o.material?.dispose?.());
+    for (const x of owned.splice(0)) x.dispose();
+    worldStage.group = null;
+  }
+  // Builds the three.js objects of a world the way Scene Builder does: items, height grid, cast at the start of the clip.
+  function buildWorld(world, desc, plan) {
+    const { draw, owned } = worldStage, group = new THREE.Group();
+    draw.itemsInto(group, desc.meshes);
+    const terrain = desc.meshes.find((m) => m.type === 'terrain');
+    if (terrain) group.add(draw.terrainObject(terrain));
+    const own = (m) => { owned.push(m); return m; };
+    for (const e of plan) {
+      const { object, rig } = draw.castObject(e, { own, faces: worldStage.faces });
+      draw.poseCast(e, object, rig, 0);
+      group.add(object);
+    }
+    return group;
+  }
+  const countThings = (world) => ['ground', 'build', 'cast'].reduce((n, l) => n + world.layers[l].items.length, 0);
+  async function showWorld(world, name, text) {
+    if (busy) return false;
+    const before = canvasBox.dataset.state;
+    try {
+      const desc = buildScene(world), plan = buildCastPlan(world), heads = plan.some((e) => e.face);
+      ensureWorldStage();
+      if (heads && !worldStage.faces) {
+        worldStage.faces = createFaces();
+        worldStage.faces.on((st) => { if (st !== 'loading' && current?.kind === 'world' && current.heads) redrawWorld(); });
+      }
+      const key = fileKey(`world:${name}`, textHash(text));
+      const mine = ++loadRun;
+      await writing;
+      const kept = await readStore();
+      if (mine !== loadRun) return false;
+      const group = buildWorld(world, desc, plan);
+      clearWorld();
+      if (mesh) { splatStage.scene.remove(mesh); mesh.dispose?.(); mesh = null; }
+      worldStage.group = group; worldStage.scene.add(group);
+      group.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(group);
+      if (box.isEmpty()) box.set(new THREE.Vector3(-10, 0, -10), new THREE.Vector3(10, 4, 10));
+      const centre = box.getCenter(new THREE.Vector3());
+      const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.5);
+      worldStage.draw.applySky(desc.sky, { scene: worldStage.scene, sun: worldStage.sun, hemi: worldStage.hemi, centre });
+      current = { kind: 'world', world, desc, plan, heads, name, key, centre, radius, box: { min: box.min.toArray(), max: box.max.toArray() }, credits: collectCredits(world) };
+      use(worldStage);
+      camera.near = Math.max(radius / 500, 0.05); camera.far = Math.max(radius * 100, 2000); camera.updateProjectionMatrix();
+      ({ cameras } = readKept(kept, key)); flipped = false;
+      const things = countThings(world);
+      nameOut.textContent = name; infoOut.textContent = `${things} object${things === 1 ? '' : 's'}`;
+      if (heads) worldStage.faces.ensure();
+      showOpen('world');
+      log('Open world', 'Succeeded', `${name}, ${things} object${things === 1 ? '' : 's'}`);
+      const back = cameras.length ? ` Your ${cameras.length} saved camera${cameras.length === 1 ? ' is' : 's are'} back.` : '';
+      tell(true, things ? `Opened ${name}.${back}` : `Opened ${name}. This world has nothing in it yet.`);
+      return true;
+    } catch (e) {
+      if (before === undefined) delete canvasBox.dataset.state; else canvasBox.dataset.state = before;
+      log('Open world', 'Failed', `${name}: ${e?.message ?? e}`);
+      tell(false, `The world could not be drawn: ${e?.message ?? e}`);
+      return false;
+    }
+  }
+  // Once the head model is in, the same world is built again with the real heads.
+  function redrawWorld() {
+    const group = worldStage.group;
+    worldStage.group = null;
+    const owned = worldStage.owned.splice(0);
+    const next = buildWorld(current.world, current.desc, current.plan);
+    worldStage.scene.remove(group);
+    group.traverse((o) => o.material?.dispose?.());
+    for (const x of owned) x.dispose();
+    worldStage.group = next; worldStage.scene.add(next); stamp++;
+  }
+  // The screen with the 3D view, its tools and the camera list, set up for what is open.
+  function showOpen(kind) {
+    const world = kind === 'world';
+    placing = false; setBtn.setAttribute('aria-pressed', 'false'); setBtn.textContent = 'Set cameras'; view.classList.remove('vm-placing');
+    for (const n of [flipBtn, toScene, another]) n.hidden = world;
+    view.setAttribute('aria-label', `${world ? 'World' : 'Splat'} view. Move with W A S D Q E, look with a right drag or a two-finger drag.`);
+    viewNote.textContent = world ? `Each view is a ${VIEW_WIDTH} x ${VIEW_HEIGHT} PNG of the world as it stands at the start of its clip.` : `Each view is a ${VIEW_WIDTH} x ${VIEW_HEIGHT} PNG drawn from the splat. Places the capture never saw stay empty.`;
+    const note = world ? [notDrawn(current.world), ...current.credits].filter(Boolean).join(' ') : '';
+    worldNote.textContent = note; worldNote.hidden = !note;
+    screen(world ? 'world' : 'splat'); resize(); overview(); drawMarkers(); drawList(); crumb(); run();
+    canvasBox.dataset.state = 'ready';
+  }
+  // The world Scene Builder has open, as a copy: nothing is written back.
+  async function useSceneWorld() {
+    if (busy) return;
+    useScene.disabled = true;
+    try {
+      const app = await frame.whenApp();
+      const text = saveWorld(app.nlStore().getWorld());
+      const r = readWorldText(text);
+      if (!r.ok) throw new Error(r.message);
+      await showWorld(r.world, r.world.name, text);
+    } catch (e) {
+      log('Open world', 'Failed', `Scene Builder world: ${e?.message ?? e}`);
+      tell(false, 'The world in Scene Builder could not be read, so nothing was opened.');
+    } finally { useScene.disabled = false; }
+  }
+  async function openWorldFile(file) {
+    if (!file || busy) return;
+    let text = null;
+    try { if (file.size <= MAX_WORLD_CHARS) text = await file.text(); } catch { text = null; }
+    const r = readWorldText(text);
+    if (!r.ok) { log('Open world', 'Failed', `${file.name}: ${NOT_A_WORLD}`); tell(false, r.message); return; }
+    showWorld(r.world, r.world.name, text);
+  }
+  // What the Templates page left behind: read once, removed, then opened.
+  let taking = false;
+  async function takePrefill() {
+    if (location.hash.split('/')[1] !== 'view-maker' || busy || taking) return;
+    taking = true;
+    try {
+      let text = null;
+      try { text = await frame.keep.get(PREFILL_KEY); } catch { /* storage blocked: nothing to take */ }
+      if (!text) return;
+      try { await frame.keep.remove?.(PREFILL_KEY); } catch { /* it will be offered again */ }
+      const r = parsePrefill(text);
+      if (!r.ok) { log('Open world', 'Failed', r.message); tell(false, r.message); return; }
+      await showWorld(r.world, r.name, r.text);
+    } finally { taking = false; }
+  }
+
   // ---------- opening a file ----------
   async function open(file) {
     if (!file || busy) return;
@@ -296,20 +486,20 @@ export function mountPage({ root, frame }) {
       await writing;
       const kept = await readStore();
       if (mine !== loadRun) { next.dispose?.(); return; }
-      if (mesh) { scene.remove(mesh); mesh.dispose?.(); }
-      mesh = next; scene.add(mesh);
+      clearWorld();
+      if (mesh) { splatStage.scene.remove(mesh); mesh.dispose?.(); }
+      mesh = next; splatStage.scene.add(mesh);
       const key = fileKey(r.fileName, r.count);
       ({ cameras, flipped } = readKept(kept, key));
       mesh.rotation.x = flipped ? Math.PI : 0; mesh.updateMatrixWorld(true);
       const box = mesh.getBoundingBox(true);
       const centre = box.getCenter(new THREE.Vector3());
       if (flipped) centre.fromArray(flipPoint(centre.toArray()));
-      current = { file, name: r.fileName, count: r.count, key, centre, radius: Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.5) };
+      current = { kind: 'splat', file, name: r.fileName, count: r.count, key, centre, radius: Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.5) };
+      use(splatStage);
       camera.near = current.radius / 500; camera.far = current.radius * 100; camera.updateProjectionMatrix();
       nameOut.textContent = r.fileName; infoOut.textContent = `${r.count.toLocaleString('en-US')} points`;
-      placing = false; setBtn.setAttribute('aria-pressed', 'false'); view.classList.remove('vm-placing');
-      screen('splat'); resize(); overview(); drawMarkers(); drawList(); crumb(); run();
-      canvasBox.dataset.state = 'ready';
+      showOpen('splat');
       log('Open splat', 'Succeeded', `${r.fileName}, ${r.count.toLocaleString('en-US')} points`);
       tell(true, cameras.length ? `Opened ${r.fileName}. Your ${cameras.length} saved camera${cameras.length === 1 ? ' is' : 's are'} back.` : `Opened ${r.fileName}.`);
     } catch (e) {
@@ -321,7 +511,8 @@ export function mountPage({ root, frame }) {
   }
   function close() {
     loadRun++;
-    if (mesh) { scene.remove(mesh); mesh.dispose?.(); mesh = null; }
+    if (mesh) { splatStage.scene.remove(mesh); mesh.dispose?.(); mesh = null; }
+    clearWorld();
     current = null; cameras = []; flipped = false; delete canvasBox.dataset.state;
     screen('start'); crumb();
   }
@@ -405,7 +596,11 @@ export function mountPage({ root, frame }) {
   for (const n of [openFile, another]) n.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => { const f = fileInput.files?.[0]; fileInput.value = ''; open(f); });
   canvasBox.addEventListener('dragover', (e) => e.preventDefault());
-  canvasBox.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f && canvasBox.dataset.screen !== 'photos') open(f); });
+  canvasBox.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f && canvasBox.dataset.screen !== 'photos') (/\.json$/i.test(f.name) ? openWorldFile : open)(f); });
+  useScene.addEventListener('click', useSceneWorld);
+  openWorldBtn.addEventListener('click', () => worldInput.click());
+  worldInput.addEventListener('change', () => { const f = worldInput.files?.[0]; worldInput.value = ''; openWorldFile(f); });
+  window.addEventListener('hashchange', takePrefill);
   howBtn.addEventListener('click', () => how.showModal());
   howClose.addEventListener('click', () => how.close());
   docsBtn.addEventListener('click', () => { location.hash = '#/developer/docs'; });
@@ -417,7 +612,7 @@ export function mountPage({ root, frame }) {
     setBtn.textContent = placing ? 'Done setting cameras' : 'Set cameras';
     tell(true, placing ? 'Click the view: a camera is placed where you stand, turned to the spot you clicked.' : 'Camera setting is off.');
   });
-  addHere.addEventListener('click', () => { if (!busy && mesh) place(camera.position.clone().addScaledVector(new THREE.Vector3(...directionOf(yaw, pitch)), current.radius).toArray()); });
+  addHere.addEventListener('click', () => { if (!busy && current) place(camera.position.clone().addScaledVector(new THREE.Vector3(...directionOf(yaw, pitch)), current.radius).toArray()); });
   flipBtn.addEventListener('click', () => {
     if (!mesh || busy) return;
     flipped = !flipped; cameras = flipCameras(cameras);
@@ -431,7 +626,7 @@ export function mountPage({ root, frame }) {
 
   // Keys count only while this page is showing and nothing is being typed.
   window.addEventListener('keydown', (e) => {
-    if (!shown() || !mesh || view.hidden || how.open || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
+    if (!shown() || !current || view.hidden || how.open || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
     const key = e.key.toLowerCase();
     if ('wasdqe'.includes(key) && key.length === 1) { keys.add(key); e.preventDefault(); e.stopPropagation(); }
   }, { capture: true });
@@ -457,14 +652,14 @@ export function mountPage({ root, frame }) {
   });
   const release = (e) => {
     const was = pointers.delete(e.pointerId);
-    if (was && e.type === 'pointerup' && placing && !busy && mesh && e.button === 0 && !pointers.size && travelled <= 4) place(clickedSpot(e.clientX, e.clientY));
+    if (was && e.type === 'pointerup' && placing && !busy && current && e.button === 0 && !pointers.size && travelled <= 4) place(clickedSpot(e.clientX, e.clientY));
   };
   view.addEventListener('pointerup', release);
   view.addEventListener('pointercancel', release);
   // A trackpad's two-finger drag arrives as wheel events: small steps look around; a mouse wheel notch or a pinch moves forward or back.
   view.addEventListener('wheel', (e) => {
     e.preventDefault();
-    if (!mesh || busy) return;
+    if (!current || busy) return;
     const notch = e.deltaMode !== 0 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 100);
     if (e.ctrlKey || notch) camera.position.addScaledVector(new THREE.Vector3(...directionOf(yaw, pitch)), -Math.sign(e.deltaY) * current.radius * 0.1);
     else ({ yaw, pitch } = look({ yaw, pitch }, e.deltaX, e.deltaY, 0.003));
@@ -472,4 +667,5 @@ export function mountPage({ root, frame }) {
 
   window.addEventListener('hashchange', () => keys.clear());
   screen('start'); syncSend(); crumb();
+  takePrefill();
 }

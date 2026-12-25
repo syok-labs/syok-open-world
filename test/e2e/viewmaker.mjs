@@ -4,6 +4,8 @@ import fs from "node:fs";
 import zlib from "node:zlib";
 import { main } from "./page.mjs";
 import { ply } from "../helpers/synthetic-splat.mjs";
+import { templateText, buildTemplate } from "../../src/templates.mjs";
+import { saveWorld, createWorld } from "../../src/world.mjs";
 
 const outside = [];
 const beforeGoto = async (page, srv) => {
@@ -65,6 +67,25 @@ const activity = (page) => page.evaluate(() => Object.keys(localStorage).filter(
 const click = async (page, fx, fy) => { const b = await page.locator("#vm-view").boundingBox(); await page.mouse.move(b.x + b.width * fx, b.y + b.height * fy); await page.mouse.down(); await page.mouse.up(); };
 const download = async (page, sel) => { const [d] = await Promise.all([page.waitForEvent("download", { timeout: 90000 }), page.click(sel)]); return { name: d.suggestedFilename(), png: readPng(fs.readFileSync(await d.path())) }; };
 const eye = async (page) => (await page.getAttribute("#vm-view", "data-eye")).split(",").map(Number);
+
+// ---- worlds ----
+const PREFILL = "syok-open-world:view-maker:prefill";
+const village = templateText("village");
+// One person, one vehicle and a crowd on their own, as a character from the Templates page would arrive; rain, which is not drawn as drops.
+const castWorld = (() => {
+  const w = createWorld("Lone people");
+  const add = (kind, id, x, extra = {}) => w.layers.cast.items.push({ id, kind, label: "hand_made", position: [x, 0, 0], heading: 0, scale: 1, ...extra });
+  add("person", "p-1", 0); add("vehicle", "v-1", 6); add("crowd", "c-1", -6, { count: 5 });
+  w.sky = { hour: 12, weather: "rain", amount: 0.5 };
+  return saveWorld(w);
+})();
+const sendPrefill = (page, value) => page.evaluate(([k, v]) => localStorage.setItem(k, v), [PREFILL, value]);
+const prefillLeft = (page) => page.evaluate((k) => localStorage.getItem(k), PREFILL);
+const worldFile = (name, content) => ({ name, mimeType: "application/json", buffer: Buffer.from(content) });
+const worldOpen = async (page, name) => { await screenIs(page, "world"); await page.waitForFunction((n) => document.getElementById("vm-name").textContent === n && document.getElementById("vm-canvas").dataset.state === "ready", name, { timeout: 60000 }); };
+// Different colours in a picture: a blank one has one.
+const colours = (png) => { const set = new Set(), bpp = png.pixels.length / (png.w * png.h); for (let i = 0; i < png.w * png.h; i += 7) set.add(png.pixels.readUIntBE(i * bpp, 3)); return set.size; };
+const sceneState = (page) => page.evaluate(() => ({ shapes: document.getElementById("viewport").dataset.shapes, undoOff: document.getElementById("undo").disabled }));
 
 let first;
 const steps = [
@@ -211,6 +232,86 @@ const steps = [
     await page.waitForFunction(() => document.getElementById("captured-panel").dataset.drawn === "true", null, { timeout: 60000 });
     assert.equal(await page.getAttribute("#captured-panel", "data-file"), "synthetic-plane.ply");
     await page.waitForFunction(() => Object.keys(localStorage).filter((k) => k.endsWith("activity:log")).some((k) => JSON.parse(localStorage.getItem(k)).some((r) => r.task === "Open in Scene Builder" && r.status === "Succeeded")));
+  } },
+  { name: "a template sent by the Templates page opens here, is read once and removed", async run({ page, assert }) {
+    await page.evaluate(() => { location.hash = "#/scene-builder"; });
+    await page.waitForFunction(() => document.documentElement.dataset.route === "scene-builder");
+    await sendPrefill(page, JSON.stringify({ v: 1, name: "Village", world: village }));
+    await visit(page); await worldOpen(page, "Village");
+    assert.equal(await prefillLeft(page), null, "taken once");
+    assert.match(await text(page, "#vm-info"), /\d+ objects/);
+    assert.match(await text(page, "#vm-status"), /Opened Village\./);
+    for (const sel of ["#vm-flip", "#vm-scene", "#vm-another"]) assert.equal(await page.locator(sel).isVisible(), false, `${sel} is for splats`);
+    await page.reload({ waitUntil: "load" }); await visit(page); await screenIs(page, "start");
+    assert.equal(await prefillLeft(page), null);
+  } },
+  { name: "a bad template is refused with a plain sentence, removed, and the start card stays", async run({ page, assert }) {
+    for (const bad of ["not json", JSON.stringify({ v: 1, name: "x", world: "{}" }), JSON.stringify({ v: 2, name: "x", world: village }), JSON.stringify({ v: 1, name: "x", world: village, extra: 1 })]) {
+      await page.evaluate(() => { location.hash = "#/scene-builder"; });
+      await page.waitForFunction(() => document.documentElement.dataset.route === "scene-builder");
+      await page.evaluate(() => { document.getElementById("vm-status").textContent = ""; });
+      await sendPrefill(page, bad);
+      await visit(page);
+      await page.waitForFunction(() => /nothing was opened/.test(document.getElementById("vm-status").textContent));
+      assert.equal(await prefillLeft(page), null);
+      await screenIs(page, "start");
+    }
+    await page.reload({ waitUntil: "load" });
+  } },
+  { name: "the world open in Scene Builder can be photographed, and it is not changed", async run({ page, assert }) {
+    await visit(page); await screenIs(page, "start");
+    const before = await sceneState(page);
+    assert.ok((await page.getAttribute("#vm-world-scene", "data-tip")).endsWith("."));
+    await page.click("#vm-world-scene");
+    await screenIs(page, "world");
+    assert.match(await text(page, "#vm-status"), /^Opened /);
+    assert.deepEqual(await sceneState(page), before);
+    await page.click("#vm-close"); await screenIs(page, "start");
+  } },
+  { name: "a world file that is not a world is refused and nothing opens", async run({ page, assert }) {
+    for (const bad of ["{}", "plain words", village.replace("syok-open-world", "another-format")]) {
+      await page.evaluate(() => { document.getElementById("vm-status").textContent = ""; });
+      await page.setInputFiles("#vm-world-file", worldFile("bad.json", bad));
+      await page.waitForFunction(() => /not a world made by Syok Open World/.test(document.getElementById("vm-status").textContent));
+      await screenIs(page, "start");
+    }
+  } },
+  { name: "a world file opens; a camera set on it saves a picture that is not blank; cameras are remembered", async run({ page, assert }) {
+    await page.setInputFiles("#vm-world-file", worldFile("village.json", village));
+    await worldOpen(page, "Village");
+    await page.waitForFunction(() => !!document.getElementById("vm-view").dataset.eye);
+    await page.click("#vm-set"); await click(page, 0.45, 0.6); await click(page, 0.5, 0.55);
+    await page.waitForFunction(() => document.querySelectorAll("#vm-cameras li").length === 2);
+    await page.click("#vm-set");
+    const d = await download(page, "#vm-png-1");
+    assert.equal(d.name, "village-view-1.png");
+    assert.deepEqual([d.png.w, d.png.h], [1920, 1080]);
+    assert.ok(colours(d.png) > 20, `${colours(d.png)} colours`);
+    assert.ok(d.png.orange < 2000, "no marker lines in a saved view");
+    const e = await download(page, "#vm-png-2");
+    assert.ok(!d.png.pixels.equals(e.png.pixels));
+    await page.click("#vm-close"); await screenIs(page, "start");
+    await page.setInputFiles("#vm-world-file", worldFile("village.json", village));
+    await worldOpen(page, "Village");
+    assert.match(await text(page, "#vm-count"), /2 of 8/);
+    assert.match(await text(page, "#vm-status"), /Your 2 saved cameras are back/);
+  } },
+  { name: "people, a vehicle and a crowd on their own are framed and drawn; a splat opens again afterwards and a world after that", async run({ page, assert }) {
+    await page.setInputFiles("#vm-file", splatFile());
+    await screenIs(page, "splat"); await page.waitForFunction(() => document.getElementById("vm-canvas").dataset.state === "ready");
+    assert.equal(await page.locator("#vm-flip").isVisible(), true);
+    await page.click("#vm-close");
+    await page.setInputFiles("#vm-world-file", worldFile("people.json", castWorld));
+    await worldOpen(page, "Lone people");
+    assert.match(await text(page, "#vm-world-note"), /Not drawn here: falling rain\./);
+    await page.click("#vm-add");
+    const d = await download(page, "#vm-png-1");
+    assert.ok(colours(d.png) > 10, `${colours(d.png)} colours`);
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
+    assert.deepEqual(await noSideScroll(page), { page: true, canvas: true, wide: [] }, "world");
+    await page.click("#vm-close"); await screenIs(page, "start");
+    assert.deepEqual(await noSideScroll(page), { page: true, canvas: true, wide: [] }, "start");
+    await page.setViewportSize({ width: 1280, height: 640 });
   } },
   { name: "no request left this computer", async run({ assert }) { assert.deepEqual(outside, []); } },
 ];
