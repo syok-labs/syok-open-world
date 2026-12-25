@@ -3,6 +3,8 @@
 //   hash = SHA-256 of the stored GLB (the model's id); bounds = [width, height, depth] in metres at scale 1; base = the bottom centre of the
 //   model in its own coordinates (what is put at `position`); stand = id of a cast person this model stands in for.
 // The world holds only this description; the file's bytes stay in this browser (through the clip store). A world without models loads unchanged.
+import { swayError } from './sway.mjs';
+
 export const MODEL_KIND = 'model';
 export const MAX_MODEL_BYTES = 50 * 1024 * 1024;
 export const MAX_TRIANGLES = 1_000_000;
@@ -29,6 +31,7 @@ export function validateModelItem(it) {
   if (m.base !== undefined && !num3(m.base)) return 'model base must be [x, y, z] numbers';
   if (it.scale !== undefined && !(Number.isFinite(it.scale) && it.scale > 0)) return 'model scale must be above 0';
   if (it.stand !== undefined && !(typeof it.stand === 'string' && it.stand)) return 'model stand must be the id of a cast person';
+  if (it.sway !== undefined && swayError(it.sway)) return swayError(it.sway);
   return null;
 }
 
