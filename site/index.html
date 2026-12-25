@@ -74,6 +74,17 @@
         <button id="view-original" class="vm" type="button" aria-pressed="false" title="Show original" data-tip="Paints every shape one plain colour, as modelled."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3zM12 3v18"/></svg><span>Show original</span></button>
         <button id="view-icons" class="vm" type="button" aria-pressed="false" title="Hide light icons" data-tip="Hides the lamp and camera markers in the view."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3l18 18M10 6a9 9 0 0112 6 9 9 0 01-2 3M6 8c-2 1-4 4-4 4s4 7 10 7c1 0 3 0 4-1"/></svg><span>Hide light icons</span></button>
         <button id="view-walkmap" class="vm" type="button" aria-pressed="false" data-tip="Draws the ground where people and animals can walk."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg><span>Walking map</span></button>
+        <button id="view-play" class="vm vm-play" type="button" aria-pressed="false" data-tip="Walks around your scene at eye height."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5l11 7-11 7z"/></svg><span>Play</span></button>
+      </div>
+      <div id="play-hud" class="play-hud" role="group" aria-label="Walking around" hidden>
+        <p class="play-help" role="status" aria-live="polite">Walk: W S or up and down. Side step: A D. Turn: left and right, or drag. Esc leaves.</p>
+        <div class="play-pad">
+          <button type="button" data-walk="turnleft" aria-label="Turn left" data-tip="Hold to turn to the left.">&#8630;</button>
+          <button type="button" data-walk="ahead" aria-label="Walk forward" data-tip="Hold to walk the way you face.">&#8593;</button>
+          <button type="button" data-walk="back" aria-label="Walk back" data-tip="Hold to step backwards.">&#8595;</button>
+          <button type="button" data-walk="turnright" aria-label="Turn right" data-tip="Hold to turn to the right.">&#8631;</button>
+        </div>
+        <button id="play-leave" type="button" data-tip="Goes back to building your scene.">Leave (Esc)</button>
       </div>
       <nav id="steps" class="steps fl" aria-label="Editing steps">
     <button type="button" data-tip="Opens the tools for making the place." class="step" data-step="build" aria-controls="side-panel" aria-expanded="false"><span class="step-n" aria-hidden="true">1</span> Build</button>

@@ -238,11 +238,13 @@ const steps = [
     await page.locator("#export").click();
     assert.match((await dl).suggestedFilename(), /\.glb$/);
   } },
-  { name: "the view menu has six items in order and each does its work", async run({ page, assert }) {
+  { name: "the view menu has seven items in order and each does its work", async run({ page, assert }) {
     await fresh(page);
     // updated: the Walking map switch is the sixth item (walking.mjs checks its work); a new control takes no title, so its words are read
-    assert.deepEqual(await page.$$eval("#view-menu button", (n) => n.map((b) => b.title)), ["Viewport settings", "Navigation", "Gizmo", "Show original", "Hide light icons", ""]);
-    assert.equal(await page.evaluate(() => document.querySelector("#view-menu button:last-child").textContent.trim()), "Walking map");
+    assert.deepEqual(await page.$$eval("#view-menu button", (n) => n.map((b) => b.title)), ["Viewport settings", "Navigation", "Gizmo", "Show original", "Hide light icons", "", ""]);
+    // updated: Play is the seventh item (play.mjs checks its work)
+    assert.equal(await page.evaluate(() => document.querySelector("#view-walkmap").textContent.trim()), "Walking map");
+    assert.equal(await page.evaluate(() => document.querySelector("#view-menu button:last-child").textContent.trim()), "Play");
     for (const [id, word] of [["view-original", "original"], ["view-icons", "noicons"]]) {
       await page.locator("#" + id).click(); await frames(page);
       assert.equal(await attr(page, "#" + id, "aria-pressed"), "true");
