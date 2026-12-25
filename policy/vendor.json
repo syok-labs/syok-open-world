@@ -108,6 +108,10 @@
       "licenceFile": "site/vendor/fonts/LICENSE-LORA",
       "source": "npm package @fontsource/lora@5.3.1, LICENSE",
       "sha256": "948aed765160f7b974105606c21994715a171f89fca48e57bf1e0a23aca0bef1"
-    }
+    },
+    {"component": "recast-navigation-js", "version": "0.44.0", "licence": "MIT", "path": "site/vendor/recast/recast-core.mjs", "licenceFile": "site/vendor/recast/LICENSE", "source": "npm package @recast-navigation/core@0.44.0, dist/index.mjs (renamed, unchanged)", "sha256": "cef1b0ffe4ff60bb7ec607475e0e17d38f200a121e884761f308eb2fbd5c3285"},
+    {"component": "recast-navigation-js", "version": "0.44.0", "licence": "MIT", "path": "site/vendor/recast/recast-navigation.wasm-compat.js", "licenceFile": "site/vendor/recast/LICENSE", "source": "npm package @recast-navigation/wasm@0.44.0, dist/recast-navigation.wasm-compat.js (holds the Recast/Detour WebAssembly, Zlib, see LICENSE-RECAST)", "sha256": "8bc6efc4b50ac191e9a2eae6f2650560af66f62808e04780216f4a3404155ffb"},
+    {"component": "recast-navigation-js", "version": "0.44.0", "licence": "MIT", "path": "site/vendor/recast/LICENSE", "licenceFile": "site/vendor/recast/LICENSE", "source": "npm package @recast-navigation/wasm@0.44.0, LICENSE", "sha256": "319340bb218c8a01bf041dc8f6f2390f176d7c332920695b0774b972b4e99162"},
+    {"component": "recast", "version": "0.44.0", "licence": "Zlib", "path": "site/vendor/recast/LICENSE-RECAST", "licenceFile": "site/vendor/recast/LICENSE-RECAST", "source": "the licence notice at the head of dist/recast-navigation.wasm-compat.js in @recast-navigation/wasm@0.44.0, comment marks removed", "sha256": "e66c0f0af308e6e7a9e95d1a9bf889475f56380ca289a096ae20270d1c7814a0"}
   ]
 }
