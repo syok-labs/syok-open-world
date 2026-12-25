@@ -15,7 +15,7 @@ export function createDepthBox({ onChange }) {
     el('p', { className: 'note', textContent: `${D.DEPTH_NOTE} It keeps the shapes and the camera move of the clip and paints what your words describe.` }),
     el('div', { className: 'bar' }, field('Clip to repaint ', clipSel), field('Size ', sizeSel)),
     el('div', { className: 'bar' }, field('Look picture (optional, from your Library) ', lookSel)), lookNote, keyNote);
-  let videos = [], pictures = [], offered = null, asking = null, engineId = '';
+  let videos = [], pictures = [], offered = null, asking = null, again = null, engineId = '';
   const fill = (sel, first, list) => { const keep = sel.value; sel.replaceChildren(option('', first), ...list.map((c) => option(c.id, c.title))); if (list.some((c) => c.id === keep)) sel.value = keep; };
   fill(clipSel, 'This shot (recorded when you press Make it real)', []); fill(lookSel, 'None', []);
   for (const s of [clipSel, lookSel, sizeSel]) s.addEventListener('change', () => onChange());
@@ -37,13 +37,18 @@ export function createDepthBox({ onChange }) {
     resolution: () => sizeSel.value,
     offered: () => offered,
     // Asks the router what it offers (starts nothing). An older router answers 404: it offers none. Any other failure: not known.
+    // Asked again while an answer is on its way (a key saved in another tab): that answer may be old, so it asks once more after it.
     ask(bridge) {
-      if (asking) return asking;
+      if (asking) { again = bridge; return asking; }
       if (typeof bridge?.api !== 'function' || bridge.signedIn?.() === false) return Promise.resolve();
       const call = D.enginesCall();
       const before = JSON.stringify(offered);
       asking = bridge.api(call.path, call.init).then((a) => { offered = D.offeredList(a); }, (e) => { offered = e?.status === 404 ? [] : null; })
-        .finally(() => { asking = null; draw(); if (JSON.stringify(offered) !== before) onChange(); });   // asking again and hearing the same does not take a tick back
+        .then(() => {
+          asking = null; draw(); if (JSON.stringify(offered) !== before) onChange();   // asking again and hearing the same does not take a tick back
+          if (!again) return undefined;
+          const next = again; again = null; return this.ask(next);
+        });
       return asking;
     },
     // Lends the clip (and the look picture) to the person's router for an hour -> { videoUrl, imageUrl? }

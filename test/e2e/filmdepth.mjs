@@ -10,7 +10,7 @@ const cannotSend = async (page) => (await page.getAttribute("#film-panel", "data
 const canSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "true" && (await page.isEnabled("#film-real"));
 const HOST = "https://me.example.workers.dev";
 const log = [], outside = [];
-const mode = { state: "working", clip: 200, start: 200, connected: true, offered: true, id: 1234 };
+const mode = { state: "working", clip: 200, start: 200, connected: true, offered: true, id: 1234, hold: null };
 let media = null, sent = [];                          // the clip made in the page, and the files that were lent
 
 const fakeBridge = () => {
@@ -26,7 +26,10 @@ const beforeGoto = async (page, srv) => {
     if (rq.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     const step = u.pathname.replace("/v1/effects/", ""), json = (o, status = 200) => route.fulfill({ status, headers: cors, contentType: "application/json", body: JSON.stringify(o) });
     log.push({ method: rq.method(), step, body: step === "depth/start" ? rq.postDataJSON() : null });
-    if (step === "depth/engines") return !mode.offered ? json({ error: "not_found" }, 404) : json({ engines: ["fal-ltx2", "ws-ltx2", "ws-vace"].map((id) => ({ id, connected: mode.connected })) });
+    if (step === "depth/engines") {   // the answer is fixed when the request arrives, as a real router's would be; mode.hold delays only its delivery
+      const [body, status] = !mode.offered ? [{ error: "not_found" }, 404] : [{ engines: ["fal-ltx2", "ws-ltx2", "ws-vace"].map((id) => ({ id, connected: mode.connected })) }, 200];
+      await mode.hold; return json(body, status);
+    }
     if (step === "files") { const b = rq.postDataBuffer(); sent.push({ ext: u.searchParams.get("ext"), size: b?.length, head: b?.subarray(4, 8).toString() }); return json({ url: `${HOST}/pub/fx/lent-${u.searchParams.get("ext")}` }); }
     if (step === "depth/start") { if (mode.start === 0) return route.abort(); return mode.start === 200 ? json({ job: "w.pred" + mode.id++ }) : json({ error: mode.start === 500 ? "Something went wrong. Please try again." : "Your WaveSpeed account is out of credit." }, mode.start); }
     if (step === "depth/job") return json({ state: mode.state, error: mode.state === "failed" ? "The clip was too dark." : null });
@@ -71,6 +74,7 @@ const steps = [
     await page.selectOption("#film-depth-clip", { label: "Cave walk" });
     await page.click("#film-real"); await says(page, /Not ready yet: .*does not offer this engine/);
     assert.equal(await page.isHidden("#film-confirm"), true); await force(page);
+    await page.waitForFunction(() => !document.getElementById("film-real").disabled);   // that press is over, so the next step's message comes from its own press
     assert.deepEqual([...new Set(log.map((l) => l.step))], ["depth/engines"]);
   } },
   { name: "no key saved: the button stays off and says which key is needed", async run({ page, assert }) {
@@ -81,6 +85,19 @@ const steps = [
     mode.connected = true;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page.waitForFunction(() => /key is saved/.test(document.getElementById("film-depth-key").textContent));
+  } },
+  { name: "a key saved while the page is still asking is noticed: the page asks once more", async run({ page }) {
+    const back = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const key = (re) => page.waitForFunction((s) => new RegExp(s).test(document.getElementById("film-depth-key").textContent), re.source, { timeout: 15000 });
+    mode.connected = false; await back(); await key(/needs your WaveSpeed key/);
+    let release; mode.hold = new Promise((r) => { release = r; });
+    const asked = () => log.filter((l) => l.step === "depth/engines").length, n = asked();
+    await back();
+    while (asked() === n) await page.waitForTimeout(20);
+    mode.connected = true;   // saved in another tab; the answer still on its way says otherwise
+    await back();
+    release(); mode.hold = null;
+    await key(/key is saved/);
   } },
   { name: "Make it real records THIS shot and shows the estimate; the lent file is that clip; nothing starts before the tick", async run({ page, assert }) {
     await page.selectOption("#film-depth-clip", "");
