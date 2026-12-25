@@ -7,6 +7,8 @@
 //  - The recorder calls scene.userData.setCastTime(t) before each frame so cast positions follow their routes; Preview uses the same function.
 import * as THREE from 'three';
 import { castList, cameraList, previewDuration, addCastOps, removeCastOps, buildCastPlan, poseAt, routeOf, addWaypointOps, removeLastWaypointOps, clearRouteOps, setSpeedOps, DEFAULT_SPEED, MAX_CROWD, MAX_SPEED, MAX_POINTS, addCameraOps, removeCameraOps, keyframeOps, cameraViews, cutRows, cutOps, MAX_DURATION } from './src/editor/shoot-panel.mjs';
+import { buildKind } from './src/kinds.mjs';
+import { isAnimalKind } from './src/kinds-animals.mjs';
 import { BUILDS, BOTTOMS, HEADS, CARRIES, MIN_HEIGHT, MAX_HEIGHT, LIMBS, FIGURE_HEIGHT, figureParts, figureScale, limbPivots, strideOf } from './src/look.mjs';
 
 import { checkShots, summarise } from './src/shotcheck.mjs';
@@ -101,6 +103,17 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     object.scale.setScalar(e.scale * figureScale(e.look));
     return { object, rig };
   }
+  // ---- an animal: the parts of its kind (src/kinds-animals.mjs), the same ones the scene and Export GLB use ----
+  function animal(e) {
+    const object = new THREE.Group(), mats = new Map();
+    for (const p of buildKind(e.kind)) {
+      if (!mats.has(p.colour)) mats.set(p.colour, own(mat(p.colour)));
+      const m = new THREE.Mesh(PART_GEO[p.shape], mats.get(p.colour));
+      m.scale.set(...p.size); m.position.set(...p.offset); object.add(m);
+    }
+    object.scale.setScalar(e.scale);
+    return object;
+  }
   // ---- names above people: helpers, so the recorder and its depth range leave them out ----
   const labelGroup = new THREE.Group(); labelGroup.userData.helper = true; labelGroup.userData.viewTool = true; scene.add(labelGroup);
   function nameLabel(text) {
@@ -158,6 +171,12 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
         if (sel) { // the person keeps their colours while they are being dressed; a ring on the ground shows who is selected
           const ring = new THREE.Mesh(ringGeo, own(new THREE.MeshBasicMaterial({ color: SELECTED }))); ring.userData.helper = true; ring.position.y = 0.02; object.add(ring);
         }
+      } else if (isAnimalKind(e.kind)) {
+        object = animal(e);
+        name = nameLabel(e.name || e.id); labelGroup.add(name);
+        if (sel) {
+          const ring = new THREE.Mesh(ringGeo, own(new THREE.MeshBasicMaterial({ color: SELECTED }))); ring.userData.helper = true; ring.position.y = 0.02; object.add(ring);
+        }
       } else {
         object = new THREE.InstancedMesh(capsule, own(mat(sel ? SELECTED : CROWD)), e.people.length);
         object.frustumCulled = false; // instances move; the bounding sphere is not kept up to date
@@ -196,6 +215,9 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
         if (!posed) { posed = true; root.dataset.pose = JSON.stringify({ id: e.id, t: time, ...a }); } // first person only: lets a test read the pose
         rig.legL.rotation.x = -a.legL * rig.stride; rig.legR.rotation.x = -a.legR * rig.stride; rig.armL.rotation.x = -a.armL; rig.armR.rotation.x = -a.armR;
         name.position.set(p.position[0], p.position[1] + (FIGURE_HEIGHT + 0.32) * object.scale.y, p.position[2]);
+      } else if (isAnimalKind(e.kind)) { // walks its path like a person, with the same small bob; the legs do not swing
+        object.position.set(p.position[0], p.position[1] + animatePose(e, time).bob * e.scale, p.position[2]); object.rotation.set(0, p.heading * deg, 0);
+        name.position.set(p.position[0], p.position[1] + (e.height + 0.25) * e.scale, p.position[2]);
       } else { object.position.set(...p.position); object.rotation.set(0, p.heading * deg, 0); }
     }
   }
@@ -253,7 +275,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   const label = (m) => m.name ?? m.id;
   function refreshList(w) {
     list.replaceChildren();
-    const items = [...castList(w).map((m) => ({ type: 'cast', id: m.id, text: `${label(m)} (${m.kind}${m.kind === 'crowd' ? `, ${m.count} people` : ''})` })), ...cameraList(w).map((c) => ({ type: 'camera', id: c.id, text: `${label(c)} (camera, ${c.keyframes.length} keyframe${c.keyframes.length === 1 ? '' : 's'})` }))];
+    const items = [...castList(w).map((m) => ({ type: 'cast', id: m.id, text: `${label(m)} (${isAnimalKind(m.kind) ? 'animal' : m.kind}${m.kind === 'crowd' ? `, ${m.count} people` : ''})` })), ...cameraList(w).map((c) => ({ type: 'camera', id: c.id, text: `${label(c)} (camera, ${c.keyframes.length} keyframe${c.keyframes.length === 1 ? '' : 's'})` }))];
     if (!items.length) list.append(el('li', { className: 'note', textContent: 'Nothing yet. Add a person, vehicle, crowd or camera.' }));
     for (const it of items) {
       const on = selected?.type === it.type && selected.id === it.id;

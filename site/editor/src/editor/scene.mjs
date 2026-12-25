@@ -9,6 +9,7 @@
 //   (cylinder/cone/sphere: diameter, height, diameter; plane: [w,0,d]); rotation is Euler degrees.
 import { LAYERS } from '../world.mjs';
 import { buildKind } from '../kinds.mjs';
+import { isAnimalKind } from '../kinds-animals.mjs';
 import { validateTerrain, terrainMesh, MATERIAL_COLOURS, MATERIALS, TERRAIN_KIND } from '../terrain.mjs';
 import { skyView } from '../sky.mjs';
 import { ROUTE_POINT, ROUTE_SPEED, personLook } from './shoot-panel.mjs';
@@ -60,7 +61,10 @@ export function buildScene(world, selected = null) {
       const isSel = !!selected && selected.layer === layerName && selected.id === item.id;
       const label = item.label ?? layer.label;
       const base = Array.isArray(item.position) && item.position.length === 3 && item.position.every(Number.isFinite) ? item.position : [0, 0, 0];
-      const rotY = Number.isFinite(item.rotationY) ? item.rotationY : 0;
+      // an animal in the cast is turned by its heading and sized by its scale, like a person
+      const animal = layerName === 'cast' && isAnimalKind(item.kind);
+      const turn = animal ? item.heading : item.rotationY, k = animal && item.scale > 0 ? item.scale : 1;
+      const rotY = Number.isFinite(turn) ? turn : 0;
       const rad = (rotY * Math.PI) / 180, c = Math.cos(rad), s = Math.sin(rad);
       if (item.kind === TERRAIN_KIND && !validateTerrain(item)) {
         // A valid height grid is one displaced mesh; the page and the GLB export build it with terrainMesh().
@@ -106,14 +110,14 @@ export function buildScene(world, selected = null) {
       }
       const mat = materialFor(item.material); // a preset replaces the colour of every part and adds roughness and metalness
       parts.forEach((p, n) => {
-        const [ox, oy, oz] = p.offset;
+        const [ox, oy, oz] = p.offset.map((v) => v * k);
         meshes.push({
           key: `${layerName}/${item.id}#${n}`,
           layer: layerName,
           id: item.id,
           kind: item.kind,
           type: p.shape,
-          size: [...p.size],
+          size: k === 1 ? [...p.size] : p.size.map((v) => r6(v * k)),
           // three.js rotation about +Y: x' = x cos + z sin, z' = -x sin + z cos
           position: [r6(base[0] + ox * c + oz * s), r6(base[1] + oy), r6(base[2] - ox * s + oz * c)],
           rotation: [0, r6(rotY), 0],

@@ -4,6 +4,7 @@
 // A cast member may also carry `role` (checked in cast.mjs). A world without either loads unchanged.
 // Spoken lines are NOT stored here: they are the Sound panel's `sound_dialogue` items (soundplan.mjs), edited through set_sound.
 import { rigPose } from './camrig.mjs';
+import { isAnimalKind } from './kinds-animals.mjs';
 import { buildCastPlan, poseAt } from './editor/shoot-panel.mjs';
 import { bodyInFrame, SUBJECT_HEIGHT } from './shotcheck.mjs';
 import { estimateSpeechSeconds, MAX_DURATION } from './soundplan.mjs';
@@ -126,7 +127,7 @@ export function lookWords(look, { realHead = false } = {}) {
 }
 
 const oneLine = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
-const nameOf = (m) => oneLine(m.name) || (m.kind === 'crowd' ? 'A crowd' : m.kind === 'vehicle' ? 'A vehicle' : 'A person');
+const nameOf = (m) => oneLine(m.name) || (m.kind === 'crowd' ? 'A crowd' : m.kind === 'vehicle' ? 'A vehicle' : isAnimalKind(m.kind) ? 'An animal' : 'A person');
 const ended = (s) => (/[.!?。！？]["'”’]?$/.test(s) ? s : `${s}.`);
 
 const SAMPLES = 25;
@@ -142,7 +143,7 @@ export function visibleCast(world, shot) {
   }
   const members = new Map(world.layers.cast.items.map((m) => [m.id, m]));
   return buildCastPlan(world).filter((e) => {
-    const h = (e.look?.height ?? SUBJECT_HEIGHT[e.kind] ?? 1.7) * (e.scale ?? 1);
+    const h = (e.look?.height ?? e.height ?? SUBJECT_HEIGHT[e.kind] ?? 1.7) * (e.scale ?? 1);
     return views.some(({ t, s }) => {
       const pose = poseAt(e, t);
       return (e.people ?? [{ dx: 0, dz: 0 }]).some((p) => bodyInFrame(s, [pose.position[0] + p.dx, pose.position[1], pose.position[2] + p.dz], h));

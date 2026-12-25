@@ -632,7 +632,7 @@ export function compileIntents(world, intents, context = {}) {
       const type = Object.hasOwn(SHOT_TYPES, it.shot) && it.shot !== 'two' ? it.shot : 'medium';
       const spec = SHOT_TYPES[type], mm = it.mm ?? spec.mm;
       if (!(isNum(mm) && mm >= 8 && mm <= 400)) throw new Refuse('A lens is 8 to 400 mm.');
-      const e = entry(m.id), H = m.kind === 'person' ? heightOf(e) : FIGURE_HEIGHT * e.scale;
+      const e = entry(m.id), H = m.kind === 'person' ? heightOf(e) : (e.height ?? FIGURE_HEIGHT) * e.scale;
       const times = [0];
       let dir;
       if (e.route) {

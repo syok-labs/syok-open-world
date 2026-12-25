@@ -1,6 +1,6 @@
 // Cast: stand-in characters, vehicles and crowds, stored as items of the world file's `cast` layer.
 // Item shape (same conventions as other layers: id, kind, label, position [x,y,z] metres, y up):
-//   { id, kind: 'person'|'vehicle'|'crowd', label, position:[x,y,z], heading: degrees [0,360) (0 = +z, 90 = +x),
+//   { id, kind: 'person'|'vehicle'|'crowd' or an animal kind (kinds-animals.mjs), label, position:[x,y,z], heading: degrees [0,360) (0 = +z, 90 = +x),
 //     scale: number in [MIN_SCALE, MAX_SCALE], name?: string up to 60 chars, role?: string up to 60 chars, count?: integer 1..MAX_CROWD (crowd only),
 //     face?: head settings (person only, see face.mjs); the editor then draws a real human head instead of a simple one,
 //     look?: height, build, clothes, hair or hat, skin, carried item (person only, see look.mjs); unset fields come from the id }
@@ -10,8 +10,11 @@ import { LABELS } from './world.mjs';
 import { checkRoute, checkBounds, headingOf, MAX_COORD } from './routes.mjs';
 import { validateFace } from './face.mjs';
 import { validateLook } from './look.mjs';
+import { isAnimalKind } from './kinds-animals.mjs';
 
 export const CAST_KINDS = ['person', 'vehicle', 'crowd'];
+// A cast member is one of the three above or an animal. Animals have no face, look or count: those checks below are unchanged.
+export const isCastKind = (kind) => CAST_KINDS.includes(kind) || isAnimalKind(kind);
 export const MAX_CROWD = 60;
 export const MIN_SCALE = 0.1;
 export const MAX_SCALE = 10;
@@ -23,7 +26,7 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 export function validateCastMember(m) {
   if (!m || typeof m !== 'object') return 'cast member is not an object';
   if (typeof m.id !== 'string' || !m.id) return 'cast member needs a non-empty string id';
-  if (!CAST_KINDS.includes(m.kind)) return `kind must be one of ${CAST_KINDS.join(', ')}`;
+  if (!isCastKind(m.kind)) return `kind must be one of ${CAST_KINDS.join(', ')}`;
   if (m.label !== undefined && !LABELS.includes(m.label)) return `label must be one of ${LABELS.join(', ')}`;
   const p = m.position;
   if (!Array.isArray(p) || p.length !== 3 || !p.every(isNum)) return 'position must be [x,y,z] numbers';

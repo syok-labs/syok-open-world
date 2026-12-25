@@ -106,7 +106,7 @@ export function runShotChecks({ world, shot, engine, limits = {}, maxClipSeconds
     let best = null, cover = null;
     const models = modelBoxes(world);
     for (const m of plan) {
-      const h = (SUBJECT_HEIGHT[m.kind] ?? 1.7) * (m.scale ?? 1);
+      const h = (m.height ?? SUBJECT_HEIGHT[m.kind] ?? 1.7) * (m.scale ?? 1);
       let n = 0;
       // MEASURED (docs/threshold-measurements.md): testing only the middle of the body called the starter shoot's own close-up (85 mm at 3.4 m, aimed at the head) "nobody in frame" and blocked it,
       // on every template. A subject is in frame when its head, middle or knees (0.9, 0.5 and 0.25 of its height) is.

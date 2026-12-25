@@ -23,7 +23,7 @@
 // Stated caps: see CAPS. When a cap is hit the list is cut at the cap, `truncated` names it and a warning says so.
 import { buildKind } from './kinds.mjs';
 import { TERRAIN_KIND, validateTerrain, heightRange } from './terrain.mjs';
-import { CAST_KINDS } from './cast.mjs';
+import { isCastKind } from './cast.mjs';
 import { collectCredits } from './geo.mjs';
 import { localBoxes, blocksWalker, AGENT } from './colliderkinds.mjs';
 import { slopeData } from './walkgrid.mjs';
@@ -118,7 +118,7 @@ export function levelManifest(world) {
     // ---- spawns (cast) ----
     let spawns = [];
     for (const m of items(world, 'cast')) {
-      if (!m || !CAST_KINDS.includes(m.kind) || typeof m.id !== 'string' || !vec3(m.position)) { if (m?.id) skippedList.push(`cast/${m.id}`); continue; }
+      if (!m || !isCastKind(m.kind) || typeof m.id !== 'string' || !vec3(m.position)) { if (m?.id) skippedList.push(`cast/${m.id}`); continue; }
       const s = { id: m.id, kind: m.kind, position: m.position.map(r4), heading: isNum(m.heading) ? r4(((m.heading % 360) + 360) % 360) : 0, scale: isNum(m.scale) ? r4(m.scale) : 1 };
       if (typeof m.name === 'string' && m.name) s.name = m.name.slice(0, 60);
       if (m.kind === 'crowd' && Number.isInteger(m.count)) s.count = m.count;
