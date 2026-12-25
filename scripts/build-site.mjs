@@ -25,6 +25,10 @@ export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'editor/app.mjs', 'editor/store
   'glbimport.mjs',
   'glbmerge.mjs',
   // seam P5 end
+
+  // seam P8 begin
+  'scenesound.mjs', 'soundmake.mjs', 'soundfilm.mjs', 'musicengines.mjs',
+  // seam P8 end
 ];
 const root = new URL('../', import.meta.url);
 
