@@ -129,6 +129,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     let posed = false;
     for (const { entry: e, object, rig, name } of objs.values()) {
       const { position, anim } = draw.poseCast(e, object, rig, time);
+      if (e.walk) root.dataset.crowd = JSON.stringify({ id: e.id, t: time, people: e.walk(time).map((c) => [Math.round(c.x * 100) / 100, Math.round(c.z * 100) / 100]) });
       if (!name) continue;
       if (e.kind === 'person' && !posed) { posed = true; root.dataset.pose = JSON.stringify({ id: e.id, t: time, ...anim }); } // first person only: lets a test read the pose
       name.position.set(position[0], position[1] + (e.kind === 'person' ? (FIGURE_HEIGHT + 0.32) * object.scale.y : (e.height + 0.25) * e.scale), position[2]);
@@ -275,6 +276,8 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     const w = world();
     if (selected && !(selected.type === 'cast' ? castList(w) : cameraList(w)).some((x) => x.id === selected.id)) { selected = null; routeMode = false; }
     plan = buildCastPlan(w);
+    delete root.dataset.crowd;
+    scene.userData.walking?.attachCrowds(w, plan, () => { if (!scene.userData.recording) refresh(); });   // moving crowds walk person by person
     scrub.max = String(previewDuration(w));
     t = Math.min(t, previewDuration(w));
     refreshList(w); refreshDetail(w); refreshCuts(w);
@@ -283,6 +286,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     root.dataset.cast = String(plan.length); root.dataset.cameras = String(cameraList(w).length);
     renderer.domElement.style.cursor = routeMode ? 'crosshair' : '';
   }
+  scene.userData.refreshCast = refresh;
   app.subscribe(() => { if (scene.userData.recording) return; refresh(); });
 
   // The model finished loading (or failed): draw the heads again. Not while recording, which draws from a fixed set of objects.

@@ -3,11 +3,17 @@
 // pinned files of this site (site/vendor/recast).
 import * as THREE from 'three';
 import { createNavmesh, walkWorld, walkArea, meshKey, expandRouteOps, refineRouteOps, planRoute, routeNote, touchesRoutes } from './src/navmesh.mjs';
+import { createCrowdWalk, crowdArea, crowdKey } from './src/crowdwalk.mjs';
+import { buildCastPlan } from './src/editor/shoot-panel.mjs';
 
 const CORE = '../vendor/recast/recast-core.mjs';
 const WASM = '../vendor/recast/recast-navigation.wasm-compat.js';
 const NO_MAP = 'The walking map could not load in this browser, so routes use simple detours.';
 const GREEN = 0x2f8f4e;
+const ONE_BLOCK = 'The walking map could not load in this browser, so the crowd moves as one block.';
+const EACH = 'The people in the crowd walk one by one and keep out of each other\'s way.';
+const NO_GROUND = 'There is no walkable ground for this crowd, so it moves as one block.';
+const LOAD_WAIT_MS = 30000; // a library that has not arrived by then counts as not loadable, so a recording never waits for ever
 
 export function createWalking({ app, say }) {
   let lib = null, state = 'idle', loading = null, cached = null, note = '', told = false;
@@ -16,18 +22,26 @@ export function createWalking({ app, say }) {
   const mark = () => { root.dataset.walking = state; };
   mark();
 
-  // Resolves to true when the library is ready, false when it cannot be used. Never rejects.
+  // Resolves to true when the library is ready, false when it cannot be used. Never rejects, and never takes longer than LOAD_WAIT_MS.
   function load() {
     loading ??= (async () => {
       state = 'loading'; mark();
       const t0 = performance.now();
-      try {
-        const core = await import(CORE), wasm = await import(WASM);
-        await core.init(wasm.default);
-        lib = core; state = 'ready'; root.dataset.walkingMs = String(Math.round(performance.now() - t0));
-      } catch (e) { state = 'failed'; }
+      let timer, gaveUp = false;
+      const arrive = (async () => {
+        try {
+          const core = await import(CORE), wasm = await import(WASM);
+          await core.init(wasm.default);
+          if (gaveUp) return false; // too late: the page has already carried on without it, and stays that way
+          lib = core; root.dataset.walkingMs = String(Math.round(performance.now() - t0));
+          return true;
+        } catch (e) { return false; }
+      })();
+      const ok = await Promise.race([arrive, new Promise((r) => { timer = setTimeout(r, LOAD_WAIT_MS, false); })]);
+      clearTimeout(timer);
+      gaveUp = !ok; state = ok ? 'ready' : 'failed';
       mark();
-      return state === 'ready';
+      return ok;
     })();
     return loading;
   }
@@ -83,6 +97,40 @@ export function createWalking({ app, say }) {
     return { points: plan.points, note: routeNote(plan), needsMap: plan.needsMap && state !== 'failed' };
   }
 
+  // ---- crowds: a moving crowd walks person by person (./src/crowdwalk.mjs). Nothing is stored; it is worked out from the route ----
+  const crowds = new Map(); // cast id -> { key, built, walk }
+  const said = new Set();   // sentences already shown in this visit
+  const sayOnce = (text, ok, id = '') => { if (said.has(text + id)) return; said.add(text + id); setTimeout(() => say({ ok, message: text }), 0); };
+  const drop = (id) => { const c = crowds.get(id); c?.walk?.destroy(); c?.built?.destroy?.(); crowds.delete(id); };
+  const movingCrowds = (plan) => plan.filter((e) => e.kind === 'crowd' && e.route);
+  // Sets entry.walk on each moving crowd of the plan. Loads the library the first time, then calls changed() so they are drawn again.
+  // Without the library (or without ground to walk on) entry.walk stays unset and the crowd moves as one block, as it always did.
+  function attachCrowds(world, plan, changed) {
+    const moving = movingCrowds(plan);
+    for (const id of [...crowds.keys()]) if (!moving.some((e) => e.id === id)) drop(id);
+    if (!moving.length) return;
+    if (state === 'failed') return sayOnce(ONE_BLOCK, false);
+    if (state !== 'ready') { load().then((ok) => (ok ? changed() : sayOnce(ONE_BLOCK, false))); return; }
+    const ww = walkWorld(world);
+    for (const e of moving) {
+      const area = crowdArea(ww, e), key = meshKey(ww, area) + crowdKey(e);
+      if (crowds.get(e.id)?.key !== key) {
+        drop(e.id);
+        let built = null, walk = null;
+        try { built = createNavmesh(lib, ww, area); walk = createCrowdWalk(lib, built, ww, e); } catch (err) { walk = null; }
+        crowds.set(e.id, { key, built, walk });
+      }
+      const { walk } = crowds.get(e.id);
+      if (walk) { e.walk = (t) => walk.at(t); sayOnce(EACH, true, e.id); } else sayOnce(NO_GROUND, false, e.id);
+    }
+  }
+  // Before frames are drawn: a world with a moving crowd waits for the library, so a recording never depends on how fast it arrived.
+  async function crowdsReady(world, refresh) {
+    if (!movingCrowds(buildCastPlan(world)).length) return;
+    if (await load()) return refresh?.();
+    said.delete(ONE_BLOCK); sayOnce(ONE_BLOCK, false); // said again at each recording
+  }
+
   // ---- the "Walking map" switch: draws where people can walk; it changes nothing ----
   function attachView({ scene, invalidate }) {
     const button = document.getElementById('view-walkmap');
@@ -118,5 +166,5 @@ export function createWalking({ app, say }) {
     app.subscribe(draw);
   }
 
-  return { load, expand, leg, takeNote, attachView, state: () => state };
+  return { load, expand, leg, takeNote, attachView, attachCrowds, crowdsReady, state: () => state };
 }

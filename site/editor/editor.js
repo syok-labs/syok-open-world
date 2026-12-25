@@ -255,8 +255,12 @@ if (!renderer) {
   });
   mountPanels({ app, scene, camera, controls, renderer, host, hemi, sun: dl, say });
   const weatherView = mountWeatherView({ app, scene, invalidate, say });
+  scene.userData.walking = walking; // moving crowds walk person by person
   mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces });
-  scene.userData.beforeRecord = () => (app.needsHeads() ? faces.ensure() : null); // heads must be real before frames are drawn
+  scene.userData.beforeRecord = async () => {
+    await walking.crowdsReady(app.nlStore().getWorld(), scene.userData.refreshCast); // a moving crowd must be walking person by person first
+    if (app.needsHeads()) await faces.ensure(); // heads must be real before frames are drawn
+  };
   mountFilmPanel({ app, say });
   mountSoundPanel({ app, say });
   mountBiblePanel({ app, say });

@@ -45,7 +45,7 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'qr.mjs',
   // seam P9b end
   // walking routes (Recast)
-  'navmesh.mjs',
+  'navmesh.mjs', 'crowdwalk.mjs',
   // Templates: animal shapes, characters, animals and film layouts
   'kinds-animals.mjs', 'templates/people.mjs', 'templates/animals.mjs', 'templates/films.mjs',
   // Templates: urban places
