@@ -37,3 +37,31 @@ export function placeBelowTop({ canvas, card, floats }) {
   const over = floats.filter((f) => sideOf(canvas, f) === 'top' && overlaps(card, f));
   return over.length ? Math.max(...over.map((f) => f.bottom)) + GAP : null;
 }
+
+export const SHEET_GAP = 360; // less free width than this between the side columns and the start card takes the whole canvas instead
+
+// The free width between the columns on the two sides of the canvas.
+export function freeAcross({ canvas, floats }) {
+  const of = (side) => floats.filter((f) => sideOf(canvas, f) === side);
+  return Math.min(canvas.right - GAP, ...of('right').map((f) => f.left - GAP)) - Math.max(canvas.left + GAP, ...of('left').map((f) => f.right + GAP));
+}
+
+// The centred pill at the top of a canvas. pill is its natural (centred) rect; compact is its width with short labels, or null.
+// null when the pill as it is touches nothing. Otherwise { left, top, compact }: in the middle of the free gap of its own row,
+// with full labels if they fit, else short ones, else the same on the next row down, below whatever was in the way.
+export function placePill({ canvas, pill, compact = null, floats }) {
+  const mid = (canvas.left + canvas.right) / 2, wide = pill.right - pill.left, high = pill.bottom - pill.top;
+  const row = (top) => floats.filter((f) => f.top < top + high && f.bottom > top);
+  const touches = row(pill.top).some((f) => f.left < pill.right + GAP && f.right > pill.left - GAP);
+  if (!touches && wide <= canvas.right - canvas.left) return null;
+  const widths = [{ width: wide, compact: false }, ...(compact === null ? [] : [{ width: compact, compact: true }])];
+  for (let top = pill.top; ;) {
+    const here = row(top);
+    const lo = Math.max(canvas.left + GAP, ...here.filter((f) => f.left + f.right < 2 * mid).map((f) => f.right + GAP));
+    const hi = Math.min(canvas.right - GAP, ...here.filter((f) => f.left + f.right >= 2 * mid).map((f) => f.left - GAP));
+    const fit = widths.find((w) => w.width <= hi - lo);
+    if (fit) return { left: lo + (hi - lo - fit.width) / 2, top, compact: fit.compact };
+    if (!here.length) { const last = widths[widths.length - 1]; return { left: mid - Math.min(last.width, canvas.right - canvas.left - 2 * GAP) / 2, top, compact: last.compact }; }
+    top = Math.min(...here.map((f) => f.bottom)) + GAP;
+  }
+}
