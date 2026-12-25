@@ -19,6 +19,7 @@ import { checkLevelFields } from './splatlevel.mjs';
 import { validateMaterial, MATERIAL_LAYERS, MATERIAL_NAMES } from './materials.mjs';
 import { ACTION_ROW, checkSetActions, applySetActions } from './actions.mjs';
 import { checkSetRig, applySetRig } from './camrig.mjs';
+import { checkSetTake, applySetTake } from './phonepose.mjs';
 import { checkPlaceModel, applyPlaceModel } from './glbimport.mjs';
 
 // Each check returns true (ok), false (generic "bad fields") or a string (specific reason, fed back to the model).
@@ -119,8 +120,8 @@ const checkSetName = (o) => {
 export const canBeNamed = (it) => Array.isArray(it?.position) && it.kind !== TERRAIN_KIND && it.kind !== SPLAT_KIND;
 const INTERNAL_OPS = { set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, set_bible: checkSetBible, furnish_room: checkFurnishRoom,
   // Scene Builder packages: each check and apply function lives in the package's own module.
-  set_actions: checkSetActions, set_rig: checkSetRig, place_model: checkPlaceModel };
-const PACKAGE_APPLY = { set_actions: applySetActions, set_rig: applySetRig, place_model: applyPlaceModel };
+  set_actions: checkSetActions, set_rig: checkSetRig, place_model: checkPlaceModel, set_take: checkSetTake };
+const PACKAGE_APPLY = { set_actions: applySetActions, set_rig: applySetRig, place_model: applyPlaceModel, set_take: applySetTake };
 // A removed cast member takes their spoken lines and action rows with them, however they were removed (one undo step). Otherwise a new
 // member that gets the same id would inherit the old one's words.
 const dropCastText = (w, id) => { const ev = w.layers.events; ev.items = ev.items.filter((x) => !((x.kind === 'sound_dialogue' || x.kind === ACTION_ROW) && x.cast === id));

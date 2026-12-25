@@ -154,6 +154,13 @@ jobs:
         run: node glbimport.mjs
       # seam P5 end
 
+      # seam P9b begin
+      - name: Run Live link e2e (two pages and a stand-in room, software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node livelink.mjs
+      # seam P9b end
       # package P9a begin
       - name: Run visible weather e2e (rain and snow in the view and the recorded frames, the same clip drawn twice is identical, depth clip unchanged, world file keeps it, Undo; software GL)
         working-directory: test/e2e

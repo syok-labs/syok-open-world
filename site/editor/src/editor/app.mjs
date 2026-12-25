@@ -1,6 +1,7 @@
 // Editor model for the page: template picker, edit, undo/redo, save/load, GLB export. Pure: no DOM, no three.js.
 // The browser layer (site/editor/editor.js) only draws this and forwards clicks.
 import { createStore } from './store.mjs';
+import { hookStore } from '../livelink.mjs';
 import { createSelection } from './selection.mjs';
 import { buildScene, sceneToGlbParts, sceneHasHeads } from './scene.mjs';
 import { setLookOps } from './shoot-panel.mjs';
@@ -27,7 +28,9 @@ export function templateChoices() {
 const fileSlug = (name) => (String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'world');
 
 export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
-  let store = createStore(buildTemplate(template));
+  let link = null;   // live link (src/livelink.mjs): set while building with friends
+  const open = (world) => hookStore(createStore(world), () => link);
+  let store = open(buildTemplate(template));
   let currentTemplate = template;
   const selection = createSelection();
   const listeners = new Set();
@@ -38,7 +41,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
   attach();
   selection.subscribe(() => emit(false));
 
-  const replaceWorld = (world) => { store = createStore(world); attach(); selection.clear(); emit(true); };
+  const replaceWorld = (world) => { store = open(world); attach(); selection.clear(); link?.replaced(); emit(true); };
   const fail = (e) => ({ ok: false, message: e instanceof StorageError ? e.message : `Could not do that: ${e.message}` });
 
   return {
@@ -209,6 +212,16 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     setRig(id, rig) {
       try { store.apply([{ op: 'set_rig', id, rig }], { internal: true }); } catch (e) { return fail(e); }
       return { ok: true, message: rig ? 'Camera feel saved. Undo takes it back.' : 'Camera is back to a plain tripod. Undo takes it back.' };
+    },
+    // ---- live link (src/livelink.mjs; site/editor/live-panel.js). liveBase is the plain store under it; refresh redraws the buttons. ----
+    liveBase: () => store.base,
+    setLiveLink(l) { link = l; emit(false); },
+    refresh: () => emit(false),
+    // ---- a take from a phone used as the camera (src/phonepose.mjs builds the operations). ONE undo step. ----
+    applyTake(ops) {
+      try { store.apply(ops, { internal: true }); } catch (e) { return fail(e); }
+      emit(true);
+      return { ok: true, message: 'Take saved. Undo takes it back.' };
     },
     // The credit lines saved in the world (map data licences), for the status line.
     credits: () => collectCredits(store.getWorld()),

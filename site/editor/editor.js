@@ -57,6 +57,11 @@ import { mountCamrigPanel } from './camrig-panel.js';
 import { mountGlbimportPanel, withModels } from './glbimport-panel.js';
 // seam P5 end
 
+// seam P9b begin
+import { mountLivePanel } from './live-panel.js';
+import { mountPhonecamPanel } from './phonecam-panel.js';
+// seam P9b end
+
 const $ = (id) => document.getElementById(id);
 const status = $('status');
 const say = (r) => { status.textContent = r.message; status.dataset.ok = String(r.ok); };
@@ -302,6 +307,10 @@ if (!renderer) {
   // seam P5 begin
   const glbimport = mountGlbimportPanel({ app, scene, camera, renderer, host, say, invalidate });
   // seam P5 end
+  // seam P9b begin
+  mountPhonecamPanel({ app, scene, camera, controls, say, invalidate });
+  mountLivePanel({ app, say, camera, renderer, host });
+  // seam P9b end
   views?.attach({ scene, camera, controls, renderer, invalidate, groups: () => group });
   controls.addEventListener('change', invalidate);
   app.subscribe(invalidate);
