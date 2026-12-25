@@ -377,7 +377,7 @@ jobs:
         run: node director.mjs
       # seam P2 end
 
-      - name: Run later-list fixes e2e (light sliders, no scrollbars in a low window, Sound draft keeps a card edit, place names; software GL, no network)
+      - name: Run later-list fixes e2e (light sliders, no scrollbars in a low window, Sound draft keeps a card edit, Film Editor frame; software GL, no network)
         working-directory: test/e2e
         env:
           CHROME_PATH: /usr/bin/google-chrome

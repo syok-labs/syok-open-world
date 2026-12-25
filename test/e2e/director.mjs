@@ -91,6 +91,18 @@ const steps = [
     assert.equal("name" in w.layers.build.items.find((i) => i.id === "tree-1"), false, "one Undo takes the name off");
     await page.evaluate(() => { document.getElementById("toggle-inspector").click(); document.getElementById("toggle-outline").click(); });
   } },
+  { name: "'at 2 seconds' makes a path that waits first, the Shoot panel shows the start time, and one Undo takes it back", async run({ page, assert }) {
+    const msg = await say(page, "Along runs to the cave mouth at 2 seconds");
+    assert.match(msg, /setting off at 2 s/);
+    let w = await saved(page);
+    assert.equal(w.layers.events.items.find((i) => i.id === "route~person-1~speed").position[1], 2);
+    await page.evaluate(() => document.getElementById("shoot-select-person-1").click());
+    assert.equal(await page.evaluate(() => document.getElementById("shoot-start").value), "2");
+    assert.match(await text(page, "shoot-route-info"), /waits until 2 s/);
+    await undo(page);
+    w = await saved(page);
+    assert.equal(route(w, "person-1").length, 0);
+  } },
   { name: "three shots of the two of them: 50 mm close-up, its mirrored reverse, a wide, one side of the line, one Undo", async run({ page, assert }) {
     await say(page, "give me three shots of the two of them talking");
     const w = await saved(page), [a, b, wide] = cameras(w).map((c) => ({ ...c, at: c.keyframes[0].position, look: c.keyframes[0].target }));

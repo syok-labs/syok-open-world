@@ -23,6 +23,10 @@ const followed = () => apply(createWorld('f'), [{ op: 'add_cast', id: 'ana', kin
 const rigs = (w) => w.layers.shoot.items.map((c) => c.rig ?? null);
 
 import { findPlaces, directorPrompt } from '../src/director.mjs';
+import { parseIntents, compileIntents } from '../src/director.mjs';
+import { poseAt, buildCastPlan, routeOf, setSpeedOps } from '../src/editor/shoot-panel.mjs';
+import { followed as rigFollowed } from '../src/camrig.mjs';
+import { levelManifest } from '../src/levelexport.mjs';
 test('removing a followed person stops the cameras following, by every route, and one Undo brings both back', () => {
   for (const op of [{ op: 'remove_cast', id: 'ana' }, { op: 'remove_item', layer: 'cast', id: 'ana' }]) {
     const store = createStore(followed()), before = structuredClone(store.getWorld());
@@ -146,4 +150,34 @@ test('set_name names a thing on the ground in one Undo step; the director finds 
   assert.throws(op({ id: 'nobody' }), /no item/);
   assert.throws(op({ layer: 'ground', id: 'terrain' }), /cannot be named|no item/);
   assert.throws(() => applyOperations(w, [{ op: 'set_name', layer: 'build', id: 'house-9', name: 'x' }]), /unknown operation/);   // the words box is not offered it
+});
+
+test('a director path can set off at a time or after somebody arrives: pose, camera follow and level export wait; old paths start at 0', () => {
+  const w = applyOperations(createWorld('t'), [
+    { op: 'add_cast', id: 'person-1', kind: 'person', name: 'Along', position: [0, 0, 0] },
+    { op: 'add_cast', id: 'person-2', kind: 'person', name: 'Mei', position: [0, 0, 5] },
+  ]);
+  const say = (world, sentence) => { const intents = parseIntents(sentence, world); assert.ok(intents, sentence); const r = compileIntents(world, intents); return { ...r, world: r.ok ? apply(world, r.ops) : world }; };
+  const at = (world, id, t) => poseAt(buildCastPlan(world).find((e) => e.id === id), t).position.map((v) => Math.round(v * 100) / 100);
+  for (const s of ['Along walks to the right 7 metres at 5 seconds', 'At 5 seconds, Along walks to the right 7 metres', 'Along walks 7 m to the right after 5 s']) {
+    const r = say(w, s);
+    assert.ok(r.ok, `${s}: ${r.message}`);
+    assert.match(r.message, /setting off at 5 s/);
+    assert.equal(routeOf(r.world, 'person-1').start, 5, s);
+    assert.deepEqual([at(r.world, 'person-1', 0), at(r.world, 'person-1', 5), at(r.world, 'person-1', 7), at(r.world, 'person-1', 60)], [[0, 0, 0], [0, 0, 0], [2.8, 0, 0], [7, 0, 0]], s);
+  }
+  const r = say(w, 'Mei walks to the right 7 metres. After Mei arrives, Along walks to the right 3 metres');   // Mei: 7 m at 1.4 m/s = 5 s
+  assert.ok(r.ok, r.message);
+  assert.equal(routeOf(r.world, 'person-1').start, 5);
+  assert.equal('start' in routeOf(r.world, 'person-2'), false);
+  assert.equal(say(r.world, 'Along walks to the left 2 metres after Mei gets there').world.layers.events.items.find((i) => i.id === 'route~person-1~speed').position[1], 5);
+  assert.equal(rigFollowed(r.world, 'person-1').position(4)[0], 0);
+  assert.equal(levelManifest(r.world).manifest.spawns.find((s) => s.id === 'person-1').route.start, 5);
+  assert.equal('start' in levelManifest(r.world).manifest.spawns.find((s) => s.id === 'person-2').route, false);
+  assert.match(say(w, 'Along walks to the right 2 metres after Mei arrives').message, /Mei has no path yet/);
+  assert.match(say(w, 'Along walks to the right 2 metres after Along arrives').message, /cannot wait for themselves/);
+  assert.match(say(r.world, 'Mei walks to the right 2 metres then Mei walks to the left 1 metres at 9 seconds').message, /not in the middle|no path|setting off/);
+  // a speed change keeps the start time; an older world (0 in that place) is unchanged
+  assert.equal(routeOf(apply(r.world, setSpeedOps(r.world, 'person-1', 2)), 'person-1').start, 5);
+  assert.throws(() => setSpeedOps(r.world, 'person-1', 2, -1), /start time/);
 });

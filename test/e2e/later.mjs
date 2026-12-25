@@ -1,5 +1,6 @@
 // The "later list" fixes, in headless Chrome: light sliders on every page; no scrollbar on the sidebar or tool rail in a low window; a Sound
 // draft does not overwrite a line edited in a person's card.
+// The Film Editor sits in the canvas frame and does not scroll the page on a desktop screen.
 import { main } from "./page.mjs";
 
 const RANGE_PAGES = { "scene-builder": "#camrig-shake", lighting: "#route-lighting input[type=range]", "mesh-maker": "#mm-box-x0", "splat-viewer": "#sv-crop-x0", "layout-builder": "#lb-bp-gridOpacity" };
