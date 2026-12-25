@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
 import { mountPanels } from './panels.js';
 import { mountWeatherView } from './weather-view.js';
+import { mountPicturePanel } from './picture-panel.js';
 import { mountAreaPanel } from './area-panel.js';
 import { flyTo } from './src/streetsearch.mjs';
 import { mountLibraryPanel } from './library-panel.js';
@@ -125,6 +126,7 @@ mountVersionsPanel({ app, say }); // named snapshots of the world, kept on this 
 mountLibraryPanel({ app, say, adapter }); // takes, clips, references and sounds with stars, kept in this browser
 mountInteriorsPanel({ app, say });
 mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
+mountPicturePanel({ app }); // "Start from a picture": nothing is sent before its button is pressed
 
 // ---- words and voice (the model call goes only through window.SyokOpenWorldBridge) ----
 const wordsCtl = createNlController({

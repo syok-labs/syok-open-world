@@ -492,3 +492,10 @@ html[data-gate="open"]{overflow:hidden}
 #glbimport-detail input[type=number]{width:6em}
 #glbimport-detail label{flex-wrap:wrap}
 /* seam P5 end */
+/* Start from a picture (picture-panel.js) */
+#picture-box summary{cursor:pointer;font-weight:600}
+#picture-thumb{display:block;max-width:100%;max-height:180px;border:1px solid var(--line);border-radius:8px;margin:8px 0}
+#picture-words{white-space:pre-wrap;font-size:11px;max-height:160px;overflow:auto;margin:6px 0}
+#picture-ready .bar{margin-top:8px}
+#picture-cards{list-style:none;padding:0;margin:8px 0 0}
+#door-picture{display:block;margin:8px auto 0}

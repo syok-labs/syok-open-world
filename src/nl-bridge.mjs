@@ -7,9 +7,10 @@ function friendly(message, code) { const e = new Error(message); e.friendly = tr
 // Router facts (syok-ai-router src/customer-worker-entry.ts): /v1/chat has NO fast tier. It reads `maxTokens` and `model` from the body
 // (handleChat ~4347 -> chatCore chatRequest ~5259), and X-Syok-Mode (manual|cost|smart|free|best, routingmode.ts routeOverrideFrom)
 // as a per-request ordering header. `model` is sent to whichever provider is tried first, so a name one provider lacks fails over:
+// `image` (a data: picture URL) is sent only by "Start from a picture", after the person presses Send.
 // `model` and `mode` are therefore opt-in and unset by default; the default only caps the reply length.
 export const DEFAULT_MAX_TOKENS = 2000;
-export function createBridgeComplete(bridge, { temperature = 0, timeoutMs = 90000, maxTokens = DEFAULT_MAX_TOKENS, model, mode } = {}) {
+export function createBridgeComplete(bridge, { temperature = 0, timeoutMs = 90000, maxTokens = DEFAULT_MAX_TOKENS, model, mode, image } = {}) {
   return async function complete(messages) {
     if (!bridge || typeof bridge.api !== 'function') throw friendly('The Syok connection is not available on this page.', 'no_bridge');
     if (typeof bridge.signedIn === 'function' && !bridge.signedIn()) throw friendly('Please sign in to Syok AI to use words and voice.', 'signed_out');
@@ -17,7 +18,7 @@ export function createBridgeComplete(bridge, { temperature = 0, timeoutMs = 9000
     const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
     try {
-      const r = await bridge.api('/v1/chat', { method: 'POST', ...(mode ? { headers: { 'X-Syok-Mode': mode } } : {}), ...(ctl ? { signal: ctl.signal } : {}), body: JSON.stringify({ bare: true, privateChat: true, temperature, ...(maxTokens ? { maxTokens } : {}), ...(model ? { model } : {}), messages }) });
+      const r = await bridge.api('/v1/chat', { method: 'POST', ...(mode ? { headers: { 'X-Syok-Mode': mode } } : {}), ...(ctl ? { signal: ctl.signal } : {}), body: JSON.stringify({ bare: true, privateChat: true, temperature, ...(maxTokens ? { maxTokens } : {}), ...(model ? { model } : {}), messages, ...(image ? { image } : {}) }) });
       const text = r && (typeof r.text === 'string' ? r.text : r.reply);
       if (typeof text !== 'string' || !text.trim()) throw friendly('The AI sent an empty answer. Please try again.', 'empty');
       return text;

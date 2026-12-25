@@ -99,7 +99,8 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
     tool.disabled = !info || proxy;
     if (info && !hadTerrain && !proxy) { // first terrain: look at it (not for a captured proxy: the Captured panel's view stays where it is)
       const e = info.extent;
-      controls.target.set(e / 2, 0, e / 2); camera.position.set(e / 2, e * 0.6, e / 2 + e * 0.75); controls.update();
+      const x = terrainObj.position.x + e / 2, z = terrainObj.position.z + e / 2;   // ground can be moved (Start from a picture centres it)
+      controls.target.set(x, 0, z); camera.position.set(x, e * 0.6, z + e * 0.75); controls.update();
     }
     hadTerrain = !!info;
   }
