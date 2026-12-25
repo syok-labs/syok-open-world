@@ -215,7 +215,8 @@ if (!renderer) {
   let look = finishOf(), sky = null, recordingLevel = null, moving = false, testRecordLevel = null;
   const finishNow = () => ({ style: look.style, wear: look.wear, level: recordingLevel ?? pipe.level() });
   const stillMotion = () => document.documentElement.dataset.reduceMotion === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const tickLook = (time) => draw.tick(scene, time, envFor(sky, finishNow().level));
+  let ticking = null; // what moves by itself, listed once after each redraw (not by walking the scene on every frame)
+  const tickLook = (time) => draw.tick((ticking ||= draw.tickers(scene)), time, envFor(sky, finishNow().level));
 
   function frame() {
     const box = new THREE.Box3().setFromObject(group);
@@ -255,6 +256,7 @@ if (!renderer) {
     pipe.setFinish({ style: look.style });
     draw.itemsInto(group, desc.meshes, { finish: finishNow() });
     scene.add(group);
+    ticking = null;
     if (ev.reframe) frame();
     refreshButtons();
   }
@@ -266,6 +268,7 @@ if (!renderer) {
   scene.userData.finish = {
     now: finishNow,
     tick: tickLook,
+    changed() { ticking = null; }, // something outside rebuild() replaced objects (the ground)
     // a pipeline for another renderer of this scene, at the level the scene is drawn at now
     pipeFor(other) { const p = createFinish(THREE, other); p.setFinish({ style: look.style, level: finishNow().level }); return p; },
     // the level for one recording, kept until the returned function is called; the scene is drawn again only when it differs from the view's
@@ -363,10 +366,21 @@ if (!renderer) {
   const resize = () => { if (!host.clientWidth) return; renderer.setSize(W(), H(), false); pipe.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };
   window.addEventListener('resize', resize);
   // The viewport is not drawn while the recorder draws the shoot (scene.userData.recording): two WebGL renderers drawing the same scene at once made each recorded frame take as long as the viewport's own redraws allowed, so the recording time depended on how busy the machine was.
-  let drawnAt = 0;
+  let drawnAt = 0, timed = 0, told = false;
+  // "Auto" picture quality: how long the frame after a drawn one took to come says whether this computer keeps up.
+  const keepPace = (now) => {
+    const level = timed && !scene.userData.recording && !document.hidden ? pipe.pace(now - timed) : null;
+    timed = 0;
+    if (!level) return;
+    redraw();
+    if (!told) say({ ok: true, message: level === 'best' ? 'Look: this computer is quick, so the picture now has a soft glow as well.' : level === 'good' ? 'Look: the glow is off to keep this computer quick.' : 'Look: the film look is off because this computer was slow with it.' });
+    told = true;
+  };
+  document.addEventListener('syok:picture-quality', () => redraw()); // the Settings page
   (function loop(now = 0) {
     requestAnimationFrame(loop);
     if (!host.clientWidth) return; // another page is showing
+    keepPace(now);
     views?.step(now);
     controls.update(); // fires "change" while the camera is still moving
     if (scene.userData.recording) { invalidate(); return; }
@@ -378,6 +392,7 @@ if (!renderer) {
     // seam P3 begin
     views?.render(() => (multicam.active() ? multicam.draw() : finishNow().level === 'plain' ? renderer.render(scene, camera) : pipe.render(scene, camera, { time })));
     // seam P3 end
+    if (finishNow().level !== 'plain') timed = now;
   })();
 }
 say({ ok: true, message: 'Ready. Pick a template, click an object to move or delete it, then Save or Export.' + storageNote });

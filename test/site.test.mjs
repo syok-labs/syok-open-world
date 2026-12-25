@@ -73,7 +73,7 @@ const SEAM_FILES = [
   'sway-view.js', 'sway-model.js',
 
   // the Look: the drawing pipeline and the list of picture passes
-  'finish.js', 'finish-passes.js',
+  'finish.js', 'finish-scene.js', 'finish-film.js', 'finish-passes.js',
 
   // tool book begin: hover descriptions and the tool opener
   'tip.js', 'toolopen.js',

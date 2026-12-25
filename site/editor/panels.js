@@ -64,6 +64,7 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
     if (extrasObj) { scene.remove(extrasObj); extrasObj.traverse((o) => o.material?.dispose()); extrasObj = null; }
     const m = sceneDesc.meshes.find((x) => x.type === 'terrain'), finish = scene.userData.finish?.now(); // the Look (editor.js)
     const extras = draw.terrainExtras(m, { finish }); // also lets go of what it made before when there is no ground now
+    scene.userData.finish?.changed();
     if (!m) return;
     terrainObj = draw.terrainObject(m, { finish });
     scene.add(terrainObj);

@@ -48,6 +48,17 @@ export function createWorldDraw(THREE) {
   // ---- the Look: detailed shapes ----
   const isRich = (finish) => !!finish && !!finish.level && finish.level !== 'plain';
   const lookOf = (finish) => ({ level: finish.level, style: finish.style ?? DEFAULT_STYLE, wear: finish.wear ?? DEFAULT_WEAR });
+  // The height grid's params are two long arrays, and the store hands out fresh copies of them on every read: stringifying them on each brush move is
+  // slow. A version number stands in for them, raised only when a number in them differs from the last drawing.
+  const grids = new Map(); // "layer/id" -> { heights, materials, version }
+  const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  function keyOfParams(item) {
+    if (item.kind !== 'heightgrid') return item.params;
+    const { size, cell, heights, materials } = item.params, at = `${item.layer}/${item.id}`;
+    let last = grids.get(at);
+    if (!last || !sameList(last.heights, heights) || !sameList(last.materials, materials)) grids.set(at, (last = { heights, materials, version: (last?.version ?? 0) + 1 }));
+    return [size, cell, last.version];
+  }
   // What the drawer of an item made, as geometries. Kept while the item's id, kind, params, material and the look stay the same.
   function builder() {
     let kept = new Map(), used = new Map(), copies = [];
@@ -55,7 +66,7 @@ export function createWorldDraw(THREE) {
       made(item, finish) {
         const drawer = richFor(item.kind);
         if (!drawer) return null;
-        const look = lookOf(finish), key = JSON.stringify([item.layer, item.id, item.kind, item.params, item.material ?? null, look]);
+        const look = lookOf(finish), key = JSON.stringify([item.layer, item.id, item.kind, keyOfParams(item), item.material ?? null, look]);
         let entry = used.get(key) ?? kept.get(key);
         if (!entry || entry.drawer !== drawer) {
           const out = drawer.build(item, { ...look, seed: seedOf(item.id) });
@@ -75,6 +86,7 @@ export function createWorldDraw(THREE) {
           obj.instanceMatrix.array.set(r.instances);
           copies.push(obj);
         } else obj = new THREE.Mesh(r.geometry, made.material);
+        obj.castShadow = r.castShadow !== false && !r.finishOnly; obj.receiveShadow = true; // no effect at 'plain'
         obj.userData = { ...userData, rich: true, ...(r.finishOnly ? { finishOnly: true } : {}), ...(made.tick ? { tick: made.tick } : {}) };
         return obj;
       },
@@ -114,6 +126,7 @@ export function createWorldDraw(THREE) {
         tm.position.set(...m.position);
         if (m.rotation) tm.rotation.set(m.rotation[0] * Math.PI / 180, m.rotation[1] * Math.PI / 180, m.rotation[2] * Math.PI / 180);
         tm.userData = { layer: m.layer, id: m.id };
+        tm.castShadow = tm.receiveShadow = true;
         group.add(tm);
         continue;
       }
@@ -136,6 +149,7 @@ export function createWorldDraw(THREE) {
       mesh.position.set(...m.position);
       mesh.rotation.set(m.rotation[0] * deg, m.rotation[1] * deg, m.rotation[2] * deg);
       mesh.scale.set(m.size[0] || 1, m.type === 'plane' ? 1 : m.size[1], m.size[2] || 1);
+      mesh.castShadow = mesh.receiveShadow = true; // only drawn with shadows above 'plain'
       mesh.userData = { layer: m.layer, id: m.id, ...(made.tick ? { tick: made.tick } : {}) };
       group.add(mesh);
     }
@@ -161,6 +175,7 @@ export function createWorldDraw(THREE) {
     // polygonOffset pushes the terrain back a little so flat roads and ponds of a template draw over flat ground.
     Object.assign(made.material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, wireframe: m.label === 'captured' }); // a captured collision proxy is drawn as a wire so the splat stays visible
     const obj = new THREE.Mesh(g, made.material);
+    obj.castShadow = obj.receiveShadow = true;
     obj.userData.ground = true;   // weather-view.js darkens or whitens it in rain and snow
     if (made.tick) obj.userData.tick = made.tick;
     obj.position.set(...m.position);
@@ -180,11 +195,17 @@ export function createWorldDraw(THREE) {
     return holder;
   }
 
-  // Runs the ticks of everything in `group` for this time. Returns how many ran (0 = nothing moves).
+  // The things in `group` that move by themselves. A view that draws often keeps this list from one rebuild to the next instead of walking the tree.
+  function tickers(group) {
+    const list = [];
+    group.traverse((o) => { if (o.userData.tick) list.push(o); });
+    return list;
+  }
+  // Runs the ticks of everything in `group` (or in a list from tickers) for this time. Returns how many ran (0 = nothing moves).
   function tick(group, time, env) {
-    let n = 0;
-    group.traverse((o) => { if (o.userData.tick) { o.userData.tick(time, env); n++; } });
-    return n;
+    const list = Array.isArray(group) ? group : tickers(group);
+    for (const o of list) o.userData.tick(time, env);
+    return list.length;
   }
 
   // ---- sun, sky colour and fog ----
@@ -195,6 +216,7 @@ export function createWorldDraw(THREE) {
   }
   // s is scene.sky from buildScene; centre is the point the sun is aimed at.
   function applySky(s, { scene, sun, hemi, centre }) {
+    scene.userData.sky = s; // the Look's sky, sky light and night are worked out from it (finish-scene.js)
     scene.background = new THREE.Color(s.backgroundHex);
     scene.fog = new THREE.FogExp2(new THREE.Color(s.backgroundHex), s.fogDensity);
     sun.color.setRGB(...s.sunColor);
@@ -287,6 +309,11 @@ export function createWorldDraw(THREE) {
   }
   // One entry of buildCastPlan -> { object, rig }. own(material) lets the caller dispose it later.
   function castObject(e, { own, faces = null, selected = false }) {
+    const made = memberObject(e, { own, faces, selected });
+    made.object.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    return made;
+  }
+  function memberObject(e, { own, faces, selected }) {
     if (e.kind === 'vehicle') { const object = vehicle(selected ? CAST_COLOURS.selected : CAST_COLOURS.vehicle, own); object.scale.setScalar(e.scale); return { object, rig: null }; }
     if (e.kind === 'person') return person(e, faces, own);
     if (e.kind !== 'crowd') return figure(e, own);
@@ -343,5 +370,5 @@ export function createWorldDraw(THREE) {
     object.position.set(p.position[0], p.position[1] + bob, p.position[2]); object.rotation.set(0, p.heading * deg, 0);
     return { position: p.position, anim: null, ...(rig?.loose ? { sway: swing(e, rig, time) } : {}) };
   }
-  return { itemsInto, terrainObject, terrainExtras, tick, makeLights, applySky, castObject, poseCast };
+  return { itemsInto, terrainObject, terrainExtras, tickers, tick, makeLights, applySky, castObject, poseCast };
 }
