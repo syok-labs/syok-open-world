@@ -29,7 +29,16 @@ const fileSlug = (name) => (String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-
 
 export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
   let link = null;   // live link (src/livelink.mjs): set while building with friends
-  const open = (world) => hookStore(createStore(world), () => link);
+  let walking = null;   // walking routes (site/editor/walking.js): turns a changed route into a walkable one, in the same undo step
+  const open = (world) => {
+    const hooked = hookStore(createStore(world), () => link);
+    return { ...hooked, apply(ops, opts) {
+      const more = walking?.expand(hooked.getWorld, ops, opts);
+      const next = hooked.apply(more?.ops.length ? [...ops, ...more.ops] : ops, opts);
+      more?.done();
+      return more?.ops.length ? hooked.getWorld() : next;
+    } };
+  };
   let store = open(buildTemplate(template));
   const startText = JSON.stringify(store.getWorld());   // the world this page began with, to tell whether there is anything to lose
   let currentTemplate = template;
@@ -54,6 +63,9 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     template: () => currentTemplate,
     isStartingWorld: () => JSON.stringify(store.getWorld()) === startText,
     worldName: () => store.getWorld().name,
+    setWalking(w) { walking = w; },
+    takeRouteNote: () => walking?.takeNote() ?? '',
+    amendRoutes(ops) { if (link) store.apply(ops); else store.base.amend(ops); },
     getScene: () => buildScene(store.getWorld(), selection.get()),
     newFromTemplate(id) {
       replaceWorld(buildTemplate(id)); currentTemplate = id;
@@ -101,7 +113,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       const p = [it.position[0] + dx, it.position[1], it.position[2] + dz];
       if (p.some((v) => Math.abs(v) > NUDGE_LIMIT)) return { ok: false, message: 'That is outside the world.' };
       try { store.apply([{ op: 'move_item', layer: it.layer, id: it.id, position: p }]); } catch (e) { return fail(e); }
-      return { ok: true, message: `Moved ${it.id}.` };
+      return { ok: true, message: [`Moved ${it.id}.`, this.takeRouteNote()].filter(Boolean).join(' ') };
     },
     // Puts the selected item at a typed position [x, y, z] in metres. One call is one undo step; the same place is no step.
     moveSelectedTo(position) {
@@ -111,7 +123,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       if (position.some((v) => Math.abs(v) > NUDGE_LIMIT)) return { ok: false, message: 'That is outside the world.' };
       if (position.every((v, i) => v === it.position[i])) return { ok: true, message: `${it.id} is already there.` };
       try { store.apply([{ op: 'move_item', layer: it.layer, id: it.id, position: [...position] }]); } catch (e) { return fail(e); }
-      return { ok: true, message: `Moved ${it.id}.` };
+      return { ok: true, message: [`Moved ${it.id}.`, this.takeRouteNote()].filter(Boolean).join(' ') };
     },
     // Sets (or with null removes) the material preset of the selected ground or build object. One undo step.
     setMaterialSelected(name) {

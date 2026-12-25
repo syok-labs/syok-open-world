@@ -188,6 +188,6 @@ export function mountViewTools({ app, say }) {
     step: (now) => view?.step(now),
     onGizmo: () => !!view?.onGizmo(), // a press on a gizmo handle must not also pick another object
     render: (draw) => (view ? view.render(draw) : draw()),
-    noView() { for (const id of ['view-settings', 'view-nav', 'view-gizmo', 'view-original', 'view-icons']) { $(id).disabled = true; $(id).dataset.tip = 'Needs 3D drawing (WebGL), which is off here.'; $(id).title = $(id).dataset.tip; } },
+    noView() { for (const id of ['view-settings', 'view-nav', 'view-gizmo', 'view-original', 'view-icons', 'view-walkmap']) { $(id).disabled = true; $(id).dataset.tip = 'Needs 3D drawing (WebGL), which is off here.'; $(id).title = $(id).dataset.tip; } },
   };
 }

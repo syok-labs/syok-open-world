@@ -41,6 +41,7 @@ import { mountSharePanel } from './share-panel.js';
 import { mountShell } from './shell.js';
 import { mountFrame } from './frame.js';
 import { mountViewTools } from './viewtools.js';
+import { createWalking } from './walking.js';
 // seam P1 begin
 import { mountActionsPanel } from './actions-panel.js';
 // seam P1 end
@@ -86,6 +87,8 @@ mountFrontDoor({ adapter }); // first-view entry screen: three ways in, the fact
 mountTour({ adapter, say }); // spotlight tour of the page: offered in the first-run box, re-opened from the Help button
 
 // ---- controls ----
+const walking = createWalking({ app, say }); // walking routes: people and animals go round things; nothing loads until first needed
+app.setWalking(walking);
 const picker = $('template');
 for (const t of templateChoices()) picker.append(Object.assign(document.createElement('option'), { value: t.id, textContent: t.label }));
 picker.value = app.template();
@@ -146,7 +149,7 @@ const wordsCtl = physics.wordsController(createNlController({
   voice: createVoice({ root: window }),
 }));
 // seam P2 begin
-const directorCtl = mountDirectorPanel({ app, say, nlCtl: wordsCtl });
+const directorCtl = mountDirectorPanel({ app, say, nlCtl: wordsCtl, walking });
 // seam P2 end
 // a sentence that clearly asks for another tool opens it (./src/toolpick.mjs); every other sentence goes on as before
 const opener = createToolOpener({ frame: appFrame.api });
@@ -290,6 +293,7 @@ if (!renderer) {
   mountLivePanel({ app, say, camera, renderer, host });
   // seam P9b end
   views?.attach({ scene, camera, controls, renderer, invalidate, groups: () => group });
+  walking.attachView({ scene, invalidate });
   controls.addEventListener('change', invalidate);
   app.subscribe(invalidate);
   for (const type of ['pointerdown', 'pointerup', 'wheel', 'keydown', 'input', 'change', 'click', 'syok:fly-to', 'syok-film-changed', 'syok:route']) document.addEventListener(type, invalidate, { capture: true, passive: true });

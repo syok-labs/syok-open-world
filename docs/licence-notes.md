@@ -92,6 +92,17 @@ No change was made. The four licences are permissive, but none is named in `poli
 7. For the exact library versions in the shipped binary (not identified for Leptonica, libtiff, libwebp, giflib, openlibm; the IJG line says 2014 only), is anything else required, and may the unchanged npm file be served under its Apache-2.0 wrapper when the C libraries inside carry their own notice duties?
 8. Does the Apache-2.0 `NOTICE` convention allow long third-party licence texts in the same file, or should they sit in a separate file shipped with the vendor folder?
 
+## Recast Navigation (walking routes), read 26 Dec 2026. This is not legal advice.
+
+- Packages, pinned from the npm registry (integrity as the registry gives it):
+  - `@recast-navigation/core@0.44.0`, sha512-N4YO9JBXrGFf3LkrhXmABa7pEwLHvq/gq6o7pLKKu5A4JAp+A5y/9424ps3cVpO1m7ibh3zlXmeewTut9LeXQw== (SPDX `MIT`, its `LICENSE` file)
+  - `@recast-navigation/wasm@0.44.0`, sha512-VNv7xv50cFCdsGd2LdQWZqtLcWXB7nyi4Ilq9t5GMn3GEfCmJEbbeZWSXX5Mgdc4yj71QueTv15V7hPDAQ9gaw== (SPDX `MIT`, its `LICENSE` file)
+- Copied: one file from each (no source maps, no examples) and the licence texts. The generators and three packages are not used.
+- Recast and Detour (C++) inside the WebAssembly: SPDX `Zlib`; the notice was read at the head of the wasm package's own JavaScript file and is
+  kept in `site/vendor/recast/LICENSE-RECAST`. The zlib licence asks that altered sources be marked; these files are not altered.
+- Also compiled in, not separately labelled in the npm files (my reading of how Recast's tile cache and Emscripten builds are made, not checked
+  inside the binary): FastLZ (`MIT`) and the Emscripten runtime (`MIT` / `NCSA`). Both are permissive; named in NOTICE.
+
 ## Jolt Physics (vendored 26 Dec 2026). Fact note, not legal advice
 
 - Package: npm `jolt-physics` 1.1.2, integrity `sha512-rkwIYyagu1O7Kl4LbeUcfoYDKAHXcBl6KuJEXjGLcPWTrWO81sCB5IOMnMkiIjpgr+HnVqcAySAKnYlVW5mKXg==` (checked against the downloaded tarball with openssl).

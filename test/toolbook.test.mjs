@@ -57,6 +57,7 @@ const REACH = [
   ['connect a web service', 'connectors'], ['add an MCP server', 'connectors'], ['connect another app', 'connectors'],
   ['change the settings', 'settings'], ['turn off animations', 'settings'],
   ['show the api docs', 'developer'], ['open the developer pages', 'developer'],
+  ['walking map', 'walking-routes'], ['show where people can walk', 'walking-routes'], ['make her walk around the house', 'walking-routes'],
   ['where do i type', 'words-box'], ['open the words box', 'words-box'],
   ['i want to speak', 'talk'], ['use my voice', 'talk'],
   ['show me templates', 'templates'], ['open templates', 'templates'],
