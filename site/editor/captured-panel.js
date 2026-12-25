@@ -73,6 +73,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
     if (spark) return;
     const mod = await import(SPARK);
     SplatMesh = mod.SplatMesh;
+    root.sparkModule = mod; // the same loaded renderer module, for the Layout Builder page
     spark = new mod.SparkRenderer({ renderer });
     scene.add(spark);
   }
@@ -133,6 +134,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
       const item = same ? { ...old, credit: { source: source.value, licence: licence.value } } : makeSplatItem({ fileName: r.fileName, format: r.format, count: r.count, credit: { source: source.value, licence: licence.value } });
       if (JSON.stringify(item) !== JSON.stringify(old)) { const done = app.setCaptured(!same && app.capturedProxy() ? setCapturedOp(item, null) : setCapturedOp(item)); if (!done.ok) { reconcile(); return tell(false, done.message); } }
       reconcile();
+      root.splatFile = f; // the picked file itself, so the Layout Builder page can draw the same splat in this visit (nothing is stored or sent)
       root.dataset.state = 'ready';
       tell(true, same ? `Loaded ${r.fileName} again; your saved scale (${item.scale}) and credit are kept.` : `Loaded ${r.fileName}: ${r.count.toLocaleString('en-US')} points, labelled captured. The size is a guess until you set the real scale below. Undo takes it back.`);
     } catch (e) { root.dataset.state = 'failed'; tell(false, `Could not load that file: ${e?.message ?? e}`); }
