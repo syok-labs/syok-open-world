@@ -7,7 +7,7 @@ export const MAX_HEIGHT = 100;
 export const MIN_SIZE = 2;      // vertices per side
 export const MAX_SIZE = 513;
 export const TOOLS = ['raise', 'lower', 'smooth', 'flatten', 'paint'];
-export const MATERIALS = ['grass', 'dirt', 'sand', 'rock', 'snow'];
+export const MATERIALS = ['grass', 'dirt', 'sand', 'rock', 'snow', 'path'];   // 'path' is last, so the numbers in older worlds keep their meaning
 export const STRENGTH_MAX = 10; // raise/lower: metres per stroke at the brush centre. smooth/flatten: clamped to 0..1.
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -49,6 +49,7 @@ export function validateTerrain(t) {
   if (!(cell > 0)) return 'bad cell';
   if (!Array.isArray(heights) || heights.length !== size * size || !heights.every((h) => Number.isFinite(h) && h >= MIN_HEIGHT && h <= MAX_HEIGHT)) return 'bad heights';
   if (!Array.isArray(materials) || materials.length !== size * size || !materials.every((m) => Number.isInteger(m) && m >= 0 && m < MATERIALS.length)) return 'bad materials';
+  if (t.shaped !== undefined && t.shaped !== true) return 'bad shaped';
   return null;
 }
 
@@ -60,6 +61,7 @@ export function checkBrush(b) {
   if (b.strength !== undefined && !Number.isFinite(b.strength)) return 'strength must be a number';
   if (b.tool === 'paint' && !MATERIALS.includes(b.material)) return `material must be one of ${MATERIALS.join(', ')}`;
   if (b.height !== undefined && !Number.isFinite(b.height)) return 'height must be a number';
+  if (b.core !== undefined && !(Number.isFinite(b.core) && b.core >= 0 && b.core < b.radius)) return 'core must be a number from 0 to less than the radius';
   return null;
 }
 
@@ -79,7 +81,7 @@ export function applyBrush(terrain, brush) {
   const src = terrain.heights;
   const raw = brush.strength ?? 1;
   const s = brush.tool === 'smooth' || brush.tool === 'flatten' || brush.tool === 'paint' ? clamp(raw, 0, 1) : clamp(raw, 0, STRENGTH_MAX);
-  const r = brush.radius;
+  const r = brush.radius, core = brush.core ?? 0;   // inside `core` metres the brush works at full strength, then it fades out to nothing at the radius
   const i0 = Math.max(0, Math.floor((brush.x - r) / cell)), i1 = Math.min(size - 1, Math.ceil((brush.x + r) / cell));
   const j0 = Math.max(0, Math.floor((brush.z - r) / cell)), j1 = Math.min(size - 1, Math.ceil((brush.z + r) / cell));
   let target = brush.height;
@@ -87,7 +89,8 @@ export function applyBrush(terrain, brush) {
   target = clamp(target ?? 0, MIN_HEIGHT, MAX_HEIGHT);
   const matIndex = brush.tool === 'paint' ? MATERIALS.indexOf(brush.material) : 0;
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const w = falloff(Math.hypot(i * cell - brush.x, j * cell - brush.z), r);
+    const d = Math.hypot(i * cell - brush.x, j * cell - brush.z);
+    const w = falloff(Math.max(0, d - core), r - core);
     if (w <= 0) continue;
     const k = j * size + i;
     let h = src[k];
@@ -102,8 +105,9 @@ export function applyBrush(terrain, brush) {
       }
       h += (sum / n - h) * s * w;
     } else if (brush.tool === 'paint' && s * w >= 0.25) out.materials[k] = matIndex;
-    out.heights[k] = clamp(Math.round(h * 1e6) / 1e6, MIN_HEIGHT, MAX_HEIGHT);
+    out.heights[k] = clamp(Math.round(h * 1e3) / 1e3, MIN_HEIGHT, MAX_HEIGHT);   // to the millimetre, so saved files and links stay short
   }
+  if (brush.tool !== 'paint' && out.heights.some((h, k) => h !== src[k])) out.shaped = true;   // shaped by hand or words: walking people then follow the ground
   return out;
 }
 
@@ -120,7 +124,7 @@ export function sampleHeight(terrain, x, z) {
 }
 
 // SRGB hex colour per material index (same order as MATERIALS). Used by the page and the GLB export.
-export const MATERIAL_COLOURS = ['#5a9e4b', '#8b6b4a', '#d9c58b', '#8a8d91', '#f2f5f7'];
+export const MATERIAL_COLOURS = ['#5a9e4b', '#8b6b4a', '#d9c58b', '#8a8d91', '#f2f5f7', '#b9a48c'];
 
 // Deterministic mesh for a height grid. Vertex (i,j) is at (i*cell, height, j*cell), index j*size+i.
 // Returns plain arrays: positions and normals (3 per vertex), indices (3 per triangle, counter-clockwise seen from above),

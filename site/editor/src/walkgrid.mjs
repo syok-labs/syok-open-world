@@ -3,7 +3,7 @@
 // a=(i,j) b=(i,j+1) c=(i+1,j) d=(i+1,j+1). A triangle is walkable when its slope is at most maxDegrees and no hole touches it.
 // Encoding: rows[j] is a string with one character per cell i: '0'..'3', bit 0 = T0 walkable, bit 1 = T1 walkable.
 // Heights stay in the GLB mesh (and in the height grid); this is the mask a navmesh builder or a game applies to those triangles.
-import { validateTerrain } from './terrain.mjs';
+import { validateTerrain, TERRAIN_KIND } from './terrain.mjs';
 
 export const DEFAULT_MAX_SLOPE = 45;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -23,6 +23,13 @@ export function groundHeight(t, lx, lz) {
   const i = Math.min(size - 2, Math.floor(x / cell)), j = Math.min(size - 2, Math.floor(z / cell)), u = x / cell - i, v = z / cell - j;
   const a = h[j * size + i], b = h[(j + 1) * size + i], c = h[j * size + i + 1], d = h[(j + 1) * size + i + 1];
   return u + v <= 1 ? a + (c - a) * u + (b - a) * v : d + (b - d) * (1 - u) + (c - d) * (1 - v);
+}
+// (x, z) -> ground height in world metres, for a world whose ground was shaped by hand or words; null otherwise, so older worlds play as before.
+export function shapedGround(world) {
+  const t = (world?.layers?.ground?.items ?? []).find((i) => i.kind === TERRAIN_KIND && i.shaped && !validateTerrain(i));
+  if (!t) return null;
+  const [ox, oy, oz] = t.position ?? [0, 0, 0], end = (t.size - 1) * t.cell;
+  return (x, z) => (x < ox || z < oz || x > ox + end || z > oz + end ? 0 : Math.round((oy + groundHeight(t, x - ox, z - oz)) * 1000) / 1000);
 }
 export const triangleAt = (t, lx, lz) => { const i = Math.min(t.size - 2, Math.max(0, Math.floor(lx / t.cell))), j = Math.min(t.size - 2, Math.max(0, Math.floor(lz / t.cell))); return { i, j, tri: (lx / t.cell - i) + (lz / t.cell - j) <= 1 ? 0 : 1 }; };
 

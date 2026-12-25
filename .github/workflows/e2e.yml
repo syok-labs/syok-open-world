@@ -228,6 +228,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node sway.mjs
+      - name: Run Ground tool e2e (a brush stroke raises the ground and one Undo takes it back, a sentence makes a hill with no model, paint, height map download, 390 px wide, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node ground.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -6,6 +6,7 @@
 import { checkRoute, sampleRoute, headingOf, MAX_SPEED } from './routes.mjs';
 import { castLooks, FIGURE_HEIGHT } from './look.mjs';
 import { faceScale } from './face.mjs';
+import { shapedGround } from './walkgrid.mjs';
 
 export const RIG_MODES = Object.freeze(['tripod', 'handheld', 'gimbal']);
 export const RIG_SIZES = Object.freeze(['wide', 'medium', 'closeup']);
@@ -125,9 +126,10 @@ export function followed(world, id) {
   const m = id ? cast.find((i) => i.id === id && i.kind === 'person') : null;
   if (!m) return null;
   const route = routeFor(world, id);
+  const ground = route && !m.position[1] ? shapedGround(world) : null;
   const tall = m.face ? FIGURE_HEIGHT * faceScale(m) : castLooks(cast).get(id).height;
   return { id, height: tall * (m.scale ?? 1),
-    position: (t) => { if (!route) return [...m.position]; const s = sampleRoute(route.points, route.speed, t - route.start); return [s.position[0], m.position[1], s.position[1]]; },
+    position: (t) => { if (!route) return [...m.position]; const s = sampleRoute(route.points, route.speed, t - route.start); return [s.position[0], ground ? ground(s.position[0], s.position[1]) : m.position[1], s.position[1]]; },
     heading: (t, half = TURN_SECONDS) => (route ? headingAround(route, t - route.start, half) : (m.heading ?? 0)) };
 }
 

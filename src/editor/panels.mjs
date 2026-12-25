@@ -38,10 +38,13 @@ export function createStroke(app, opts) {
   return {
     start(x, z) {
       if (active) return { ok: false, message: 'A stroke is already running.' };
-      const t = app.terrain();
-      if (!t) return { ok: false, message: 'Make terrain first.' };
+      let t = app.terrain();
+      if (!t && !opts.make) return { ok: false, message: 'Make terrain first.' };
+      app.beginGroup();
+      if (!t) { opts.make(); t = app.terrain(); }   // a world with no ground gets one inside the same Undo step
+      if (!t) { app.endGroup(); return { ok: false, message: 'The ground could not be made.' }; }
       flattenTarget = Math.round(sampleHeight(t, x, z) * 1e6) / 1e6;
-      active = true; app.beginGroup();
+      active = true;
       const r = dab(x, z);
       if (!r.ok) { active = false; app.endGroup(); }
       return r;

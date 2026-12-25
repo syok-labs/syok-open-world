@@ -460,7 +460,11 @@ export async function mountPage({ root, frame }) {
       g.setAttribute('position', new THREE.Float32BufferAttribute(t.positions, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(t.normals, 3));
       const palette = MATERIAL_COLOURS.map((c) => new THREE.Color(c)), col = new Float32Array(data.materials.length * 3);
-      data.materials.forEach((mi, k) => { col[k * 3] = palette[mi].r; col[k * 3 + 1] = palette[mi].g; col[k * 3 + 2] = palette[mi].b; });
+      // ground shaped by the Ground tool is also shaded by height (low darker, high lighter), so hills and dips show from above
+      const low = data.heights.reduce((a, h) => Math.min(a, h), Infinity), span = data.heights.reduce((a, h) => Math.max(a, h), -Infinity) - low;
+      const shade = app.terrain()?.shaped && span > 0.2 ? (k) => 0.7 + (0.55 * (data.heights[k] - low)) / span : () => 1;
+      data.materials.forEach((mi, k) => { const f = shade(k); col[k * 3] = palette[mi].r * f; col[k * 3 + 1] = palette[mi].g * f; col[k * 3 + 2] = palette[mi].b * f; });
+      canvasBox.dataset.heightShade = String(!!app.terrain()?.shaped && span > 0.2);
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       g.setIndex(t.groups.flatMap((x) => x.indices));
       const mat = blueprint ? new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 })
