@@ -3,8 +3,8 @@
 // this view is open, and copied into the tile's own picture. The canvas itself is never resized, so the page layout does not move. The scene's clock is the Shoot panel's preview (#shoot-scrub and #shoot-play), so the cast moves exactly as in the preview.
 // All logic and every world change is in ./src/multicam.mjs: one press = one set_cut_list operation = one Undo step.
 import * as THREE from 'three';
-import { MAX_VIEWS, keyIndex, viewCameras, cutTrack, cutIndexAt, durationOf, snapTime, cutAt, setCutCamera, moveCutStart, removeCut, autoCutOps, cameraStateAt } from './src/multicam.mjs';
-import { buildCastPlan } from './src/editor/shoot-panel.mjs';
+import { MAX_VIEWS, keyIndex, viewCameras, cutTrack, cutIndexAt, durationOf, snapTime, cutAt, setCutCamera, moveCutStart, removeCut, autoCutOps } from './src/multicam.mjs';
+import { rigPose } from './src/camrig.mjs';
 
 export const TILE_W = 320, TILE_H = 180;   // the most pixels one camera is drawn with
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -18,7 +18,7 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
   const none = { active: () => false, draw() {}, views: MAX_VIEWS };
   if (!root || !editor) return none;
   const world = () => app.nlStore().getWorld();
-  let open = false, cameras = [], tiles = [], plan = [], reasons = null, draws = 0, liveId = '';
+  let open = false, cameras = [], tiles = [], shown = null, reasons = null, draws = 0, liveId = '';
 
   // ---- the box in the panel column ----
   const openBtn = btn('multicam-open', 'Open Multicam view');
@@ -52,8 +52,9 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
 
   function apply(r) {
     if (!r.ok) { tell(false, r.message); return false; }
-    try { if (r.ops.length) app.nlStore().apply(r.ops); tell(true, r.message); invalidate(); return true; }
-    catch (e) { tell(false, e.message.replace(/^operation \d+: /, '')); return false; }
+    const saved = r.ops.length ? app.setCuts(r.ops[0]) : { ok: true };
+    if (!saved.ok) { tell(false, saved.message); return false; }
+    tell(true, r.message); invalidate(); return true;
   }
   const cutTo = (i) => {
     const cam = cameras[i];
@@ -108,7 +109,7 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
   function refresh() {
     const w = world(), next = viewCameras(w);
     const same = next.length === cameras.length && next.every((c, i) => c.id === cameras[i].id && c.name === cameras[i].name);
-    cameras = next; plan = buildCastPlan(w);
+    cameras = next; shown = w;
     if (!same || !grid.firstChild) buildTiles();
     scrub.max = String(durationOf(w));
     undo.disabled = !app.canUndo();
@@ -142,7 +143,7 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
       cameras.forEach((c, i) => {
         const tile = tiles[i], ctx = tile.context;
         if (!c.keyframes.length) { ctx.fillStyle = '#F0EEE6'; ctx.fillRect(0, 0, TILE_W, TILE_H); tile.lens.textContent = 'no keyframe yet'; return; }
-        const s = cameraStateAt(c, t, plan);
+        const s = rigPose(c, shown, t);   // the same pose as the live view and the recorder (follow, handheld, gimbal)
         const w = Math.round(Math.min(boxW, boxH * c.aspect)), h = Math.round(Math.min(boxH, boxW / c.aspect));
         renderer.setScissorTest(true); area(0, 0, boxW, boxH); renderer.setClearColor(background, 1); renderer.clear();
         area(Math.floor((boxW - w) / 2), Math.floor((boxH - h) / 2), w, h);

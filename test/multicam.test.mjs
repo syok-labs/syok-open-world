@@ -132,3 +132,14 @@ test('edit files: one clip per cut, and a dropped part leaves out only that cut'
   assert.deepEqual(keptTakes(shoot, [dropped]).map((t) => t.kept), [true, true, false]);
   assert.equal(clips(buildEditFile(shoot, 'edl', { droppedCameras: [dropped] }).text).length, 2);
 });
+
+test('a rigged camera is judged by where it really is: following a person moves its picture', () => {
+  // the camera's keyframes look at empty ground; its rig follows Ana
+  let w = applyOperations(stage(), [cam('follow', [30, 2, 30], [60, 2, 60])]);
+  w = lines(w, [['ana', 3, WORDS]]);
+  assert.ok(!autoCut(w).some((c) => c.camera === 'follow'));
+  w = applyOperations(w, [{ op: 'set_rig', id: 'follow', rig: { follow: 'ana', side: 'left' } }], { internal: true });
+  const plan = autoCutPlan(applyOperations(w, [{ op: 'remove_item', layer: 'shoot', id: 'left' }]));
+  assert.deepEqual(plan.map((c) => c.camera).slice(0, 2), ['wide', 'follow']);
+  assert.equal(plan[1].why, 'Ana is speaking');
+});

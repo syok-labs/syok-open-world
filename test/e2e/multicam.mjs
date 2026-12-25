@@ -9,6 +9,7 @@ import { createWorld } from "../../src/world.mjs";
 import { applyOperations } from "../../src/ops.mjs";
 import { shotsOf, setShotCuesOps } from "../../src/soundshots.mjs";
 import { memoryAdapter, saveToStorage, openEnvelope } from "../../src/storage.mjs";
+import { rigPose } from "../../src/camrig.mjs";
 
 const cam = (id, name, position, target) => ({ op: "add_camera", id, name, keyframes: [{ t: 0, position, target, focalLength: 35 }] });
 let world = applyOperations(createWorld("Multicam test"), [
@@ -25,6 +26,18 @@ world = applyOperations(world, setShotCuesOps(world, shotsOf(world)[0].id, [
 const store = memoryAdapter();
 await saveToStorage(store, "w", world);
 const saved = await store.get("w");
+
+// A second world for the camera feel: "Follow Ana" has keyframes that look at empty sky far away, and a rig that follows Ana as she walks.
+const rigged = applyOperations(world, [
+  cam("follow", "Follow Ana", [30, 5, 30], [60, 8, 60]),
+  { op: "add_item", layer: "events", id: "route~ana~0", kind: "route_point", position: [-4, 0, 0] },
+  { op: "add_item", layer: "events", id: "route~ana~1", kind: "route_point", position: [-4, 0, 6] },
+  { op: "add_item", layer: "events", id: "route~ana~speed", kind: "route_speed", position: [1.5, 0, 0] },
+  { op: "set_rig", id: "follow", rig: { follow: "ana", size: "medium", side: "left", mode: "handheld", shake: 0.3 } },
+  { op: "set_cut_list", cuts: [{ camera: "wide", start: 0, end: 2 }], duration: 2 },
+], { internal: true });
+await saveToStorage(store, "r", rigged);
+const savedRig = await store.get("r");
 
 const COLOUR = { wide: "green", left: "red", right: "blue" };
 // Runs in the page: the colour in the middle of a canvas, image or video ("red", "green", "blue" or "other") and its mean brightness.
@@ -182,6 +195,39 @@ const steps = [
     await page.click("#film-drop");
     const after = await download(page, "#edit-export-edl");
     assert.deepEqual(after.split("\n").filter((l) => /^\d{3} /.test(l)).map((l) => l.split(/\s+/)[4]), ["00:00:00:00", "00:00:02:00", "00:00:04:00"]);
+  } },
+  { name: "a camera that follows a person: its tile, the recorded clip, the depth pass and the camera path all use the followed pose", async run({ page, assert }) {
+    await page.evaluate((text) => localStorage.setItem("syok-open-world:syok-open-world-project", text), savedRig);
+    await page.click("#load");
+    await page.waitForFunction(() => document.getElementById("shoot-panel").dataset.cameras === "4");
+    await reveal(page, "#multicam-open");
+    await page.click("#multicam-open");
+    await redrawn(page);
+    for (const t of [0, 1.8]) {
+      await seek(page, t); await redrawn(page);
+      assert.equal((await tiles(page))[3], "red", "the tile follows Ana at " + t + " s");
+    }
+    await seek(page, 0); await page.keyboard.press("4");
+    assert.deepEqual(await cuts(page), [["follow", 0, 2]]);
+    const files = []; const keep = (d) => { if (files.length < 3) files.push(d); }; page.on("download", keep);
+    await page.evaluate(() => { delete document.documentElement.dataset.recorded; window.__clip = null; window.__depth = null; });
+    await page.click("#multicam-record");
+    await page.waitForFunction(() => document.documentElement.dataset.recorded, null, { timeout: 280000 });
+    await new Promise((r) => setTimeout(r, 1500));
+    page.off("download", keep);
+    const times = [0.1, 1, 1.9];
+    assert.deepEqual((await sample(page, "__clip", times)).map((x) => x.colour), ["red", "red", "red"]);
+    const depth = await sample(page, "__depth", times);
+    assert.ok(depth.every((x) => x.light > 100), "Ana is near in the depth pass too: " + JSON.stringify(depth.map((x) => Math.round(x.light))));
+    const path = JSON.parse(fs.readFileSync(await files[2].path(), "utf8"));
+    assert.equal(path.frames.length, 48);
+    const camera = rigged.layers.shoot.items.find((i) => i.id === "follow");
+    for (const f of path.frames) {
+      const want = rigPose(camera, rigged, f.frame / 24).position;
+      assert.ok(Math.hypot(...want.map((v, i) => v - f.position[i])) < 0.01, `frame ${f.frame}: ${f.position} instead of ${want}`);
+    }
+    assert.ok(path.frames[47].position[2] - path.frames[0].position[2] > 2, "the camera walked with her");
+    await page.click("#multicam-close");
   } },
   { name: "phone width: the view fits with no sideways scroll", async run({ page, assert }) {
     await page.setViewportSize({ width: 390, height: 844 });

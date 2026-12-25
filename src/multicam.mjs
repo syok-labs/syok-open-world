@@ -1,8 +1,7 @@
 // Scene Builder package P3 (multicam): side by side camera views, keys 1 to 9, the cut track and the automatic cut. Pure: no DOM, no three.js, no network.
 // The cut track ("which camera is showing at each moment") IS the shoot layer's cut list: it adds no world field, and every change is one
 // set_cut_list operation (one apply = one Undo step). The recorder, the depth pass, the camera-path file and the edit export already read that list.
-import { sampleCamera } from './shoot.mjs';
-import { applyRig } from './camrig.mjs';
+import { rigPose } from './camrig.mjs';
 import { buildCastPlan, poseAt, cameraList, previewDuration } from './editor/shoot-panel.mjs';
 import { estimateSpeechSeconds } from './soundplan.mjs';
 
@@ -121,13 +120,6 @@ const len = (a) => Math.hypot(...a);
 const unit = (a) => { const l = len(a) || 1; return a.map((v) => v / l); };
 const rad = Math.PI / 180;
 
-// The camera's picture at time t, with its camera feel (follow a person) applied. plan = buildCastPlan(world).
-export function cameraStateAt(camera, t, plan = []) {
-  const state = sampleCamera(camera, t);
-  if (!camera.rig) return state;
-  const followAt = (time) => { const e = plan.find((p) => p.id === camera.rig.follow); return e ? poseAt(e, Math.max(0, time)).position : null; };
-  return applyRig(camera, state, t, followAt);
-}
 const HEAD = { person: 1.5, crowd: 1.5, vehicle: 0.9 }, TALL = { person: 1.7, crowd: 1.7, vehicle: 1.6 };
 // Cast members in the picture: [{ id, point, size (share of the frame height), off (0 = centre of frame) }].
 function inPicture(camera, state, plan, t) {
@@ -154,7 +146,7 @@ const movingAt = (plan, t) => new Set(plan.filter((e) => len(sub(poseAt(e, t + 0
 // What camera `camera` offers at time t. Its subject is the person it follows, else whoever is nearest the middle of its picture.
 // score: 4 subject speaks, 3 a speaker is in the picture, 2 subject moves, 1 something in the picture moves, 0 nothing happens.
 export function lookAt(world, plan, camera, t) {
-  const state = cameraStateAt(camera, t, plan), seen = inPicture(camera, state, plan, t);
+  const state = rigPose(camera, world, t), seen = inPicture(camera, state, plan, t);
   const subject = seen.find((s) => s.id === camera.rig?.follow) ?? [...seen].sort((a, b) => a.off - b.off || b.size - a.size)[0] ?? null;
   const talk = speakersAt(world, t), move = movingAt(plan, t);
   const speaker = seen.find((s) => talk.has(s.id)), mover = seen.find((s) => move.has(s.id));
@@ -173,7 +165,7 @@ export function angleBetween(point, a, b) {
 // The camera that shows the most at time 0: most people in the picture, then the widest stretch of ground at its target.
 export function widestCamera(world, plan = buildCastPlan(world)) {
   const rows = viewCameras(world).filter((c) => c.keyframes.length).map((c) => {
-    const s = cameraStateAt(c, 0, plan);
+    const s = rigPose(c, world, 0);
     return { id: c.id, people: inPicture(c, s, plan, 0).length, width: 2 * len(sub(s.target, s.position)) * Math.tan((s.hfov * rad) / 2) };
   });
   return rows.sort((a, b) => b.people - a.people || b.width - a.width)[0]?.id ?? null;
