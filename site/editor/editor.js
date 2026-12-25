@@ -32,6 +32,9 @@ import { createVoice } from './src/voice.mjs';
 import { createNlController } from './src/editor/ui-nl.mjs';
 import { mountClarify } from './clarify-panel.js';
 import { mountTalk } from './talk-panel.js';
+import { createToolOpener } from './toolopen.js';
+import { withPicker } from './src/toolpick.mjs';
+import { publicTools } from './src/toolbook.mjs';
 import { localStorageAdapter, memoryAdapter } from './src/storage.mjs';
 import { startTemplate } from './src/workspace.mjs';
 import { mountSharePanel } from './share-panel.js';
@@ -140,14 +143,17 @@ const wordsCtl = createNlController({
   voice: createVoice({ root: window }),
 });
 // seam P2 begin
-const nlCtl = mountDirectorPanel({ app, say, nlCtl: wordsCtl });
+const directorCtl = mountDirectorPanel({ app, say, nlCtl: wordsCtl });
 // seam P2 end
+// a sentence that clearly asks for another tool opens it (./src/toolpick.mjs); every other sentence goes on as before
+const opener = createToolOpener({ frame: appFrame.api });
+const nlCtl = withPicker(directorCtl, { route: () => appFrame.api.current().route, open: opener.open });
 const nlInput = $('nl-input'), nlBuild = $('nl-build'), nlMic = $('nl-mic'), nlStatus = $('nl-status');
 nlMic.hidden = !nlCtl.voiceSupported;
 nlCtl.subscribe((st) => {
   nlStatus.textContent = st.message; nlStatus.dataset.state = st.phase;
   const busy = st.phase === 'working'; nlBuild.disabled = busy; nlMic.disabled = busy; nlInput.disabled = busy;
-  if (st.phase === 'done') nlInput.value = '';
+  if (st.phase === 'done' || st.opened) nlInput.value = '';
 });
 const clarifier = mountClarify({ root: $('nl-clarify'), nlCtl, input: nlInput }); // one short question when the words are too vague; Skip sends them as typed
 mountTalk({ app, nlCtl, clarifier, input: nlInput, mic: nlMic }); // hands-free: listen, build the same way, answer aloud, listen again
@@ -291,6 +297,7 @@ if (!renderer) {
   mountBiblePanel({ app, say });
   mountCapturedPanel({ app, scene, camera, controls, renderer, host, say });
   mountEditExport({ app, say });
+  app.toolBook = publicTools();
   mountSettingsPanel({ say });
   mountAgentPanel({ app, say });
   mountRecorder({ app, scene });

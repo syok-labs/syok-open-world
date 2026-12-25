@@ -1,0 +1,146 @@
+// THE TOOL BOOK: the one place each tool of the page is written down, in plain beginner words. Pure data and rules: no DOM, no network.
+// The sidebar and top bar show `tip` on hover, the picker (./toolpick.mjs) reads `name` and `asks`, the "What can I do here?" list shows `does`,
+// and outside agents can read names, tips and asks (./agentapi.mjs). Rules for adding a tool: docs/tool-book.md.
+//   id     unique, lower case with dashes
+//   where  { route, sub?, control? }: the page that opens it (./editor/frame.mjs ROUTES); control = the id of the block to bring into view there
+//   tip    one plain sentence shown on hover (3 to 20 words, full stop)
+//   asks   plain phrases a beginner might say to reach it
+//   does   one sentence: what it does
+//   auto   when it runs by itself, or ''
+//   ops    operations of ./ops.mjs it runs, if any
+//   spends true when something in it can cost money or credits (it still needs its own estimate, tick and press)
+
+const tool = (id, name, where, tip, asks, does, { auto = '', ops = [], spends = false } = {}) =>
+  Object.freeze({ id, name, where: Object.freeze(where), tip, asks: Object.freeze(asks), does, auto, ops: Object.freeze(ops), spends });
+const page = (route) => ({ route });
+const scene = (control) => ({ route: 'scene-builder', control });
+
+export const TOOLS_BOOK = Object.freeze([
+  // ---- the pages in the sidebar ----
+  tool('scene-builder', 'Scene Builder', page('scene-builder'), 'Build a 3D world, add people and cameras, and make your film shots.',
+    ['open the scene builder', 'build a world', 'build a scene', 'make a 3d world', 'go back to my world', 'open the editor'],
+    'Builds your 3D world, where you place things, people and cameras.', { ops: ['add_item', 'move_item', 'rotate_item', 'set_params', 'remove_item'] }),
+  tool('view-maker', 'View Maker', page('view-maker'), 'Look around a 3D scan of a place and save new views of it.',
+    ['turn photos into a 3d place', 'turn my photos into 3d', 'make a 3d place from photos', 'get new views of a place', 'new camera views from a scan', 'open the view maker'],
+    'Opens a 3D scan of a real place, or checks photos of it, and saves new views.'),
+  tool('layout-builder', 'Layout Builder', page('layout-builder'), 'See your world from above and arrange it like a floor plan.',
+    ['see my world from above', 'see it from the top', 'draw a floor plan', 'show me a plan view', 'arrange things from above', 'show the blueprint', 'open the layout builder'],
+    'Shows your world from above, so you can add, drag and tidy things like on a plan.', { ops: ['add_item', 'move_item', 'rotate_item', 'set_params', 'remove_item'] }),
+  tool('picture-maker', 'Picture Maker', page('picture-maker'), 'Describe a picture in words and get it made for you.',
+    ['make a picture of this', 'make a picture', 'make an image', 'draw me a picture', 'generate an image', 'create a poster picture', 'improve this picture', 'open the picture maker'],
+    'Makes or changes a picture from your words, after showing what it costs.', { spends: true }),
+  tool('lighting', 'Lighting', page('lighting'), 'Change the light: sun, lamps, time of day and mood.',
+    ['relight the scene', 'change the lighting', 'add a lamp light', 'add a spotlight', 'adjust the sun and shadows', 'light my model', 'open lighting'],
+    'Lights a scene or a 3D scan with a sun and lamps, and saves a picture of it.'),
+  tool('mesh-maker', 'Mesh Maker', page('mesh-maker'), 'Turn a 3D scan file into a solid shape you can download.',
+    ['make a mesh from my scan', 'turn a splat into a mesh', 'turn my scan into a solid model', 'make a solid shape from points', 'open the mesh maker'],
+    'Turns the points of a 3D scan into a blocky solid model saved as a GLB file.'),
+  tool('splat-viewer', 'Splat Viewer', page('splat-viewer'), 'Look at a 3D scan file and save a picture of it.',
+    ['view a splat file', 'open my 3d scan', 'look at a ply file', 'show my spz scan', 'open the splat viewer'],
+    'Shows a 3D scan file from your computer, so you can turn it and save pictures.'),
+  tool('film-editor', 'Film Editor', page('film-editor'), 'Join clips, titles and sound into one finished video.',
+    ['cut my clips into a film', 'edit my video', 'join my clips', 'put my clips together', 'add a title to my film', 'export my film as mp4', 'open the film editor'],
+    'Puts your clips, titles, voices and music in order and saves them as one video.'),
+  tool('library', 'Library', page('library'), 'Find the videos, pictures and sounds you have kept.',
+    ['show my library', 'where are my videos', 'find my saved clips', 'show my recordings', 'keep a file', 'open the library'],
+    'Lists everything you kept in this browser, to play, download or reuse.', { auto: 'A finished recording is kept here by itself.' }),
+  tool('activity', 'Activity', page('activity'), 'See what has been done here and what failed.',
+    ['show my activity', 'what did i do today', 'show the history of jobs', 'which jobs failed', 'show versions of my world', 'open activity'],
+    'Lists the jobs run in this browser and saved versions of your world.', { auto: 'Each job is written down by itself.' }),
+  tool('connectors', 'Connectors', page('connectors'), 'Connect other apps and web services you want to use.',
+    ['connect a web service', 'connect another app', 'add an api', 'add an mcp server', 'connect a plugin', 'link my other apps', 'open connectors'],
+    'Connects web APIs, MCP servers and plugin packs to your Syok account.'),
+  tool('settings', 'Settings', page('settings'), 'Change your choices and see your account and usage.',
+    ['change the settings', 'open settings', 'show my account', 'show my usage', 'turn off animations'],
+    'Holds your account, usage, motion choice and advanced switches.'),
+  tool('developer', 'Developer', { route: 'developer', sub: 'quickstart' }, 'Let a coding agent or your own program control this page.',
+    ['open the developer pages', 'show the api docs', 'connect my agent', 'connect a coding agent', 'how do i code against this', 'open the playground'],
+    'Explains how an outside program can read and change your world.'),
+
+  // ---- tools inside Scene Builder ----
+  tool('words-box', 'Words box', scene('nl-input'), 'Type what you want to change, in your own words.',
+    ['type what i want', 'where do i type', 'open the words box', 'tell the builder what to do'],
+    'Turns a typed sentence into changes to your world.', { ops: ['add_item', 'move_item', 'rotate_item', 'set_params', 'remove_item', 'set_sky'], spends: true }),
+  tool('talk', 'Talk', scene('nl-talk'), 'Speak your changes and hear the answer, hands free.',
+    ['talk to it', 'i want to speak', 'use my voice', 'start talking mode', 'listen to me', 'hands free mode'],
+    'Listens to you, makes the change and says what it did.', { spends: true }),
+  tool('templates', 'Start from a template', scene('template'), 'Start again from a ready made world.',
+    ['show me templates', 'open templates', 'show templates', 'templates', 'start from a ready made world', 'give me a starting world', 'choose a starter world', 'start from a starter scene'],
+    'Loads a ready made world so you do not start from nothing.'),
+  tool('terrain', 'Terrain and sky', scene('panels'), 'Shape the ground and choose the time and weather.',
+    ['sculpt the terrain', 'show the ground brush', 'terrain tools', 'open terrain and sky'],
+    'Makes and paints the ground, and sets the hour and the weather.', { ops: ['terrain_create', 'terrain_brush', 'set_sky'] }),
+  tool('weather', 'Weather', scene('sky-weather'), 'Choose rain, snow, fog or clear sky.',
+    ['change the weather', 'pick the weather', 'weather settings', 'weather options'],
+    'Sets the weather of your world.', { ops: ['set_sky'] }),
+  tool('area', 'Real area and streets', scene('area-panel'), 'Load real buildings and roads from a map.',
+    ['load a real place', 'use a real map', 'load real streets', 'bring in a real city block', 'find a street', 'load my neighbourhood'],
+    'Loads real buildings, roads and ground height around a point on the map.'),
+  tool('city-jump', 'Jump to a city', scene('city-box'), 'Find a city and fill in its map position.',
+    ['jump to a city', 'go to a city', 'search for a city', 'find a city on the map'],
+    'Finds a city and fills in its latitude and longitude for loading.'),
+  tool('interiors', 'Rooms and interiors', scene('interiors-panel'), 'Put furniture and rooms inside your buildings.',
+    ['furnish a room', 'add furniture to a room', 'decorate inside the house', 'open rooms and interiors'],
+    'Furnishes a room inside a building.'),
+  tool('captured', 'Captured places', scene('captured-panel'), 'Place a 3D scan of a real spot into your world.',
+    ['add my scan to the world', 'bring in a splat', 'use a captured place', 'put my real room scan in the scene'],
+    'Draws a 3D scan from your computer as the ground of your world.'),
+  tool('story-bible', 'Story bible', scene('bible-panel'), 'Write who is who so every shot stays the same.',
+    ['open the story bible', 'keep my characters consistent', 'write character notes', 'add reference notes for my story'],
+    'Keeps notes and reference files about people, places and style for your film.'),
+  tool('glb-import', 'Bring in a model', scene('glbimport-panel'), 'Add your own 3D model file to the world.',
+    ['bring in a model', 'import a model', 'import my glb', 'upload my 3d model', 'add my own model'],
+    'Puts your own GLB model into the world; the file stays in your browser.'),
+  tool('start-picture', 'Start from a picture', scene('picture-box'), 'Build a scene that looks like a photo you choose.',
+    ['start from a picture', 'build from a photo', 'make the world look like this photo', 'use my picture as a start', 'copy a picture into a scene'],
+    'Reads a picture you pick and builds a similar scene, after you press Send.', { spends: true }),
+  tool('cast', 'Cast, cameras and routes', scene('shoot-panel'), 'Add people, cars and cameras, and draw their walking routes.',
+    ['show the cast', 'edit my cameras', 'draw a walking route', 'set up the shoot', 'check my shots'],
+    'Adds people, vehicles, crowds and cameras and sets where they move.', { ops: ['add_cast', 'set_cast', 'remove_cast', 'add_camera', 'set_camera', 'add_keyframe'] }),
+  tool('people-actions', 'People and actions', scene('actions-panel'), 'Name your people and write what each one does and says.',
+    ['write what people do', 'give my characters actions', 'write what she says', 'name the people', 'edit dialogue lines'],
+    'Gives each person a name, a role, timed actions and spoken lines.'),
+  tool('director', 'AI director', scene('director-panel'), 'Tell it the scene and it moves people and cameras.',
+    ['open the director', 'direct my scene', 'direct the actors', 'choose the shots for me', 'ai director'],
+    'Turns a sentence about your scene into moves and camera shots.', { ops: ['set_cast', 'add_camera', 'add_keyframe'], spends: true }),
+  tool('camera-feel', 'Camera feel', scene('camrig-panel'), 'Make a camera feel handheld, steady or following someone.',
+    ['change the camera feel', 'camera shake settings', 'make the camera steady', 'camera rig options', 'open camera feel'],
+    'Sets how a camera behaves: tripod, handheld, gimbal or following a person.'),
+  tool('multicam', 'Multicam', scene('multicam-panel'), 'Watch all cameras together and choose when to switch.',
+    ['show all cameras at once', 'see every camera', 'switch between cameras', 'cut between cameras', 'open multicam'],
+    'Shows every camera side by side and records which one is showing when.', { ops: ['set_cut_list'] }),
+  tool('record', 'Record a clip', scene('record-bar'), 'Record a video of your scene through a camera.',
+    ['record a clip', 'record a video', 'record my scene', 'film this scene now', 'save a video of the camera'],
+    'Records the shoot as a video clip and keeps it in your Library.', { auto: 'A finished clip is kept in the Library by itself.' }),
+  tool('phone-camera', 'Phone as camera', scene('phonecam-panel'), 'Turn your phone to steer a camera in the scene.',
+    ['use my phone as a camera', 'connect my phone', 'phone camera', 'control the camera with my phone'],
+    'Links your phone, so turning it turns a camera and records the move.'),
+  tool('live-link', 'Build with friends', scene('live-panel'), 'Send a link so friends can build with you.',
+    ['invite a friend', 'build with friends', 'share a live link', 'work on this together'],
+    'Opens a live room where friends change the same world with you.'),
+  tool('film-shots', 'Film shots and Make it real', scene('film-panel'), 'Turn your camera shots into real looking video, with a price first.',
+    ['make it real', 'turn my shots into real video', 'render with ai video', 'make realistic footage', 'open film shots'],
+    'Sends a shot to a video engine only after you see the estimate and tick the box.', { spends: true }),
+  tool('sound-cues', 'Sound cues', scene('sound-panel'), 'Write lines, music and background sound for each shot.',
+    ['add sound cues', 'plan the music and sound', 'write sound for a shot', 'open sound cues'],
+    'Keeps spoken lines, music mood and ambience for each shot.', { spends: false }),
+  tool('film-sound', 'Sound for this film', { route: 'film-editor', control: 'fe-sound' }, 'Add voices, background sounds and music to your film.',
+    ['sound for this film', 'add voices to my film', 'add music to my video', 'add sound effects to the film', 'make voice overs'],
+    'Makes voices, ambience and a temporary music track on the film sound layers.'),
+  tool('share', 'Share link', scene('share-panel'), 'Make a link that gives someone a copy of your world.',
+    ['share my world', 'send my world to a friend', 'make a share link', 'get a link to my scene'],
+    'Packs your world into a link that opens as a copy.'),
+  tool('export', 'Export', scene('act-export'), 'Download your world or edit list as a file.',
+    ['export my world', 'download a glb', 'export to godot', 'export to final cut', 'download my scene'],
+    'Downloads the world as GLB or a game package, or the cuts for a video editor.'),
+  tool('what-can-i-do', 'What can I do here?', scene('nl-input'), 'See every tool and what it does, in plain words.',
+    ['what can you do', 'what can i do here', 'what tools are there', 'help', 'help me', 'show me the tools', 'list the tools', 'what is this page for'],
+    'Lists every tool with a link that opens it.'),
+]);
+
+export const toolById = (id) => TOOLS_BOOK.find((t) => t.id === id) ?? null;
+// The page entry for a sidebar route (the tool that IS the page), or null.
+export const toolForRoute = (route) => TOOLS_BOOK.find((t) => t.where.route === route && !t.where.control) ?? null;
+export const tipFor = (id) => toolById(id)?.tip ?? '';
+// What an outside agent may read: names, tips and asks. Nothing else.
+export const publicTools = () => TOOLS_BOOK.map((t) => ({ name: t.name, tip: t.tip, asks: [...t.asks] }));

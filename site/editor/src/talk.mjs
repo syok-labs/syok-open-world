@@ -32,9 +32,10 @@ export function shortAnswer(message, fallback) {
   return first && count(first) <= MAX_ANSWER_WORDS ? first : fallback;
 }
 
-// result: { kind: 'done', applied } | { kind: 'asked', question } | { kind: 'failed' | 'left', message } | { kind: 'undone', ok } | { kind: 'busy' }
+// result: { kind: 'done', applied } | { kind: 'asked', question } | { kind: 'failed' | 'left' | 'opened', message } | { kind: 'undone', ok } | { kind: 'busy' }
 export function answerText(result) {
   switch (result?.kind) {
+    case 'opened': return result.message;   // "Opened <tool>: <what it does>", said whole
     case 'done': return `Done: ${result.applied} ${result.applied === 1 ? 'change' : 'changes'}.`;
     case 'asked': return shortAnswer(result.question, 'I have one question. Please read it on screen.');
     case 'failed': return shortAnswer(result.message, 'That did not work. The reason is on screen.');
