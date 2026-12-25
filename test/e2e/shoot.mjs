@@ -32,6 +32,10 @@ const steps = [
     assert.equal(await page.getAttribute("#shoot-panel", "data-cast"), "0");
     await page.click("#shoot-add-person");
     assert.equal(await page.getAttribute("#shoot-panel", "data-cast"), "1");
+    // updated: people no longer all wear one colour, and an arm is thinner than the old capsule, so this one is tall, stout and dressed all over in the colour the pixel checks below look for (their numbers are unchanged)
+    await page.selectOption("#shoot-look-build", "heavy"); await page.selectOption("#shoot-look-bottom", "sarong"); await page.selectOption("#shoot-look-head", "headscarf");
+    await page.fill("#shoot-look-height", "2"); await page.dispatchEvent("#shoot-look-height", "change");
+    for (const f of ["top", "bottomColour", "headColour", "skin"]) { await page.fill(`#shoot-look-${f}`, "#00e5ff"); await page.dispatchEvent(`#shoot-look-${f}`, "change"); assert.match(await text(page, "#shoot-status"), /Changed the look of person-1/); }
     assert.match(await text(page, "#shoot-route-info"), /has no route/);
     await page.fill("#shoot-wp-x", "-3"); await page.fill("#shoot-wp-z", "0"); await page.click("#shoot-wp-add");
     assert.match(await text(page, "#shoot-route-info"), /1 waypoint/);

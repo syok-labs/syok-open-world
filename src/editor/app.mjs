@@ -3,6 +3,7 @@
 import { createStore } from './store.mjs';
 import { createSelection } from './selection.mjs';
 import { buildScene, sceneToGlbParts, sceneHasHeads } from './scene.mjs';
+import { setLookOps } from './shoot-panel.mjs';
 import { TEMPLATE_NAMES, buildTemplate } from '../templates.mjs';
 import { saveToStorage, loadFromStorage, StorageError } from '../storage.mjs';
 import { sceneToGlb } from '../glb.mjs';
@@ -101,6 +102,11 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       if (!it) return { ok: false, message: 'Click an object first.' };
       try { store.apply([{ op: 'set_material', layer: it.layer, id: it.id, material: name }], { internal: true }); } catch (e) { return fail(e); }
       return { ok: true, message: name === null ? `Removed the material of ${it.id}.` : `${it.id} is now ${name}. Undo takes it back.` };
+    },
+    // Sets one field of the look of a cast person (src/look.mjs), or with field 'clear' goes back to the look the id gives. One undo step.
+    setLook(id, field, value) {
+      try { store.apply(setLookOps(id, field, value), { internal: true }); } catch (e) { return fail(e); }
+      return { ok: true, message: field === 'clear' ? `${id} is back to the automatic look. Undo takes it back.` : `Changed the look of ${id}. Undo takes it back.` };
     },
     removeSelected() {
       const it = this.selectedItem();

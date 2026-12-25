@@ -2,12 +2,14 @@
 // Item shape (same conventions as other layers: id, kind, label, position [x,y,z] metres, y up):
 //   { id, kind: 'person'|'vehicle'|'crowd', label, position:[x,y,z], heading: degrees [0,360) (0 = +z, 90 = +x),
 //     scale: number in [MIN_SCALE, MAX_SCALE], name?: string up to 60 chars, count?: integer 1..MAX_CROWD (crowd only),
-//     face?: head settings (person only, see face.mjs); the editor then draws a real human head instead of a plain box }
+//     face?: head settings (person only, see face.mjs); the editor then draws a real human head instead of a simple one,
+//     look?: height, build, clothes, hair or hat, skin, carried item (person only, see look.mjs); unset fields come from the id }
 // Stated bounds: |x|,|z| <= 100000, -1000 <= y <= 1000, crowds 1..60, crowd radius 0.1..10 m, rectangle/route area <= 1e6 m2.
 // Pure functions, deterministic per seed, no DOM, no dependencies.
 import { LABELS } from './world.mjs';
 import { checkRoute, checkBounds, headingOf, MAX_COORD } from './routes.mjs';
 import { validateFace } from './face.mjs';
+import { validateLook } from './look.mjs';
 
 export const CAST_KINDS = ['person', 'vehicle', 'crowd'];
 export const MAX_CROWD = 60;
@@ -31,6 +33,10 @@ export function validateCastMember(m) {
   if (m.face !== undefined) {
     if (m.kind !== 'person') return 'face is only for person';
     const fe = validateFace(m.face); if (fe) return fe;
+  }
+  if (m.look !== undefined) {
+    if (m.kind !== 'person') return 'look is only for person';
+    const le = validateLook(m.look); if (le) return le;
   }
   if (m.kind === 'crowd') {
     if (!Number.isInteger(m.count) || m.count < 1 || m.count > MAX_CROWD) return `crowd count must be an integer 1..${MAX_CROWD}`;
