@@ -424,6 +424,14 @@ html[data-gate="open"]{overflow:hidden}
 /* seam P1 end */
 
 /* seam P2 begin: styles of the director package only */
+#director-form label{flex:1 1 100%}
+#director-input{flex:1 1 9rem;min-width:0}
+#director-examples{gap:6px}
+#director-examples .director-example{font-size:12px;padding:4px 10px;text-align:left}
+.director-q{font-weight:600;margin:6px 0}
+#director-choices{flex-wrap:wrap;gap:8px}
+#director-status:empty{display:none}
+#nl-clarify-skip[hidden]{display:none}
 /* seam P2 end */
 
 /* seam P3 begin: styles of the multicam package only */
