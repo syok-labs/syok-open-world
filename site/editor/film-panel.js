@@ -30,7 +30,7 @@ const USED_KEY = 'syok_film_sends';   // how many sends started a job in this ta
 const readUsed = () => { try { const n = Number(window.sessionStorage.getItem(USED_KEY)); return Number.isInteger(n) && n >= 0 ? n : 0; } catch { return 0; } };
 const writeUsed = (n) => { try { window.sessionStorage.setItem(USED_KEY, String(n)); } catch { /* storage blocked: the count then lives in this page only */ } };
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const usd = (v) => (v === null ? 'unknown' : `US$${v.toFixed(4).replace(/0+$/, '').replace(/\.$/, '.00')}`);
 
 export function mountFilmPanel({ app, say }) {
@@ -54,10 +54,10 @@ export function mountFilmPanel({ app, say }) {
   }
   const status = el('p', { id: 'film-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
-  const btn = (id, text, extra = {}) => el('button', { id, type: 'button', textContent: text, ...extra });
+  const btn = (id, text, tip, extra = {}) => el('button', { id, tip: typeof tip === 'string' ? tip : undefined, type: 'button', textContent: text, ...(typeof tip === 'string' ? extra : tip) });
 
   const list = el('ul', { id: 'film-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Shots');
-  const engine = el('select', { id: 'film-engine' }); engine.setAttribute('aria-label', 'Engine');
+  const engine = el('select', { tip: 'Choose which video engine makes this shot.', id: 'film-engine' }); engine.setAttribute('aria-label', 'Engine');
   // The engine list: the ones that can send first; the optional engines only while switched on in Settings > Advanced (and a shot that already uses one keeps showing it); the not-built entry is disabled.
   function fillEngines(keep) {
     const ids = availableEngineIds(); if (keep && !ids.includes(keep) && engineInfo(keep)) ids.push(keep);
@@ -66,58 +66,59 @@ export function mountFilmPanel({ app, say }) {
     engine.replaceChildren(...engineOptions(ids).map((o) => el('option', { value: o.id, textContent: o.label, disabled: o.disabled })));
   }
   fillEngines(null);
-  const retakeCount = el('input', { id: 'film-retakes', type: 'number', min: 0, max: 20, step: 1, value: 0 });
-  const prompt = el('textarea', { id: 'film-prompt', rows: 3, maxLength: 2000, placeholder: 'Describe the shot (optional). Left empty, a plain prompt is made from the camera name and length.' }); prompt.setAttribute('aria-label', 'Prompt text');
+  const retakeCount = el('input', { tip: 'Set how many spare tries to count in the price.', id: 'film-retakes', type: 'number', min: 0, max: 20, step: 1, value: 0 });
+  const prompt = el('textarea', { tip: 'Describe in your own words what the shot shows.', id: 'film-prompt', rows: 3, maxLength: 2000, placeholder: 'Describe the shot (optional). Left empty, a plain prompt is made from the camera name and length.' }); prompt.setAttribute('aria-label', 'Prompt text');
   const estimate = el('p', { id: 'film-estimate', className: 'note' });
   const sizes = el('p', { id: 'film-sizes', className: 'note', textContent: `Drafts are ${DRAFT_SIZE.width} by ${DRAFT_SIZE.height} and approved shots are enlarged to ${ENLARGED_SIZE.width} by ${ENLARGED_SIZE.height}. The height is 544, not 540, because 960 by 544 is the size the video model's first stage works at.` });
   const engineNote = el('p', { id: 'film-engine-note', className: 'note', hidden: true });
   // Upscale option (export side). Plan and recipe only: nothing is run, nothing is read from a clip, nothing is sent.
-  const upOn = el('input', { id: 'film-upscale-on', type: 'checkbox' });
-  const upTarget = el('select', { id: 'film-upscale-target' }); upTarget.setAttribute('aria-label', 'Upscale target size');
+  const upOn = el('input', { tip: 'Adds enlarging notes to the files for editing.', id: 'film-upscale-on', type: 'checkbox' });
+  const upTarget = el('select', { tip: 'Choose how large the finished picture should be.', id: 'film-upscale-target' }); upTarget.setAttribute('aria-label', 'Upscale target size');
   for (const t of Object.values(UPSCALE_TARGETS)) upTarget.append(el('option', { value: t.id, textContent: t.label }));
   upTarget.value = DEFAULT_UPSCALE_TARGET;
-  const upMethod = el('select', { id: 'film-upscale-method' }); upMethod.setAttribute('aria-label', 'Upscale method');
+  const upMethod = el('select', { tip: 'Choose which free tool would enlarge it.', id: 'film-upscale-method' }); upMethod.setAttribute('aria-label', 'Upscale method');
   for (const m of Object.values(UPSCALE_METHODS)) upMethod.append(el('option', { value: m.id, textContent: `${m.name} (${m.licence})` }));
   upMethod.value = DEFAULT_UPSCALE_METHOD;
-  const upModel = el('select', { id: 'film-upscale-model' }); upModel.setAttribute('aria-label', 'Upscale model');
-  const upFps = el('input', { id: 'film-upscale-fps', type: 'number', min: 1, max: 120, step: 'any', value: 30, size: 5 }); upFps.setAttribute('aria-label', 'Frame rate of the finished clip');
+  const upModel = el('select', { tip: 'Choose which enlarging model to note down.', id: 'film-upscale-model' }); upModel.setAttribute('aria-label', 'Upscale model');
+  const upFps = el('input', { tip: 'Set how many pictures play each second.', id: 'film-upscale-fps', type: 'number', min: 1, max: 120, step: 'any', value: 30, size: 5 }); upFps.setAttribute('aria-label', 'Frame rate of the finished clip');
   const upNote = el('p', { id: 'film-upscale-note', className: 'note', role: 'status' }); upNote.setAttribute('aria-live', 'polite');
-  const upRecipe = el('pre', { id: 'film-upscale-recipe', className: 'note', hidden: true, tabIndex: 0 });
+  const upRecipe = el('pre', { tip: 'The notes added to your edit files.', id: 'film-upscale-recipe', className: 'note', hidden: true, tabIndex: 0 });
   const upBox = el('div', { id: 'film-upscale-box', className: 'panel' },
     el('p', { className: 'note', textContent: `Upscale before export (a plan, not an upscaler). Shots are made small first and enlarged later. Tick the box to write a recipe into the Edit export files (EDL, OTIO, Final Cut XML) as notes. ${UPSCALE_LABEL}. The commands are for you to run on your own computer; only Apache-2.0, MIT and BSD tools are offered.` }),
     el('div', { className: 'bar' }, el('label', {}, upOn, ' Write an upscale recipe into the edit files')),
     el('div', { className: 'bar' }, el('label', { textContent: 'Target size ' }, upTarget), el('label', { textContent: 'Method ' }, upMethod), el('label', { textContent: 'Model ' }, upModel), el('label', { textContent: 'Frame rate ' }, upFps)),
     upNote, upRecipe);
-  const make = btn('film-make-draft', 'Make draft'), approve = btn('film-approve', 'Approve'), retake = btn('film-retake', 'Retake'), drop = btn('film-drop', 'Drop');
+  const make = btn('film-make-draft', 'Make draft', 'Makes a quick low-size version of this shot.'), approve = btn('film-approve', 'Approve', 'Marks this shot as good enough to keep.'), retake = btn('film-retake', 'Retake', 'Asks for another try of this shot.'), drop = btn('film-drop', 'Drop', 'Leaves this shot out of the film.');
   const missing = el('p', { id: 'film-send-missing', className: 'note' });
   // Alibaba route only: the clip file (name and size are checked, the file is not read or uploaded) and the public link to it.
   // Send route (Alibaba only): vace is the default and unchanged; videoedit (wan2.7-videoedit) has no control picker, takes 2 to 10 s and is priced per second by resolution.
-  const sendEngine = el('select', { id: 'film-send-engine' }); sendEngine.setAttribute('aria-label', 'Alibaba send route');
+  const sendEngine = el('select', { tip: 'Choose which way the clip is sent.', id: 'film-send-engine' }); sendEngine.setAttribute('aria-label', 'Alibaba send route');
   for (const id of SEND_ENGINES) sendEngine.append(el('option', { value: id, textContent: SEND_ENGINE_NAMES[id] }));
-  const controlPick = el('select', { id: 'film-control' }); controlPick.setAttribute('aria-label', 'Control');
+  const controlPick = el('select', { tip: 'Choose what the engine copies from your clip.', id: 'film-control' }); controlPick.setAttribute('aria-label', 'Control');
   for (const c of CONTROLS) controlPick.append(el('option', { value: c, textContent: c }));
   controlPick.value = CONTROL;
   const controlWhy = el('span', { id: 'film-control-why', className: 'note' });
-  const resolutionPick = el('select', { id: 'film-resolution' }); resolutionPick.setAttribute('aria-label', 'Resolution');
+  const resolutionPick = el('select', { tip: 'Choose how sharp the finished video is.', id: 'film-resolution' }); resolutionPick.setAttribute('aria-label', 'Resolution');
   let resolutionFor = '';   // the route the resolution list was last built for (videoedit: 720P and 1080P; wan30: 480P, 720P and 1080P, 480P first)
   const fillResolutions = (r) => { if (resolutionFor === r) return; resolutionFor = r; resolutionPick.replaceChildren(...resolutionsFor(r).map((v) => el('option', { value: v, textContent: v }))); resolutionPick.value = defaultResolutionFor(r); };
   fillResolutions(SEND_ENGINE_VIDEOEDIT);
   const resolutionLabel = el('label', { textContent: 'Resolution ' }, resolutionPick);
-  const refImage = el('input', { id: 'film-ref-image', type: 'text', size: 50, autocomplete: 'off', spellcheck: false, placeholder: 'Optional: public https link to a .png, .jpg or .webp reference picture' }); refImage.setAttribute('aria-label', 'Reference picture link (optional)');
+  const refImage = el('input', { tip: 'Paste a link to a picture showing the look.', id: 'film-ref-image', type: 'text', size: 50, autocomplete: 'off', spellcheck: false, placeholder: 'Optional: public https link to a .png, .jpg or .webp reference picture' }); refImage.setAttribute('aria-label', 'Reference picture link (optional)');
   const refLabel = el('label', { textContent: 'Reference picture (optional) ' }, refImage);
-  const clipFile = el('input', { id: 'film-clip-file', type: 'file', accept: 'video/mp4,.mp4,video/quicktime,.mov' }); clipFile.setAttribute('aria-label', 'Clip file (checked here, not uploaded)');
-  const clipLink = el('input', { id: 'film-clip-link', type: 'text', size: 50, autocomplete: 'off', spellcheck: false, placeholder: 'Press Upload clip, or paste a public link to the .mp4 clip' }); clipLink.setAttribute('aria-label', 'Public link to the clip');
+  const clipFile = el('input', { tip: 'Choose a clip to check its name and size.', id: 'film-clip-file', type: 'file', accept: 'video/mp4,.mp4,video/quicktime,.mov' }); clipFile.setAttribute('aria-label', 'Clip file (checked here, not uploaded)');
+  const clipLink = el('input', { tip: 'Paste a public link to your clip.', id: 'film-clip-link', type: 'text', size: 50, autocomplete: 'off', spellcheck: false, placeholder: 'Press Upload clip, or paste a public link to the .mp4 clip' }); clipLink.setAttribute('aria-label', 'Public link to the clip');
   for (const box of [clipLink, refImage]) box.style.maxWidth = '100%';   // a 50 character box must not push the page sideways on a phone
-  const upload = btn('film-upload', 'Upload clip', { disabled: true }); upload.setAttribute('aria-describedby', 'film-upload-note');
+  const upload = btn('film-upload', 'Upload clip', 'Sends your recorded clip to temporary storage for the engine.', { disabled: true }); upload.setAttribute('aria-describedby', 'film-upload-note');
   const uploadNote = el('p', { id: 'film-upload-note', className: 'note', role: 'status' }); uploadNote.setAttribute('aria-live', 'polite');
   const confirmText = el('p', { id: 'film-confirm-text', className: 'note' });
-  const confirmCheck = el('input', { id: 'film-confirm-check', type: 'checkbox' });
+  const confirmCheck = el('input', { tip: 'Tick to agree before anything is sent.', id: 'film-confirm-check', type: 'checkbox' });
   const confirmPrice = el('p', { id: 'film-confirm-price', hidden: true }, el('strong'));   // a depth-guided send: the router's price, right above the tick
   const confirmBox = el('div', { id: 'film-confirm', hidden: true }, confirmText, confirmPrice, el('label', {}, confirmCheck, ' I have read this and want to send it.'));
   const stopBtn = btn('film-stop', 'Stop waiting', { hidden: true });
+  stopBtn.dataset.tip = 'Stops waiting here without cancelling the job itself.';
   const taskNote = el('p', { id: 'film-task', className: 'note', role: 'status' }); taskNote.setAttribute('aria-live', 'polite');
-  const resultNote = el('p', { id: 'film-result', className: 'note', hidden: true, tabIndex: 0 });
-  const playBtn = btn('film-result-play', 'Play on this page', { hidden: true });
+  const resultNote = el('p', { tip: 'Tells you where the finished video is.', id: 'film-result', className: 'note', hidden: true, tabIndex: 0 });
+  const playBtn = btn('film-result-play', 'Play on this page', 'Plays the finished video right here.', { hidden: true });
   const resultVideo = el('video', { id: 'film-result-video', controls: true, preload: 'none', hidden: true }); resultVideo.setAttribute('aria-label', 'Finished clip from the engine'); resultVideo.style.maxWidth = '100%';
   const lengthNote = el('p', { id: 'film-length-note', className: 'note' });
   const sendBox = el('div', { id: 'film-send-box', hidden: true },
@@ -127,20 +128,21 @@ export function mountFilmPanel({ app, say }) {
     el('div', { className: 'bar' }, upload), uploadNote,
     el('div', { className: 'bar' }, el('label', { textContent: 'Public link to the clip ' }, clipLink)));
   // Shared by every engine that can send: the estimate and tick, the job line, and the finished clip.
-  const saveResult = btn('film-result-save', 'Save clip', { hidden: true });
+  const saveResult = btn('film-result-save', 'Save clip', 'Saves the finished video to your computer.', { hidden: true });
   const runBox = el('div', { id: 'film-run-box', hidden: true }, el('div', { className: 'bar' }, stopBtn), taskNote, resultNote, el('div', { className: 'bar' }, playBtn, saveResult), resultVideo);
   const real = btn('film-real', 'Make it real', { className: 'primary', disabled: true }); real.setAttribute('aria-describedby', 'film-real-note film-send-missing');   // the one button: first press shows the estimate, the second (after the tick) sends
+  real.dataset.tip = 'Shows the price first, then makes a realistic video.';
   const realNote = el('p', { id: 'film-real-note', className: 'note' });
   const framesBox = createFramesBox({ onChange: () => { unstage(); draw(); }, say: (ok, message) => tell(ok, message) });
   const depthBox = createDepthBox({ onChange: () => { unstage(); draw(); } });
   // A paid video that is still being made, or finished and not yet in the Library, is remembered in this browser; this line shows it, whatever shot is picked.
   const keptNote = el('p', { id: 'film-kept-note', className: 'note', role: 'status' }); keptNote.setAttribute('aria-live', 'polite');
-  const keptAgain = btn('film-kept-again', 'Check again'), keptForget = btn('film-kept-forget', 'Forget this video'), keptSave = btn('film-kept-save', 'Save the video to this computer', { hidden: true });
+  const keptAgain = btn('film-kept-again', 'Check again', 'Asks whether the earlier video is ready now.'), keptForget = btn('film-kept-forget', 'Forget this video', 'Stops remembering this earlier video job.'), keptSave = btn('film-kept-save', 'Save the video to this computer', 'Downloads the finished earlier video.', { hidden: true });
   const keptBox = el('div', { id: 'film-kept', hidden: true }, keptNote, el('div', { className: 'bar' }, keptAgain, keptSave, keptForget));
   // "Check this shot": hand-written rules (./src/shotchecks.mjs) run on the selected shot. A failed 'block' result keeps sending off until it is fixed or the owner ticks "send anyway".
   const checksNote = el('p', { id: 'film-checks-summary', className: 'note', role: 'status' }); checksNote.setAttribute('aria-live', 'polite');
   const checksList = el('ul', { id: 'film-checks', className: 'shoot-list' }); checksList.setAttribute('aria-label', 'Check this shot');
-  const overrideCheck = el('input', { id: 'film-checks-override', type: 'checkbox' });
+  const overrideCheck = el('input', { tip: 'Tick to send even with warnings showing.', id: 'film-checks-override', type: 'checkbox' });
   const overrideBox = el('div', { id: 'film-checks-override-box', hidden: true }, el('label', {}, overrideCheck, ' Send anyway: I have read the problems above and want to send this shot as it is.'));
   let checks = [], checksKey = '', overrideFor = '';
   const checkBlocked = () => blockers(checks).length > 0 && !(overrideCheck.checked && overrideFor === checksKey);
@@ -161,8 +163,8 @@ export function mountFilmPanel({ app, say }) {
   // "Check this clip": the automatic clip check (./src/clipcheck.mjs) on a returned or imported clip, against the selected shot. Advice only: it never starts, stops or unlocks a send, and the upload guard is untouched.
   const clipNote = el('p', { id: 'film-clipcheck-summary', className: 'note', role: 'status' }); clipNote.setAttribute('aria-live', 'polite');
   const clipList = el('ul', { id: 'film-clipcheck', className: 'shoot-list' }); clipList.setAttribute('aria-label', 'Check this clip');
-  const clipRecorded = btn('film-clipcheck-recorded', 'Check the recorded clip', { disabled: true });
-  const clipPick = el('input', { id: 'film-clipcheck-file', type: 'file', accept: 'video/mp4,video/webm,.mp4,.webm' }); clipPick.setAttribute('aria-label', 'Clip file to check (read on this device, not uploaded)');
+  const clipRecorded = btn('film-clipcheck-recorded', 'Check the recorded clip', 'Looks for problems in the clip you just recorded.', { disabled: true });
+  const clipPick = el('input', { tip: 'Choose a clip to check on this device.', id: 'film-clipcheck-file', type: 'file', accept: 'video/mp4,video/webm,.mp4,.webm' }); clipPick.setAttribute('aria-label', 'Clip file to check (read on this device, not uploaded)');
   const clipBox = el('div', { id: 'film-clipcheck-box' },
     el('p', { className: 'note', textContent: 'Check this clip: pick a clip that came back from an engine (or the one you just recorded) and this page checks its length, picture size and shape, black or frozen frames and, when the shot has sound cues, whether it has a sound track. The file is read on this device only and is not uploaded. These results are advice: they do not change what you can send.' }),
     el('div', { className: 'bar' }, clipRecorded, el('label', { textContent: 'Or choose a clip file ' }, clipPick)), clipNote, clipList);
@@ -188,7 +190,7 @@ export function mountFilmPanel({ app, say }) {
   clipRecorded.addEventListener('click', () => { if (lastClip) runClipCheck(lastClip.blob, String(lastClip.name).slice(0, 60), true); });
   clipPick.addEventListener('change', () => { const f = clipPick.files && clipPick.files[0]; if (f) runClipCheck(f, String(f.name).slice(0, 60)); clipPick.value = ''; });
   const takesList = el('ul', { id: 'film-takes', className: 'shoot-list' }); takesList.setAttribute('aria-label', 'Takes of this shot');
-  const out = el('pre', { id: 'film-package', className: 'note', hidden: true, tabIndex: 0 });
+  const out = el('pre', { tip: 'The full details prepared for this shot.', id: 'film-package', className: 'note', hidden: true, tabIndex: 0 });
   const detail = el('div', { id: 'film-detail' },
     el('div', { className: 'bar' }, el('label', { textContent: 'Engine ' }, engine), el('label', { textContent: 'Retakes you expect ' }, retakeCount)),
     el('label', { textContent: 'Prompt text ' }, prompt), engineNote, estimate,
@@ -213,7 +215,7 @@ export function mountFilmPanel({ app, say }) {
   }
   function draw() {
     list.replaceChildren(...shots.map((s) => {
-      const b = btn(`film-select-${s.id}`, `${s.cameraName}: ${s.seconds} s, ${s.status}${s.takes.length ? `, ${s.takes.length} take${s.takes.length === 1 ? '' : 's'}` : ''}`); b.dataset.id = s.id; b.dataset.status = s.status; b.setAttribute('aria-pressed', String(s.id === selected));
+      const b = btn(`film-select-${s.id}`, `${s.cameraName}: ${s.seconds} s, ${s.status}${s.takes.length ? `, ${s.takes.length} take${s.takes.length === 1 ? '' : 's'}` : ''}`, `Opens the shot from ${s.cameraName}.`); b.dataset.id = s.id; b.dataset.status = s.status; b.setAttribute('aria-pressed', String(s.id === selected));
       return el('li', {}, b);
     }));
     persist();
@@ -288,7 +290,7 @@ export function mountFilmPanel({ app, say }) {
   function drawTakes(s) {
     const rows = takeRows(s);
     takesList.replaceChildren(...rows.map((t) => {
-      const b = btn(`film-pick-${t.n}`, t.picked ? 'Picked (press to clear)' : 'Mark as pick'); b.dataset.n = String(t.n); b.setAttribute('aria-pressed', String(t.picked));
+      const b = btn(`film-pick-${t.n}`, t.picked ? 'Picked (press to clear)' : 'Mark as pick', `Chooses or unchooses take ${t.n} as the best one.`); b.dataset.n = String(t.n); b.setAttribute('aria-pressed', String(t.picked));
       const li = el('li', { className: 'bar' }, el('span', { textContent: `Take ${t.n}: ${engineInfo(t.engine)?.name ?? t.engine}, ${t.status}${t.prompt ? `, "${t.prompt.slice(0, 60)}"` : ''}${t.picked ? ' (pick)' : ''}` }), b);
       li.dataset.n = String(t.n); li.dataset.picked = String(t.picked); return li;
     }));
@@ -364,7 +366,7 @@ export function mountFilmPanel({ app, say }) {
   });
   keptSave.addEventListener('click', () => {
     const blob = keptJob && held.get(`${keptJob.shotId}#${keptJob.take}`); if (!blob) return;
-    const url = URL.createObjectURL(blob), a = el('a', { href: url, download: 'Finished clip.mp4' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 20000);
+    const url = URL.createObjectURL(blob), a = el('a', { tip: 'Saves the finished video.', href: url, download: 'Finished clip.mp4' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 20000);
   });
   // A finished video from Modal (it came as data) or a depth-guided engine (fetched through the router): show it, check it, keep it in the Library.
   async function deliver(a, request, done) {
@@ -482,7 +484,7 @@ export function mountFilmPanel({ app, say }) {
     saveResult.hidden = !inPage(next);
   }
   playBtn.addEventListener('click', () => { if (!resultUrl) return; resultVideo.src = inPage(resultUrl) ? localAddress() : resultUrl; resultVideo.hidden = false; playBtn.hidden = true; });
-  saveResult.addEventListener('click', () => { if (!inPage(resultUrl)) return; const a = el('a', { href: localAddress(), download: 'Finished clip.mp4' }); document.body.append(a); a.click(); a.remove(); });
+  saveResult.addEventListener('click', () => { if (!inPage(resultUrl)) return; const a = el('a', { tip: 'Saves the finished video.', href: localAddress(), download: 'Finished clip.mp4' }); document.body.append(a); a.click(); a.remove(); });
   const bridge = () => window.SyokOpenWorldBridge;
   function drawUpload() {
     const problem = lastClip ? checkStage({ type: lastClip.blob.type, bytes: lastClip.blob.size }, route()) : 'No clip recorded in this tab yet. Press Record in the Shoot panel first, or paste a link below.';

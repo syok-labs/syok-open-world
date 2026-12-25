@@ -9,7 +9,7 @@ import { loadFromStorage } from './src/storage.mjs';
 import { DEFAULT_TEMPLATE, SAVE_NAME } from './src/editor/app.mjs';
 import { ICONS } from './src/editor/frame.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const note = (textContent, props = {}) => el('p', { className: 'ws-note', textContent, ...props });
 const card = (...rows) => el('div', { className: 'ws-box' }, ...rows);
 const row = (title, sub, ...right) => el('div', { className: 'ws-row' }, el('div', {}, el('b', { textContent: title }), el('small', { textContent: sub })), ...(right.length ? [el('span', { className: 'ws-space' }), ...right] : []));
@@ -25,7 +25,7 @@ export function mountPage({ root, frame }) {
 
   /* ---- Profile ---- */
   const who = el('b', { id: 'profile-name' }), mail = el('small', { id: 'profile-email' }), side = el('span'), how = el('small'), badge = el('span');
-  const motion = ['On', 'Off'].map((t) => el('button', { id: `motion-${t.toLowerCase()}`, type: 'button', textContent: t, onclick: () => setMotion(t === 'On') }));
+  const motion = ['On', 'Off'].map((t) => el('button', { id: `motion-${t.toLowerCase()}`, tip: `Turns calm motion ${t.toLowerCase()} for this browser.`, type: 'button', textContent: t, onclick: () => setMotion(t === 'On') }));
   const motionSeg = el('div', { className: 'ws-seg', role: 'group' }, ...motion); motionSeg.setAttribute('aria-label', 'Reduce motion');
   let asked = false;
   const motionRow = row('Reduce motion', 'Keeps animations still. Saved in this browser.', motionSeg);
@@ -33,7 +33,7 @@ export function mountPage({ root, frame }) {
   redraw.profile = () => {
     const on = signed();
     if (!asked || !on) { who.textContent = on ? 'Signed in to Syok' : 'Not signed in'; mail.textContent = on ? '' : 'Sign in to use words, voice and film sending.'; }
-    side.replaceChildren(on ? el('a', { className: 'ws-btn', href: '/app/', textContent: 'Manage in Syok' }) : el('a', { className: 'ws-btn primary', id: 'profile-signin', href: frame.bridge?.signInUrl?.() ?? '/app/', textContent: 'Sign in' }));
+    side.replaceChildren(on ? el('a', { className: 'ws-btn', tip: 'Opens your account in the Syok app.', href: '/app/', textContent: 'Manage in Syok' }) : el('a', { className: 'ws-btn primary', id: 'profile-signin', tip: 'Sign in to use words, voice and film.', href: frame.bridge?.signInUrl?.() ?? '/app/', textContent: 'Sign in' }));
     how.textContent = on ? 'Syok account' : 'Handled by your Syok account';
     badge.className = on ? 'ws-pill ok' : 'ws-pill'; badge.textContent = on ? 'Connected' : 'Not connected';
     drawMotion();
@@ -54,13 +54,13 @@ export function mountPage({ root, frame }) {
 
   /* ---- Security, Members, Billing ---- */
   section('security', note('Signing in, your password and the security of your account are handled by your Syok account. This page has no sign-in of its own and keeps no password or key.'),
-    card(row('Syok account', 'Sign-in and security settings live there.', el('a', { className: 'ws-btn', href: '/app/', textContent: 'Open the Syok app' }))));
-  section('members', card(row('Members and roles', 'Not built yet: worlds are kept in this browser, one person.', el('button', { className: 'ws-btn', type: 'button', textContent: 'Invite', disabled: true }))));
+    card(row('Syok account', 'Sign-in and security settings live there.', el('a', { className: 'ws-btn', tip: 'Goes to Syok for sign-in and security.', href: '/app/', textContent: 'Open the Syok app' }))));
+  section('members', card(row('Members and roles', 'Not built yet: worlds are kept in this browser, one person.', el('button', { className: 'ws-btn', tip: 'Inviting people is not built yet.', type: 'button', textContent: 'Invite', disabled: true }))));
   section('billing', note('This page has no billing and takes no payment.'),
     card(row('Film and pictures', 'Paid to your own provider through your own key. The estimate is shown before anything is sent.')));
 
   /* ---- General ---- */
-  const tpl = el('select', { id: 'settings-template' }, ...TEMPLATE_NAMES.map((id) => el('option', { value: id, textContent: buildTemplate(id).name })));
+  const tpl = el('select', { id: 'settings-template', tip: 'Choose the world you start with next time.' }, ...TEMPLATE_NAMES.map((id) => el('option', { value: id, textContent: buildTemplate(id).name })));
   tpl.setAttribute('aria-label', 'Default template for new worlds');
   const tplStatus = note('', { id: 'settings-template-status', role: 'status' });
   redraw.general = async () => { const v = await frame.keep.get(TEMPLATE_KEY); tpl.value = TEMPLATE_NAMES.includes(v) ? v : DEFAULT_TEMPLATE; };
@@ -77,7 +77,7 @@ export function mountPage({ root, frame }) {
     frame.say(r.message);
     if (r.ok) frame.navigate('scene-builder'); else worldsStatus.textContent = r.message;
   };
-  const worldRow = (id, name, sub, world) => { const r = row(name, sub, el('button', { id: `world-open-${id}`, className: 'ws-btn', type: 'button', textContent: 'Open', onclick: () => open(world()) })); r.dataset.world = id; return r; };
+  const worldRow = (id, name, sub, world) => { const r = row(name, sub, el('button', { id: `world-open-${id}`, tip: `Opens the world called ${name}.`, className: 'ws-btn', type: 'button', textContent: 'Open', onclick: () => open(world()) })); r.dataset.world = id; return r; };
   redraw.worlds = async () => {
     const rows = [];
     try { const r = await loadFromStorage({ get: (k) => frame.keep.get(k), put: (k, v) => frame.keep.put(k, v) }, SAVE_NAME, { recover: true }); rows.push(worldRow('saved', r.world.name, 'Saved in this browser with Save', () => r.world)); }
@@ -92,7 +92,7 @@ export function mountPage({ root, frame }) {
   const keyState = el('span', { id: 'settings-key-state' });
   redraw.keys = () => { keyState.className = signed() ? 'ws-pill ok' : 'ws-pill'; keyState.textContent = signed() ? 'This browser is signed in' : 'This browser is not signed in'; };
   const account = document.getElementById('account-note');
-  section('keys', card(row('Where your keys live', 'In the Syok app, under Settings. They are never typed, shown or kept on this page.', el('a', { className: 'ws-btn', href: '/app/', textContent: 'Open the Syok app' })),
+  section('keys', card(row('Where your keys live', 'In the Syok app, under Settings. They are never typed, shown or kept on this page.', el('a', { className: 'ws-btn', tip: 'Goes to Syok, where your keys are kept.', href: '/app/', textContent: 'Open the Syok app' })),
     row('Sign-in', 'This page uses your Syok sign-in to reach your own keys.', keyState)), ...(account ? [account] : []));
 
   /* ---- Advanced: the existing panel, ids unchanged ---- */
@@ -119,7 +119,7 @@ export function mountPage({ root, frame }) {
   nav.setAttribute('aria-label', 'Settings sections');
   for (const g of SETTINGS_GROUPS) {
     nav.append(el('h4', { textContent: g.label }));
-    for (const [id, label] of g.items) { const a = el('a', { href: `#/settings/${id}` }, icon(NAV_ICONS[id]), label); a.dataset.section = id; links.set(id, a); nav.append(a); }
+    for (const [id, label] of g.items) { const a = el('a', { href: `#/settings/${id}`, tip: `Shows the ${label.toLowerCase()} settings.` }, icon(NAV_ICONS[id]), label); a.dataset.section = id; links.set(id, a); nav.append(a); }
   }
   const source = root.querySelector('.shell-source');
   root.replaceChildren(el('header', { className: 'ws-head' }, el('h1', { textContent: 'Settings' })),

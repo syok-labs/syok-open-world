@@ -7,8 +7,8 @@ import { MAX_VIEWS, keyIndex, viewCameras, cutTrack, cutIndexAt, durationOf, sna
 import { rigPose } from './src/camrig.mjs';
 
 export const TILE_W = 320, TILE_H = 180;   // the most pixels one camera is drawn with
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const btn = (id, text, extra = {}) => el('button', { id, type: 'button', textContent: text, ...extra });
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
+const btn = (id, text, tip, extra = {}) => el('button', { id, tip, type: 'button', textContent: text, ...extra });
 const secs = (n) => `${(Math.round(n * 100) / 100).toFixed(2)} s`;
 
 // mountMulticamPanel({ app, scene, camera, renderer, host, say, invalidate }): mounts into #multicam-panel.
@@ -21,15 +21,15 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
   let open = false, cameras = [], tiles = [], shown = null, reasons = null, draws = 0, liveId = '';
 
   // ---- the box in the panel column ----
-  const openBtn = btn('multicam-open', 'Open Multicam view');
+  const openBtn = btn('multicam-open', 'Open Multicam view', 'Shows every camera side by side.');
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Multicam: see all cameras and cut' }),
     el('p', { className: 'note', textContent: `Shows every camera (up to ${MAX_VIEWS}) side by side. While it is open, keys 1 to 9 or a click on a picture cut to that camera at the current time.` }),
     el('div', { className: 'bar' }, openBtn)));
 
   // ---- the view itself: a light sheet over the 3D view ----
-  const play = btn('multicam-play', 'Play'), scrub = el('input', { id: 'multicam-scrub', type: 'range', min: 0, max: 10, step: 0.01, value: 0 }), timeText = el('span', { id: 'multicam-time', className: 'note' });
+  const play = btn('multicam-play', 'Play', 'Starts or pauses every camera view together.'), scrub = el('input', { tip: 'Slide to move to another moment in the scene.', id: 'multicam-scrub', type: 'range', min: 0, max: 10, step: 0.01, value: 0 }), timeText = el('span', { id: 'multicam-time', className: 'note' });
   scrub.setAttribute('aria-label', 'Time in seconds');
-  const undo = btn('multicam-undo', 'Undo', { title: 'Take back the last change' }), auto = btn('multicam-auto', 'Auto cut'), record = btn('multicam-record', 'Record the cut', { className: 'primary' }), close = btn('multicam-close', 'Close');
+  const undo = btn('multicam-undo', 'Undo', 'Take back the last change.', { title: 'Take back the last change' }), auto = btn('multicam-auto', 'Auto cut', 'Picks the camera changes for you.'), record = btn('multicam-record', 'Record the cut', 'Makes a video that follows your camera changes.', { className: 'primary' }), close = btn('multicam-close', 'Close', 'Goes back to the single camera view.');
   const status = el('p', { id: 'multicam-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const grid = el('div', { id: 'multicam-grid' });
   const bar = el('div', { id: 'multicam-track' }), head = el('div', { id: 'multicam-head' }), strip = el('div', { id: 'multicam-strip' }, bar, head);
@@ -68,7 +68,7 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
     tiles = cameras.map((c, i) => {
       const canvas = el('canvas', { width: TILE_W, height: TILE_H });
       const lens = el('span', { className: 'mc-lens' }), live = el('span', { className: 'mc-live', textContent: 'Showing' });
-      const b = el('button', { type: 'button', className: 'mc-tile', id: `multicam-tile-${i + 1}` }, canvas, el('span', { className: 'mc-label' }, el('span', { className: 'mc-key', textContent: String(i + 1) }), el('span', { className: 'mc-name', textContent: c.name }), lens, live));
+      const b = el('button', { type: 'button', className: 'mc-tile', id: `multicam-tile-${i + 1}`, tip: `Switches the video to camera ${i + 1} from this moment.` }, canvas, el('span', { className: 'mc-label' }, el('span', { className: 'mc-key', textContent: String(i + 1) }), el('span', { className: 'mc-name', textContent: c.name }), lens, live));
       b.dataset.camera = c.id;
       b.addEventListener('click', () => cutTo(i));
       return { button: b, canvas, lens, context: canvas.getContext('2d') };
@@ -82,19 +82,19 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
     const cuts = cutTrack(world()), d = durationOf(world()), focus = view.contains(document.activeElement) ? document.activeElement.id : null;
     bar.replaceChildren(...cuts.map((c, i) => {
       const n = cameras.findIndex((x) => x.id === c.camera) + 1;
-      const s = btn(`multicam-seg-${i}`, n ? String(n) : '·', { title: `${nameOf(c.camera)}: ${secs(c.start)} to ${secs(c.end)}. Press to go there.` });
+      const s = btn(`multicam-seg-${i}`, n ? String(n) : '·', `Jumps to the part filmed by ${nameOf(c.camera)}.`, { title: `${nameOf(c.camera)}: ${secs(c.start)} to ${secs(c.end)}. Press to go there.` });
       s.style.width = `${((c.end - c.start) / d) * 100}%`; s.dataset.tone = String((n - 1 + 9) % 3);
       s.addEventListener('click', () => seek(c.start));
       return s;
     }));
     rows.replaceChildren(...cuts.map((c, i) => {
-      const pick = el('select', { id: `multicam-cut-camera-${i}` }, ...cameras.filter((x) => x.keyframes.length).map((x) => el('option', { value: x.id, textContent: nameOf(x.id) })));
+      const pick = el('select', { tip: 'Choose which camera this part uses.', id: `multicam-cut-camera-${i}` }, ...cameras.filter((x) => x.keyframes.length).map((x) => el('option', { value: x.id, textContent: nameOf(x.id) })));
       if (![...pick.options].some((o) => o.value === c.camera)) pick.append(el('option', { value: c.camera, textContent: nameOf(c.camera) }));
       pick.value = c.camera; pick.setAttribute('aria-label', `Camera of cut ${i + 1}`);
       pick.addEventListener('change', () => { if (!apply(setCutCamera(world(), i, pick.value))) drawTrack(); });
-      const start = el('input', { id: `multicam-cut-start-${i}`, type: 'number', min: 0, max: d, step: 0.25, value: Math.round(c.start * 1000) / 1000, disabled: i === 0 }); start.setAttribute('aria-label', `Start of cut ${i + 1} in seconds`);
+      const start = el('input', { tip: 'Set when this part begins, in seconds.', id: `multicam-cut-start-${i}`, type: 'number', min: 0, max: d, step: 0.25, value: Math.round(c.start * 1000) / 1000, disabled: i === 0 }); start.setAttribute('aria-label', `Start of cut ${i + 1} in seconds`);
       start.addEventListener('change', () => { if (!apply(moveCutStart(world(), i, start.value === '' ? NaN : Number(start.value)))) drawTrack(); });
-      const del = btn(`multicam-cut-remove-${i}`, 'Remove', { disabled: cuts.length === 1 }); del.setAttribute('aria-label', `Remove cut ${i + 1}`);
+      const del = btn(`multicam-cut-remove-${i}`, 'Remove', 'Takes this camera change out of the list.', { disabled: cuts.length === 1 }); del.setAttribute('aria-label', `Remove cut ${i + 1}`);
       del.addEventListener('click', () => apply(removeCut(world(), i)));
       const why = reasons?.track === JSON.stringify(cuts) ? reasons.why[i] : '';   // only while the track is still the one Auto cut made
       const li = el('li', {}, pick, el('label', {}, 'from ', start, ' s'), el('span', { className: 'note', textContent: `to ${secs(c.end)}${why ? ` · ${why}` : ''}` }), del);

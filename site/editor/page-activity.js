@@ -2,14 +2,14 @@
 import { ACTIVITY_KEY, STATUSES, parseLog, filterLog, taskNames } from './src/activity.mjs';
 import { dateText } from './src/workspace.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const option = (value, textContent) => el('option', { value, textContent });
 const PILL = { Succeeded: 'ok', Failed: 'bad', Started: 'wait' };
 
 export function mountPage({ root, frame }) {
-  const task = el('select', { id: 'activity-task' }); task.setAttribute('aria-label', 'Task');
-  const state = el('select', { id: 'activity-state' }, option('', 'All states'), ...STATUSES.map((s) => option(s, s))); state.setAttribute('aria-label', 'State');
-  const days = el('select', { id: 'activity-days' }, option('30', 'Last 30 days'), option('7', 'Last 7 days')); days.setAttribute('aria-label', 'Period');
+  const task = el('select', { id: 'activity-task', tip: 'Shows only one kind of job.' }); task.setAttribute('aria-label', 'Task');
+  const state = el('select', { id: 'activity-state', tip: 'Shows only jobs that succeeded or failed.' }, option('', 'All states'), ...STATUSES.map((s) => option(s, s))); state.setAttribute('aria-label', 'State');
+  const days = el('select', { id: 'activity-days', tip: 'Choose how far back to look.' }, option('30', 'Last 30 days'), option('7', 'Last 7 days')); days.setAttribute('aria-label', 'Period');
   const body = el('tbody', { id: 'activity-rows' });
   const table = el('table', {}, el('thead', {}, el('tr', {}, ...['Task', 'Status', 'Operation', 'Created'].map((t) => el('th', { scope: 'col', textContent: t })))), body);
   const empty = el('p', { id: 'activity-empty', className: 'ws-empty' });
@@ -36,7 +36,7 @@ export function mountPage({ root, frame }) {
 
   root.prepend(
     el('header', { className: 'ws-head' }, el('h1', { textContent: 'Activity' }),
-      el('p', { className: 'ws-sub' }, 'History and saved versions for this world, newest first. Spending across the account is in ', el('a', { href: '#/settings/usage', textContent: 'Usage' }), '.')),
+      el('p', { className: 'ws-sub' }, 'History and saved versions for this world, newest first. Spending across the account is in ', el('a', { href: '#/settings/usage', tip: 'Opens the spending summary.', textContent: 'Usage' }), '.')),
     el('div', { className: 'ws-bar' }, task, state, el('span', { className: 'ws-space' }), days),
     wrap, empty,
     el('h2', { textContent: 'Saved versions' }));

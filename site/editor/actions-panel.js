@@ -5,7 +5,7 @@
 import { actionRows, spokenLines, addActionOp, changeActionOp, removeActionOp, movedTimes, addLineOp, changeLineOp, removeLineOp, MAX_ACTION_TEXT } from './src/actions.mjs';
 import { castLooks } from './src/look.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const named = (node, label) => { node.setAttribute('aria-label', label); return node; };
 const field = (text, input) => el('label', {}, el('span', { textContent: text }), input);
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -56,19 +56,19 @@ export function mountActionsPanel({ app, say }) {
 
   function makeCard(m) {
     const id = m.id, person = m.kind === 'person';
-    const colour = named(el('input', { id: `act-colour-${id}`, type: 'color', className: 'act-colour' }), 'Top colour');
-    const name = el('input', { id: `act-name-${id}`, type: 'text', maxLength: 60, placeholder: 'Name', autocomplete: 'off' });
-    const role = el('input', { id: `act-role-${id}`, type: 'text', maxLength: 60, placeholder: 'For example fisherman', autocomplete: 'off' });
+    const colour = named(el('input', { tip: 'Pick the colour of this person\'s top.', id: `act-colour-${id}`, type: 'color', className: 'act-colour' }), 'Top colour');
+    const name = el('input', { tip: 'Type what this person is called.', id: `act-name-${id}`, type: 'text', maxLength: 60, placeholder: 'Name', autocomplete: 'off' });
+    const role = el('input', { tip: 'Type what this person does for a living.', id: `act-role-${id}`, type: 'text', maxLength: 60, placeholder: 'For example fisherman', autocomplete: 'off' });
     const lane = el('div', { className: 'act-lane', id: `act-lane-${id}` });
     const scale = el('p', { className: 'act-scale' });
     const rows = el('div', { className: 'act-rows' }), lines = el('div', { className: 'act-rows' });
-    const num = (nid, label) => named(el('input', { id: nid, type: 'number', min: 0, max: 600, step: 0.1, className: 'act-num' }), label);
-    const newText = named(el('input', { id: `act-new-${id}`, type: 'text', maxLength: MAX_ACTION_TEXT, placeholder: 'What they do, for example: Walks to the market stall and waves', autocomplete: 'off' }), 'New action');
+    const num = (nid, label) => named(el('input', { tip: `Sets ${label.toLowerCase()}.`, id: nid, type: 'number', min: 0, max: 600, step: 0.1, className: 'act-num' }), label);
+    const newText = named(el('input', { tip: 'Describe something this person should do.', id: `act-new-${id}`, type: 'text', maxLength: MAX_ACTION_TEXT, placeholder: 'What they do, for example: Walks to the market stall and waves', autocomplete: 'off' }), 'New action');
     const newStart = num(`act-new-start-${id}`, 'New action starts at (seconds)'), newEnd = num(`act-new-end-${id}`, 'New action ends at (seconds)');
-    const add = el('button', { id: `act-add-${id}`, type: 'button', textContent: 'Add action' });
-    const newLine = named(el('input', { id: `act-line-new-${id}`, type: 'text', maxLength: 300, placeholder: 'What they say', autocomplete: 'off' }), 'New spoken line');
+    const add = el('button', { tip: 'Adds the typed action to this person.', id: `act-add-${id}`, type: 'button', textContent: 'Add action' });
+    const newLine = named(el('input', { tip: 'Type words for this person to say.', id: `act-line-new-${id}`, type: 'text', maxLength: 300, placeholder: 'What they say', autocomplete: 'off' }), 'New spoken line');
     const newAt = num(`act-line-new-at-${id}`, 'New line starts at (seconds)');
-    const addLine = el('button', { id: `act-line-add-${id}`, type: 'button', textContent: 'Add line' });
+    const addLine = el('button', { tip: 'Adds the typed words to this person.', id: `act-line-add-${id}`, type: 'button', textContent: 'Add line' });
     const node = el('section', { className: 'act-card', id: `act-card-${id}` },
       el('div', { className: 'act-who' }, ...(person ? [colour] : []), field('Name', name), field('Role', role)),
       lane, scale, rows,
@@ -115,7 +115,7 @@ export function mountActionsPanel({ app, say }) {
 
   // The bar of one action on the timeline: drag it, or focus it and use the arrow keys (Shift = 1 second, Alt = change the end), Delete removes it.
   function makeBar(card, a) {
-    const node = el('button', { id: `act-bar-${a.id}`, type: 'button', className: 'act-bar' });
+    const node = el('button', { tip: 'Drag to move this action along the time line.', id: `act-bar-${a.id}`, type: 'button', className: 'act-bar' });
     let drag = null;
     node.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
@@ -145,10 +145,10 @@ export function mountActionsPanel({ app, say }) {
     return { node };
   }
   function makeRow(card, a) {
-    const text = named(el('textarea', { id: `act-text-${a.id}`, rows: 3, maxLength: MAX_ACTION_TEXT }), 'Action');
-    const start = named(el('input', { id: `act-start-${a.id}`, type: 'number', min: 0, max: 600, step: 0.1, className: 'act-num' }), 'Action starts at (seconds)');
-    const end = named(el('input', { id: `act-end-${a.id}`, type: 'number', min: 0, max: 600, step: 0.1, className: 'act-num' }), 'Action ends at (seconds)');
-    const del = el('button', { id: `act-del-${a.id}`, type: 'button', textContent: 'Delete' });
+    const text = named(el('textarea', { tip: 'Change what the person does in this action.', id: `act-text-${a.id}`, rows: 3, maxLength: MAX_ACTION_TEXT }), 'Action');
+    const start = named(el('input', { tip: 'Set when this action begins, in seconds.', id: `act-start-${a.id}`, type: 'number', min: 0, max: 600, step: 0.1, className: 'act-num' }), 'Action starts at (seconds)');
+    const end = named(el('input', { tip: 'Set when this action finishes, in seconds.', id: `act-end-${a.id}`, type: 'number', min: 0, max: 600, step: 0.1, className: 'act-num' }), 'Action ends at (seconds)');
+    const del = el('button', { tip: 'Removes this action from the person.', id: `act-del-${a.id}`, type: 'button', textContent: 'Delete' });
     text.addEventListener('change', () => run((w) => changeActionOp(w, a.id, { text: text.value }), 'Action saved. Undo takes it back.'));
     text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); text.blur(); } });
     for (const [box, k] of [[start, 'start'], [end, 'end']]) box.addEventListener('change', () => run((w) => changeActionOp(w, a.id, { [k]: box.value === '' ? NaN : Number(box.value) }), 'Time changed. Undo takes it back.'));
@@ -156,9 +156,9 @@ export function mountActionsPanel({ app, say }) {
     return { node: el('div', { className: 'act-row' }, text, el('div', { className: 'act-times' }, field('From', start), field('To', end), del)), text, start, end };
   }
   function makeLine(a) {
-    const text = named(el('input', { id: `act-line-${a.id}`, type: 'text', maxLength: 300 }), 'Spoken line');
-    const at = named(el('input', { id: `act-line-at-${a.id}`, type: 'number', min: 0, max: 600, step: 0.1, className: 'act-num' }), 'Line starts at (seconds)');
-    const del = el('button', { id: `act-line-del-${a.id}`, type: 'button', textContent: 'Delete' });
+    const text = named(el('input', { tip: 'Change the words the person says.', id: `act-line-${a.id}`, type: 'text', maxLength: 300 }), 'Spoken line');
+    const at = named(el('input', { tip: 'Set when these words are said, in seconds.', id: `act-line-at-${a.id}`, type: 'number', min: 0, max: 600, step: 0.1, className: 'act-num' }), 'Line starts at (seconds)');
+    const del = el('button', { tip: 'Removes these words from the person.', id: `act-line-del-${a.id}`, type: 'button', textContent: 'Delete' });
     text.addEventListener('change', () => run((w) => changeLineOp(w, a.id, { text: text.value.trim() }), 'Line saved. The Sound panel shows it too.'));
     at.addEventListener('change', () => run((w) => changeLineOp(w, a.id, { t: at.value === '' ? NaN : Number(at.value) }), 'Time changed. Undo takes it back.'));
     del.addEventListener('click', () => run((w) => removeLineOp(w, a.id), 'Line deleted. Undo brings it back.'));

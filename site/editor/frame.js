@@ -6,6 +6,8 @@ import { ROUTES, TOOLS, WORKSPACE, DEV_MAIN, DEV_RESOURCES, ICONS, SIDEBAR_NAME,
 import { ACTIVITY_KEY, parseLog, addEntry, serializeLog } from './src/activity.mjs';
 import { SAVE_NAME } from './src/editor/app.mjs';
 import { worldTitle } from './src/editor/shell.mjs';
+import './tip.js';
+import { toolForRoute } from './src/toolbook.mjs';
 import { keepStartCardsClear } from './keepclear.js';
 import { mountPage as viewMaker } from './page-view-maker.js';
 import { mountPage as layoutBuilder } from './page-layout-builder.js';
@@ -103,14 +105,17 @@ export function mountFrame({ adapter, bridge = null }) {
 
   // ---- sidebar ----
   const side = $('sidebar');
+  // the hover sentence of an entry: the tool book's for a tool or workspace page, its own for a developer page
+  const DEV_TIPS = { quickstart: 'First steps for letting an agent use this page.', docs: 'Lists the documents that explain how to build with this.', 'api-keys': 'Explains why this page needs no keys.', operations: 'Lists what outside agents have changed here.', playground: 'Send one test request and read the reply.' };
+  const tipOf = (t) => (t.route === 'developer' ? DEV_TIPS[t.sub] : toolForRoute(t.route).tip);
   const navItem = (t) => {
     const a = el('a', { className: 'nav-it', href: routeHash(t.route, t.sub ?? ''), title: t.label }, icon(t.icon), el('span', { className: 'lbl', textContent: t.label }));
-    a.dataset.route = t.route; a.dataset.sub = t.sub ?? '';
+    a.dataset.route = t.route; a.dataset.sub = t.sub ?? ''; a.dataset.tip = tipOf(t);
     return a;
   };
-  const modeBtn = (id, label, ic) => attrs(el('button', { type: 'button', id: `mode-${id}`, title: label }, icon(ic), el('span', { className: 'lbl', textContent: label })), { 'data-mode': id, 'aria-pressed': 'false' });
-  const studioBtn = modeBtn('studio', 'Studio', 'grid'), devBtn = modeBtn('developer', 'Developer', 'code');
-  const worldsBtn = attrs(el('button', { type: 'button', id: 'side-worlds', className: 'nav-it', title: 'My worlds' }, icon('folder'), el('span', { className: 'lbl', textContent: 'My worlds' }), icon('chev')), { 'data-menu': 'menu-world', 'aria-haspopup': 'true', 'aria-expanded': 'false' });
+  const modeBtn = (id, label, ic, tip) => attrs(el('button', { type: 'button', id: `mode-${id}`, title: label }, icon(ic), el('span', { className: 'lbl', textContent: label })), { 'data-mode': id, 'aria-pressed': 'false', 'data-tip': tip });
+  const studioBtn = modeBtn('studio', 'Studio', 'grid', 'Shows the tools for building and filming.'), devBtn = modeBtn('developer', 'Developer', 'code', 'Shows the pages for outside agents and programs.');
+  const worldsBtn = attrs(el('button', { type: 'button', id: 'side-worlds', className: 'nav-it', title: 'My worlds' }, icon('folder'), el('span', { className: 'lbl', textContent: 'My worlds' }), icon('chev')), { 'data-menu': 'menu-world', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'data-tip': 'Opens, saves or starts again with your worlds.' });
   const studio = el('div', { id: 'side-studio', className: 'side-list' }, worldsBtn, el('h2', { textContent: 'Tools' }),
     attrs(el('nav', {}, ...TOOLS.map(navItem)), { 'aria-label': 'Tools' }), el('h2', { textContent: 'Workspace' }),
     attrs(el('nav', {}, ...WORKSPACE.map(navItem)), { 'aria-label': 'Workspace' }));
@@ -121,9 +126,9 @@ export function mountFrame({ adapter, bridge = null }) {
   const keyBox = el('div', { id: 'key-status', className: 'side-key' }, icon('key'), el('div', { className: 'lbl' }, keyTitle, el('small', { textContent: 'Film estimate shown before sending' })));
   const accName = el('b', { id: 'side-account-name' });
   const avatar = attrs(el('span', { className: 'avatar' }), { 'aria-hidden': 'true' });
-  const account = attrs(el('button', { type: 'button', id: 'side-account', className: 'side-account' }, avatar, el('span', { className: 'lbl' }, accName, el('small', { textContent: 'Personal workspace' })), icon('chev')), { 'data-menu': 'menu-account', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-label': 'Account' });
+  const account = attrs(el('button', { type: 'button', id: 'side-account', className: 'side-account' }, avatar, el('span', { className: 'lbl' }, accName, el('small', { textContent: 'Personal workspace' })), icon('chev')), { 'data-menu': 'menu-account', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-label': 'Account', 'data-tip': 'Shows your account, usage and motion choice.' });
   side.replaceChildren(
-    el('a', { className: 'logo', href: routeHash('scene-builder'), title: 'Syok Open World' }, el('i'), el('span', { className: 'lbl', textContent: 'Syok Open World' })),
+    attrs(el('a', { className: 'logo', href: routeHash('scene-builder'), title: 'Syok Open World' }, el('i'), el('span', { className: 'lbl', textContent: 'Syok Open World' })), { 'data-tip': 'Goes back to building your world.' }),
     attrs(el('div', { className: 'mode-seg' }, studioBtn, devBtn), { role: 'group', 'aria-label': 'Mode' }),
     studio, developerList, el('div', { className: 'side-space' }), keyBox, account);
 
@@ -259,6 +264,7 @@ export function mountFrame({ adapter, bridge = null }) {
     const list = current.route === 'developer' ? [...DEV_MAIN, ...DEV_RESOURCES] : TOOLS;
     $('menu-tools').replaceChildren(...list.map((t) => {
       const a = el('a', { className: 'mi', href: routeHash(t.route, t.sub ?? '') }, icon(t.icon), el('span', { textContent: t.label }));
+      a.dataset.tip = tipOf(t);
       if (t.route === current.route && (!t.sub || t.sub === current.sub)) a.setAttribute('aria-current', 'page');
       return a;
     }));
@@ -289,7 +295,7 @@ export function mountFrame({ adapter, bridge = null }) {
       const text = await read(SAVE_NAME);
       let name = '';
       try { name = worldTitle(JSON.parse(JSON.parse(text).world).name); } catch { name = ''; }
-      recent.replaceChildren(name ? attrs(el('button', { type: 'button', className: 'mi', textContent: name }), { 'data-recent': 'saved' }) : el('p', { className: 'note', textContent: 'No saved world in this browser yet.' }));
+      recent.replaceChildren(name ? attrs(el('button', { type: 'button', className: 'mi', textContent: name }), { 'data-recent': 'saved', 'data-tip': 'Opens the world you last saved here.' }) : el('p', { className: 'note', textContent: 'No saved world in this browser yet.' }));
     });
     recent.addEventListener('click', (e) => { if (e.target.closest('[data-recent]')) $('load').click(); });
   }

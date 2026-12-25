@@ -7,7 +7,7 @@ import { isTypingTarget } from './src/editor/keys.mjs';
 import { canBeNamed } from './src/ops.mjs';
 
 const $ = (id) => document.getElementById(id);
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
 export function mountViewTools({ app, say }) {
   const root = document.documentElement;
@@ -23,7 +23,7 @@ export function mountViewTools({ app, say }) {
     const sel = app.selectedItem();
     list.replaceChildren(...rows.map((r) => {
       const holder = el('span'); holder.dataset.icon = r.icon;
-      const b = el('button', { type: 'button', className: 'mi' }, holder, el('span', { textContent: r.name }));
+      const b = el('button', { type: 'button', className: 'mi', tip: `Selects ${r.name} in the scene and shows it.` }, holder, el('span', { textContent: r.name }));
       b.dataset.layer = r.layer; b.dataset.id = r.id;
       if (sel && sel.layer === r.layer && sel.id === r.id) b.setAttribute('aria-current', 'true');
       return el('li', {}, b);
@@ -188,6 +188,6 @@ export function mountViewTools({ app, say }) {
     step: (now) => view?.step(now),
     onGizmo: () => !!view?.onGizmo(), // a press on a gizmo handle must not also pick another object
     render: (draw) => (view ? view.render(draw) : draw()),
-    noView() { for (const id of ['view-settings', 'view-nav', 'view-gizmo', 'view-original', 'view-icons']) { $(id).disabled = true; $(id).title = 'Needs 3D drawing (WebGL), which is off here.'; } },
+    noView() { for (const id of ['view-settings', 'view-nav', 'view-gizmo', 'view-original', 'view-icons']) { $(id).disabled = true; $(id).dataset.tip = 'Needs 3D drawing (WebGL), which is off here.'; $(id).title = $(id).dataset.tip; } },
   };
 }

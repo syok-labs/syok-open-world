@@ -11,7 +11,7 @@ import { sampleHeight } from './src/terrain.mjs';
 import { getModelFile } from './clipstore.js';
 import { keepModel } from './clip-keeper.js';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
 const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 1e4) / 1e4 || 0;
 const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
@@ -109,9 +109,9 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
 
   // ---- panel ----
-  const file = el('input', { id: 'glbimport-file', type: 'file', accept: '.glb,.gltf,model/gltf-binary,model/gltf+json', hidden: true });
-  const again = el('input', { id: 'glbimport-again-file', type: 'file', accept: file.accept, hidden: true });
-  const pickButton = el('button', { id: 'glbimport-add', type: 'button', className: 'btn', textContent: 'Import my model (GLB)' });
+  const file = el('input', { tip: 'Choose a 3D model file from your computer.', id: 'glbimport-file', type: 'file', accept: '.glb,.gltf,model/gltf-binary,model/gltf+json', hidden: true });
+  const again = el('input', { tip: 'Choose the same model file once more.', id: 'glbimport-again-file', type: 'file', accept: file.accept, hidden: true });
+  const pickButton = el('button', { tip: 'Brings your own 3D model into the scene.', id: 'glbimport-add', type: 'button', className: 'btn', textContent: 'Import my model (GLB)' });
   const list = el('ul', { id: 'glbimport-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Imported models in this world');
   const detail = el('div', { id: 'glbimport-detail' });
   const box = el('fieldset', { id: 'glbimport-box', className: 'panel' }, el('legend', { textContent: 'My own models' }),
@@ -305,7 +305,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     const sel = app.selectedItem();
     list.replaceChildren(...modelItems(world()).map((i) => {
       const gone = load(i.model.hash).state === 'missing';
-      const b = el('button', { type: 'button', id: `glbimport-select-${i.id}`, textContent: `${i.model.name}${gone ? ' (file missing)' : ''}` });
+      const b = el('button', { type: 'button', tip: `Shows the settings for ${i.model.name}.`, id: `glbimport-select-${i.id}`, textContent: `${i.model.name}${gone ? ' (file missing)' : ''}` });
       b.dataset.id = i.id; b.setAttribute('aria-pressed', String(sel?.layer === 'build' && sel.id === i.id));
       return el('li', { className: 'bar' }, b);
     }));
@@ -319,30 +319,30 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     const entry = load(item.model.hash), size = sizeOfItem(item), scale = item.scale ?? 1;
     detail.append(el('p', { id: 'glbimport-info', className: 'note', textContent: `${item.model.name}: ${entry.state === 'ready' ? `${plural(entry.model.triangles, 'triangle')}, ` : ''}${sizeWords(size)}.` }));
     if (entry.state === 'missing') {
-      const b = el('button', { id: 'glbimport-again', type: 'button', className: 'btn', textContent: 'Pick the file again' });
+      const b = el('button', { tip: 'Lets you choose the missing model file.', id: 'glbimport-again', type: 'button', className: 'btn', textContent: 'Pick the file again' });
       b.addEventListener('click', () => { wanted = item.model.hash; again.click(); });
       detail.append(el('p', { id: 'glbimport-missing', className: 'note', textContent: 'This model\'s file is not in this browser, so a plain box stands in its place.' }), el('div', { className: 'bar' }, b));
     }
-    const number = (id, value, change) => { const n = el('input', { id, type: 'number', step: 'any', value, size: 7 }); n.addEventListener('change', () => { const v = Number(n.value); if (n.value === '' || !Number.isFinite(v)) { tell(false, 'Type a number.'); drawDetail(); } else change(v); }); return n; };
+    const number = (id, value, change, tip) => { const n = el('input', { id, tip, type: 'number', step: 'any', value, size: 7 }); n.addEventListener('change', () => { const v = Number(n.value); if (n.value === '' || !Number.isFinite(v)) { tell(false, 'Type a number.'); drawDetail(); } else change(v); }); return n; };
     const rescale = (s, words) => {
       if (!(s >= MIN_SCALE && s <= MAX_SCALE)) { tell(false, `The scale must be from ${MIN_SCALE} to ${MAX_SCALE} times the file's own size.`); drawDetail(); return; }
       apply([{ id: item.id, change: true, scale: Math.round(s * 1e6) / 1e6 }], words);
     };
     const tall = item.model.bounds?.[1] ?? 0;
-    const height = number('glbimport-height', r2(size[1]), (v) => { if (v > 0) rescale(v / tall, `${item.model.name} is now ${r2(v)} m tall.`); else { tell(false, 'The height must be above 0.'); drawDetail(); } });
+    const height = number('glbimport-height', r2(size[1]), (v) => { if (v > 0) rescale(v / tall, `${item.model.name} is now ${r2(v)} m tall.`); else { tell(false, 'The height must be above 0.'); drawDetail(); } }, 'Type how tall the model should be, in metres.');
     height.disabled = !tall;
-    const times = number('glbimport-scale', r4(scale), (v) => rescale(v, `${item.model.name} is now ${r4(v)} times its file size.`));
-    const turn = number('glbimport-turn', r2(item.rotationY ?? 0), (v) => apply([{ id: item.id, change: true, rotationY: v }], `Turned ${item.model.name}.`));
+    const times = number('glbimport-scale', r4(scale), (v) => rescale(v, `${item.model.name} is now ${r4(v)} times its file size.`), 'Type how many times bigger than the file it is.');
+    const turn = number('glbimport-turn', r2(item.rotationY ?? 0), (v) => apply([{ id: item.id, change: true, rotationY: v }], `Turned ${item.model.name}.`), 'Type how far to turn the model, in degrees.');
     const people = world().layers.cast.items.filter((c) => c.kind === 'person');
-    const stand = el('select', { id: 'glbimport-stand' }, el('option', { value: '', textContent: 'No one (a prop)' }), ...people.map((p) => el('option', { value: p.id, textContent: p.name ?? p.id })));
+    const stand = el('select', { tip: 'Choose which person this model stands in for.', id: 'glbimport-stand' }, el('option', { value: '', textContent: 'No one (a prop)' }), ...people.map((p) => el('option', { value: p.id, textContent: p.name ?? p.id })));
     stand.value = people.some((p) => p.id === item.stand) ? item.stand : '';
     stand.addEventListener('change', () => apply([{ id: item.id, change: true, stand: stand.value || null }], stand.value ? `${item.model.name} now stands in for that person and follows their route.` : `${item.model.name} is a prop again.`));
-    const duplicate = el('button', { id: 'glbimport-duplicate', type: 'button', textContent: 'Duplicate' });
+    const duplicate = el('button', { tip: 'Puts a second copy of this model beside it.', id: 'glbimport-duplicate', type: 'button', textContent: 'Duplicate' });
     duplicate.addEventListener('click', () => {
       const id = nextId(), x = item.position[0] + size[0] + 0.5;
       if (apply([{ id, model: item.model, position: [r2(Math.min(1000, x)), item.position[1], item.position[2]], ...(item.rotationY === undefined ? {} : { rotationY: item.rotationY }), scale }], `Copied ${item.model.name}.`)) app.select('build', id);
     });
-    const remove = el('button', { id: 'glbimport-delete', type: 'button', textContent: 'Delete' });
+    const remove = el('button', { tip: 'Removes this model from the scene.', id: 'glbimport-delete', type: 'button', textContent: 'Delete' });
     remove.addEventListener('click', () => { const r = app.removeSelected(); tell(r.ok, r.message); });
     detail.append(el('div', { className: 'bar' }, field('Height (m)', height), field('Scale (times)', times), field('Turn (degrees)', turn)),
       el('div', { className: 'bar' }, field('Stands in for', stand)), el('div', { className: 'bar' }, duplicate, remove));

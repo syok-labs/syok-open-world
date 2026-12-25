@@ -8,7 +8,7 @@ import { getSplatRuntime, buildSplatJob, describeJob, splatMissing, laplacianVar
 import { MAX_CAMERAS, VIEW_WIDTH, VIEW_HEIGHT, CAMERAS_KEY, addCamera, removeCamera, viewName, viewFileName, flipCameras, flipPoint, fileKey, readKept, writeKept, gateLines, gateSummary, moveAxes, directionOf, anglesOf, look } from './src/viewmaker.mjs';
 
 const SPARK = '../vendor/spark/spark.module.min.js';
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const attr = (n, map) => { for (const [k, v] of Object.entries(map)) n.setAttribute(k, v); return n; };
 const ICONS = {
   view: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
@@ -25,7 +25,7 @@ function icon(name, size = 18) {
   t.innerHTML = `<svg viewBox="0 0 24 24" width="${Number(size)}" height="${Number(size)}" aria-hidden="true" class="vm-ic"><path d="${ICONS[name]}"/></svg>`;
   return t.content.firstChild;
 }
-const button = (id, label, cls = 'vm-btn vm-quiet') => el('button', { id, type: 'button', className: cls, textContent: label });
+const button = (id, label, tip, cls = 'vm-btn vm-quiet') => el('button', { id, tip, type: 'button', className: cls, textContent: label });
 
 export function mountPage({ root, frame }) {
   let spark = null, renderer = null, scene = null, camera = null, markers = null, mesh = null, sparkMod = null;
@@ -35,21 +35,21 @@ export function mountPage({ root, frame }) {
 
   // ---------- page ----------
   const canvasBox = el('div', { className: 'vm-canvas', id: 'vm-canvas' });
-  const view = el('div', { className: 'vm-view', id: 'vm-view', hidden: true, tabIndex: 0 });
+  const view = el('div', { tip: 'The 3D view. Drag to look around.', className: 'vm-view', id: 'vm-view', hidden: true, tabIndex: 0 });
   view.setAttribute('aria-label', 'Splat view. Move with W A S D Q E, look with a right drag or a two-finger drag.');
-  const full = attr(el('button', { id: 'vm-full', type: 'button', className: 'vm-float vm-full', title: 'Full screen' }, icon('expand')), { 'aria-label': 'Full screen' });
+  const full = attr(el('button', { tip: 'Fills the whole screen with the view.', id: 'vm-full', type: 'button', className: 'vm-float vm-full', title: 'Full screen' }, icon('expand')), { 'aria-label': 'Full screen' });
   const status = el('p', { id: 'vm-status', className: 'vm-status' })   // read out by frame.say;
-  const fileInput = attr(el('input', { id: 'vm-file', type: 'file', accept: '.ply,.splat,.spz', hidden: true }), { 'aria-label': 'Splat file (.ply, .splat or .spz)' });
+  const fileInput = attr(el('input', { tip: 'Choose a 3D scan file.', id: 'vm-file', type: 'file', accept: '.ply,.splat,.spz', hidden: true }), { 'aria-label': 'Splat file (.ply, .splat or .spz)' });
 
   // start card
-  const tile = (id, ic, title, small, note, disabled) => el('button', { id, type: 'button', className: 'vm-opt', disabled }, el('span', { className: 'vm-th' }, icon(ic, 44)), el('b', { textContent: title }), el('small', { textContent: small }), el('small', { className: 'vm-why', textContent: note }));
-  const photosTile = tile('vm-tile-photos', 'photos', 'Photos', 'Several photos of the same place', 'Checks them here. Sending is not built.', false);
-  const imageTile = tile('vm-tile-image', 'image', 'One image', 'Grow a scene from a single picture', 'Not built yet: needs an image-to-3D engine', true);
-  const textTile = tile('vm-tile-text', 'text', 'Text', 'Type what the place looks like', 'Not built yet: make a picture in Picture Maker first', true);
-  const toPicture = el('a', { id: 'vm-to-picture', href: '#/picture-maker', textContent: 'Go to Picture Maker' });
-  const openFile = el('button', { id: 'vm-open', type: 'button', className: 'vm-btn vm-open' }, icon('file'), 'Open a splat file');
-  const howBtn = el('button', { id: 'vm-how', type: 'button', className: 'vm-tut' }, el('span', { className: 'vm-pv' }, icon('info', 20)), el('span', {}, el('b', { textContent: 'How it works' }), el('small', { textContent: 'View Maker in four short steps' })));
-  const docsBtn = el('button', { id: 'vm-docs', type: 'button', className: 'vm-docs' }, el('b', { textContent: 'API docs' }), el('small', { textContent: 'Get started' }), icon('expand', 16));
+  const tile = (id, ic, title, small, note, disabled, tip) => el('button', { id, tip, type: 'button', className: 'vm-opt', disabled }, el('span', { className: 'vm-th' }, icon(ic, 44)), el('b', { textContent: title }), el('small', { textContent: small }), el('small', { className: 'vm-why', textContent: note }));
+  const photosTile = tile('vm-tile-photos', 'photos', 'Photos', 'Several photos of the same place', 'Checks them here. Sending is not built.', false, 'Start from several photos of one place.');
+  const imageTile = tile('vm-tile-image', 'image', 'One image', 'Grow a scene from a single picture', 'Not built yet: needs an image-to-3D engine', true, 'Growing a scene from one picture is not ready.');
+  const textTile = tile('vm-tile-text', 'text', 'Text', 'Type what the place looks like', 'Not built yet: make a picture in Picture Maker first', true, 'Making a place from typed words is not ready.');
+  const toPicture = el('a', { tip: 'Opens the picture making page.', id: 'vm-to-picture', href: '#/picture-maker', textContent: 'Go to Picture Maker' });
+  const openFile = el('button', { tip: 'Choose a scan file of a real place.', id: 'vm-open', type: 'button', className: 'vm-btn vm-open' }, icon('file'), 'Open a splat file');
+  const howBtn = el('button', { tip: 'Shows how this page works in four steps.', id: 'vm-how', type: 'button', className: 'vm-tut' }, el('span', { className: 'vm-pv' }, icon('info', 20)), el('span', {}, el('b', { textContent: 'How it works' }), el('small', { textContent: 'View Maker in four short steps' })));
+  const docsBtn = el('button', { tip: 'Opens help for programmers who connect their own tools.', id: 'vm-docs', type: 'button', className: 'vm-docs' }, el('b', { textContent: 'API docs' }), el('small', { textContent: 'Get started' }), icon('expand', 16));
   const k = (t) => el('i', { className: 'vm-k', textContent: t });
   const start = el('div', { className: 'vm-card', id: 'vm-start' },
     el('h1', {}, icon('view', 22), 'View Maker'),
@@ -61,45 +61,45 @@ export function mountPage({ root, frame }) {
     el('div', { className: 'vm-hints' }, el('span', {}, 'Move ', ...['W', 'A', 'S', 'D', 'Q', 'E'].map(k)), el('span', {}, 'Look around ', k('Right click'), ' or ', k('Two-finger drag'))));
 
   // photos card
-  const phFiles = attr(el('input', { id: 'vm-photos', type: 'file', multiple: true, accept: 'image/jpeg,image/png' }), { 'aria-label': 'Photos of the place (JPEG or PNG)' });
-  const num = (id, range, label) => attr(el('input', { id, type: 'number', min: range.min, max: range.max, step: 1, value: range.default }), { 'aria-label': label });
-  const phIter = num('vm-steps', ITERATIONS, 'Training steps'), phSide = num('vm-side', LONG_SIDE, 'Longest side in pixels');
-  const phMatch = attr(el('select', { id: 'vm-matcher' }, ...MATCHERS.map((m) => el('option', { value: m, textContent: m, selected: m === DEFAULT_MATCHER }))), { 'aria-label': 'How photos are matched' });
+  const phFiles = attr(el('input', { tip: 'Choose many photos of the same place.', id: 'vm-photos', type: 'file', multiple: true, accept: 'image/jpeg,image/png' }), { 'aria-label': 'Photos of the place (JPEG or PNG)' });
+  const num = (id, range, label, tip) => attr(el('input', { id, tip, type: 'number', min: range.min, max: range.max, step: 1, value: range.default }), { 'aria-label': label });
+  const phIter = num('vm-steps', ITERATIONS, 'Training steps', 'Set how long the 3D place is worked on.'), phSide = num('vm-side', LONG_SIDE, 'Longest side in pixels', 'Set the largest photo size to use.');
+  const phMatch = attr(el('select', { id: 'vm-matcher', tip: 'Choose how photos are lined up with each other.' }, ...MATCHERS.map((m) => el('option', { value: m, textContent: m, selected: m === DEFAULT_MATCHER }))), { 'aria-label': 'How photos are matched' });
   const phProgress = attr(el('p', { id: 'vm-progress', className: 'vm-progress' }), { role: 'status', 'aria-live': 'polite' });
   const phGate = attr(el('ul', { id: 'vm-gate', className: 'vm-gate' }), { 'aria-label': 'Photo check' });
   const phLines = attr(el('ul', { id: 'vm-lines', className: 'vm-lines' }), { 'aria-label': 'What the job would do' });
   const phRequest = el('pre', { id: 'vm-request' });
-  const phMore = el('details', { id: 'vm-jobmore', hidden: true }, el('summary', { textContent: 'The job it would send' }), phLines, phRequest);
-  const send = button('vm-send', 'Send to my endpoint', 'vm-btn');
+  const phMore = el('details', { id: 'vm-jobmore', hidden: true }, el('summary', { tip: 'Shows exactly what would be sent.', textContent: 'The job it would send' }), phLines, phRequest);
+  const send = button('vm-send', 'Send to my endpoint', 'Sends the photos to the service you added.', 'vm-btn');
   const sendWhy = el('p', { id: 'vm-send-why', className: 'vm-why' });
   send.disabled = true; send.setAttribute('aria-describedby', 'vm-send-why');
-  const back = button('vm-back', 'Back');
+  const back = button('vm-back', 'Back', 'Goes back to the start choices.');
   const photosCard = el('div', { className: 'vm-card vm-photos', id: 'vm-photos-card', hidden: true },
     el('h2', {}, icon('photos', 22), 'Photos of a place'),
     el('p', { className: 'vm-sub', textContent: `Pick ${MIN_PHOTOS} to ${MAX_PHOTOS} JPEG or PNG photos. Size and sharpness are checked on this device; people and gaps between photos are not checked.` }),
     el('div', { className: 'vm-row' }, phFiles),
-    el('details', { id: 'vm-settings' }, el('summary', { textContent: 'Job settings' }), el('div', { className: 'vm-row' }, el('label', {}, 'Steps ', phIter), el('label', {}, 'Long side (px) ', phSide), el('label', {}, 'Matching ', phMatch))),
+    el('details', { id: 'vm-settings' }, el('summary', { tip: 'Opens finer settings for building the place.', textContent: 'Job settings' }), el('div', { className: 'vm-row' }, el('label', {}, 'Steps ', phIter), el('label', {}, 'Long side (px) ', phSide), el('label', {}, 'Matching ', phMatch))),
     phProgress, phGate, phMore,
     el('div', { className: 'vm-row vm-foot' }, back, send), sendWhy);
 
   // tools shown once a splat is open
   const nameOut = el('b', { id: 'vm-name' }), infoOut = el('small', { id: 'vm-info' });
-  const setBtn = button('vm-set', 'Set cameras', 'vm-btn'); setBtn.setAttribute('aria-pressed', 'false');
-  const addHere = button('vm-add', 'Add camera at this view');
-  const flipBtn = button('vm-flip', 'Turn upright'); flipBtn.title = 'Half a turn, for files that load upside down';
-  const toScene = button('vm-scene', 'Open in Scene Builder'); toScene.title = 'Puts this file in Scene Builder as the captured ground layer. Undo there takes it back.';
-  const another = button('vm-another', 'Open another file');
-  const closeBtn = button('vm-close', 'Close');
+  const setBtn = button('vm-set', 'Set cameras', 'Then click the view to place a camera.', 'vm-btn'); setBtn.setAttribute('aria-pressed', 'false');
+  const addHere = button('vm-add', 'Add camera at this view', 'Saves where you are standing as a camera.');
+  const flipBtn = button('vm-flip', 'Turn upright', 'Half a turn, for files that load upside down.'); flipBtn.title = 'Half a turn, for files that load upside down';
+  const toScene = button('vm-scene', 'Open in Scene Builder', 'Puts this scan into your world.'); toScene.title = 'Puts this file in Scene Builder as the captured ground layer. Undo there takes it back.';
+  const another = button('vm-another', 'Open another file', 'Picks a different scan file.');
+  const closeBtn = button('vm-close', 'Close', 'Removes the scan from this page.');
   const tools = el('div', { className: 'vm-tools', id: 'vm-tools', hidden: true }, el('div', { className: 'vm-title' }, nameOut, infoOut), setBtn, addHere, flipBtn, toScene, another, closeBtn);
   const camList = attr(el('ul', { id: 'vm-cameras' }), { 'aria-label': 'Cameras' });
   const camCount = el('small', { id: 'vm-count' });
-  const allBtn = button('vm-all', 'Download all views');
+  const allBtn = button('vm-all', 'Download all views', 'Saves a picture from every camera.');
   const camPanel = el('aside', { className: 'vm-panel', id: 'vm-panel', hidden: true }, el('h2', { textContent: 'Cameras' }), camCount, camList, allBtn,
     el('small', { textContent: `Each view is a ${VIEW_WIDTH} x ${VIEW_HEIGHT} PNG drawn from the splat. Places the capture never saw stay empty.` }));
 
   const how = el('dialog', { id: 'vm-how-dialog', className: 'vm-dialog' });
   how.setAttribute('aria-labelledby', 'vm-how-title');
-  const howClose = button('vm-how-close', 'Close');
+  const howClose = button('vm-how-close', 'Close', 'Closes this help box.');
   how.append(el('h2', { id: 'vm-how-title', textContent: 'How View Maker works' }), el('ol', {},
     el('li', { textContent: 'Open a splat file (.ply, .splat or .spz) of a place. It is read in this page and not uploaded.' }),
     el('li', { textContent: 'Fly with W A S D Q E. Look around with a right drag or a two-finger drag.' }),
@@ -203,7 +203,7 @@ export function mountPage({ root, frame }) {
   function drawList() {
     camCount.textContent = `${cameras.length} of ${MAX_CAMERAS}${cameras.length ? '' : '. Press Set cameras, then click the view.'}`;
     camList.replaceChildren(...cameras.map((c) => {
-      const go = button(`vm-go-${c.number}`, 'Look', 'vm-mini'), get = button(`vm-png-${c.number}`, 'PNG', 'vm-mini'), del = button(`vm-del-${c.number}`, 'Remove', 'vm-mini');
+      const go = button(`vm-go-${c.number}`, 'Look', `Jumps the view to camera ${c.number}.`, 'vm-mini'), get = button(`vm-png-${c.number}`, 'PNG', `Saves the view of camera ${c.number} as a picture.`, 'vm-mini'), del = button(`vm-del-${c.number}`, 'Remove', `Takes camera ${c.number} away.`, 'vm-mini');
       go.setAttribute('aria-label', `Look through ${viewName(c)}`); get.setAttribute('aria-label', `Download ${viewName(c)} as PNG`); del.setAttribute('aria-label', `Remove ${viewName(c)}`);
       go.addEventListener('click', () => { if (busy) return; goTo(c.position, c.target); tell(true, `Looking through ${viewName(c)}.`); });
       get.addEventListener('click', () => saveViews([c]));
@@ -261,7 +261,7 @@ export function mountPage({ root, frame }) {
         const blob = await new Promise((r) => renderer.domElement.toBlob(r, 'image/png'));
         if (!blob) throw new Error('the browser could not make the picture');
         const name = viewFileName(current.name, c);
-        const a = el('a', { href: URL.createObjectURL(blob), download: name });
+        const a = el('a', { tip: 'Saves the file.', href: URL.createObjectURL(blob), download: name });
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 30000);
         done++;

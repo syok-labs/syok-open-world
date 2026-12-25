@@ -4,12 +4,12 @@
 import * as D from './src/filmsend-depth.mjs';
 import { libraryFile } from './film-library.js';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const option = (value, textContent) => el('option', { value, textContent });
 const field = (label, input) => el('label', { textContent: label }, input);
 
 export function createDepthBox({ onChange }) {
-  const clipSel = el('select', { id: 'film-depth-clip' }), lookSel = el('select', { id: 'film-depth-look' }), sizeSel = el('select', { id: 'film-depth-size' });
+  const clipSel = el('select', { tip: 'Choose which clip gets repainted.', id: 'film-depth-clip' }), lookSel = el('select', { tip: 'Choose a picture that shows the style wanted.', id: 'film-depth-look' }), sizeSel = el('select', { tip: 'Choose how large the repainted video is.', id: 'film-depth-size' });
   const keyNote = el('p', { id: 'film-depth-key', className: 'note' }), lookNote = el('p', { className: 'note' });
   const node = el('div', { id: 'film-depth-box', hidden: true },
     el('p', { className: 'note', textContent: `${D.DEPTH_NOTE} It keeps the shapes and the camera move of the clip and paints what your words describe.` }),

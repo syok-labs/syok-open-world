@@ -28,6 +28,7 @@ if (box) {
       const li = document.createElement('li');
       li.id = 'city-opt-' + i; li.setAttribute('role', 'option'); li.setAttribute('aria-selected', 'false'); li.dataset.id = String(c.id);
       li.textContent = `${label(c)} (${detail(c)})`;
+      li.dataset.tip = `Sets the area to ${c.name} in ${c.country}.`;
       li.addEventListener('mousedown', (e) => { e.preventDefault(); pick(i); });   // mousedown, so the input does not lose focus first
       list.append(li);
     });

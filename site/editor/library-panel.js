@@ -12,7 +12,8 @@ import { modelItems, modelClipId } from './src/glbimport.mjs';
 import { keepClip } from './clip-keeper.js';
 import { FILM_KEY } from './src/timeline.mjs';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
+const ACT_TIPS = { place: 'Puts this model into your scene.', download: 'Saves this file to your computer.', play: 'Opens it so you can see or hear it.', film: 'Adds it to your film.' };
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
 const ADDABLE = ITEM_TYPES.filter((t) => t !== 'version' && t !== 'model');   // a model is added in the Scene Builder, where its file is checked
 /* Our own 24 by 24 line icons, one per kind, for a tile that has no picture of its own. */
@@ -40,30 +41,30 @@ export function mountLibraryPanel({ app, say, adapter }) {
   let lib = createLibrary(), ready = false;
   const status = el('p', { id: 'library-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
-  const typeSel = el('select', { id: 'library-type' }, ...ADDABLE.map((t) => el('option', { value: t, textContent: TYPE_LABELS[t] })));
-  const title = el('input', { id: 'library-title', type: 'text', maxLength: MAX_TITLE, size: 28 });
-  const note = el('input', { id: 'library-note', type: 'text', maxLength: MAX_NOTE, size: 28 });
-  const file = el('input', { id: 'library-file', type: 'file', accept: ACCEPT });
-  const add = el('button', { id: 'library-add', type: 'button', textContent: 'Add to library' });
-  const filterType = el('select', { id: 'library-filter-type' }, el('option', { value: '', textContent: 'All media' }), ...ITEM_TYPES.map((t) => el('option', { value: t, textContent: TYPE_LABELS[t] })));
-  const filterStars = el('select', { id: 'library-filter-stars' }, ...[0, 1, 2, 3, 4, 5].map((n) => el('option', { value: String(n), textContent: n ? `${n} star${n > 1 ? 's' : ''} or more` : 'Any stars' })));
-  const sortSel = el('select', { id: 'library-sort' }, ...SORTS.map((s) => el('option', { value: s, textContent: SORT_LABELS[s] })));
-  const search = el('input', { id: 'library-search', type: 'search', size: 16, placeholder: 'Search' });
+  const typeSel = el('select', { tip: 'Choose what sort of file this is.', id: 'library-type' }, ...ADDABLE.map((t) => el('option', { value: t, textContent: TYPE_LABELS[t] })));
+  const title = el('input', { tip: 'Type a name to find it by.', id: 'library-title', type: 'text', maxLength: MAX_TITLE, size: 28 });
+  const note = el('input', { tip: 'Add a few words to remember it by.', id: 'library-note', type: 'text', maxLength: MAX_NOTE, size: 28 });
+  const file = el('input', { tip: 'Choose a file from your computer.', id: 'library-file', type: 'file', accept: ACCEPT });
+  const add = el('button', { tip: 'Keeps this file in your Library.', id: 'library-add', type: 'button', textContent: 'Add to library' });
+  const filterType = el('select', { tip: 'Shows only one kind of thing.', id: 'library-filter-type' }, el('option', { value: '', textContent: 'All media' }), ...ITEM_TYPES.map((t) => el('option', { value: t, textContent: TYPE_LABELS[t] })));
+  const filterStars = el('select', { tip: 'Shows only items with enough stars.', id: 'library-filter-stars' }, ...[0, 1, 2, 3, 4, 5].map((n) => el('option', { value: String(n), textContent: n ? `${n} star${n > 1 ? 's' : ''} or more` : 'Any stars' })));
+  const sortSel = el('select', { tip: 'Choose the order of the list.', id: 'library-sort' }, ...SORTS.map((s) => el('option', { value: s, textContent: SORT_LABELS[s] })));
+  const search = el('input', { tip: 'Type part of a name to find it.', id: 'library-search', type: 'search', size: 16, placeholder: 'Search' });
   for (const [c, name] of [[filterType, 'Kind of media'], [filterStars, 'Stars'], [sortSel, 'Order'], [search, 'Search the library']]) c.setAttribute('aria-label', name);
   let tab = 'outputs';
-  const tabs = el('div', { className: 'ws-seg', role: 'group' }, ...LIBRARY_TABS.map((t) => el('button', { id: `library-tab-${t}`, type: 'button', textContent: t === 'outputs' ? 'Outputs' : 'Uploads', onclick: () => { showTab(t); filterType.value = ''; render(); } })));
+  const tabs = el('div', { className: 'ws-seg', role: 'group' }, ...LIBRARY_TABS.map((t) => el('button', { tip: `Shows the ${t === 'outputs' ? 'things you made here' : 'files you added yourself'}.`, id: `library-tab-${t}`, type: 'button', textContent: t === 'outputs' ? 'Outputs' : 'Uploads', onclick: () => { showTab(t); filterType.value = ''; render(); } })));
   tabs.setAttribute('aria-label', 'Made here or uploaded');
   const showTab = (t) => { tab = t; for (const b of tabs.children) b.setAttribute('aria-pressed', String(b.id === `library-tab-${t}`)); root.dataset.tab = t; };
-  const versionName = el('input', { id: 'library-version-name', type: 'text', maxLength: MAX_TITLE, size: 28 });
-  const saveVer = el('button', { id: 'library-save-version', type: 'button', textContent: 'Save a version' });
+  const versionName = el('input', { tip: 'Type a name for this copy of your world.', id: 'library-version-name', type: 'text', maxLength: MAX_TITLE, size: 28 });
+  const saveVer = el('button', { tip: 'Keeps a copy of your world as it is now.', id: 'library-save-version', type: 'button', textContent: 'Save a version' });
   const confirmText = el('span', { id: 'library-restore-text' });
-  const confirmYes = el('button', { id: 'library-restore-yes', type: 'button', textContent: 'Yes, replace my world' });
-  const confirmNo = el('button', { id: 'library-restore-no', type: 'button', textContent: 'Cancel' });
+  const confirmYes = el('button', { tip: 'Swaps your current world for the saved copy.', id: 'library-restore-yes', type: 'button', textContent: 'Yes, replace my world' });
+  const confirmNo = el('button', { tip: 'Keeps your world as it is.', id: 'library-restore-no', type: 'button', textContent: 'Cancel' });
   const confirmBox = el('div', { id: 'library-restore-confirm', hidden: true, role: 'alertdialog' }, confirmText, confirmYes, confirmNo);
   confirmBox.setAttribute('aria-label', 'Confirm restore');
   let pendingRestore = null;
   const list = el('ul', { id: 'library-list', className: 'lib-grid' }); list.setAttribute('aria-label', 'Library records');
-  const box = el('details', { id: 'library-box', className: 'lib-add' }, el('summary', { textContent: 'Add' }),
+  const box = el('details', { id: 'library-box', className: 'lib-add' }, el('summary', { tip: 'Opens the boxes for adding your own file.', textContent: 'Add' }),
     el('div', { className: 'lib-pop' },
       el('p', { className: 'note', textContent: 'Keep a video, picture or sound file from this computer, or just a note about one. Files stay in this browser on this computer. Nothing is uploaded.' }),
       el('div', { className: 'bar' }, field('File (optional)', file), field('Kind', typeSel), field('Title', title), field('Note (optional)', note), add),
@@ -71,7 +72,7 @@ export function mountLibraryPanel({ app, say, adapter }) {
       el('p', { className: 'note', textContent: 'A saved version is a copy of your whole world as it is right now. Restore puts a saved version back in place of the world you have open; you are asked first, and Undo brings your world back.' })));
   const room = el('p', { id: 'library-room', className: 'note', hidden: true });
   const playerTitle = el('h2', { id: 'library-player-title' }), playerView = el('div', { className: 'lib-view' });
-  const playerFacts = el('p', { className: 'note' }), playerClose = el('button', { id: 'library-player-close', type: 'button', textContent: 'Close' });
+  const playerFacts = el('p', { className: 'note' }), playerClose = el('button', { tip: 'Closes the viewer.', id: 'library-player-close', type: 'button', textContent: 'Close' });
   const player = el('dialog', { id: 'library-player' }, playerTitle, playerView, playerFacts, playerClose); player.setAttribute('aria-labelledby', 'library-player-title');
   root.append(el('div', { className: 'lib-bar' }, tabs, filterType, filterStars, search, el('span', { className: 'lib-space' }), box, sortSel), confirmBox, status, room, list, player);
   showTab('outputs');
@@ -106,7 +107,7 @@ export function mountLibraryPanel({ app, say, adapter }) {
   playerClose.addEventListener('click', () => player.close());
   async function download(r) {
     const blob = await fileOf(r.clip), url = URL.createObjectURL(blob);
-    const a = el('a', { href: url, download: blob.type === 'model/gltf-binary' ? `${fileNameFor(r.title, '')}.glb` : fileNameFor(r.title, blob.type) }); document.body.append(a); a.click(); a.remove();
+    const a = el('a', { tip: 'Saves the file.', href: url, download: blob.type === 'model/gltf-binary' ? `${fileNameFor(r.title, '')}.glb` : fileNameFor(r.title, blob.type) }); document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 20000);
   }
 
@@ -119,15 +120,15 @@ export function mountLibraryPanel({ app, say, adapter }) {
       const name = el('div', { className: 'lib-name', title: r.note ?? '' }, el('span', { className: 'lib-kind', textContent: `${TYPE_LABELS[r.type]}: ` }), r.title, el('span', { className: 'lib-where', textContent: r.from === 'world' ? ' (kept in this world)' : '' }));
       const acts = el('div', { className: 'lib-acts' });
       for (let n = 1; n <= 5; n++) {
-        const b = el('button', { type: 'button', className: 'lib-star', textContent: n <= r.stars ? '★' : '☆', disabled: r.from === 'world' }); b.dataset.act = 'star'; b.dataset.n = String(n); b.dataset.id = r.id; b.id = `library-star-${r.id}-${n}`;
+        const b = el('button', { type: 'button', className: 'lib-star', tip: `Gives ${r.title} ${n} of five stars.`, textContent: n <= r.stars ? '★' : '☆', disabled: r.from === 'world' }); b.dataset.act = 'star'; b.dataset.n = String(n); b.dataset.id = r.id; b.id = `library-star-${r.id}-${n}`;
         b.setAttribute('aria-label', `${n} star${n > 1 ? 's' : ''} for ${r.title}`); b.setAttribute('aria-pressed', String(n <= r.stars));
         acts.append(b);
       }
-      if (r.from === 'library' && r.type === 'version') { const rb = el('button', { type: 'button', textContent: 'Restore' }); rb.dataset.act = 'restore'; rb.dataset.id = r.id; rb.id = `library-restore-${r.id}`; rb.setAttribute('aria-label', `Restore ${r.title}`); acts.append(rb); }
+      if (r.from === 'library' && r.type === 'version') { const rb = el('button', { type: 'button', textContent: 'Restore', tip: 'Brings this saved copy of your world back.' }); rb.dataset.act = 'restore'; rb.dataset.id = r.id; rb.id = `library-restore-${r.id}`; rb.setAttribute('aria-label', `Restore ${r.title}`); acts.append(rb); }
       const kept = files.get(r.clip);
       const offered = !kept ? [] : kept.kind === 'model' ? [['place', 'Add to scene'], ['download', 'Download']] : [['play', kept.kind === 'image' ? 'View' : 'Play'], ['download', 'Download'], ['film', 'Put in film']];
-      for (const [act, label] of offered) { const b = el('button', { type: 'button', textContent: label }); b.dataset.act = act; b.dataset.id = r.id; b.id = `library-${act}-${r.id}`; b.setAttribute('aria-label', `${label} ${r.title}`); acts.append(b); }
-      if (r.from === 'library') { const d = el('button', { type: 'button', textContent: armed === r.id ? 'Press again to delete' : 'Delete' }); d.dataset.act = 'delete'; d.dataset.id = r.id; d.id = `library-delete-${r.id}`; d.setAttribute('aria-label', `Delete ${r.title}`); acts.append(d); }
+      for (const [act, label] of offered) { const b = el('button', { type: 'button', textContent: label, tip: ACT_TIPS[act] ?? `Uses ${r.title} with ${label.toLowerCase()}.` }); b.dataset.act = act; b.dataset.id = r.id; b.id = `library-${act}-${r.id}`; b.setAttribute('aria-label', `${label} ${r.title}`); acts.append(b); }
+      if (r.from === 'library') { const d = el('button', { type: 'button', textContent: armed === r.id ? 'Press again to delete' : 'Delete', tip: armed === r.id ? 'Removes it for good when pressed.' : 'Removes it, after asking you once more.' }); d.dataset.act = 'delete'; d.dataset.id = r.id; d.id = `library-delete-${r.id}`; d.setAttribute('aria-label', `Delete ${r.title}`); acts.append(d); }
       const facts = kept ? factsOf(kept) : r.clip ? 'The file is not in this browser' : '';
       li.append(el('div', { className: 'lib-thumb' }, picture(r), acts), name, el('div', { className: 'lib-age', textContent: [ageText(r.createdAt), facts].filter(Boolean).join(', ') }), ...(r.note ? [el('div', { className: 'lib-note', textContent: r.note })] : []));
       list.append(li);

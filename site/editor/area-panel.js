@@ -6,7 +6,7 @@ import { MIN_SIDE_METRES, MAX_SIDE_METRES } from './src/mapbuild.mjs';
 import { searchStreets, MIN_QUERY } from './src/streetsearch.mjs';
 
 export const EXAMPLE = Object.freeze({ lat: '3.1390', lon: '101.6869', side: '500', name: 'central Kuala Lumpur' });
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
 // Plain-number check for a text box: refuses empty text, commas and words, which Number() would turn into 0 or NaN.
 const parseNum = (text, name) => {
@@ -18,16 +18,16 @@ const parseNum = (text, name) => {
 export function mountAreaPanel({ app, say }) {
   const root = document.getElementById('area-panel');
   if (!root) return;
-  const lat = el('input', { id: 'area-lat', type: 'text', inputMode: 'decimal', value: EXAMPLE.lat, size: 10 });
-  const lon = el('input', { id: 'area-lon', type: 'text', inputMode: 'decimal', value: EXAMPLE.lon, size: 10 });
-  const side = el('input', { id: 'area-side', type: 'number', min: MIN_SIDE_METRES, max: MAX_SIDE_METRES, step: 50, value: EXAMPLE.side });
-  const clear = el('input', { id: 'area-clear', type: 'checkbox', checked: true });
-  const go = el('button', { id: 'area-load', type: 'button', textContent: 'Load this area' });
+  const lat = el('input', { tip: 'Type how far north or south the area is.', id: 'area-lat', type: 'text', inputMode: 'decimal', value: EXAMPLE.lat, size: 10 });
+  const lon = el('input', { tip: 'Type how far east or west the area is.', id: 'area-lon', type: 'text', inputMode: 'decimal', value: EXAMPLE.lon, size: 10 });
+  const side = el('input', { tip: 'Set how wide the square area is, in metres.', id: 'area-side', type: 'number', min: MIN_SIDE_METRES, max: MAX_SIDE_METRES, step: 50, value: EXAMPLE.side });
+  const clear = el('input', { tip: 'Removes what is in the scene before loading.', id: 'area-clear', type: 'checkbox', checked: true });
+  const go = el('button', { tip: 'Builds the real streets and buildings of that area.', id: 'area-load', type: 'button', textContent: 'Load this area' });
   const status = el('p', { id: 'area-status', className: 'note', role: 'status', textContent: `Example: ${EXAMPLE.name}, ${EXAMPLE.side} m box. Pressing the button downloads map data from OpenFreeMap and Mapterhorn.` });
   status.setAttribute('aria-live', 'polite');
   const credit = el('p', { id: 'area-credit', className: 'note' });
   // "Find a street in this area": searches the street names of the area already loaded above. No request is made; the camera flies there.
-  const street = el('input', { id: 'street-input', type: 'text', disabled: true, autocomplete: 'off', spellcheck: false, placeholder: 'Load an area first', role: 'combobox' });
+  const street = el('input', { tip: 'Type a street name to jump to it.', id: 'street-input', type: 'text', disabled: true, autocomplete: 'off', spellcheck: false, placeholder: 'Load an area first', role: 'combobox' });
   street.setAttribute('aria-expanded', 'false'); street.setAttribute('aria-controls', 'street-list'); street.setAttribute('aria-autocomplete', 'list');
   const streetList = el('ul', { id: 'street-list', role: 'listbox', hidden: true }); streetList.setAttribute('aria-label', 'Matching streets');
   const streetStatus = el('p', { id: 'street-status', className: 'note', role: 'status', textContent: 'Load an area, then type a street name here.' });
@@ -60,7 +60,7 @@ export function mountAreaPanel({ app, say }) {
     streetList.replaceChildren();
     found = searchStreets(streets, street.value);
     found.forEach((s, i) => {
-      const li = el('li', { id: 'street-opt-' + i, textContent: s.class ? `${s.name} (${s.class})` : s.name });
+      const li = el('li', { tip: `Jumps to ${s.name}.`, id: 'street-opt-' + i, textContent: s.class ? `${s.name} (${s.class})` : s.name });
       li.setAttribute('role', 'option'); li.setAttribute('aria-selected', 'false');
       li.addEventListener('mousedown', (e) => { e.preventDefault(); pickStreet(i); });
       streetList.append(li);

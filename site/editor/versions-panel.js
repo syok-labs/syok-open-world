@@ -4,7 +4,7 @@
 import { parseVersions, serializeVersions, saveVersion, deleteVersion, restoreVersion, listVersions, capturedText, diffWorlds, VERSIONS_NAME, MAX_VERSIONS, MAX_NAME } from './src/versions.mjs';
 import { logRow } from './log-row.js';
 
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
 export function mountVersionsPanel({ app, say }) {
   const root = document.getElementById('versions-panel');
@@ -14,11 +14,11 @@ export function mountVersionsPanel({ app, say }) {
   const world = () => app.nlStore().getWorld();
   const status = el('p', { id: 'versions-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
-  const name = el('input', { id: 'versions-name', type: 'text', maxLength: MAX_NAME, size: 28 }); name.setAttribute('aria-label', 'Version name');
-  const save = el('button', { id: 'versions-save', type: 'button', textContent: 'Save a version' });
+  const name = el('input', { tip: 'Type a name to remember this version by.', id: 'versions-name', type: 'text', maxLength: MAX_NAME, size: 28 }); name.setAttribute('aria-label', 'Version name');
+  const save = el('button', { tip: 'Keeps a copy of the world as it is now.', id: 'versions-save', type: 'button', textContent: 'Save a version' });
   const list = el('ul', { id: 'versions-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Saved versions');
-  const diff = el('p', { id: 'versions-diff', className: 'note', role: 'status', tabIndex: 0 }); diff.setAttribute('aria-live', 'polite');
-  root.append(el('details', { id: 'versions-box', className: 'panel' }, el('summary', { textContent: 'Versions of this world' }),
+  const diff = el('p', { id: 'versions-diff', className: 'note', role: 'status', tabIndex: 0, tip: 'Tells you what differs from the chosen version.' }); diff.setAttribute('aria-live', 'polite');
+  root.append(el('details', { id: 'versions-box', className: 'panel' }, el('summary', { tip: 'Shows the copies of this world you saved.', textContent: 'Versions of this world' }),
     el('p', { className: 'note', textContent: `Save the world as it is now under a name (up to ${MAX_VERSIONS}). Kept on this device only; nothing is uploaded. Restore puts a version back as one step, and Undo brings your world back. A captured place (a splat) is kept as its label, file name, scale, levelling and credit only: the splat file is never kept in a version, so after a restore pick the same file again in the Captured panel.` }),
     el('div', { className: 'bar' }, el('label', { textContent: 'Name ' }, name), save), list, diff, status));
 
@@ -36,7 +36,7 @@ export function mountVersionsPanel({ app, say }) {
       const li = el('li', { className: 'bar' }); li.dataset.id = r.id;
       li.append(el('span', { textContent: `${r.name} (${r.items} item${r.items === 1 ? '' : 's'}, ${r.savedAt.slice(0, 16).replace('T', ' ')})${capturedText(r.captured)}` }));
       for (const [act, text] of [['compare', 'Changes since'], ['restore', 'Restore'], ['delete', 'Delete']]) {
-        const b = el('button', { type: 'button', textContent: text, id: `versions-${act}-${r.id}` }); b.dataset.act = act; b.dataset.id = r.id; b.setAttribute('aria-label', `${text} ${r.name}`); li.append(b);
+        const b = el('button', { type: 'button', textContent: text, tip: `${text} the saved version called ${r.name}.`, id: `versions-${act}-${r.id}` }); b.dataset.act = act; b.dataset.id = r.id; b.setAttribute('aria-label', `${text} ${r.name}`); li.append(b);
       }
       list.append(li);
     }
