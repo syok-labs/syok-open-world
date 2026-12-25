@@ -61,14 +61,17 @@
     }
     return refreshing;
   }
+  var guestMode = false; // building in a friend's world (live link): this page then makes no account call at all
+  function setGuest(on) { guestMode = !!on; }
   async function authHeader() {
+    if (guestMode) return {};
     await ensureFreshToken();
     var t = getTokens();
     return t.accessToken ? { Authorization: "Bearer " + t.accessToken, "X-Device-Id": deviceId() } : {};
   }
 
   // ---- which calls go to the person's own Worker (copy of PERSONAL_ROUTE_PREFIXES / isPersonalRoute) -------------
-  var PERSONAL_ROUTE_PREFIXES = ["/v1/connect", "/v1/keys", "/v1/lock", "/v1/compare", "/v1/code", "/v1/tencent", "/v1/keybook", "/v1/agents", "/v1/flows", "/v1/hub", "/v1/guard", "/v1/govern", "/v1/savings", "/v1/history", "/v1/usage", "/v1/switch-log", "/v1/exam", "/v1/settings/routing-mode", "/v1/settings/retry-policy", "/v1/settings/pollinations", "/v1/settings/skills", "/v1/skills", "/v1/syokbot/teach", "/v1/custom-providers", "/v1/chat", "/v1/chats", "/v1/prompts", "/v1/media", "/v1/dev-keys", "/v1/memory", "/v1/settings/memory", "/v1/support/chat", "/v1/support/history", "/v1/search", "/v1/contacts", "/v1/planner", "/v1/reminders", "/v1/tasks", "/v1/push", "/v1/weather", "/v1/voice", "/v1/aws", "/v1/translate", "/v1/read", "/v1/convert", "/v1/studio", "/v1/work", "/v1/team", "/v1/mesh", "/v1/effects", "/v1/store", "/v1/cloud", "/v1/jobs", "/v1/ws", "/v1/qwen", "/v1/fal", "/v1/gen", "/v1/fish", "/v1/models/health", "/v1/bot", "/v1/pane"];
+  var PERSONAL_ROUTE_PREFIXES = ["/v1/connect", "/v1/keys", "/v1/lock", "/v1/compare", "/v1/code", "/v1/tencent", "/v1/keybook", "/v1/agents", "/v1/flows", "/v1/hub", "/v1/guard", "/v1/govern", "/v1/savings", "/v1/history", "/v1/usage", "/v1/switch-log", "/v1/exam", "/v1/settings/routing-mode", "/v1/settings/retry-policy", "/v1/settings/pollinations", "/v1/settings/skills", "/v1/skills", "/v1/syokbot/teach", "/v1/custom-providers", "/v1/chat", "/v1/chats", "/v1/prompts", "/v1/media", "/v1/dev-keys", "/v1/memory", "/v1/settings/memory", "/v1/support/chat", "/v1/support/history", "/v1/search", "/v1/contacts", "/v1/planner", "/v1/reminders", "/v1/tasks", "/v1/push", "/v1/weather", "/v1/voice", "/v1/aws", "/v1/translate", "/v1/read", "/v1/convert", "/v1/studio", "/v1/work", "/v1/team", "/v1/mesh", "/v1/effects", "/v1/store", "/v1/cloud", "/v1/jobs", "/v1/ws", "/v1/qwen", "/v1/fal", "/v1/gen", "/v1/fish", "/v1/models/health", "/v1/bot", "/v1/pane", "/v1/owlive"];
   function isPersonalRoute(path) { return PERSONAL_ROUTE_PREFIXES.some(function (p) { return path === p || path.indexOf(p + "/") === 0 || path.indexOf(p + "?") === 0; }); }
 
   // ---- the account: /v1/me once, to learn the personal Worker's address and the plan --------------------------------
@@ -108,6 +111,7 @@
 
   // ---- calls (copy of api / apiRaw) -------------------------------------------------------------------------------
   async function send(path, opts) {
+    if (guestMode) throw new Error("Only the owner can do that while you are building in their world.");
     var base = personalWorkerUrl && isPersonalRoute(path) ? personalWorkerUrl : getBaseUrl();
     var h = Object.assign({ "Content-Type": "application/json" }, await authHeader(), opts.headers || {});
     return root.fetch(base + path, Object.assign({}, opts, { headers: h }));
@@ -132,6 +136,44 @@
     return data;
   }
 
+  // ---- live link (phone as the camera, building with friends): a relay room on a person's own Worker ------------------
+  // The only place the page opens a lasting connection. The room is on the person's own Worker, or on the owner's Worker named in an invite
+  // (two plain labels, always under workers.dev). No session, key or account detail is put on it: only the room code, a one-time ticket
+  // (owner and phone), and for a friend the name they typed and a random mark of this browser tab.
+  var SEND_PER_SECOND = 35, SEND_BURST = 80;
+  function workerName() { return personalWorkerUrl ? personalWorkerUrl.slice(8, -".workers.dev".length) : null; }
+  function openLive(o) {
+    var base = o.worker ? safeWorkerUrl("https:" + "//" + o.worker + ".workers.dev") : personalWorkerUrl;
+    if (!base) return null;
+    var q = "?code=" + encodeURIComponent(o.code);
+    ["ticket", "name", "key"].forEach(function (k) { if (o[k]) q += "&" + k + "=" + encodeURIComponent(o[k]); });
+    var ws = new root.WebSocket(base.replace(/^https:/, "wss:") + "/v1/owlive/ws" + q);
+    var beat = setInterval(function () { if (ws.readyState === 1) ws.send("ping"); }, 30000);
+    // The room drops messages that come too fast and in the end closes the connection, so they are paced here, in order, a little under its limit.
+    var waiting = [], tokens = SEND_BURST, filled = Date.now(), pump = null;
+    function flush() {
+      pump = null;
+      var now = Date.now();
+      tokens = Math.min(SEND_BURST, tokens + ((now - filled) / 1000) * SEND_PER_SECOND);
+      filled = now;
+      while (waiting.length && tokens >= 1 && ws.readyState === 1) { tokens -= 1; ws.send(waiting.shift()); }
+      if (waiting.length && ws.readyState === 1) pump = setTimeout(flush, 50);
+    }
+    ws.onmessage = function (e) {
+      if (typeof e.data !== "string" || e.data === "pong") return;
+      var v; try { v = JSON.parse(e.data); } catch (x) { return; }
+      o.onMessage(v);
+    };
+    ws.onclose = function () { clearInterval(beat); if (o.onClose) o.onClose(); };
+    return {
+      send: function (v) { if (ws.readyState !== 1) return false; waiting.push(JSON.stringify(v)); if (!pump) flush(); return true; },
+      close: function () {
+        if (ws.readyState === 1) while (waiting.length) ws.send(waiting.shift()); // a last "close the room" must not be left behind
+        ws.onclose = null; ws.onmessage = null; clearInterval(beat); clearTimeout(pump); try { ws.close(); } catch (e) {}
+      }
+    };
+  }
+
   // ---- signing in: the app's sign-in, coming back here ----------------------------------------------------------------
   /** Same rule as safeReturnPath in app/index.html: only a path on this same site, starting with a single "/". */
   function safeReturnPath(v) {
@@ -150,5 +192,5 @@
   // The account's first letter for the top bar (the e-mail is never shown or sent anywhere by this file).
   function account() { var e = ME && ME.user && ME.user.email ? String(ME.user.email) : ""; var c = e.trim().charAt(0).toUpperCase(); return signedIn() ? { initial: /[A-Z0-9]/.test(c) ? c : "" } : null; }
 
-  root.SyokOpenWorldBridge = { account: account, api: api, apiRaw: apiRaw, isPaid: isPaid, workerUrl: workerUrl, authHeader: authHeader, signedIn: signedIn, signInUrl: signInUrl, ready: ready, safeReturnPath: safeReturnPath };
+  root.SyokOpenWorldBridge = { account: account, api: api, apiRaw: apiRaw, isPaid: isPaid, workerUrl: workerUrl, authHeader: authHeader, signedIn: signedIn, signInUrl: signInUrl, ready: ready, safeReturnPath: safeReturnPath, workerName: workerName, openLive: openLive, setGuest: setGuest };
 })(typeof window !== "undefined" ? window : globalThis);

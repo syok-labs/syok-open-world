@@ -37,6 +37,13 @@ const SEAM_FILES = [
   // seam P5 begin
   'glbimport-panel.js',
   // seam P5 end
+
+  // seam P9b begin
+  'live-panel.js',
+  'phone-page.js',
+  'phone.html',
+  'phonecam-panel.js',
+  // seam P9b end
 ];
 const URL_RE = /(?:https?:)?\/\/[^\s"')<>]+/g;
 const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;
@@ -55,7 +62,7 @@ test('no external urls in any shipped file we wrote (strict); vendored files are
   const router = 'https://syok-ai-router.hosehmanagement.workers.dev';
   const repoLink = 'https://github.com/syok-labs/syok-open-world';
   for (const f of ours) {
-    const text = f === 'index.html' ? read(f).replace(CSP_META, '') : read(f); // the one CSP tag is checked exactly by its own test below
+    const text = f === 'index.html' || f === 'editor/phone.html' ? read(f).replace(CSP_META, '') : read(f); // each page's one CSP tag is checked exactly by its own test below
     for (const u of text.match(URL_RE) || []) {
       const ok = f === 'bridge.js' ? u.replace(/[";,]+$/, '') === router : u === repoLink;
       assert.ok(ok, f + ': ' + u);
@@ -327,6 +334,7 @@ const FORBIDDEN_API = /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|
 const ROUTER = 'https://syok-ai-router.hosehmanagement.workers.dev';
 // a person's own Worker has an address of its own (<name>.<account>.workers.dev); the bridge only calls addresses of that shape (see safeWorkerUrl)
 const WORKERS = 'https://*.workers.dev';
+const WORKERS_WS = 'wss://*.workers.dev';
 test('mapload.js is the only file that fetches map data, and it follows the fetch rules exactly', () => {
   for (const f of ours) {
     if (f === 'editor/mapload.js' || f === 'bridge.js' || f === 'editor/recorder.js' || f === 'editor/film-export.js') continue; // bridge.js calls the router; recorder.js and film-export.js have their own exact tests
@@ -359,11 +367,21 @@ test('the page carries a connect-src policy that names exactly the hosts of HOST
   assert.equal(directives.length, 1, 'only the connect-src directive');
   const [name, ...sources] = directives[0].split(/\s+/);
   assert.equal(name, 'connect-src');
-  assert.deepEqual([...sources].sort(), ["'self'", ROUTER, WORKERS, ...Object.values(HOSTS).map((h) => 'https://' + h)].sort());
+  // updated: the live link (phone as camera, building with friends) needs the wss: form of the same workers.dev rule; https: does not cover it in Chrome
+  assert.deepEqual([...sources].sort(), ["'self'", ROUTER, WORKERS, WORKERS_WS, ...Object.values(HOSTS).map((h) => 'https://' + h)].sort());
   assert.ok(read('index.html').indexOf('Content-Security-Policy') < read('index.html').indexOf('<script'), 'policy comes before any script');
   assert.equal(new Set(sources).size, sources.length, 'no duplicate source');
   assert.ok(!Object.values(HOSTS).some((h) => /geonames/.test(h)), 'the city list is a site file, not a host');
   assert.match(read('bridge.js'), new RegExp(ROUTER.replace(/\./g, '\\.')), 'the router in the policy is the router bridge.js calls');
+});
+test('the phone page carries its own connect-src policy: itself, the router and workers.dev, nothing else', () => {
+  const h = read('editor/phone.html'), m = CSP_META.exec(h);
+  assert.ok(m, 'CSP meta tag present');
+  assert.equal(/content="([^"]*)"/.exec(m[0])[1], `connect-src 'self' ${ROUTER} ${WORKERS} ${WORKERS_WS}`);
+  assert.ok(h.indexOf('Content-Security-Policy') < h.indexOf('<script'), 'policy comes before any script');
+});
+test('a lasting connection is opened in one place only: the bridge', () => {
+  for (const f of ours.filter((x) => /\.(js|mjs)$/.test(x))) assert.equal(/\bWebSocket\b/.test(read(f)), f === 'bridge.js', f);
 });
 test('the Area panel is mounted in the page, loads only from its button, and the loader is never called on page load', () => {
   const h = read('index.html'), panel = read('editor/area-panel.js'), ed = read('editor/editor.js');

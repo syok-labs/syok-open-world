@@ -154,6 +154,14 @@ jobs:
         run: node glbimport.mjs
       # seam P5 end
 
+      # seam P9b begin
+      - name: Run Live link e2e (two pages and a stand-in room, software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node livelink.mjs
+      # seam P9b end
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

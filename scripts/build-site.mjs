@@ -25,6 +25,12 @@ export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'editor/app.mjs', 'editor/store
   'glbimport.mjs',
   'glbmerge.mjs',
   // seam P5 end
+
+  // seam P9b begin
+  'livelink.mjs',
+  'phonepose.mjs',
+  'qr.mjs',
+  // seam P9b end
 ];
 const root = new URL('../', import.meta.url);
 
