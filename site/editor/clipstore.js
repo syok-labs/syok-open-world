@@ -44,7 +44,11 @@ export async function putClip(blob, name) {
   askToKeep();
   return meta;
 }
-export const listClips = () => run('readonly', (m) => m.getAll());
+// Only reading must not create the database: a page where nothing was ever kept stores nothing.
+export async function listClips() {
+  if (window.indexedDB.databases && !(await window.indexedDB.databases()).some((d) => d.name === DB)) return [];
+  return run('readonly', (m) => m.getAll());
+}
 export const getClip = (id) => run('readonly', (m) => m.get(id));          // the record, or undefined
 export const getClipFile = (id) => run('readonly', (m, d) => d.get(id));   // the bytes as a Blob, or undefined
 export const removeClip = (id) => run('readwrite', (m, d) => { m.delete(id); d.delete(id); });

@@ -12,16 +12,20 @@ Status: Phase 1 in progress. The page has a template-based editor (move, delete,
 - Syok (syok-ai.com): the hosted page at syok-ai.com/syok-open-world that runs this same code, the sign-in bridge, and the optional app inside Syok. The Syok website copy must match this repository, and a sync check fails when it does not.
 - Your own accounts: heavy jobs run on a GPU you rent yourself, and paid video engines run only on your own key. Nothing is bundled.
 
+## How cast people look
+
+Every cast person is a small figure of simple shapes with their own height, build, clothes, hair or hat and skin tone, worked out from the person's id, so people in a shot can be told apart. Worlds saved earlier open unchanged and get the looks too. In the Shoot panel, select a person to change any of it (one change is one Undo step), give them a backpack or a guitar case, or go back to the automatic look. Names above people can be switched off; they are never in a recording. A crowd is still drawn as plain identical bodies.
+
 ## Human heads (GNM)
 
-A cast person can have a real human head instead of a plain box. The head comes from Google's GNM Head, a free parametric 3D head model (Apache-2.0). You pick a few settings and the head is built from them in your browser:
+A cast person can have a real human head instead of the simple one. The head comes from Google's GNM Head, a free parametric 3D head model (Apache-2.0). You pick a few settings and the head is built from them in your browser:
 
 - gender (female or male) and ethnicity (middle eastern, asian, white, black): these steer the shape of the face;
 - a seed number: the same seed and settings always give the same head, on every computer;
 - an expression (happy, surprise, wink and 17 more) and how strong it is (0 to 1);
 - which way the head turns (yaw) and nods (pitch), and an optional skin colour.
 
-How to try it: in the Shoot panel press **Add person with a face** (the camera moves to look at it), or type or say a change such as "give face-1 a happy expression" (this uses the same words feature as everything else, so it needs a signed-in Syok account). Heads are drawn in flat colours (skin, eyes, teeth, tongue): no hair, no textures, on a plain body. The head turns and walks with the person along its route and shows in recorded clips. Export GLB includes the head as four meshes and writes the Google credit into the file.
+How to try it: in the Shoot panel press **Add person with a face** (the camera moves to look at it), or type or say a change such as "give face-1 a happy expression" (this uses the same words feature as everything else, so it needs a signed-in Syok account). Heads are drawn in flat colours (skin, eyes, teeth, tongue): no hair, no textures, on the simple figure's body. The head turns and walks with the person along its route and shows in recorded clips. Export GLB includes the head as four meshes and writes the Google credit into the file.
 
 What it costs: the model is about 32 MB. **It is downloaded only the first time a face is needed**, never when the page opens, and your browser keeps it afterwards. It comes from this site's own folder (`site/vendor/gnm`), not from Google or any other host. The page keeps working without it: heads then show as plain boxes.
 

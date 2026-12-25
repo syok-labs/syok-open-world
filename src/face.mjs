@@ -11,6 +11,8 @@
 //   skin?: '#rrggbb' (flat skin colour; default DEFAULT_SKIN) }
 // The head is drawn with flat colours (no textures): skin, eyes, teeth, tongue. Metres, y up, the face looks toward +z.
 
+import { FIGURE_HEIGHT } from './look.mjs';
+
 export const GENDERS = ['female', 'male'];
 export const ETHNICITIES = ['middle_eastern', 'asian', 'white', 'black'];
 // Google's expression labels (gnm-head.json samplerLabels.expression); test/face.test.mjs checks this list against the data file.
@@ -115,11 +117,13 @@ export function buildHeadMesh(head, face, makeRng) {
 // The head model has its neck base at y = NECK_Y in its own space; the head is lifted so the neck base is BODY_HEIGHT above the feet.
 export const NECK_Y = 0.0656;
 export const BODY_HEIGHT = 1.45;
-export const BODY_WIDTH = 0.42;
-export const BODY_COLOUR = '#3d4a5c';
+// A height the user set (item.look.height, see look.mjs) scales body and head together. Without one a person with a face keeps the size it always had.
+export const faceScale = (item) => (isNum(item?.look?.height) && item.look.height > 0 ? item.look.height / FIGURE_HEIGHT : 1);
+// The face with its skin colour settled: the face's own, else the look's, else the default.
+export const faceWithSkin = (item) => ({ ...item.face, skin: item.face.skin ?? item.look?.skin ?? DEFAULT_SKIN });
 // Head model origin, in world space, plus the turn about y (degrees) and the uniform scale.
 export function headPlacement(item) {
-  const s = isNum(item.scale) ? item.scale : 1;
+  const s = (isNum(item.scale) ? item.scale : 1) * faceScale(item);
   const p = Array.isArray(item.position) && item.position.length === 3 && item.position.every(isNum) ? item.position : [0, 0, 0];
   const h = isNum(item.heading) ? item.heading : 0;
   return { position: [p[0], p[1] + (BODY_HEIGHT - NECK_Y) * s, p[2]], rotationY: h, scale: s };

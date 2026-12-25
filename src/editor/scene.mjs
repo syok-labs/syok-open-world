@@ -2,8 +2,8 @@
 // Output is JSON-safe and deterministic: layers in fixed order, items in world order, parts in kind order.
 // Each world item becomes one mesh per part of its kind (src/kinds.mjs), placed at the item's
 // position and turned by its rotationY (degrees, around the up axis; default 0).
-// A cast person with a valid `face` (src/face.mjs) becomes two meshes: a plain body cylinder and a head mesh of type 'head'
-// ({ ..., size: fallback box, scale: [s,s,s], face: full settings }); the page fills the head in from the GNM model when it is loaded.
+// A cast person becomes one mesh per part of its figure (src/look.mjs), torso first. With a valid `face` (src/face.mjs) the simple head is
+// left out and mesh #1 is a head of type 'head' ({ ..., size: fallback box, scale: [s,s,s], face: full settings }); the page fills the head in from the GNM model when it is loaded.
 // A mesh is { key, layer, id, kind, type, size, position, rotation, scale, colour, label, selected }:
 //   type is one of box|cylinder|cone|sphere|plane (or terrain, or trimesh for a loaded building or road, with a `trimesh` mesh), size is the full extent on each axis
 //   (cylinder/cone/sphere: diameter, height, diameter; plane: [w,0,d]); rotation is Euler degrees.
@@ -11,8 +11,9 @@ import { LAYERS } from '../world.mjs';
 import { buildKind } from '../kinds.mjs';
 import { validateTerrain, terrainMesh, MATERIAL_COLOURS, MATERIALS, TERRAIN_KIND } from '../terrain.mjs';
 import { skyView } from '../sky.mjs';
-import { ROUTE_POINT, ROUTE_SPEED } from './shoot-panel.mjs';
-import { validateFace, makeFace, headPlacement, BODY_HEIGHT, BODY_WIDTH, BODY_COLOUR, DEFAULT_SKIN, headBoxCentre, headGlbParts } from '../face.mjs';
+import { ROUTE_POINT, ROUTE_SPEED, personLook } from './shoot-panel.mjs';
+import { castLooks, figureParts, figureScale } from '../look.mjs';
+import { validateFace, makeFace, headPlacement, headBoxCentre, headGlbParts } from '../face.mjs';
 import { materialFor } from '../materials.mjs';
 import { SPLAT_KIND } from '../splatlayer.mjs';
 import { isMapItem, checkMapItem, mapItemMesh, DEFAULT_COLOURS } from '../mapitems.mjs';
@@ -45,6 +46,7 @@ const r6 = (n) => { const v = Math.round(n * 1e6) / 1e6; return v === 0 ? 0 : v;
 
 export function buildScene(world, selected = null) {
   const meshes = [];
+  const looks = castLooks(world.layers.cast.items);
   for (const layerName of LAYERS) {
     const layer = world.layers[layerName];
     for (const item of layer.items) {
@@ -66,13 +68,19 @@ export function buildScene(world, selected = null) {
         });
         continue;
       }
-      if (layerName === 'cast' && item.kind === 'person' && item.face !== undefined && !validateFace(item.face)) {
-        const sc = Number.isFinite(item.scale) && item.scale > 0 ? item.scale : 1, hp = headPlacement(item), face = makeFace(item.face);
-        const rot = [0, r6(((hp.rotationY % 360) + 360) % 360), 0], at = [r6(base[0]), r6(base[1]), r6(base[2])];
-        meshes.push({ key: `${layerName}/${item.id}#0`, layer: layerName, id: item.id, kind: item.kind, type: 'cylinder', size: [r6(BODY_WIDTH * sc), r6(BODY_HEIGHT * sc), r6(BODY_WIDTH * sc)],
-          position: [at[0], r6(at[1] + (BODY_HEIGHT * sc) / 2), at[2]], rotation: rot, scale: [1, 1, 1], colour: isSel ? SELECTED_COLOUR : BODY_COLOUR, label, selected: isSel });
-        meshes.push({ key: `${layerName}/${item.id}#1`, layer: layerName, id: item.id, kind: item.kind, type: 'head', size: [r6(0.26 * sc), r6(0.34 * sc), r6(0.3 * sc)],
-          position: [r6(hp.position[0]), r6(hp.position[1]), r6(hp.position[2])], rotation: rot, scale: [sc, sc, sc], colour: isSel ? SELECTED_COLOUR : (face.skin ?? DEFAULT_SKIN), label, selected: isSel, face });
+      if (layerName === 'cast' && item.kind === 'person') {
+        const faced = item.face !== undefined && !validateFace(item.face);
+        const { look, face } = personLook(faced ? item : { ...item, face: undefined }, looks.get(item.id));
+        const k = (Number.isFinite(item.scale) && item.scale > 0 ? item.scale : 1) * figureScale(look);
+        const h = Number.isFinite(item.heading) ? ((item.heading % 360) + 360) % 360 : 0, hc = Math.cos((h * Math.PI) / 180), hs = Math.sin((h * Math.PI) / 180);
+        const list = figureParts(look, { realHead: faced }).map(({ shape, size, offset: [x, y, z], tilt, colour }) => ({
+          type: shape, size: size.map((v) => r6(v * k)), position: [r6(base[0] + (x * hc + z * hs) * k), r6(base[1] + y * k), r6(base[2] + (z * hc - x * hs) * k)],
+          rotation: [0, r6(h), tilt], scale: [1, 1, 1], colour }));
+        if (faced) {
+          const hp = headPlacement(item), full = makeFace(face);
+          list.splice(1, 0, { type: 'head', size: [0.26, 0.34, 0.3].map((v) => r6(v * hp.scale)), position: hp.position.map(r6), rotation: [0, r6(h), 0], scale: [hp.scale, hp.scale, hp.scale], colour: full.skin, face: full });
+        }
+        list.forEach((m, n) => meshes.push({ key: `${layerName}/${item.id}#${n}`, layer: layerName, id: item.id, kind: item.kind, ...m, colour: isSel ? SELECTED_COLOUR : m.colour, label, selected: isSel }));
         continue;
       }
       if (isMapItem(item) && !checkMapItem(item)) {

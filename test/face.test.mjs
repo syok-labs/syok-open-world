@@ -119,22 +119,25 @@ test('headPlacement: neck base sits BODY_HEIGHT above the feet, scaled; heading 
   const c = headBoxCentre({ position: [0, 0, 0], rotationY: 90, scale: 1 }); // +z offset of the face centre turns to +x
   assert.ok(c[0] > 0.02 && Math.abs(c[2]) < 1e-6);
 });
-test('scene: a person with a face is a body cylinder plus a head mesh; without a face it is still the old plain box', () => {
+// updated: a person is now a figure of simple parts (src/look.mjs), not a plain cylinder or box; the torso is still #0 and the real head still #1.
+test('scene: a person with a face is a figure whose head is the real head mesh; without a face the figure has a simple head', () => {
   const s = buildScene(withFace());
-  assert.deepEqual(s.meshes.map((m) => [m.key, m.type]), [['cast/p1#0', 'cylinder'], ['cast/p1#1', 'head']]);
+  assert.deepEqual(s.meshes.slice(0, 2).map((m) => [m.key, m.type]), [['cast/p1#0', 'cylinder'], ['cast/p1#1', 'head']]);
+  assert.equal(s.meshes.filter((m) => m.type === 'head').length, 1); assert.equal(new Set(s.meshes.map((m) => m.key)).size, s.meshes.length);
   const h = s.meshes[1];
   assert.equal(h.face.expression, 'happy'); assert.deepEqual(h.rotation, [0, 90, 0]); assert.ok(h.position[1] > 1.3 && h.position[1] < 1.5);
   assert.ok(sceneHasHeads(s));
   JSON.stringify(s); // JSON-safe
   const plain = buildScene(applyOperations(createWorld('w'), [person()]));
-  assert.deepEqual(plain.meshes.map((m) => m.type), ['box']); assert.ok(!sceneHasHeads(plain));
+  assert.ok(plain.meshes.length > 10 && plain.meshes.every((m) => m.id === 'p1' && ['box', 'cylinder', 'cone', 'sphere'].includes(m.type))); assert.ok(!sceneHasHeads(plain));
   const sel = buildScene(withFace(), { layer: 'cast', id: 'p1' });
   assert.ok(sel.meshes.every((m) => m.colour === '#ff2d55'));
 });
 test('scene: a scale changes the body and the head together', () => {
   const w = applyOperations(withFace(), [{ op: 'set_cast', id: 'p1', scale: 2 }]);
-  const [b, h] = buildScene(w).meshes;
-  assert.ok(Math.abs(b.size[1] - 2 * BODY_HEIGHT) < 1e-6); assert.deepEqual(h.scale, [2, 2, 2]);
+  const one = buildScene(withFace()).meshes, two = buildScene(w).meshes, h = two[1];
+  one.forEach((m, i) => { if (m.type !== 'head') m.size.forEach((v, a) => assert.ok(Math.abs(two[i].size[a] - 2 * v) < 1e-5)); assert.ok(Math.abs(two[i].position[1] - 2 * m.position[1]) < 1e-5); }); // updated: every part of the figure doubles
+  assert.deepEqual(h.scale, [2, 2, 2]); assert.ok(Math.abs(h.position[1] - 2 * (BODY_HEIGHT - NECK_Y)) < 1e-5);
 });
 
 // ---------- the real model ----------
@@ -225,7 +228,7 @@ test('GLB: without the model loaded the head is a plain box and no GNM credit is
 });
 test('GLB: a missing piece list for one face does not break the others', () => {
   const parts = sceneToGlbParts(buildScene(withFace()), () => null);
-  assert.deepEqual(parts.map((p) => p.kind), ['cylinder', 'box']);
+  assert.deepEqual(parts.slice(0, 2).map((p) => [p.id, p.kind]), [['cast/p1#0', 'cylinder'], ['cast/p1#1', 'box']]); // updated: the figure's other parts follow
   assert.doesNotThrow(() => sceneToGlb({ parts }));
 });
 
