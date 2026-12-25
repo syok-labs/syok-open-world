@@ -183,6 +183,11 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       emit(true);
       return { ok: true, message: `Saved the Bible: ${op.bible.characters.length} character${op.bible.characters.length === 1 ? '' : 's'}, ${op.bible.locations.length} location${op.bible.locations.length === 1 ? '' : 's'}. Undo takes it back.` };
     },
+    // ---- camera feel (src/camrig.mjs; site/editor/camrig-panel.js). ONE undo step. rig null = back to a plain tripod. ----
+    setRig(id, rig) {
+      try { store.apply([{ op: 'set_rig', id, rig }], { internal: true }); } catch (e) { return fail(e); }
+      return { ok: true, message: rig ? 'Camera feel saved. Undo takes it back.' : 'Camera is back to a plain tripod. Undo takes it back.' };
+    },
     // The credit lines saved in the world (map data licences), for the status line.
     credits: () => collectCredits(store.getWorld()),
     beginGroup: () => store.beginGroup(),

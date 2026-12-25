@@ -1,6 +1,7 @@
 // Shoot: cameras with lens settings, per-camera keyframe timelines, a cut list, and time-to-state evaluation.
 // Pure functions, no DOM, no network. Units: millimetres for lens values, metres for positions, seconds for time.
-import { validateRig } from './camrig.mjs';
+import { validateRig, keyPose, rigPose, fovDegrees, smoothstep, INTERPOLATIONS } from './camrig.mjs';
+export { fovDegrees, smoothstep, INTERPOLATIONS };
 
 export const FOCAL_MIN = 8, FOCAL_MAX = 400;      // mm
 export const SENSOR_MIN = 4, SENSOR_MAX = 70;     // mm (sensor width)
@@ -9,19 +10,11 @@ export const FSTOP_MIN = 0.7, FSTOP_MAX = 64;
 export const NEAR_MIN = 0.001, FAR_MAX = 100000;  // metres
 export const MAX_DURATION = 600;                  // seconds
 export const MAX_FPS = 120;
-export const INTERPOLATIONS = ['linear', 'ease'];
 export const SENSOR_36 = 36; // full-frame width in mm
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const num = (v, d) => (Number.isFinite(v) ? v : d);
 const isVec3 = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
-const deg = (r) => (r * 180) / Math.PI;
-
-// FOV in degrees for a sensor dimension (mm) and focal length (mm).
-export function fovDegrees(sensor, focalLength) {
-  if (!(sensor > 0) || !(focalLength > 0)) throw new Error('sensor and focalLength must be positive numbers');
-  return deg(2 * Math.atan(sensor / (2 * focalLength)));
-}
 
 // "f/2.8" style label for an f-number, and back. Labels are always clamped to FSTOP_MIN..FSTOP_MAX.
 export function apertureLabel(f) {
@@ -103,30 +96,9 @@ export function addKeyframe(camera, key) {
   return { ...camera, keyframes: normaliseKeyframes([...camera.keyframes, key]) };
 }
 
-export const smoothstep = (u) => { const x = clamp(u, 0, 1); return x * x * (3 - 2 * x); };
-const lerp = (a, b, u) => a + (b - a) * u;
-const lerp3 = (a, b, u) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)];
-
-// Interpolated state at time t. Holds the first keyframe before it and the last keyframe after it.
-export function sampleCamera(camera, t, mode = camera.interpolation) {
-  if (!INTERPOLATIONS.includes(mode)) throw new Error(`interpolation must be one of ${INTERPOLATIONS.join(', ')}`);
-  const ks = camera.keyframes;
-  if (!ks.length) throw new Error(`camera ${camera.id} has no keyframes`);
-  if (!Number.isFinite(t)) throw new Error('t must be a number');
-  let state;
-  if (t <= ks[0].t) state = ks[0];
-  else if (t >= ks[ks.length - 1].t) state = ks[ks.length - 1];
-  else {
-    let i = 0;
-    while (ks[i + 1].t < t) i++;
-    const a = ks[i], b = ks[i + 1];
-    const raw = (t - a.t) / (b.t - a.t);
-    const u = mode === 'ease' ? smoothstep(raw) : raw;
-    state = { position: lerp3(a.position, b.position, u), target: lerp3(a.target, b.target, u), focalLength: lerp(a.focalLength, b.focalLength, u) };
-  }
-  const lens = lensOf({ ...camera, focalLength: state.focalLength });
-  return { position: [...state.position], target: [...state.target], focalLength: lens.focalLength, hfov: lens.hfov, vfov: lens.vfov };
-}
+// Interpolated keyframe state at time t (no camera feel). Holds the first keyframe before it and the last keyframe after it.
+// The pose a camera is really shot from is rigPose(camera, world, t) in camrig.mjs.
+export const sampleCamera = keyPose;
 
 // Cut list: [{ camera, start, end }] in seconds, covering 0..duration with no gaps and no overlaps.
 export function validateCutList(cuts, cameras, duration) {
@@ -147,14 +119,15 @@ export function validateCutList(cuts, cameras, duration) {
   return null;
 }
 
-export function createShoot({ duration = 10, fps = 24, cameras = [], cuts = [] } = {}) {
+// `world` is only needed by cameras that follow a person (camrig.mjs).
+export function createShoot({ duration = 10, fps = 24, cameras = [], cuts = [], world } = {}) {
   if (!Number.isInteger(fps) || fps < 1 || fps > MAX_FPS) throw new Error(`fps must be an integer 1..${MAX_FPS}`);
   for (const c of cameras) { const e = validateCamera(c); if (e) throw new Error(e); }
   if (new Set(cameras.map((c) => c.id)).size !== cameras.length) throw new Error('camera ids must be unique');
   const e = validateCutList(cuts, cameras, duration);
   if (e) throw new Error(e);
   for (const c of cuts) if (!cameras.find((x) => x.id === c.camera).keyframes.length) throw new Error(`camera ${c.camera} is cut to but has no keyframes`);
-  return { duration, fps, frames: Math.round(duration * fps), cameras: cameras.map((c) => ({ ...c })), cuts: cuts.map((c) => ({ ...c })) };
+  return { duration, fps, frames: Math.round(duration * fps), cameras: cameras.map((c) => ({ ...c })), cuts: cuts.map((c) => ({ ...c })), ...(world ? { world } : {}) };
 }
 
 // Time snaps to the frame grid: frame = floor(t*fps), clamped to the clip. The state is evaluated at that frame's time.
@@ -164,7 +137,7 @@ export function stateAtFrame(shoot, frame) {
   const t = f / shoot.fps;
   const cut = shoot.cuts.find((c) => f >= Math.round(c.start * shoot.fps) && f < Math.round(c.end * shoot.fps));
   const camera = shoot.cameras.find((c) => c.id === cut.camera);
-  return { frame: f, t, camera: camera.id, cut, ...sampleCamera(camera, t) };
+  return { frame: f, t, camera: camera.id, cut, ...rigPose(camera, shoot.world, t) };
 }
 export function stateAt(shoot, t) {
   if (!Number.isFinite(t)) throw new Error('t must be a number');

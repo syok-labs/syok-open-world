@@ -150,7 +150,8 @@ Each package edits only its own block below. "Not started" means only the empty 
 <!-- seam P4 begin -->
 | Item | Status | Evidence |
 |---|---|---|
-| Camera feel (follow, handheld, gimbal) | not started | stub src/camrig.mjs |
+| Camera feel (follow a person, handheld, gimbal), per camera, one Undo step (`camera.rig`, operation `set_rig`) | built, not live | One pure function, `rigPose(camera, world, t)` in src/camrig.mjs, feeds the live camera outlines, the recorded clip, the depth clip, the camera path file and both shot checks. Tests: test/camrig.test.mjs and test/e2e/camrig.mjs (headless Chrome, software GL: the walking person is in the middle third of all 192 recorded frames; same shake number records a byte-identical camera path; gimbal fastest turn 102 against 282 degrees a second). NOT verified: how the movement feels to the eye on a real GPU, other browsers, byte-identical shake between different browsers. NOT done: a view through the camera in the editor; the level export still takes each camera's first keyframe only. |
+| Phone as camera (move your phone to move the camera) | NOT built | Nothing exists for it: no phone pairing, no motion sensors. |
 <!-- seam P4 end -->
 
 <!-- seam P5 begin -->

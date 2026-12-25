@@ -20,7 +20,7 @@ export function shootFromWorld(world) {
   const cameras = (layer.items || []).filter((i) => i.kind === 'camera').map(({ kind, label, position, hfov, vfov, sensorHeight, ...cam }) => cam);
   if (!cameras.length) throw new Error('Add cameras first: press "Starter 3-camera shoot".');
   if (!Array.isArray(layer.cuts) || !layer.cuts.length) throw new Error('There is no cut list yet: press "Starter 3-camera shoot".');
-  return createShoot({ duration: layer.duration ?? 10, fps: layer.fps ?? 24, cameras, cuts: layer.cuts });
+  return createShoot({ duration: layer.duration ?? 10, fps: layer.fps ?? 24, cameras, cuts: layer.cuts, world });
 }
 
 // Operations for the Starter 3-camera shoot (threeCameraShoot). A camera whose id already exists is left as it is.
