@@ -1,4 +1,4 @@
-/* Entry gate (browser layer): the black first screen with one ENTER ring. DOM only; the decision is in ./src/entrygate.mjs.
+/* Entry gate (browser layer): the light first screen with one ENTER ring. DOM only; the decision is in ./src/entrygate.mjs.
    Shown once: Enter is remembered in localStorage inside try/catch (storage may be missing or throw, then it shows each visit).
    While it is up the page behind it is inert, so Tab and screen readers stay on the gate. */
 import { GATE_KEY, GATE_VALUE, shouldShowGate } from './src/entrygate.mjs';

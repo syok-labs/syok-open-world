@@ -72,6 +72,10 @@
 #route-view-maker .vm-dialog::backdrop{background:rgba(20,20,19,.35)}
 #route-view-maker .vm-dialog ol{padding-left:20px}
 #route-view-maker .vm-dialog p{margin:10px 0 14px}
+@media (min-width:701px){
+#route-view-maker .vm-card{container:vm-card / inline-size}
+@container vm-card (max-width:380px){#route-view-maker .vm-opts{grid-template-columns:minmax(0,1fr)}#route-view-maker .vm-th{height:64px}#route-view-maker .vm-tuts{flex-direction:column}#route-view-maker .vm-docs{width:auto}}
+}
 @media (max-width:700px){
 #route-view-maker .vm-canvas:not([data-screen="splat"]) .vm-full{display:none}
 #route-view-maker .vm-card{padding:14px;margin:auto}

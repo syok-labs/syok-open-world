@@ -310,6 +310,11 @@ html[data-reduce-motion="true"] *,html[data-reduce-motion="true"] *::before,html
 .door-privacy summary{cursor:pointer;font-weight:600;margin:0 0 6px}
 .door-links{margin:8px 0 12px;font-size:13px}
 @media (max-width:760px){.door-ways,.door-cols{grid-template-columns:minmax(0,1fr)}}
+/* a start card that site/editor/keepclear.js has narrowed beside the tools stacks its tiles (not on phones, which keep their own layout) */
+@media (min-width:701px){
+  .front-door{container:start-card / inline-size}
+  @container start-card (max-width:380px){.door-ways,.door-cols{grid-template-columns:minmax(0,1fr)}.door-way .door-pic{height:56px}}
+}
 @media (max-height:760px){.rail-btn{padding:5px 0}.start-wrap{padding-top:64px}.door-way .door-pic{height:56px;margin-bottom:2px}.door-way .door-pic .ic{width:30px;height:30px}.door-walk .door-pic{height:36px;width:60px}}
 
 /* ===== narrower windows ===== */
@@ -370,19 +375,19 @@ html[data-reduce-motion="true"] *,html[data-reduce-motion="true"] *::before,html
   #editor[data-panel="open"] .status-card,#editor[data-inspector="open"] .status-card,#editor[data-outline="open"] .status-card{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0)}
 }
 
-/* ===== Entry gate (own drawing: a black first screen with one ring), then the page ===== */
+/* ===== Entry gate (own drawing: a light first screen with one ring), then the page ===== */
 html:not([data-gate-ready]) body>*{visibility:hidden}
 html[data-gate="open"]{overflow:hidden}
-.gate{position:fixed;inset:0;z-index:200;width:100%;height:100dvh;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;text-align:center;background:#05070a;color:#e8ebf0;overflow:hidden;opacity:1}
+.gate{position:fixed;inset:0;z-index:200;width:100%;height:100dvh;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;text-align:center;background:var(--bg);color:var(--fg);overflow:hidden;opacity:1}
 .gate.gate-leaving{opacity:0;pointer-events:none;transition:opacity .45s ease}
 .gate-mark{position:absolute;top:18px;left:22px;max-width:calc(100% - 44px);font-weight:600;letter-spacing:.02em}
-.gate-ring{position:relative;width:132px;height:132px;padding:0;border-radius:50%;border:2px solid rgba(232,235,240,.85);background:transparent;color:#e8ebf0;display:grid;place-items:center;font:inherit;cursor:pointer}
-.gate-ring:hover{background:rgba(232,235,240,.08)}
-.gate-ring:focus-visible{outline:3px solid #6ea8ff;outline-offset:8px}
+.gate-ring{position:relative;width:132px;height:132px;padding:0;border-radius:50%;border:2px solid var(--fg);background:transparent;color:var(--fg);display:grid;place-items:center;font:inherit;cursor:pointer}
+.gate-ring:hover:not(:disabled){background:var(--hover)}
+.gate-ring:focus-visible{outline:3px solid var(--accent);outline-offset:8px}
 .gate-ring-text{font-weight:600;font-size:.9rem;letter-spacing:.24em;padding-left:.24em}
-.gate-orbit{position:absolute;inset:-18px;width:calc(100% + 36px);height:calc(100% + 36px);color:rgba(232,235,240,.55);pointer-events:none}
-.gate-ring::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid rgba(110,168,255,.7);opacity:0;pointer-events:none}
-.gate-line{margin:0;max-width:28ch;color:#98a2b3;font-size:.95rem}
+.gate-orbit{position:absolute;inset:-18px;width:calc(100% + 36px);height:calc(100% + 36px);color:var(--muted);pointer-events:none}
+.gate-ring::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--accent);opacity:0;pointer-events:none}
+.gate-line{margin:0;max-width:28ch;color:var(--muted);font-size:.95rem}
 @media (prefers-reduced-motion:no-preference){
   .gate-orbit{animation:gate-turn 40s linear infinite}
   .gate-ring::after{animation:gate-pulse 3s ease-out infinite}

@@ -44,9 +44,17 @@ test('gate markup: a labelled dialog with one ring button named "Enter the world
   assert.ok(html.indexOf('id="gate"') < html.indexOf('<header class="top">'));
   assert.ok(!/<svg[^>]*xmlns/i.test(g), 'inline SVG needs no namespace address');
 });
-test('gate css: full viewport, near black, ring animation only when motion is allowed, solid start card', () => {
+test('gate css: full viewport, light, ring animation only when motion is allowed, solid start card', () => {
   const block = css.slice(css.indexOf('Entry gate'));
   assert.match(block, /\.gate\{[^}]*position:fixed[^}]*100dvh/);
+  // updated: the owner decided on a light theme only, so the gate is cream with dark text (it was near black).
+  assert.match(block, /\.gate\{[^}]*background:var\(--bg\);color:var\(--fg\)/);
+  assert.match(block, /\.gate-ring\{[^}]*border:2px solid var\(--fg\)[^}]*color:var\(--fg\)/);
+  assert.match(block, /\.gate-ring:focus-visible\{outline:3px solid var\(--accent\)/);
+  assert.match(block, /\.gate-ring::after\{[^}]*border:2px solid var\(--accent\)/);
+  assert.match(css, /--bg:#FAF9F5;/);
+  assert.match(css, /--fg:#141413;/);
+  assert.ok(!/#05070a|#e8ebf0|#6ea8ff|#98a2b3|rgba\(232,235,240|rgba\(110,168,255/.test(block), 'none of the old dark colours');
   assert.match(block, /prefers-reduced-motion:no-preference/);
   assert.ok(!/@keyframes[^{]*\{[^]*prefers-reduced-motion:reduce/.test(block));
   // updated: the owner's new layout shows the start card as a solid white card on the canvas, not frosted glass over a backdrop.

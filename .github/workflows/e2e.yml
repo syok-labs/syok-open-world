@@ -221,7 +221,7 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node bible.mjs
-      - name: Run Entry gate e2e (black gate, ENTER ring, start card, reload skips it, gate off flag, 1280x800 and 390x844, no network)
+      - name: Run Entry gate e2e (light gate, ENTER ring, start card, reload skips it, gate off flag, 1280x800 and 390x844, no network)
         working-directory: test/e2e
         env:
           CHROME_PATH: /usr/bin/google-chrome

@@ -6,6 +6,7 @@ import { ROUTES, TOOLS, WORKSPACE, DEV_MAIN, DEV_RESOURCES, ICONS, SIDEBAR_NAME,
 import { ACTIVITY_KEY, parseLog, addEntry, serializeLog } from './src/activity.mjs';
 import { SAVE_NAME } from './src/editor/app.mjs';
 import { worldTitle } from './src/editor/shell.mjs';
+import { keepStartCardsClear } from './keepclear.js';
 import { mountPage as viewMaker } from './page-view-maker.js';
 import { mountPage as layoutBuilder } from './page-layout-builder.js';
 import { mountPage as pictureMaker } from './page-picture-maker.js';
@@ -306,5 +307,6 @@ export function mountFrame({ adapter, bridge = null }) {
   })();
   drawSide();
   apply(parseRoute(location.hash) ? location.hash : '');
+  keepStartCardsClear($('app-main'));
   return { api, menus, setApp, navigate };
 }
