@@ -24,6 +24,8 @@ export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'editor/app.mjs', 'editor/store
   // seam P5 begin
   'glbimport.mjs',
   'glbmerge.mjs',
+  'weather.mjs',
+  'picturebuild.mjs',
   // seam P5 end
 
   // seam P8 begin

@@ -62,6 +62,7 @@ export function mountRecorder({ app, scene }) {
         scene.userData.setCastTime?.(s.t); // the Shoot panel puts the cast where its routes say at this frame's time
         cam.fov = s.vfov; cam.near = shootCam.near; cam.far = shootCam.far; cam.updateProjectionMatrix();
         cam.position.set(...s.position); cam.lookAt(...s.target);
+        cam.userData.weatherTime = s.t;   // rain and snow (weather-view.js) follow the clip's time, so a recording repeats exactly
         renderer.render(scene, cam);
       },
       done() {

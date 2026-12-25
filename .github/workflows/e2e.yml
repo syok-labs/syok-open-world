@@ -154,6 +154,19 @@ jobs:
         run: node glbimport.mjs
       # seam P5 end
 
+      # package P9a begin
+      - name: Run visible weather e2e (rain and snow in the view and the recorded frames, the same clip drawn twice is identical, depth clip unchanged, world file keeps it, Undo; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node weather.mjs
+      - name: Run Start from a picture e2e (fake bridge inside the page, nothing sent before the press, one Undo step, refusals, colours-only fallback; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node picture.mjs
+      # package P9a end
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
