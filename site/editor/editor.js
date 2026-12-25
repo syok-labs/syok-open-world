@@ -30,8 +30,8 @@ import { createWorldDraw } from './src/worlddraw.mjs';
 import { mountSway } from './sway-view.js';
 import { createFinish, registerPass } from './finish.js';
 import { finishOf, envFor } from './src/finish.mjs';
-import { registerRich } from './src/richdraw.mjs';
-import { registerSurface } from './src/surfaces.mjs';
+import { registerRich, resetRich } from './src/richdraw.mjs';
+import { registerSurface, resetSurfaces } from './src/surfaces.mjs';
 import { mountRecorder } from './recorder.js';
 import { createFaces } from './faces.js';
 import { createNl } from './src/nl.mjs';
@@ -283,6 +283,7 @@ if (!renderer) {
   if (new URLSearchParams(location.search).get('finish-test') === '1') {
     window.SyokOpenWorldFinishTest = {
       registerRich, registerSurface, registerPass, redraw,
+      clear() { resetRich(); resetSurfaces(); }, // takes away every detailed shape and special surface, so the test says exactly what is plugged in
       recordAt(level) { testRecordLevel = level; }, // a test machine would otherwise record at 'plain'
       objects: () => group.children,
       // where an object's middle is on the page, in CSS pixels

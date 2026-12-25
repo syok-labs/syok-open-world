@@ -1,5 +1,5 @@
-// e2e for the Look's seam: on the test machine (a software renderer) the level is "plain" and the picture is the old one; forcing "good" says so
-// on the page; a stand-in detailed shape registered through the test hook (?finish-test=1) is drawn, picked by a click, ticked with the recorder's
+// e2e for the Look's seam: on the test machine (a software renderer) the level is "plain"; a world saved with the plain look is drawn at "plain" even
+// when a level is forced, and its picture is the same pixel for pixel; forcing "good" says so on the page; with everything else taken away (clear), a stand-in detailed shape registered through the test hook (?finish-test=1) is drawn, picked by a click, ticked with the recorder's
 // time and, when it is only light, left out of the depth pass; a recording at another level draws it for the recording only; Undo as before.
 import path from "node:path";
 import { runPage, OUT } from "./page.mjs";
@@ -15,6 +15,7 @@ const world = applyOperations(createWorld("Look"), [
   { op: "set_cut_list", cuts: [{ camera: "cam-1", start: 0, end: 0.5 }], duration: 0.5 },   // a very short clip
 ]);
 const hash = worldToFragment(world), size = { width: 1100, height: 720 };
+const plainHash = worldToFragment(applyOperations(world, [{ op: "set_finish", style: "plain" }], { internal: true }));   // the same world, saved with the plain look
 const outside = [];
 const watch = async (page, srv) => { page.on("request", (r) => { if (!r.url().startsWith(new URL(srv.url).origin) && !/^(data|blob):/.test(r.url())) outside.push(r.url()); }); };
 
@@ -30,6 +31,7 @@ const register = (page) => page.evaluate(() => {
     return { positions: new Float32Array(p), normals: new Float32Array(n), indices: new Uint32Array(ix) };
   };
   const hook = window.SyokOpenWorldFinishTest;
+  hook.clear();   // only the two stand-ins below are plugged in, whatever this build registers
   window.__ticks = [];
   hook.registerSurface("test-surface", (THREE, spec) => ({ material: new THREE.MeshStandardMaterial({ color: spec.colour }), tick: (time) => window.__ticks.push(time) }));
   hook.registerRich("rock", { id: "test", build: () => ({ meshes: [
@@ -61,11 +63,16 @@ const steps = [
     assert.equal(await page.evaluate(() => typeof window.SyokOpenWorldFinishTest), "undefined", "the test hook is only there when asked for");
     plain = await picture(page);
   } },
-  { name: "forcing good says good, and with nothing registered the picture is the same, pixel for pixel", async run({ page, assert, url }) {
+  { name: "a world saved with the plain look is drawn at plain even when a level is forced, and the picture is the same, pixel for pixel", async run({ page, assert, url }) {
+    await page.goto(`${url}?finish=best${plainHash}`, { waitUntil: "load" });
+    await ready(page);
+    assert.deepEqual(await attrs(page), ["plain", "plain"]);
+    assert.ok((await picture(page)).equals(plain), "the plain look is not the old picture");
+  } },
+  { name: "forcing good says good", async run({ page, assert, url }) {
     await page.goto(`${url}?finish=good${hash}`, { waitUntil: "load" });
     await ready(page);
     assert.deepEqual(await attrs(page), ["good", "film"]);
-    assert.ok((await picture(page)).equals(plain), "the picture changed");
     await page.screenshot({ path: path.join(OUT, "finish-good.png") });
   } },
   { name: "a stand-in shape is drawn in place of the rock, and a click on it selects the rock", async run({ page, assert, url }) {
