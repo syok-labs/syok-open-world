@@ -38,6 +38,16 @@ const say = async (page, sentence, want) => {
 const statusSays = (page, re) => page.waitForFunction((s) => new RegExp(s).test(document.getElementById("status").textContent), re.source, { timeout: 60000 });
 const joltAsked = (responses) => responses.filter((r) => r.url.includes("/vendor/jolt/")).length;
 let start, motion, home;
+// After a recording the Library still reads the kept clips (blob: requests). Leaving the page in the middle of one fails that request,
+// so the reload below waits until none is left and none has started for a second.
+const blobs = { open: new Set(), last: 0, watched: false };
+const watchBlobs = (page) => {
+  if (blobs.watched) return;
+  blobs.watched = true;
+  page.on("request", (r) => { if (r.url().startsWith("blob:")) { blobs.open.add(r); blobs.last = Date.now(); } });
+  for (const done of ["requestfinished", "requestfailed"]) page.on(done, (r) => { if (blobs.open.delete(r)) blobs.last = Date.now(); });
+};
+const blobsQuiet = async (page) => { blobs.last ||= Date.now(); while (blobs.open.size || Date.now() - blobs.last < 1000) await page.waitForTimeout(100); };
 
 const steps = [
   { name: "the world opens and the physics library is not asked for", async run({ page, assert, responses, url }) {
@@ -98,6 +108,7 @@ const steps = [
       new MutationObserver(() => { const f = document.documentElement.dataset.falling; if (f) window.__falls.push(JSON.parse(f)); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-falling"] });
     });
     const before = await saved(page);
+    watchBlobs(page);
     await reveal(page, "#record");
     await page.click("#record");
     await page.waitForFunction(() => document.documentElement.dataset.recorded || /Recording stopped|cannot write any video/.test(document.getElementById("record-status").textContent), null, { timeout: 280000 });
@@ -113,6 +124,7 @@ const steps = [
   } },
   { name: "after a reload the saved world plays the same motion without loading the library", async run({ page, assert, responses }) {
     const w = await saved(page);
+    await blobsQuiet(page);
     await page.goto(home, { waitUntil: "load" });
     await page.waitForSelector("#director-panel[data-mounted=true]", { state: "attached" });
     const asked = joltAsked(responses);
