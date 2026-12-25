@@ -68,7 +68,7 @@ test('action rows and model items are checked and are not drawn as shapes; the p
   assert.equal(validateWorld(w).length, 2);
   for (const op of ['set_actions', 'set_rig', 'place_model']) {
     assert.throws(() => applyOperations(createWorld('w'), [{ op }]), /unknown operation/);
-    // updated: set_actions (package P1) and place_model (package P5) are built, so a bare one is refused for what it is missing; set_rig is still a stub
-    assert.throws(() => applyOperations(createWorld('w'), [{ op }], { internal: true }), { set_actions: /needs items/, set_rig: /not built yet/, place_model: /place_model needs id/ }[op]);
+    // updated: set_actions (people package), set_rig (camera feel) and place_model (GLB import) are all built, so a bare one is refused for what it is missing
+    assert.throws(() => applyOperations(createWorld('w'), [{ op }], { internal: true }), { set_actions: /needs items/, set_rig: /set_rig needs id/, place_model: /place_model needs id/ }[op]);
   }
 });
