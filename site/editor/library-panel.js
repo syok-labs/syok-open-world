@@ -1,9 +1,15 @@
 // Library tab (browser layer): lists every take, whitebox clip, reference and sound with stars, and keeps them in this browser.
 // All logic is in ./src/library.mjs. Records are saved through the same browser store the project uses (the adapter passed in).
+// A record can carry a real media file (a recorded clip, or a file the person adds): the bytes are in the browser's database (./clipstore.js) and can be played,
+// downloaded and deleted here. The recorder's colour and depth clips are kept by themselves as soon as they are finished.
 // Mounts into <div id="library-panel">. No network. Records the world itself holds in its events layer are listed too (read only).
 import { createLibrary, addItem, saveVersion, restoreVersion, removeItem, setStars, combinedItems, loadLibrary, saveLibrary, ITEM_TYPES, TYPE_LABELS, SORTS, MAX_TITLE, MAX_NOTE } from './src/library.mjs';
 import { ageText, libraryTab, inTab, isPicture, LIBRARY_TABS, SORT_LABELS } from './src/workspace.mjs';
 import { logRow } from './log-row.js';
+import { ACCEPT, mediaType, kindOf, checkClipFile, titleFrom, fileNameFor, lengthText, sizeText } from './src/clips.mjs';
+import { listClips, getClipFile, removeClip } from './clipstore.js';
+import { keepClip } from './clip-keeper.js';
+import { FILM_KEY } from './src/timeline.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
@@ -35,6 +41,7 @@ export function mountLibraryPanel({ app, say, adapter }) {
   const typeSel = el('select', { id: 'library-type' }, ...ADDABLE.map((t) => el('option', { value: t, textContent: TYPE_LABELS[t] })));
   const title = el('input', { id: 'library-title', type: 'text', maxLength: MAX_TITLE, size: 28 });
   const note = el('input', { id: 'library-note', type: 'text', maxLength: MAX_NOTE, size: 28 });
+  const file = el('input', { id: 'library-file', type: 'file', accept: ACCEPT });
   const add = el('button', { id: 'library-add', type: 'button', textContent: 'Add to library' });
   const filterType = el('select', { id: 'library-filter-type' }, el('option', { value: '', textContent: 'All media' }), ...ITEM_TYPES.map((t) => el('option', { value: t, textContent: TYPE_LABELS[t] })));
   const filterStars = el('select', { id: 'library-filter-stars' }, ...[0, 1, 2, 3, 4, 5].map((n) => el('option', { value: String(n), textContent: n ? `${n} star${n > 1 ? 's' : ''} or more` : 'Any stars' })));
@@ -56,17 +63,55 @@ export function mountLibraryPanel({ app, say, adapter }) {
   const list = el('ul', { id: 'library-list', className: 'lib-grid' }); list.setAttribute('aria-label', 'Library records');
   const box = el('details', { id: 'library-box', className: 'lib-add' }, el('summary', { textContent: 'Add' }),
     el('div', { className: 'lib-pop' },
-      el('p', { className: 'note', textContent: 'Keep a take, whitebox clip, reference or sound for this project, with stars. Saved in this browser. Nothing is uploaded.' }),
-      el('div', { className: 'bar' }, field('Kind', typeSel), field('Title', title), field('Note (optional)', note), add),
+      el('p', { className: 'note', textContent: 'Keep a video, picture or sound file from this computer, or just a note about one. Files stay in this browser on this computer. Nothing is uploaded.' }),
+      el('div', { className: 'bar' }, field('File (optional)', file), field('Kind', typeSel), field('Title', title), field('Note (optional)', note), add),
       el('div', { className: 'bar' }, field('Version name', versionName), saveVer),
       el('p', { className: 'note', textContent: 'A saved version is a copy of your whole world as it is right now. Restore puts a saved version back in place of the world you have open; you are asked first, and Undo brings your world back.' })));
-  root.append(el('div', { className: 'lib-bar' }, tabs, filterType, filterStars, search, el('span', { className: 'lib-space' }), box, sortSel), confirmBox, status, list);
+  const room = el('p', { id: 'library-room', className: 'note', hidden: true });
+  const playerTitle = el('h2', { id: 'library-player-title' }), playerView = el('div', { className: 'lib-view' });
+  const playerFacts = el('p', { className: 'note' }), playerClose = el('button', { id: 'library-player-close', type: 'button', textContent: 'Close' });
+  const player = el('dialog', { id: 'library-player' }, playerTitle, playerView, playerFacts, playerClose); player.setAttribute('aria-labelledby', 'library-player-title');
+  root.append(el('div', { className: 'lib-bar' }, tabs, filterType, filterStars, search, el('span', { className: 'lib-space' }), box, sortSel), confirmBox, status, room, list, player);
   showTab('outputs');
+
+  // ---- the media files behind the records ----
+  let files = new Map();                 // clip id -> its record (with a small picture)
+  const posters = new Map();             // clip id -> address of that picture on this page
+  let armed = null;                      // the record whose Delete was pressed once
+  async function readFiles() {
+    try { files = new Map((await listClips()).map((c) => [c.id, c])); } catch { files = new Map(); }
+    for (const [id, url] of posters) if (!files.has(id)) { URL.revokeObjectURL(url); posters.delete(id); }
+    const bytes = [...files.values()].reduce((n, c) => n + c.size, 0);
+    room.hidden = files.size === 0;
+    room.textContent = `${files.size} file${files.size === 1 ? '' : 's'} kept in this browser, ${sizeText(bytes)}. Clearing this browser's site data deletes them, so download the ones you cannot lose.`;
+    root.dataset.files = String(files.size);
+  }
+  const posterFor = (c) => { if (!posters.has(c.id)) posters.set(c.id, URL.createObjectURL(c.poster)); return posters.get(c.id); };
+  const picture = (r) => { const c = files.get(r.clip); return c?.poster ? el('img', { src: posterFor(c), alt: '' }) : thumb(r); };
+  const factsOf = (c) => [lengthText(c.duration), c.width ? `${c.width} by ${c.height}` : '', sizeText(c.size)].filter(Boolean).join(', ');
+  const fileOf = async (id) => { const b = await getClipFile(id); if (!b) throw new Error('This file is no longer in this browser.'); return b; };
+  let playing = null;
+  async function play(r) {
+    const c = files.get(r.clip), blob = await fileOf(r.clip);
+    if (playing) URL.revokeObjectURL(playing);
+    playing = URL.createObjectURL(blob);
+    const view = c.kind === 'image' ? el('img', { src: playing, alt: r.title }) : el(c.kind, { src: playing, controls: true, autoplay: true, loop: c.kind === 'video' });
+    view.id = 'library-player-media';
+    playerTitle.textContent = r.title; playerFacts.textContent = factsOf(c); playerView.replaceChildren(view);
+    if (!player.open) player.showModal();
+  }
+  player.addEventListener('close', () => { playerView.replaceChildren(); if (playing) URL.revokeObjectURL(playing); playing = null; });
+  playerClose.addEventListener('click', () => player.close());
+  async function download(r) {
+    const blob = await fileOf(r.clip), url = URL.createObjectURL(blob);
+    const a = el('a', { href: url, download: fileNameFor(r.title, blob.type) }); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 20000);
+  }
 
   function render() {
     const rows = inTab(combinedItems(lib, app.nlStore().getWorld(), { type: filterType.value || null, minStars: Number(filterStars.value), sort: sortSel.value, query: search.value }), tab);
     list.replaceChildren();
-    if (!rows.length) list.append(el('li', { className: 'lib-empty', textContent: !ready ? 'Loading your library...' : tab === 'uploads' ? 'Nothing here yet. Press Add to keep a reference.' : 'Nothing here yet. Runs do not add themselves: press Add to keep a take, clip or sound.' }));
+    if (!rows.length) list.append(el('li', { className: 'lib-empty', textContent: !ready ? 'Loading your library...' : tab === 'uploads' ? 'Nothing here yet. Press Add to keep a file from this computer.' : 'Nothing here yet. Press Record in the Scene Builder and the finished clips land here by themselves.' }));
     for (const r of rows) {
       const li = el('li', { className: 'lib-tile' }); li.dataset.id = r.id; li.dataset.from = r.from; li.dataset.stars = String(r.stars);
       const name = el('div', { className: 'lib-name', title: r.note ?? '' }, el('span', { className: 'lib-kind', textContent: `${TYPE_LABELS[r.type]}: ` }), r.title, el('span', { className: 'lib-where', textContent: r.from === 'world' ? ' (kept in this world)' : '' }));
@@ -77,8 +122,11 @@ export function mountLibraryPanel({ app, say, adapter }) {
         acts.append(b);
       }
       if (r.from === 'library' && r.type === 'version') { const rb = el('button', { type: 'button', textContent: 'Restore' }); rb.dataset.act = 'restore'; rb.dataset.id = r.id; rb.id = `library-restore-${r.id}`; rb.setAttribute('aria-label', `Restore ${r.title}`); acts.append(rb); }
-      if (r.from === 'library') { const d = el('button', { type: 'button', textContent: 'Delete' }); d.dataset.act = 'delete'; d.dataset.id = r.id; d.id = `library-delete-${r.id}`; d.setAttribute('aria-label', `Delete ${r.title}`); acts.append(d); }
-      li.append(el('div', { className: 'lib-thumb' }, thumb(r), acts), name, el('div', { className: 'lib-age', textContent: ageText(r.createdAt) }), ...(r.note ? [el('div', { className: 'lib-note', textContent: r.note })] : []));
+      const kept = files.get(r.clip);
+      if (kept) for (const [act, label] of [['play', kept.kind === 'image' ? 'View' : 'Play'], ['download', 'Download'], ['film', 'Put in film']]) { const b = el('button', { type: 'button', textContent: label }); b.dataset.act = act; b.dataset.id = r.id; b.id = `library-${act}-${r.id}`; b.setAttribute('aria-label', `${label} ${r.title}`); acts.append(b); }
+      if (r.from === 'library') { const d = el('button', { type: 'button', textContent: armed === r.id ? 'Press again to delete' : 'Delete' }); d.dataset.act = 'delete'; d.dataset.id = r.id; d.id = `library-delete-${r.id}`; d.setAttribute('aria-label', `Delete ${r.title}`); acts.append(d); }
+      const facts = kept ? factsOf(kept) : r.clip ? 'The file is not in this browser' : '';
+      li.append(el('div', { className: 'lib-thumb' }, picture(r), acts), name, el('div', { className: 'lib-age', textContent: [ageText(r.createdAt), facts].filter(Boolean).join(', ') }), ...(r.note ? [el('div', { className: 'lib-note', textContent: r.note })] : []));
       list.append(li);
     }
     root.dataset.count = String(rows.length);
@@ -87,13 +135,38 @@ export function mountLibraryPanel({ app, say, adapter }) {
     try { await saveLibrary(adapter, next); lib = next; render(); tell(true, message); }
     catch (e) { tell(false, e.message); }
   }
+  file.addEventListener('change', () => { // a chosen file fills in its own title and kind; both can still be changed
+    const f = file.files[0]; if (!f) return;
+    const problem = checkClipFile(f); if (problem) { file.value = ''; tell(false, problem); return; }
+    if (!title.value.trim()) title.value = titleFrom(f.name);
+    typeSel.value = kindOf(mediaType(f)) === 'audio' ? 'sound' : 'reference';
+  });
   add.addEventListener('click', async () => {
     if (!ready) { tell(false, 'The library is still loading. Try again in a moment.'); return; }
+    const f = file.files[0], type = typeSel.value, words = note.value.trim() ? { note: note.value.trim() } : {};
     try {
-      const r = addItem(lib, { type: typeSel.value, title: title.value, ...(note.value.trim() ? { note: note.value.trim() } : {}) });
-      showTab(libraryTab(typeSel.value)); filterType.value = ''; await change(r.library, `Added ${r.id} to the library.`); title.value = ''; note.value = '';
+      if (f) {
+        add.disabled = true; tell(true, `Keeping ${f.name}...`);
+        const r = await keepClip(adapter, { blob: f, name: f.name, type, title: title.value || f.name, ...words });
+        showTab(libraryTab(type)); filterType.value = ''; await reload(); tell(true, `Added ${r.id} to the library, with its file.`);
+      } else {
+        const r = addItem(lib, { type, title: title.value, ...words });
+        showTab(libraryTab(type)); filterType.value = ''; await change(r.library, `Added ${r.id} to the library.`);
+      }
+      title.value = ''; note.value = ''; file.value = '';
     } catch (e) { tell(false, e.message); }
+    finally { add.disabled = false; }
   });
+  // The recorder finished a clip: keep it without being asked. The clip was also saved as a download, so a failure here loses nothing.
+  async function keepRecorded(detail, what) {
+    if (!(detail?.blob instanceof Blob)) return;
+    try {
+      const r = await keepClip(adapter, { blob: detail.blob, name: detail.name, type: 'whitebox', title: `${app.worldName()}: ${what}`, tags: ['recorded', ...(what === 'depth clip' ? ['depth'] : [])] });
+      logRow(app, { task: 'Clip kept', status: 'Succeeded', detail: `${r.id} in the library`, route: 'library' });
+    } catch (e) { tell(false, `The recorded clip was not kept in the Library: ${e.message}`); }
+  }
+  document.addEventListener('syok-clip-ready', (e) => keepRecorded(e.detail, 'whitebox clip'));
+  document.addEventListener('syok-depth-ready', (e) => keepRecorded(e.detail, 'depth clip'));
   saveVer.addEventListener('click', async () => {
     if (!ready) { tell(false, 'The library is still loading. Try again in a moment.'); return; }
     try {
@@ -117,7 +190,18 @@ export function mountLibraryPanel({ app, say, adapter }) {
         pendingRestore = b.dataset.id; confirmText.textContent = `Replace the world you have open with "${t}"? Press Undo afterwards to get your current world back.`; confirmBox.hidden = false; confirmYes.focus(); return;
       }
       if (b.dataset.act === 'star') { const cur = lib.items.find((i) => i.id === b.dataset.id)?.stars; const n = Number(b.dataset.n); await change(setStars(lib, b.dataset.id, cur === n ? 0 : n), `Set ${b.dataset.id} to ${cur === n ? 0 : n} star${cur === n ? 's' : n > 1 ? 's' : ''}.`); }
-      else await change(removeItem(lib, b.dataset.id), `Deleted ${b.dataset.id}.`);
+      else if (b.dataset.act === 'film') { const { clip } = lib.items.find((i) => i.id === b.dataset.id); document.dispatchEvent(new CustomEvent('syok:navigate', { detail: 'film-editor' })); document.dispatchEvent(new CustomEvent('syok:film-add', { detail: clip })); }
+      else if (b.dataset.act === 'play' || b.dataset.act === 'download') { const r = lib.items.find((i) => i.id === b.dataset.id); await (b.dataset.act === 'play' ? play(r) : download(r)); }
+      else {
+        const { id } = b.dataset, clip = lib.items.find((i) => i.id === id)?.clip;
+        if (files.has(clip) && armed !== id) { // a real file goes for good, so it takes a second press
+          armed = id; render(); document.getElementById(b.id)?.focus(); 
+          const inFilm = String((await adapter.get(FILM_KEY)) ?? '').includes(clip);
+          tell(true, `${inFilm ? 'This file is used in your film, which will miss it. ' : ''}This deletes the file from this browser for good. Press again to delete.`); return;
+        }
+        armed = null; await change(removeItem(lib, id), `Deleted ${id}.`);
+        if (clip && !lib.items.some((i) => i.id === id || i.clip === clip)) { await removeClip(clip); document.dispatchEvent(new CustomEvent('syok:library')); }
+      }
     } catch (err) { tell(false, err.message); }
   });
   filterType.addEventListener('change', () => { // stay on this tab when it has that kind (pictures made here are stored as references); otherwise go to the kind's own tab
@@ -128,7 +212,8 @@ export function mountLibraryPanel({ app, say, adapter }) {
   search.addEventListener('input', render);
   app.subscribe(() => render());
   // Another page (Picture Maker's Send to Library) wrote the stored library: read it again, so the next change here does not overwrite that record.
-  document.addEventListener('syok:library', () => { loadLibrary(adapter).then((l) => { lib = l; ready = true; render(); }, (e) => { tell(false, e.message); }); });
+  const reload = async () => { lib = await loadLibrary(adapter); ready = true; await readFiles(); render(); };   // the records first: a press while the files are read must not save an older list
+  document.addEventListener('syok:library', () => { reload().catch((e) => { tell(false, e.message); }); });
   render();
-  loadLibrary(adapter).then((l) => { lib = l; ready = true; render(); }, (e) => { ready = true; render(); tell(false, `${e.message} It was not changed; fix or clear it before adding records.`); root.dataset.damaged = 'true'; });
+  reload().catch((e) => { ready = true; render(); tell(false, `${e.message} It was not changed; fix or clear it before adding records.`); root.dataset.damaged = 'true'; });
 }

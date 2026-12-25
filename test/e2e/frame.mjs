@@ -21,7 +21,7 @@ const fresh = async (page, size) => { // a returning visitor to the site with no
   if (await page.evaluate(() => document.documentElement.dataset.doorOpen === "true")) await page.locator("#door-skip").click();
 };
 
-const TOOL_PAGES = [["view-maker", "View Maker"], ["layout-builder", "Layout Builder"], ["picture-maker", "Picture Maker"], ["lighting", "Lighting"], ["scene-builder", "Scene Builder"], ["mesh-maker", "Mesh Maker"], ["splat-viewer", "Splat Viewer"]];
+const TOOL_PAGES = [["view-maker", "View Maker"], ["layout-builder", "Layout Builder"], ["picture-maker", "Picture Maker"], ["lighting", "Lighting"], ["scene-builder", "Scene Builder"], ["mesh-maker", "Mesh Maker"], ["splat-viewer", "Splat Viewer"], ["film-editor", "Film Editor"]];
 const WORK_PAGES = [["library", "Library"], ["activity", "Activity"]];
 const DEV = [["quickstart", "Quickstart"], ["docs", "Docs"], ["api-keys", "API keys"], ["operations", "Operations"], ["playground", "Playground"]];
 
@@ -132,6 +132,7 @@ const steps = [
       assert.equal(await shown(page, "#act-help"), true, `${id}: Help everywhere`);
       assert.equal(await shown(page, "#topbar-agent"), id === "layout-builder", `${id}: Connect your agent only on Layout Builder`);
       if (id === "layout-builder") assert.equal(await text(page, "#crumb-session-text"), "Unsaved scene");
+      else if (id === "film-editor") assert.equal(await text(page, "#crumb-session-text"), "My film");
       else if (tool && id !== "scene-builder") assert.equal(await text(page, "#crumb-session-text"), "Untitled session");
       if (id === "layout-builder") {
         assert.equal(await attr(page, "#topbar-agent", "href"), "#/settings/advanced");

@@ -2,7 +2,7 @@
    sidebar state and the small own line icons. The browser layer (site/editor/frame.js) only draws this. */
 
 export const DEFAULT_ROUTE = 'scene-builder';
-export const ROUTES = Object.freeze(['scene-builder', 'view-maker', 'layout-builder', 'picture-maker', 'lighting', 'mesh-maker', 'splat-viewer', 'library', 'activity', 'settings', 'developer']);
+export const ROUTES = Object.freeze(['scene-builder', 'view-maker', 'layout-builder', 'picture-maker', 'lighting', 'mesh-maker', 'splat-viewer', 'film-editor', 'library', 'activity', 'settings', 'developer']);
 export const DEV_PAGES = Object.freeze(['quickstart', 'docs', 'api-keys', 'operations', 'playground']);
 export const SIDEBAR_NAME = 'frame:sidebar';
 export const MOTION_NAME = 'frame:motion';
@@ -16,6 +16,7 @@ export const TOOLS = Object.freeze([
   item('scene-builder', 'Scene Builder', 'scene'),
   item('mesh-maker', 'Mesh Maker', 'mesh'),
   item('splat-viewer', 'Splat Viewer', 'lens'),
+  item('film-editor', 'Film Editor', 'film'),
 ]);
 export const WORKSPACE = Object.freeze([item('library', 'Library', 'library'), item('activity', 'Activity', 'activity')]);
 const dev = (sub, label, icon) => Object.freeze({ route: 'developer', sub, label, icon });
@@ -48,7 +49,7 @@ export function crumbsFor(route, sub = '') {
   const e = entryOf(route, sub);
   if (route === 'developer') return { kind: 'page', parent: null, label: e.label, icon: e.icon, menu: true };
   if (!isTool(route)) return { kind: 'page', parent: null, label: e.label, icon: e.icon, menu: false };
-  return { kind: 'tool', parent: null, label: e.label, icon: e.icon, menu: true, session: route === 'layout-builder' ? 'Unsaved scene' : 'Untitled session' };
+  return { kind: 'tool', parent: null, label: e.label, icon: e.icon, menu: true, session: { 'layout-builder': 'Unsaved scene', 'film-editor': 'My film' }[route] ?? 'Untitled session' };
 }
 
 export const sidebarCollapsed = (stored) => stored === 'collapsed';

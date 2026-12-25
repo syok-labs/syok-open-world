@@ -19,9 +19,8 @@ import { checkStage, buildStageCall, parseStage, stageErrorMessage, safeName, DE
 import { adapterFor, adapterById, engineOptions, firstSendable, saveFinishedClip } from './src/engines.mjs';
 import { MODAL_ID, MODAL_SIZES } from './src/filmsend-modal.mjs';
 import { createFramesBox } from './film-frames.js';
+import { keepClip } from './clip-keeper.js';
 
-// The Library's clip keeper is not on this page yet. When it is, import keepClip (file clip-keeper.js, PR #123) and name it here: finished clips are then saved.
-const keepFinished = null;
 
 const USED_KEY = 'syok_film_sends';   // how many sends started a job in this tab and did not fail (a count shown to the person, not a limit; no key, token or link is ever stored)
 const readUsed = () => { try { const n = Number(window.sessionStorage.getItem(USED_KEY)); return Number.isInteger(n) && n >= 0 ? n : 0; } catch { return 0; } };
@@ -36,6 +35,8 @@ export function mountFilmPanel({ app, say }) {
   const world = () => app.nlStore().getWorld();
   let shots = [], selected = null, retakes = 0, pkg = null;
   const gate = createGate({ used: readUsed() });
+  // The Library's record list, through the same storage as Save. keepPut answers false instead of throwing, so turn that into an error the person sees.
+  const libraryStore = { get: (name) => app.keepGet(name), put: async (name, text) => { if (!(await app.keepPut(name, text))) throw new Error('this browser did not save the list.'); } };
   let lastClip = null, uploading = false;   // lastClip: the recorder's newest finished clip (kept in memory only)
   let clip = null, staged = null, task = null, results = {}, timer = null;
   let kept = null, keptLoaded = false, syncedKey = '', lastText = null;   // kept: the stored text read once at load; lastText: what is stored now
@@ -349,7 +350,7 @@ export function mountFilmPanel({ app, say }) {
   function drawResult(r) {
     const url = r ? String(r.url) : '', data = isDataClip(url);
     resultNote.hidden = !r;
-    resultNote.textContent = !r ? '' : data ? `Finished clip from your Modal account (${(dataClipBytes(url) / 1048576).toFixed(1)} MB). It is kept only while this page is open: press Save clip to keep it.` : `Finished clip link (Alibaba keeps it for about 24 hours, so save it soon): ${url}`;
+    resultNote.textContent = !r ? '' : data ? `Finished clip from your Modal account (${(dataClipBytes(url) / 1048576).toFixed(1)} MB). It is also kept in this browser\'s Library; press Save clip for a copy on your device.` : `Finished clip link (Alibaba keeps it for about 24 hours, so save it soon): ${url}`;
     const next = data || url.toLowerCase().startsWith('https:') ? url : '';
     if (next !== resultUrl) {
       if (localUrl) URL.revokeObjectURL(localUrl);
@@ -395,7 +396,7 @@ export function mountFilmPanel({ app, say }) {
       try { results = addResult(results, task); } catch { /* already recorded */ }
       if (isDataClip(task.resultUrl)) {
         const s = shots.find((x) => x.id === task.shotId), size = MODAL_SIZES[request.resolution][request.aspect], blob = clipBlob(task.resultUrl);
-        Promise.resolve(saveFinishedClip(keepFinished, { get: app.keepGet, put: app.keepPut }, { blob, name: 'Finished clip.mp4', note: request.prompt.slice(0, 200) })).catch((e) => tell(false, e.message));
+        Promise.resolve(saveFinishedClip(keepClip, libraryStore, { blob, name: 'Finished clip.mp4', note: request.prompt.slice(0, 200) })).catch((e) => tell(false, `The finished clip was not kept in the Library: ${e.message} Press Save clip.`));
         if (s) runClipCheck(blob, 'Finished clip', false, s, { seconds: request.duration, aspect: size[0] / size[1] });
       }
     } else { gate.failed(); writeUsed(gate.state().used); }

@@ -164,6 +164,8 @@ const steps = [
     const dl = page.waitForEvent("download"); await page.click("#film-result-save");
     assert.equal((await dl).suggestedFilename(), "Finished clip.mp4");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.clipChecked !== "");   // the clip check ran on the result
+    // the finished clip is also kept in the Library (record in this browser's storage, the file in its database)
+    await page.waitForFunction(() => /"title":"Finished clip"/.test(localStorage.getItem("syok-open-world:library") || Object.values(localStorage).join("")));
   } },
   { name: "no token in any address or body, no picture or token stored, no real host called", async run({ page, assert }) {
     for (const l of log) assert.ok(!l.url.includes(TOKEN) && !l.body.includes(TOKEN), l.url);
