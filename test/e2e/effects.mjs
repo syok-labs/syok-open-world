@@ -127,7 +127,7 @@ const steps = [
   } },
   { name: "a sample effect loads the runtime only now, shows in the recorded frame and repeats exactly", async run({ page, assert }) {
     await reveal(page, "#effects-kinds");
-    await page.click('#effects-kinds button[data-group="Effekseer samples"]');
+    await page.click('#effects-kinds button[data-group="Sample effects"]');
     await page.click('#effects-tiles button[data-effect="efk_ring1"]');
     const t0 = Date.now();
     await page.click("#effects-add");

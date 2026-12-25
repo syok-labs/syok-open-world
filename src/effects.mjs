@@ -13,7 +13,7 @@ export const EFFECT_KIND = 'effect';
 export const FILE_EFFECT = 'file';
 export const MAX_EFFECTS = 40;
 export const SIZE_MIN = 0.25, SIZE_MAX = 4, LENGTH_MIN = 0.2, TIME_MAX = 600;
-export const SAMPLE_GROUP = 'Effekseer samples', FILE_GROUP = 'Your own files';
+export const SAMPLE_GROUP = 'Sample effects', FILE_GROUP = 'Your own files';
 export const CATEGORIES = Object.freeze(['Fire', 'Smoke', 'Sparks', 'Explosion', 'Water', 'Weather extras', 'Magic and light']);
 
 // once: a one-off burst. lift: how high above the chosen spot it starts. say: what the Film prompt is told. phrase: used in status lines.

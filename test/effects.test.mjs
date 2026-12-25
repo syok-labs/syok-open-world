@@ -23,7 +23,7 @@ test('the catalogue: the fifteen effects asked for, in the seven kinds, each wit
   assert.deepEqual(EFFECTS.map((e) => e.id), ['campfire', 'torch', 'chimney_smoke', 'thick_smoke', 'sparks', 'explosion', 'big_explosion', 'fountain', 'splash', 'steam', 'leaves', 'dust', 'fireflies', 'sparkle', 'portal']);
   assert.deepEqual([...OWN_IDS].sort(), EFFECTS.map((e) => e.id).sort());
   for (const c of CATEGORIES) assert.ok(EFFECTS.some((e) => e.category === c), c);
-  for (const e of [...EFFECTS, ...SAMPLES]) { assert.ok(CATEGORIES.includes(e.category) || e.category === 'Effekseer samples'); assert.ok(e.about.split(' ').length >= 3 && e.about.endsWith('.'), e.id); }
+  for (const e of [...EFFECTS, ...SAMPLES]) { assert.ok(CATEGORIES.includes(e.category) || e.category === 'Sample effects'); assert.ok(e.about.split(' ').length >= 3 && e.about.endsWith('.'), e.id); }
   for (const e of EFFECTS) assert.ok(FRAME[e.id], e.id);
 });
 test('every sample is a shipped, pinned file and none of the sounds or the photo texture is', () => {
