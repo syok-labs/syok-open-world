@@ -82,6 +82,11 @@ const steps = [
     await sweep(page, "library with a file");
     await goRoute(page, "activity"); await frames(page); await sweep(page, "activity with a saved version");
 
+    await goRoute(page, "view-maker"); await press(page, "#vm-world-scene");
+    await page.waitForSelector("#vm-panel", { state: "visible" });
+    await press(page, "#vm-add"); await page.waitForSelector("#vm-cameras li"); await frames(page); await sweep(page, "view maker with a world and a camera");
+    await press(page, "#vm-close");
+
     assert.ok(seen > 200, "the sweep looked at " + seen + " controls");
     assert.deepEqual([...found].map(([what, where]) => `[${where}] ${what}`), [], found.size + " controls without a proper description");
   } },
