@@ -119,7 +119,13 @@ const steps = [
     await page.click("#save");
     const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify(Object.keys(sessionStorage)) + JSON.stringify(sessionStorage));
     assert.ok(!/blob:|data:audio|ID3|audio\/mpeg/.test(stored), "no audio or blob address in storage");
-    assert.equal(await page.evaluate(async () => (indexedDB.databases ? (await indexedDB.databases()).length : 0)), 0, "no IndexedDB database");
+    // updated: the page now has one browser database, the Library's own files (site/editor/clipstore.js); it must be the only one and hold nothing
+    const kept = await page.evaluate(async () => {
+      const names = (await indexedDB.databases()).map((d) => d.name).filter((n) => n !== "syok-open-world-clips");
+      const files = await new Promise((resolve, reject) => { const r = indexedDB.open("syok-open-world-clips", 1); r.onerror = () => reject(r.error); r.onsuccess = () => { const q = r.result.transaction("data").objectStore("data").count(); q.onsuccess = () => { resolve(q.result); r.result.close(); }; }; });
+      return { names, files };
+    });
+    assert.deepEqual(kept, { names: [], files: 0 }, "no other IndexedDB database, and no file in the Library's");
   } },
   { name: "editing the words after the estimate was shown drops it (the old confirmation cannot be used); changing the words marks the made line out of date", async run({ page, assert }) {
     await page.click("#sound-make-btn");
