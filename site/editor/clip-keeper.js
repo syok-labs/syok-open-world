@@ -2,7 +2,7 @@
 // One at a time, so two files kept close together never overwrite each other's record. 'syok:library' tells an open Library to read itself again.
 import { loadLibrary, saveLibrary, addItem, MAX_TITLE } from './src/library.mjs';
 import { titleFrom, libraryTypeFor } from './src/clips.mjs';
-import { putClip, removeClip } from './clipstore.js';
+import { putClip, putModel, removeClip } from './clipstore.js';
 
 let queue = Promise.resolve();
 // what: { blob, name, type? (Library kind), title?, note?, tags? }. Resolves with { id, clip } (the record id and the clip record); throws an Error ready to show.
@@ -18,6 +18,22 @@ export function keepClip(adapter, what) {
       document.dispatchEvent(new CustomEvent('syok:library'));
       return { id: r.id, clip };
     } catch (e) { await removeClip(clip.id).catch(() => {}); throw e; }   // no record, so no hidden file taking up room
+  });
+  queue = job.catch(() => {});
+  return job;
+}
+// An imported 3D model: its bytes under `id` (from its hash) and one Library record of kind "model". The same file again is kept once.
+export function keepModel(adapter, { blob, id, name }) {
+  const job = queue.then(async () => {
+    const lib = await loadLibrary(adapter), known = lib.items.some((i) => i.clip === id);
+    const clip = await putModel(blob, { id, name });
+    if (!known) {
+      try {
+        await saveLibrary(adapter, addItem(lib, { type: 'model', title: titleFrom(name), clip: id, source: name.slice(0, 120) }).library);
+      } catch (e) { await removeClip(id).catch(() => {}); throw e; }
+    }
+    document.dispatchEvent(new CustomEvent('syok:library'));
+    return clip;
   });
   queue = job.catch(() => {});
   return job;

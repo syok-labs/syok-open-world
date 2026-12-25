@@ -7,8 +7,8 @@ import { isClipId } from './clips.mjs';
 
 export const FORMAT = 'syok-open-world-library';
 export const VERSION = 1;
-export const ITEM_TYPES = Object.freeze(['take', 'whitebox', 'reference', 'sound', 'version']);
-export const TYPE_LABELS = Object.freeze({ take: 'Take', whitebox: 'Whitebox clip', reference: 'Reference', sound: 'Sound', version: 'Saved version' });
+export const ITEM_TYPES = Object.freeze(['take', 'whitebox', 'reference', 'sound', 'version', 'model']);
+export const TYPE_LABELS = Object.freeze({ take: 'Take', whitebox: 'Whitebox clip', reference: 'Reference', sound: 'Sound', version: 'Saved version', model: 'Model' });
 export const SORTS = Object.freeze(['newest', 'oldest', 'stars', 'title']);
 export const MAX_ITEMS = 2000;
 export const MAX_TITLE = 120, MAX_NOTE = 2000, MAX_SOURCE = 500, MAX_TAGS = 20, MAX_TAG = 40, MAX_ID = 80;

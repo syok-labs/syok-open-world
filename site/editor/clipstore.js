@@ -45,9 +45,25 @@ export async function putClip(blob, name) {
   return meta;
 }
 // Only reading must not create the database: a page where nothing was ever kept stores nothing.
-export async function listClips() {
+async function listAll() {
   if (window.indexedDB.databases && !(await window.indexedDB.databases()).some((d) => d.name === DB)) return [];
   return run('readonly', (m) => m.getAll());
+}
+// Media only: an imported 3D model is kept beside the clips but is not something a film can play.
+export const listClips = async () => (await listAll()).filter((c) => c.kind !== 'model');
+export const listModels = async () => (await listAll()).filter((c) => c.kind === 'model');
+// Keeps an imported 3D model (already checked, src/glbimport.mjs) under the id that comes from its hash. Returns its record.
+export async function putModel(blob, { id, name }) {
+  const meta = { id, kind: 'model', type: 'model/gltf-binary', name, size: blob.size, createdAt: new Date().toISOString() };
+  try { await run('readwrite', (m, d) => { d.put(new Blob([blob], { type: meta.type }), id); m.put(meta); }); }
+  catch (e) { throw new Error(storeErrorText(e)); }
+  askToKeep();
+  return meta;
+}
+// The model's bytes, or undefined. Like listing, looking for it never creates the database.
+export async function getModelFile(id) {
+  if (window.indexedDB.databases && !(await window.indexedDB.databases()).some((d) => d.name === DB)) return undefined;
+  return getClipFile(id);
 }
 export const getClip = (id) => run('readonly', (m) => m.get(id));          // the record, or undefined
 export const getClipFile = (id) => run('readonly', (m, d) => d.get(id));   // the bytes as a Blob, or undefined

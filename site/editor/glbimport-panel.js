@@ -1,11 +1,370 @@
-// Scene Builder package P5: import a GLB model and draw it in the scene.
-// Seam stub: it marks its box as mounted and draws nothing.
-import { isModelItem } from './src/glbimport.mjs';
+// Scene Builder package P5: "Import my model (GLB)". The person's own textured models in the main scene.
+// Browser layer (three.js and the DOM). The rules and every world change are in ./src/glbimport.mjs (place_model, one Undo step each);
+// the file's bytes stay in this browser (./clipstore.js), the world holds only its id and size. Nothing is uploaded and nothing is requested.
+// Mounts into <div id="glbimport-panel">. A model whose file is not in this browser shows as a labelled box, never as an error.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { isModelItem, modelItems, modelClipId, readModel, parseGlb, countTriangles, tooBigText, MIN_SCALE, MAX_SCALE } from './src/glbimport.mjs';
+import { mergeModels } from './src/glbmerge.mjs';
+import { sceneToGlb } from './src/glb.mjs';
+import { sampleHeight } from './src/terrain.mjs';
+import { getModelFile } from './clipstore.js';
+import { keepModel } from './clip-keeper.js';
 
-// mountGlbimportPanel({ app, scene, camera, renderer, host, say, invalidate }): mounts into #glbimport-panel.
-// pick(raycaster) returns { id, distance } of the nearest imported model under the pointer, or null.
-export function mountGlbimportPanel() {
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
+const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 1e4) / 1e4 || 0;
+const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+const sizeOfItem = (it) => (it.model.bounds ?? [1, 1, 1]).map((v) => v * (it.scale ?? 1));
+const sizeWords = (s) => `${s.map(r2).join(' × ')} m (width × height × depth)`;
+
+const bytesOf = async (hash) => { const b = await getModelFile(modelClipId(hash)); return b ? new Uint8Array(await b.arrayBuffer()) : undefined; };
+
+// ---- Export GLB with the imported models in it, their own materials and pictures included. Works without the 3D view too. ----
+export async function withModels(app, result) {
+  if (!result?.ok) return result;
+  const world = app.nlStore().getWorld(), items = modelItems(world);
+  if (!items.length) return result;
+  try {
+    const list = [], drop = [];
+    let kept = 0, missing = 0;
+    for (const it of items) {
+      const person = it.stand && world.layers.cast.items.find((c) => c.id === it.stand);
+      const place = { name: `build/${it.id}`, position: person ? person.position : it.position, rotationY: person ? person.heading ?? 0 : it.rotationY ?? 0, scale: it.scale ?? 1 };
+      if (person) drop.push(`cast/${person.id}#`);
+      const glb = await bytesOf(it.model.hash).catch(() => undefined);
+      if (glb) { list.push({ ...place, key: it.model.hash, glb, base: it.model.base }); kept++; continue; }
+      const [w, h, d] = (it.model.bounds ?? [1, 1, 1]).map((v) => Math.max(v, 0.01));
+      list.push({ ...place, name: `${place.name} (file not in this browser)`, key: `missing:${it.id}`, glb: sceneToGlb({ parts: [{ id: `${it.id}-box`, kind: 'box', size: [w, h, d], position: [0, h / 2, 0], color: '#b0aea4' }] }) });
+      missing++;
+    }
+    const bytes = mergeModels(result.bytes, list, drop);
+    const words = `${kept ? ` ${plural(kept, 'imported model')} with ${kept === 1 ? 'its' : 'their'} own textures.` : ''}${missing ? ` ${plural(missing, 'model')} not in this browser: exported as a plain box.` : ''}`;
+    return { ...result, bytes, message: `${result.message.replace(/\(\d+ bytes\)/, `(${bytes.length} bytes)`)}${words}` };
+  } catch (e) { return { ok: false, message: `Could not put the imported models in the file: ${e.message}` }; }
+}
+
+// ---- loading a model for the view ----
+// Pictures inside the file are decoded as images: the default decoder would need a network permission this page does not give.
+async function parse(glb) {
+  const loader = new GLTFLoader();
+  loader.register((parser) => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'syok_textures' }; });
+  return loader.parseAsync(glb.slice().buffer, '');
+}
+// The model is never animated here, so a rigged or morphed mesh is turned into a plain one in its file pose.
+// That way the colour view, the depth clip, picking and the size all agree.
+function freeze(root) {
+  root.updateMatrixWorld(true);
+  const moving = [], lights = [];
+  root.traverse((o) => { if (o.isLight) lights.push(o); else if (o.isSkinnedMesh || (o.isMesh && o.morphTargetInfluences?.some((v) => v))) moving.push(o); });
+  for (const l of lights) l.removeFromParent(); // a model's own lamps would relight the whole set
+  const v = new THREE.Vector3();
+  const made = moving.map((m) => {
+    m.skeleton?.update();
+    const geometry = m.geometry.clone(), at = geometry.attributes.position, out = new Float32Array(at.count * 3);
+    for (let i = 0; i < at.count; i++) { m.getVertexPosition(i, v); v.toArray(out, i * 3); }
+    geometry.setAttribute('position', new THREE.BufferAttribute(out, 3));
+    for (const name of ['skinIndex', 'skinWeight']) geometry.deleteAttribute(name);
+    geometry.morphAttributes = {}; geometry.computeVertexNormals(); geometry.boundingBox = geometry.boundingSphere = null;
+    const still = new THREE.Mesh(geometry, m.material);
+    still.name = m.name; still.position.copy(m.position); still.quaternion.copy(m.quaternion); still.scale.copy(m.scale);
+    return [m, still];
+  });
+  for (const [m, still] of made) { while (m.children.length) still.add(m.children[0]); m.parent.add(still); m.removeFromParent(); }
+  root.updateMatrixWorld(true);
+}
+async function prepare(glb) {
+  const gltf = await parse(glb), root = gltf.scene;
+  freeze(root);
+  const box = new THREE.Box3().setFromObject(root, true);
+  if (box.isEmpty()) throw new Error('That model has nothing to show.');
+  const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+  return { root, bounds: size.toArray().map(r4), base: [r4(centre.x), r4(box.min.y), r4(centre.z)], triangles: countTriangles(parseGlb(glb).json) };
+}
+function disposeModel(root) {
+  root.traverse((o) => {
+    o.geometry?.dispose();
+    for (const m of [o.material].flat().filter(Boolean)) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose(); }
+  });
+}
+function labelSprite(text) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'), font = '600 40px system-ui, sans-serif';
+  const short = text.length > 34 ? `${text.slice(0, 33)}…` : text;
+  g.font = font; c.width = Math.ceil(g.measureText(short).width) + 36; c.height = 60;
+  g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#FAF9F5'; g.strokeStyle = '#D97757'; g.lineWidth = 4; g.beginPath(); g.roundRect(2, 2, c.width - 4, c.height - 4, 14); g.fill(); g.stroke();
+  g.fillStyle = '#141413'; g.fillText(short, c.width / 2, c.height / 2 + 2);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, toneMapped: false, fog: false }));
+  s.material.allowOverride = false;
+  s.scale.set((0.28 * c.width) / c.height, 0.28, 1); s.renderOrder = 10; s.userData.helper = true; // never in a recording
+  return s;
+}
+
+export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate }) {
   const root = document.getElementById('glbimport-panel');
-  if (root) root.dataset.mounted = 'true';
-  return { pick: () => null, isModelItem };
+  if (!root) return { pick: () => null };
+  const world = () => app.nlStore().getWorld();
+  const status = el('p', { id: 'glbimport-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
+  const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
+
+  // ---- panel ----
+  const file = el('input', { id: 'glbimport-file', type: 'file', accept: '.glb,.gltf,model/gltf-binary,model/gltf+json', hidden: true });
+  const again = el('input', { id: 'glbimport-again-file', type: 'file', accept: file.accept, hidden: true });
+  const pickButton = el('button', { id: 'glbimport-add', type: 'button', className: 'btn', textContent: 'Import my model (GLB)' });
+  const list = el('ul', { id: 'glbimport-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Imported models in this world');
+  const detail = el('div', { id: 'glbimport-detail' });
+  const box = el('fieldset', { id: 'glbimport-box', className: 'panel' }, el('legend', { textContent: 'My own models' }),
+    el('div', { className: 'bar' }, pickButton, file, again),
+    el('p', { className: 'note', textContent: 'Or drop a .glb file here or on the 3D view. It keeps its own textures, stays in this browser and is never uploaded.' }),
+    status, list, detail);
+  root.append(box);
+  pickButton.addEventListener('click', () => file.click());
+
+  // ---- the files behind the models ----
+  const cache = new Map(); // hash -> { state: 'loading' | 'ready' | 'missing', model?, done: Promise }
+  function load(hash) {
+    let e = cache.get(hash);
+    if (e) return e;
+    e = { state: 'loading' }; cache.set(hash, e);
+    e.done = (async () => {
+      try { const glb = await bytesOf(hash); e.model = glb ? await prepare(glb) : null; } catch { e.model = null; }
+      e.state = e.model ? 'ready' : 'missing';
+      if (cache.get(hash) === e) redraw();
+    })();
+    return e;
+  }
+
+  // ---- 3D ----
+  const group = new THREE.Group(); group.name = 'imported-models'; scene.add(group);
+  let objs = new Map(), owned = [], outline = null; // item id -> { item, holder }
+  const own = (x) => { owned.push(x); return x; };
+  function placeholder(item) {
+    const [w, h, d] = sizeOfItem(item).map((v) => Math.max(v, 0.1)), k = item.scale ?? 1;
+    const geometry = own(new THREE.BoxGeometry(w / k, h / k, d / k).translate(0, h / k / 2, 0));
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(geometry, own(new THREE.MeshStandardMaterial({ color: 0xE5E3DA, roughness: 0.9, transparent: true, opacity: 0.75 }))));
+    const edges = new THREE.LineSegments(own(new THREE.EdgesGeometry(geometry)), own(new THREE.LineBasicMaterial({ color: 0xD97757 })));
+    const label = labelSprite(`Missing model: ${item.model.name}`); own(label.material); own(label.material.map);
+    label.position.y = h / k + 0.35 / k; label.scale.multiplyScalar(1 / k);
+    g.add(edges, label);
+    return g;
+  }
+  function draw() {
+    group.clear();
+    for (const x of owned) x.dispose();
+    owned = []; objs = new Map(); outline = null;
+    const sel = app.selectedItem();
+    for (const item of modelItems(world())) {
+      const entry = load(item.model.hash);
+      const holder = new THREE.Group();
+      holder.position.set(...item.position); holder.rotation.y = ((item.rotationY ?? 0) * Math.PI) / 180; holder.scale.setScalar(item.scale ?? 1);
+      holder.userData = { layer: 'build', id: item.id };
+      if (entry.state === 'ready') {
+        const inner = new THREE.Group(); inner.position.set(...(item.model.base ?? entry.model.base).map((v) => -v)); inner.add(entry.model.root.clone(true));
+        holder.add(inner);
+      } else if (entry.state === 'missing') holder.add(placeholder(item));
+      group.add(holder); objs.set(item.id, { item, holder });
+    }
+    const chosen = sel?.layer === 'build' && objs.get(sel.id);
+    if (chosen) {
+      outline = new THREE.BoxHelper(chosen.holder, 0xD97757); own(outline.geometry); own(outline.material);
+      outline.userData.helper = true; group.add(outline);
+    }
+    root.dataset.models = JSON.stringify([...objs.values()].map(({ item }) => ({ id: item.id, state: load(item.model.hash).state })));
+    invalidate();
+  }
+  // A stand-in takes its person's place in every frame (preview, route and recording), and the plain figure is not drawn.
+  const before = scene.onBeforeRender;
+  scene.onBeforeRender = (...args) => {
+    before.apply(scene, args);
+    for (const { item, holder } of objs.values()) {
+      if (!item.stand) continue;
+      let figure = null;
+      for (const g of scene.children) { figure = g.children.find((c) => c.userData.castId === item.stand); if (figure) break; }
+      if (!figure) continue; // the person is gone: the model stays at its own place
+      figure.traverse((o) => { if (o.isMesh && !o.userData.helper) o.visible = false; });
+      holder.position.copy(figure.position); holder.rotation.set(0, figure.rotation.y, 0); holder.updateMatrixWorld(true);
+      outline?.update();
+      root.dataset.standing = JSON.stringify({ id: item.id, person: item.stand, at: holder.position.toArray().map(r2) });
+    }
+  };
+  // Recording waits until every model is in the scene.
+  const beforeRecord = scene.userData.beforeRecord;
+  scene.userData.beforeRecord = async () => {
+    await beforeRecord?.();
+    await Promise.all(modelItems(world()).map((i) => load(i.model.hash).done));
+  };
+
+  // ---- world changes ----
+  function apply(ops, message) {
+    const r = app.placeModels(ops.map((o) => ({ op: 'place_model', ...o })));
+    tell(r.ok, r.ok ? message : r.message);
+    return r.ok;
+  }
+  const nextId = () => { const used = new Set(world().layers.build.items.map((i) => i.id)); let n = 1; while (used.has(`model-${n}`)) n++; return `model-${n}`; };
+  // The point on the ground in the middle of the view; when the view looks at the sky or far away, 10 metres ahead.
+  function viewPoint() {
+    const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+    const terrain = app.terrain(), o = ray.ray.origin, d = ray.ray.direction;
+    let y = 0, x = null, z = null;
+    for (let i = 0; i < 4; i++) {
+      const t = d.y < -0.01 ? (y - o.y) / d.y : -1;
+      if (t < 0 || t > 150) { x = null; break; }
+      x = o.x + d.x * t; z = o.z + d.z * t;
+      const h = terrain ? sampleHeight(terrain, x, z) : 0; y = Number.isFinite(h) ? h : 0;
+    }
+    if (x === null) {
+      const flat = Math.hypot(d.x, d.z) || 1; x = o.x + (d.x / flat) * 10; z = o.z + (d.z / flat) * 10;
+      const h = terrain ? sampleHeight(terrain, x, z) : 0; y = Number.isFinite(h) ? h : 0;
+    }
+    const clamp = (v) => r2(Math.max(-1000, Math.min(1000, v)));
+    return [clamp(x), clamp(y), clamp(z)];
+  }
+  // Reads, checks, shows that it can be drawn, then keeps it. Returns { model, triangles } for the world, or null after saying why not.
+  async function take(f) {
+    const big = tooBigText(f.size); if (big) { tell(false, big); return null; }
+    tell(true, `Reading ${f.name}...`);
+    const read = readModel(new Uint8Array(await f.arrayBuffer()), f.name);
+    if (!read.ok) { tell(false, read.message); return null; }
+    let model;
+    try { model = await prepare(read.glb); } catch { tell(false, `That model could not be drawn, so it was not imported. Export ${f.name} again as a .glb file.`); return null; }
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', read.glb))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const name = f.name.slice(0, 120);
+    try { await keepModel({ get: (k) => app.keepGet(k), put: async (k, v) => { if (!(await app.keepPut(k, v))) throw new Error('This browser did not let the page save the Library.'); } }, { blob: new Blob([read.glb]), id: modelClipId(hash), name }); }
+    catch (e) { disposeModel(model.root); tell(false, e.message); return null; }
+    cache.set(hash, { state: 'ready', model, done: Promise.resolve() });
+    return { model: { hash, name, size: read.glb.length, bounds: model.bounds, base: model.base }, triangles: model.triangles };
+  }
+  const odd = (h) => (h > 20 ? ' That is very big for real life: type a height below if it is wrong.' : h < 0.05 ? ' That is very small for real life: type a height below if it is wrong.' : '');
+  function put(model, triangles) {
+    const id = nextId();
+    if (!apply([{ id, model, position: viewPoint() }], `Placed ${model.name}: ${plural(triangles, 'triangle')}, ${sizeWords(model.bounds)}.${odd(model.bounds[1])}`)) return;
+    app.select('build', id);
+    document.dispatchEvent(new CustomEvent('syok:close-start'));
+  }
+  let busy = false;
+  async function importFile(f) {
+    if (busy || !f) return;
+    busy = true; pickButton.disabled = true;
+    try { const t = await take(f); if (t) put(t.model, t.triangles); }
+    catch (e) { tell(false, `Could not import that model: ${e.message}`); }
+    finally { busy = false; pickButton.disabled = false; }
+  }
+  file.addEventListener('change', () => { const f = file.files[0]; file.value = ''; importFile(f); });
+  // "Pick the file again": the same file brings every copy back; a different one takes their place, in one Undo step.
+  let wanted = null;
+  again.addEventListener('change', async () => {
+    const f = again.files[0], old = wanted; again.value = '';
+    if (!f || !old) return;
+    const t = await take(f).catch((e) => { tell(false, e.message); return null; });
+    if (!t) return;
+    if (t.model.hash === old) { tell(true, `Found ${t.model.name} again.`); redraw(); return; }
+    const same = modelItems(world()).filter((i) => i.model.hash === old);
+    if (same.length) apply(same.map((i) => ({ id: i.id, change: true, model: t.model })), `${t.model.name} is not the same file as before. It now takes that model's place. Undo takes it back.`);
+  });
+
+  // ---- drop a file on the panel or the 3D view ----
+  const isModelFile = (f) => /\.(glb|gltf)$/i.test(f?.name ?? '');
+  for (const target of [box, host]) {
+    target.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
+    target.addEventListener('drop', (e) => {
+      const files = [...(e.dataTransfer?.files ?? [])];
+      if (!files.length) return;
+      e.preventDefault();
+      const f = files.find(isModelFile);
+      if (!f) { tell(false, 'Drop a .glb file (or a .gltf file with everything packed inside).'); return; }
+      importFile(f);
+    });
+  }
+  // Library page, "Add to scene".
+  document.addEventListener('syok:model-add', async (e) => {
+    try {
+      const blob = await getModelFile(e.detail);
+      if (!blob) { tell(false, 'That model file is no longer in this browser.'); return; }
+      const lib = JSON.parse((await app.keepGet('syok-open-world-library')) ?? '{}');
+      const name = lib.items?.find((i) => i.clip === e.detail)?.source ?? 'model';
+      await importFile(new File([blob], /\.(glb|gltf)$/i.test(name) ? name.replace(/\.gltf$/i, '.glb') : `${name}.glb`));
+    } catch (err) { tell(false, `Could not add that model: ${err.message}`); }
+  });
+  // A file was added to or deleted from the Library: look again.
+  document.addEventListener('syok:library', async () => {
+    for (const [hash, e] of [...cache]) {
+      if (e.state === 'loading') continue;
+      const there = !!(await getModelFile(modelClipId(hash)).catch(() => undefined));
+      if (there === (e.state === 'ready') || cache.get(hash) !== e) continue;
+      if (e.model) disposeModel(e.model.root);
+      cache.delete(hash);
+    }
+    redraw();
+  });
+
+  // ---- the list and the selected model ----
+  list.addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (b) app.select('build', b.dataset.id); });
+  function drawList() {
+    const sel = app.selectedItem();
+    list.replaceChildren(...modelItems(world()).map((i) => {
+      const gone = load(i.model.hash).state === 'missing';
+      const b = el('button', { type: 'button', id: `glbimport-select-${i.id}`, textContent: `${i.model.name}${gone ? ' (file missing)' : ''}` });
+      b.dataset.id = i.id; b.setAttribute('aria-pressed', String(sel?.layer === 'build' && sel.id === i.id));
+      return el('li', { className: 'bar' }, b);
+    }));
+  }
+  function drawDetail() {
+    const focus = detail.contains(document.activeElement) ? document.activeElement.id : null;
+    detail.replaceChildren();
+    const sel = app.selectedItem();
+    const item = sel?.layer === 'build' ? modelItems(world()).find((i) => i.id === sel.id) : null;
+    if (!item) return;
+    const entry = load(item.model.hash), size = sizeOfItem(item), scale = item.scale ?? 1;
+    detail.append(el('p', { id: 'glbimport-info', className: 'note', textContent: `${item.model.name}: ${entry.state === 'ready' ? `${plural(entry.model.triangles, 'triangle')}, ` : ''}${sizeWords(size)}.` }));
+    if (entry.state === 'missing') {
+      const b = el('button', { id: 'glbimport-again', type: 'button', className: 'btn', textContent: 'Pick the file again' });
+      b.addEventListener('click', () => { wanted = item.model.hash; again.click(); });
+      detail.append(el('p', { id: 'glbimport-missing', className: 'note', textContent: 'This model\'s file is not in this browser, so a plain box stands in its place.' }), el('div', { className: 'bar' }, b));
+    }
+    const number = (id, value, change) => { const n = el('input', { id, type: 'number', step: 'any', value, size: 7 }); n.addEventListener('change', () => { const v = Number(n.value); if (n.value === '' || !Number.isFinite(v)) { tell(false, 'Type a number.'); drawDetail(); } else change(v); }); return n; };
+    const rescale = (s, words) => {
+      if (!(s >= MIN_SCALE && s <= MAX_SCALE)) { tell(false, `The scale must be from ${MIN_SCALE} to ${MAX_SCALE} times the file's own size.`); drawDetail(); return; }
+      apply([{ id: item.id, change: true, scale: Math.round(s * 1e6) / 1e6 }], words);
+    };
+    const tall = item.model.bounds?.[1] ?? 0;
+    const height = number('glbimport-height', r2(size[1]), (v) => { if (v > 0) rescale(v / tall, `${item.model.name} is now ${r2(v)} m tall.`); else { tell(false, 'The height must be above 0.'); drawDetail(); } });
+    height.disabled = !tall;
+    const times = number('glbimport-scale', r4(scale), (v) => rescale(v, `${item.model.name} is now ${r4(v)} times its file size.`));
+    const turn = number('glbimport-turn', r2(item.rotationY ?? 0), (v) => apply([{ id: item.id, change: true, rotationY: v }], `Turned ${item.model.name}.`));
+    const people = world().layers.cast.items.filter((c) => c.kind === 'person');
+    const stand = el('select', { id: 'glbimport-stand' }, el('option', { value: '', textContent: 'No one (a prop)' }), ...people.map((p) => el('option', { value: p.id, textContent: p.name ?? p.id })));
+    stand.value = people.some((p) => p.id === item.stand) ? item.stand : '';
+    stand.addEventListener('change', () => apply([{ id: item.id, change: true, stand: stand.value || null }], stand.value ? `${item.model.name} now stands in for that person and follows their route.` : `${item.model.name} is a prop again.`));
+    const duplicate = el('button', { id: 'glbimport-duplicate', type: 'button', textContent: 'Duplicate' });
+    duplicate.addEventListener('click', () => {
+      const id = nextId(), x = item.position[0] + size[0] + 0.5;
+      if (apply([{ id, model: item.model, position: [r2(Math.min(1000, x)), item.position[1], item.position[2]], ...(item.rotationY === undefined ? {} : { rotationY: item.rotationY }), scale }], `Copied ${item.model.name}.`)) app.select('build', id);
+    });
+    const remove = el('button', { id: 'glbimport-delete', type: 'button', textContent: 'Delete' });
+    remove.addEventListener('click', () => { const r = app.removeSelected(); tell(r.ok, r.message); });
+    detail.append(el('div', { className: 'bar' }, field('Height (m)', height), field('Scale (times)', times), field('Turn (degrees)', turn)),
+      el('div', { className: 'bar' }, field('Stands in for', stand)), el('div', { className: 'bar' }, duplicate, remove));
+    if (focus) document.getElementById(focus)?.focus();
+  }
+
+  function redraw() { if (scene.userData.recording) return; draw(); drawList(); drawDetail(); }
+  app.subscribe(redraw);
+  redraw();
+  root.dataset.mounted = 'true';
+
+  const hits = new THREE.Raycaster();
+  return {
+    pick(raycaster) {
+      hits.set(raycaster.ray.origin, raycaster.ray.direction); hits.camera = camera;
+      let best = null;
+      for (const { item, holder } of objs.values()) {
+        const hit = hits.intersectObject(holder, true).find((h) => h.object.isMesh);
+        if (hit && (!best || hit.distance < best.distance)) best = { id: item.id, distance: hit.distance };
+      }
+      return best;
+    },
+    isModelItem,
+  };
 }

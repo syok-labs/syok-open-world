@@ -27,6 +27,8 @@ import { CAST_KINDS } from './cast.mjs';
 import { collectCredits } from './geo.mjs';
 import { localBoxes, blocksWalker, AGENT } from './colliderkinds.mjs';
 import { slopeData } from './walkgrid.mjs';
+import { isModelItem, validateModelItem } from './glbimport.mjs';
+import { isActionRow, validateActionRow } from './actions.mjs';
 
 export const FORMAT = 'syok-level';
 export const VERSION = 1;
@@ -132,7 +134,8 @@ export function levelManifest(world) {
       const position = k && vec3(k.position) ? k.position : [0, 1.6, 10], target = k && vec3(k.target) ? k.target : [0, 1.6, 0];
       const fl = isNum(c.focalLength) ? c.focalLength : 35;
       cameras.push({ id: c.id, name: typeof c.name === 'string' && c.name ? c.name : c.id, position: position.map(r4), target: target.map(r4), focalLength: r4(fl),
-        hfov: isNum(c.hfov) ? r4(c.hfov) : null, vfov: isNum(c.vfov) ? r4(c.vfov) : null, aspect: isNum(c.aspect) ? r4(c.aspect) : null, near: isNum(c.near) ? c.near : 0.1, far: isNum(c.far) ? c.far : 1000 });
+        hfov: isNum(c.hfov) ? r4(c.hfov) : null, vfov: isNum(c.vfov) ? r4(c.vfov) : null, aspect: isNum(c.aspect) ? r4(c.aspect) : null, near: isNum(c.near) ? c.near : 0.1, far: isNum(c.far) ? c.far : 1000,
+        ...(c.rig && typeof c.rig === 'object' ? { rig: structuredClone(c.rig) } : {}) });   // follow and hand-held settings: position and target above are before them
     }
     cameras = capList(cameras, CAPS.cameras, 'cameras', truncated, warnings);
 
@@ -162,6 +165,15 @@ export function levelManifest(world) {
         continue;
       }
       if (it.kind === 'ribbon') continue;   // flat road from map data: walking surface, not an obstacle
+      if (isModelItem(it)) {   // an imported model: one box around it. A stand-in for a person is that person's spawn, not an obstacle.
+        if (it.stand && spawns.some((s) => s.id === it.stand)) continue;
+        if (validateModelItem(it) || !it.model.bounds) { skippedList.push(source); continue; }
+        const k = isNum(it.scale) ? it.scale : 1, size = it.model.bounds.map((v) => r4(v * k)), b0 = baseOf(it), rotY = r4(isNum(it.rotationY) ? it.rotationY : 0);
+        const center = [r4(b0[0]), r4(b0[1] + size[1] / 2), r4(b0[2])];
+        colliders.push({ id: `col-${source}`, source, shape: 'box', center, size, rotationY: rotY, approximate: true });
+        obstacles.push({ source, polygon: rectPoly(center[0], center[2], size[0], size[2], rotY) });
+        continue;
+      }
       if (FLAT_KINDS.has(it.kind)) continue;
       const multi = kindBoxes(it);
       if (multi) {
@@ -218,6 +230,7 @@ export function levelManifest(world) {
       if (ev.kind === 'route_point' || ev.kind === 'route_speed' || ev.kind.startsWith('library_')) continue;
       const e = { id: ev.id, kind: ev.kind };
       if (vec3(ev.position)) e.position = ev.position.map(r4);
+      if (isActionRow(ev) && !validateActionRow(ev)) Object.assign(e, { cast: ev.cast, start: ev.start, end: ev.end, text: ev.text });   // what a person does, and when
       if (ev.params && typeof ev.params === 'object' && !Array.isArray(ev.params)) { const p = {}; for (const [k, v] of Object.entries(ev.params).slice(0, 20)) if (isNum(v) || typeof v === 'string' || typeof v === 'boolean') p[k] = typeof v === 'string' ? v.slice(0, 200) : v; e.params = p; }
       events.push(e);
     }

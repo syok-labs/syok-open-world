@@ -482,4 +482,10 @@ html[data-gate="open"]{overflow:hidden}
 /* seam P4 end */
 
 /* seam P5 begin: styles of the GLB import package only */
+#glbimport-box .btn{margin:0}
+#glbimport-list{margin:8px 0 0;padding:0;list-style:none}
+#glbimport-list button{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#glbimport-list button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+#glbimport-detail input[type=number]{width:6em}
+#glbimport-detail label{flex-wrap:wrap}
 /* seam P5 end */
