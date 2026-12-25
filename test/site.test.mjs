@@ -69,6 +69,9 @@ const SEAM_FILES = [
   'physics-panel.js',
   'play-panel.js',
 
+  // sway: the slider and the wind (sway-view), and the loose pieces of imported models (sway-model)
+  'sway-view.js', 'sway-model.js',
+
   // tool book begin: hover descriptions and the tool opener
   'tip.js', 'toolopen.js',
   // tool book end

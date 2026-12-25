@@ -127,13 +127,16 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   }
   function placeCast(time) {
     let posed = false;
+    const swung = {};
     for (const { entry: e, object, rig, name } of objs.values()) {
-      const { position, anim } = draw.poseCast(e, object, rig, time);
+      const { position, anim, sway } = draw.poseCast(e, object, rig, time);
+      if (sway) swung[e.id] = sway;
       if (e.walk) root.dataset.crowd = JSON.stringify({ id: e.id, t: time, people: e.walk(time).map((c) => [Math.round(c.x * 100) / 100, Math.round(c.z * 100) / 100]) });
       if (!name) continue;
       if (e.kind === 'person' && !posed) { posed = true; root.dataset.pose = JSON.stringify({ id: e.id, t: time, ...anim }); } // first person only: lets a test read the pose
       name.position.set(position[0], position[1] + (e.kind === 'person' ? (FIGURE_HEIGHT + 0.32) * object.scale.y : (e.height + 0.25) * e.scale), position[2]);
     }
+    root.dataset.sway = JSON.stringify({ t: time, items: swung });   // lets a test read how far the loose parts have turned, in degrees
   }
 
   // ---- 3D: cameras, routes (helpers: hidden while recording) ----
@@ -177,8 +180,10 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   const recorded = { calls: 0, times: new Set(), first: null, last: null };
   function showTime(time) { timeText.textContent = `${time.toFixed(2)} s`; scrub.value = String(time); }
   function applyPreview() { placeCast(t); placeCameras(t); scene.userData.poseMotion?.(t); showTime(t); }
+  const swayFrames = {};   // the loose parts at each whole quarter second a recording drew, so a test can compare them with the preview
   scene.userData.setCastTime = (time) => { // recorder: cast at the frame's time
     placeCast(time);
+    if (Number.isInteger(time * 4) && time <= 10) { swayFrames[time] = JSON.parse(root.dataset.sway).items; root.dataset.swayRender = JSON.stringify(swayFrames); }
     scene.userData.poseMotion?.(time);
     recorded.calls++; recorded.times.add(time);
     const m = plan[0]; if (m) { const p = poseAt(m, time).position; recorded.first ??= { id: m.id, position: p }; recorded.last = { id: m.id, position: p }; }

@@ -27,6 +27,7 @@ import { mountEditExport } from './edit-export.js';
 import { mountSettingsPanel } from './settings-panel.js';
 import { mountAgentPanel } from './agent-panel.js';
 import { createWorldDraw } from './src/worlddraw.mjs';
+import { mountSway } from './sway-view.js';
 import { mountRecorder } from './recorder.js';
 import { createFaces } from './faces.js';
 import { createNl } from './src/nl.mjs';
@@ -157,7 +158,9 @@ const directorCtl = mountDirectorPanel({ app, say, nlCtl: wordsCtl, walking });
 // seam P2 end
 // a sentence that clearly asks for another tool opens it (./src/toolpick.mjs); every other sentence goes on as before
 const opener = createToolOpener({ frame: appFrame.api });
-const nlCtl = withPicker(directorCtl, { route: () => appFrame.api.current().route, open: opener.open });
+// Sway's slider sits in the Inspector, which starts closed: open it first, so the opener has something to show
+const openTool = (tool, sentence) => { if (tool.id === 'sway' && $('toggle-inspector').getAttribute('aria-pressed') !== 'true') $('toggle-inspector').click(); return opener.open(tool, sentence); };
+const nlCtl = withPicker(directorCtl, { route: () => appFrame.api.current().route, open: openTool });
 const nlInput = $('nl-input'), nlBuild = $('nl-build'), nlMic = $('nl-mic'), nlStatus = $('nl-status');
 nlMic.hidden = !nlCtl.voiceSupported;
 nlCtl.subscribe((st) => {
@@ -264,7 +267,9 @@ if (!renderer) {
   const weatherView = mountWeatherView({ app, scene, invalidate, say });
   scene.userData.walking = walking; // moving crowds walk person by person
   app.viewFrom = () => camera.position.toArray(); // a push comes from the side the person looks from
-  scene.userData.poseMotion = (time) => physics.pose(group, time);
+  // sway: flags and tree tops follow the wind, and imported models' loose pieces swing, at the same moment as everything else
+  const swayView = mountSway({ app, scene, say });
+  scene.userData.poseMotion = (time) => { physics.pose(group, time); swayView.poseItems(group, time); scene.userData.poseModels?.(time); };
   scene.userData.prepareMotion = () => physics.ensure();
   mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces });
   // effects: fire, smoke, water and the rest, in the view and in the recording, and the box that places them

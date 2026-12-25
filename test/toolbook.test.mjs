@@ -78,6 +78,7 @@ const REACH = [
   ['camera shake settings', 'camera-feel'], ['make the camera steady', 'camera-feel'],
   ['turn on gravity', 'falling'], ['add physics', 'falling'],
   ['walk around my scene', 'play'], ['first person view', 'play'], ['explore it on foot', 'play'],
+  ['make the tail move', 'sway'], ['sway settings', 'sway'], ['make it less floppy', 'sway'], ['turn off sway', 'sway'],
   ['show all cameras at once', 'multicam'], ['switch between cameras', 'multicam'],
   ['record a video', 'record'], ['record a clip', 'record'],
   ['use my phone as a camera', 'phone-camera'], ['connect my phone', 'phone-camera'],

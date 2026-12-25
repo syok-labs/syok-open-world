@@ -223,6 +223,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node play.mjs
+      - name: Run Sway e2e (tails and named model pieces lag and settle, Off is rigid, one Undo, a sentence with no model call, recorder equals preview, a flag in wind, narrow phone, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node sway.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

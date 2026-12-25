@@ -11,6 +11,7 @@
 //   { do:'shots', of?:[ref], shots?:['mcu'|'reverse'|'wide'|'medium'|'close'|'two'], count?, mm?, atEnd? }
 //   { do:'follow', who, shot?, mm?, side?:'behind'|'front'|'left'|'right' }          { do:'reverse', camera? }          { do:'rename', who, name }
 //   { do:'rig', camera, mode?, follow? }      { do:'act', who, text, start?, end? }
+//   { do:'sway', set:'off'|'on'|'softer'|'stiffer', who?, part?, by? }   how loose parts sway (./swaywords.mjs; never asked of the model)
 //   { do:'effect', effect, place?, prep?, size?, start?, length? }   fire, smoke, an explosion ... (./effects.mjs; never asked of the model)
 //   { do:'dig', verb, shape, into?, place?, prep?, factor? }   caves, tunnels and rock arches (./dig.mjs; never asked of the model)
 import { weatherIntent, weatherWords } from './weather.mjs';
@@ -24,6 +25,7 @@ import { extractJson } from './words.mjs';
 import { addActionOp } from './actions.mjs';
 import { rigPose } from './camrig.mjs';
 import { parseFall, compileFall } from './falling.mjs';
+import { parseSway, compileSway } from './swaywords.mjs';
 import { effectIntent, effectDef, addEffectOp } from './effects.mjs';
 import { digIntent, compileDig, isDigItem, shapesIn } from './dig.mjs';
 import { sampleHeight, TERRAIN_ID, TERRAIN_KIND, validateTerrain } from './terrain.mjs';
@@ -290,6 +292,8 @@ export function parseIntents(sentence, world) {
   if (typeof sentence !== 'string' || !sentence.trim() || sentence.length > MAX_TEXT) return null;
   const sky = weatherIntent(sentence);
   if (sky) return [{ do: 'weather', ...sky }];
+  const sw = parseSway(sentence, world, FIND);     // how loose parts sway (./swaywords.mjs): never asked of the model
+  if (sw) return [sw];
   const fall = parseFall(sentence, world, FIND);   // falling and colliding: read as a whole, before clauses are split
   if (fall) return [fall];
   const dug = digIntent(sentence, world);   // rock blocks: caves, tunnels, arches and overhangs
@@ -813,6 +817,12 @@ export function compileIntents(world, intents, context = {}) {
         const r = compileFall(w, it, context, FIND);
         if (r.error) throw new Refuse(r.error);
         later(r.ops, 'Falling things');
+        notes.push(r.message);
+      }
+      else if (it.do === 'sway') {
+        const r = compileSway(w, it, context, FIND);
+        if (r.error) throw new Refuse(r.error);
+        later(r.ops, 'Sway settings');
         notes.push(r.message);
       }
       else if (it.do === 'effect') effect(it);

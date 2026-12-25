@@ -10,6 +10,9 @@ import { sceneToGlb } from './src/glb.mjs';
 import { sampleHeight } from './src/terrain.mjs';
 import { getModelFile } from './clipstore.js';
 import { keepModel } from './clip-keeper.js';
+import { looseFinder, looseChains, swayingCopy } from './sway-model.js';
+import { buildCastPlan } from './src/editor/shoot-panel.mjs';
+import { windOf } from './src/weather.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
@@ -53,8 +56,9 @@ async function parse(glb) {
 }
 // The model is never animated here, so a rigged or morphed mesh is turned into a plain one in its file pose.
 // That way the colour view, the depth clip, picking and the size all agree.
-function freeze(root) {
+function freeze(root, finder) {
   root.updateMatrixWorld(true);
+  const bent = [];
   const moving = [], lights = [];
   root.traverse((o) => { if (o.isLight) lights.push(o); else if (o.isSkinnedMesh || (o.isMesh && o.morphTargetInfluences?.some((v) => v))) moving.push(o); });
   for (const l of lights) l.removeFromParent(); // a model's own lamps would relight the whole set
@@ -63,23 +67,28 @@ function freeze(root) {
     m.skeleton?.update();
     const geometry = m.geometry.clone(), at = geometry.attributes.position, out = new Float32Array(at.count * 3);
     for (let i = 0; i < at.count; i++) { m.getVertexPosition(i, v); v.toArray(out, i * 3); }
+    const weights = finder.weights(m);   // read before the weights are dropped below
     geometry.setAttribute('position', new THREE.BufferAttribute(out, 3));
     for (const name of ['skinIndex', 'skinWeight']) geometry.deleteAttribute(name);
     geometry.morphAttributes = {}; geometry.computeVertexNormals(); geometry.boundingBox = geometry.boundingSphere = null;
     const still = new THREE.Mesh(geometry, m.material);
     still.name = m.name; still.position.copy(m.position); still.quaternion.copy(m.quaternion); still.scale.copy(m.scale);
+    if (weights) bent.push({ mesh: still, weights });
     return [m, still];
   });
   for (const [m, still] of made) { while (m.children.length) still.add(m.children[0]); m.parent.add(still); m.removeFromParent(); }
   root.updateMatrixWorld(true);
+  return bent;
 }
 async function prepare(glb) {
   const gltf = await parse(glb), root = gltf.scene;
-  freeze(root);
+  const finder = looseFinder(root), bent = freeze(root, finder);
+  const chains = looseChains(root, finder, bent), order = [];
+  root.traverse((o) => order.push(o));
   const box = new THREE.Box3().setFromObject(root, true);
   if (box.isEmpty()) throw new Error('That model has nothing to show.');
   const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
-  return { root, bounds: size.toArray().map(r4), base: [r4(centre.x), r4(box.min.y), r4(centre.z)], triangles: countTriangles(parseGlb(glb).json) };
+  return { root, chains, bent: bent.map((b) => ({ node: order.indexOf(b.mesh), weights: b.weights })), bounds: size.toArray().map(r4), base: [r4(centre.x), r4(box.min.y), r4(centre.z)], triangles: countTriangles(parseGlb(glb).json) };
 }
 function disposeModel(root) {
   root.traverse((o) => {
@@ -130,7 +139,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     e.done = (async () => {
       try { const glb = await bytesOf(hash); e.model = glb ? await prepare(glb) : null; } catch { e.model = null; }
       e.state = e.model ? 'ready' : 'missing';
-      if (cache.get(hash) === e) redraw();
+      if (cache.get(hash) === e) { redraw(); document.dispatchEvent(new CustomEvent('syok:sway-parts')); }
     })();
     return e;
   }
@@ -150,8 +159,22 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     g.add(edges, label);
     return g;
   }
+  // ---- loose pieces (tail, ear, hair, cape ...) swing at the moment the rest of the scene is drawn at (./sway-model.js) ----
+  let swaying = [], swayTime = 0, plan = null;
+  const swayFrames = {};
+  function poseModels(time) {
+    swayTime = time;
+    if (!swaying.length) { delete root.dataset.sway; return; }
+    const wind = windOf(world().sky), out = {};
+    for (const { item, copy } of swaying) out[item.id] = copy.pose(time, item, item.stand ? plan?.find((e) => e.id === item.stand) : undefined, wind);
+    root.dataset.sway = JSON.stringify({ t: time, items: out });   // lets a test read how far each piece has turned, in degrees
+    if (scene.userData.recording && Number.isInteger(time * 4) && time <= 10) { swayFrames[time] = out; root.dataset.swayRender = JSON.stringify(swayFrames); }
+  }
+  scene.userData.poseModels = poseModels;
+  scene.userData.modelSways = (hash) => { const e = cache.get(hash); return e?.state === 'ready' ? e.model.chains?.length > 0 : null; };
   function draw() {
     group.clear();
+    swaying = []; plan = buildCastPlan(world());
     for (const x of owned) x.dispose();
     owned = []; objs = new Map(); outline = null;
     const sel = app.selectedItem();
@@ -161,8 +184,11 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
       holder.position.set(...item.position); holder.rotation.y = ((item.rotationY ?? 0) * Math.PI) / 180; holder.scale.setScalar(item.scale ?? 1);
       holder.userData = { layer: 'build', id: item.id };
       if (entry.state === 'ready') {
-        const inner = new THREE.Group(); inner.position.set(...(item.model.base ?? entry.model.base).map((v) => -v)); inner.add(entry.model.root.clone(true));
+        const inner = new THREE.Group(); inner.position.set(...(item.model.base ?? entry.model.base).map((v) => -v));
+        const made = entry.model.root.clone(true); inner.add(made);
         holder.add(inner);
+        const copy = swayingCopy(made, entry.model);
+        if (copy) { swaying.push({ item, copy }); owned.push(...copy.geometries); }
       } else if (entry.state === 'missing') holder.add(placeholder(item));
       group.add(holder); objs.set(item.id, { item, holder });
     }
@@ -171,6 +197,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
       outline = new THREE.BoxHelper(chosen.holder, 0xD97757); own(outline.geometry); own(outline.material);
       outline.userData.helper = true; group.add(outline);
     }
+    poseModels(swayTime);
     root.dataset.models = JSON.stringify([...objs.values()].map(({ item }) => ({ id: item.id, state: load(item.model.hash).state })));
     invalidate();
   }

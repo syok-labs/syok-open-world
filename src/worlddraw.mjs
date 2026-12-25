@@ -8,6 +8,8 @@ import { buildKind } from './kinds.mjs';
 import { figureParts, figureScale, limbPivots, strideOf, LIMBS } from './look.mjs';
 import { animatePose, poseAngles, phaseOf } from './animate.mjs';
 import { BODY_HEIGHT, NECK_Y, HEAD_CENTRE, DEFAULT_SKIN } from './face.mjs';
+import { createSway, animalChains, personChains, scaleChains, phaseOf as windPhase, angleOf, SWAY_DEFAULT } from './sway.mjs';
+import { isAnimalKind } from './kinds-animals.mjs';
 
 export const CAST_COLOURS = Object.freeze({ vehicle: 0xffb000, crowd: 0x7cff4f, selected: 0xff2d55 });
 const HEIGHT = 1.7, RADIUS = 0.25;   // one person of a crowd
@@ -137,43 +139,79 @@ export function createWorldDraw(THREE) {
     for (const [x, z] of [[-0.9, 1.4], [0.9, 1.4], [-0.9, -1.4], [0.9, -1.4]]) { const wh = new THREE.Mesh(wheelGeo, dark); wh.position.set(x, 0.35, z); g.add(wh); }
     return g;
   }
+  // Loose parts (sway.mjs): each segment's meshes go into a group that turns about its joint. At rest the groups do nothing at all.
+  function hang(object, meshes, chains) {
+    return chains.map((c) => {
+      let parent = object, at = [0, 0, 0];
+      return c.segments.map((s) => {
+        const g = new THREE.Group(); g.position.set(s.pivot[0] - at[0], s.pivot[1] - at[1], s.pivot[2] - at[2]); parent.add(g);
+        for (const i of s.parts) { const m = meshes[i]; m.position.set(m.position.x - s.pivot[0], m.position.y - s.pivot[1], m.position.z - s.pivot[2]); g.add(m); }
+        parent = g; at = s.pivot;
+        return g;
+      });
+    });
+  }
   // A person: the parts of look.mjs (the same ones Export GLB writes), arms and legs on pivots so they can swing.
   function person(e, faces, own) {
     const object = new THREE.Group(), pivots = limbPivots(e.look), realHead = !!(e.face && faces), mats = new Map();
     const rig = { stride: strideOf(e.look) };
     for (const l of LIMBS) { rig[l] = new THREE.Group(); rig[l].position.set(...pivots[l]); object.add(rig[l]); }
-    for (const p of figureParts(e.look, { realHead })) {
+    const list = figureParts(e.look, { realHead }), meshes = [];
+    for (const p of list) {
       if (!mats.has(p.colour)) mats.set(p.colour, own(lambert(p.colour)));
       const m = new THREE.Mesh(PART_GEO[p.shape], mats.get(p.colour)), at = p.limb === 'body' ? [0, 0, 0] : pivots[p.limb];
       m.scale.set(...p.size); m.position.set(p.offset[0] - at[0], p.offset[1] - at[1], p.offset[2] - at[2]); m.rotation.z = p.tilt * deg;
-      (rig[p.limb] ?? object).add(m);
+      (rig[p.limb] ?? object).add(m); meshes.push(m);
     }
+    const chains = personChains(list);
+    if (chains.length) rig.loose = { chains, groups: hang(object, meshes, chains) };
     if (realHead) object.add(headGroup(e.face, faces, own));
     object.scale.setScalar(e.scale * figureScale(e.look));
     return { object, rig };
   }
   // A cast member that is one object kind (not a person, vehicle or crowd): the parts of its kind, the same ones the scene and Export GLB use.
   function figure(e, own) {
-    const object = new THREE.Group(), mats = new Map();
-    for (const p of buildKind(e.kind) ?? []) {
+    const object = new THREE.Group(), mats = new Map(), list = buildKind(e.kind) ?? [], meshes = [];
+    for (const p of list) {
       if (!mats.has(p.colour)) mats.set(p.colour, own(lambert(p.colour)));
       const m = new THREE.Mesh(PART_GEO[p.shape] ?? boxGeo, mats.get(p.colour));
-      m.scale.set(...p.size); m.position.set(...p.offset); object.add(m);
+      m.scale.set(...p.size); m.position.set(...p.offset); object.add(m); meshes.push(m);
     }
     object.scale.setScalar(e.scale);
-    return object;
+    const chains = isAnimalKind(e.kind) ? animalChains(list) : [];
+    return { object, rig: chains.length ? { loose: { chains, groups: hang(object, meshes, chains) } } : null };
   }
   // One entry of buildCastPlan -> { object, rig }. own(material) lets the caller dispose it later.
   function castObject(e, { own, faces = null, selected = false }) {
     if (e.kind === 'vehicle') { const object = vehicle(selected ? CAST_COLOURS.selected : CAST_COLOURS.vehicle, own); object.scale.setScalar(e.scale); return { object, rig: null }; }
     if (e.kind === 'person') return person(e, faces, own);
-    if (e.kind !== 'crowd') return { object: figure(e, own), rig: null };
+    if (e.kind !== 'crowd') return figure(e, own);
     const object = new THREE.InstancedMesh(capsule, own(lambert(selected ? CAST_COLOURS.selected : CAST_COLOURS.crowd)), e.people.length);
     object.frustumCulled = false; // instances move; the bounding sphere is not kept up to date
     return { object, rig: null };
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3();
-  // Places one member at `time`. Returns { position, anim } (anim only for a person).
+  // Where the whole member is at time t: what its loose parts hang from.
+  const rootOf = (e) => (t) => {
+    const p = poseAt(e, t);
+    return { position: [p.position[0], p.position[1] + animatePose(e, t).bob * e.scale, p.position[2]], heading: p.heading };
+  };
+  // The plan entry is made again after every change to the world, so the worked-out sway goes with it.
+  const sways = new WeakMap();
+  // Turns the loose parts for `time`; returns how far each has turned from rest, in degrees, by name.
+  function swing(e, rig, time) {
+    const { chains, groups } = rig.loose;
+    let made = sways.get(e);
+    if (!made || made.chains !== chains) {
+      const k = e.scale * (e.kind === 'person' ? figureScale(e.look) : 1);
+      made = { chains, sway: createSway(rootOf(e), scaleChains(chains, k), { sway: e.sway ?? SWAY_DEFAULT, wind: e.wind ?? 0, phase: windPhase(e.id) }) };
+      sways.set(e, made);
+    }
+    const turns = made.sway?.at(time), out = {};
+    chains.forEach((c, i) => { out[c.name] = groups[i].map((g, j) => { g.quaternion.fromArray(turns ? turns[i][j] : [0, 0, 0, 1]); return turns ? Math.round((angleOf(turns[i][j]) * 1800) / Math.PI) / 10 : 0; }); });
+    return out;
+  }
+  // Places one member at `time`. Returns { position, anim, sway } (anim only for a person; sway only for a figure with loose parts).
   function poseCast(e, object, rig, time) {
     const p = poseAt(e, time);
     if (e.kind === 'crowd') {
@@ -195,11 +233,11 @@ export function createWorldDraw(THREE) {
       const a = animatePose(e, time); // procedural walk or idle (animate.mjs); legs and arms swing
       object.rotation.order = 'YXZ'; object.position.set(p.position[0], p.position[1] + a.bob * e.scale, p.position[2]); object.rotation.set(a.lean, p.heading * deg, a.sway);
       rig.legL.rotation.x = -a.legL * rig.stride; rig.legR.rotation.x = -a.legR * rig.stride; rig.armL.rotation.x = -a.armL; rig.armR.rotation.x = -a.armR;
-      return { position: p.position, anim: a };
+      return { position: p.position, anim: a, ...(rig.loose ? { sway: swing(e, rig, time) } : {}) };
     }
     const bob = e.kind === 'vehicle' ? 0 : animatePose(e, time).bob * e.scale; // an animal walks its path with a small bob; its legs do not swing
     object.position.set(p.position[0], p.position[1] + bob, p.position[2]); object.rotation.set(0, p.heading * deg, 0);
-    return { position: p.position, anim: null };
+    return { position: p.position, anim: null, ...(rig?.loose ? { sway: swing(e, rig, time) } : {}) };
   }
   return { itemsInto, terrainObject, makeLights, applySky, castObject, poseCast };
 }
