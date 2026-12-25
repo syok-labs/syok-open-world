@@ -71,12 +71,15 @@ export function mountWeatherView({ app, scene, invalidate, say }) {
   const tint = (material) => {
     if (material.userData.weather) return;
     material.userData.weather = true;
-    material.onBeforeCompile = (shader) => {
+    // what the material already did to its shader (a surface of the Look) stays; the wet or snow goes on top of it
+    const own = material.onBeforeCompile, ownKey = material.customProgramCacheKey();
+    material.onBeforeCompile = (shader, renderer) => {
       Object.assign(shader.uniforms, ground);
       shader.fragmentShader = `uniform float uWet, uSnow;\n${shader.fragmentShader}`.replace('#include <color_fragment>',
         '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.45 * uWet), vec3(0.85, 0.88, 0.93), 0.75 * uSnow);');
+      own.call(material, shader, renderer);
     };
-    material.customProgramCacheKey = () => 'weather-ground';
+    material.customProgramCacheKey = () => 'weather-ground|' + ownKey;
     material.needsUpdate = true;
   };
 
