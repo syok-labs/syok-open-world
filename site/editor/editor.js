@@ -28,6 +28,10 @@ import { mountSettingsPanel } from './settings-panel.js';
 import { mountAgentPanel } from './agent-panel.js';
 import { createWorldDraw } from './src/worlddraw.mjs';
 import { mountSway } from './sway-view.js';
+import { createFinish, registerPass } from './finish.js';
+import { finishOf, envFor } from './src/finish.mjs';
+import { registerRich } from './src/richdraw.mjs';
+import { registerSurface } from './src/surfaces.mjs';
 import { mountRecorder } from './recorder.js';
 import { createFaces } from './faces.js';
 import { createNl } from './src/nl.mjs';
@@ -206,6 +210,13 @@ if (!renderer) {
 
   let group = new THREE.Group(); scene.add(group);
 
+  // ---- the Look: how the world is drawn (./finish.js) ----
+  const pipe = createFinish(THREE, renderer);
+  let look = finishOf(), sky = null, recordingLevel = null, moving = false, testRecordLevel = null;
+  const finishNow = () => ({ style: look.style, wear: look.wear, level: recordingLevel ?? pipe.level() });
+  const stillMotion = () => document.documentElement.dataset.reduceMotion === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tickLook = (time) => draw.tick(scene, time, envFor(sky, finishNow().level));
+
   function frame() {
     const box = new THREE.Box3().setFromObject(group);
     if (box.isEmpty()) return;
@@ -239,13 +250,45 @@ if (!renderer) {
     scene.remove(group);
     group.traverse((o) => o.material?.dispose());
     group = new THREE.Group();
-    draw.itemsInto(group, app.getScene().meshes);
+    const desc = app.getScene();
+    look = finishOf(app.nlStore().getWorld()); sky = desc.sky;
+    pipe.setFinish({ style: look.style });
+    draw.itemsInto(group, desc.meshes, { finish: finishNow() });
     scene.add(group);
     if (ev.reframe) frame();
     refreshButtons();
   }
   app.subscribe(rebuild);
   rebuild({ reframe: true });
+
+  const redraw = () => { rebuild(); scene.userData.redrawTerrain?.(); invalidate(); };
+  // what the panels and the recorder use (they import only three and src copies)
+  scene.userData.finish = {
+    now: finishNow,
+    tick: tickLook,
+    // a pipeline for another renderer of this scene, at the level the scene is drawn at now
+    pipeFor(other) { const p = createFinish(THREE, other); p.setFinish({ style: look.style, level: finishNow().level }); return p; },
+    // the level for one recording, kept until the returned function is called; the scene is drawn again only when it differs from the view's
+    beginRecording() {
+      const level = testRecordLevel ?? pipe.recordLevel(), differs = level !== finishNow().level;
+      recordingLevel = level;
+      if (differs) redraw();
+      return () => { recordingLevel = null; if (differs) redraw(); };
+    },
+  };
+  // for test/e2e/finish.mjs only: lets the test register a stand-in drawer and surface in this page
+  if (new URLSearchParams(location.search).get('finish-test') === '1') {
+    window.SyokOpenWorldFinishTest = {
+      registerRich, registerSurface, registerPass, redraw,
+      recordAt(level) { testRecordLevel = level; }, // a test machine would otherwise record at 'plain'
+      objects: () => group.children,
+      // where an object's middle is on the page, in CSS pixels
+      screenOf(object) {
+        const v = new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3()).project(camera), r = renderer.domElement.getBoundingClientRect();
+        return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
+      },
+    };
+  }
 
   // Click selects (a drag is an orbit, not a click).
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -317,7 +360,7 @@ if (!renderer) {
   app.subscribe(invalidate);
   for (const type of ['pointerdown', 'pointerup', 'wheel', 'keydown', 'input', 'change', 'click', 'syok:fly-to', 'syok-film-changed', 'syok:route']) document.addEventListener(type, invalidate, { capture: true, passive: true });
   faces.on(invalidate);
-  const resize = () => { if (!host.clientWidth) return; renderer.setSize(W(), H(), false); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };
+  const resize = () => { if (!host.clientWidth) return; renderer.setSize(W(), H(), false); pipe.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };
   window.addEventListener('resize', resize);
   // The viewport is not drawn while the recorder draws the shoot (scene.userData.recording): two WebGL renderers drawing the same scene at once made each recorded frame take as long as the viewport's own redraws allowed, so the recording time depended on how busy the machine was.
   let drawnAt = 0;
@@ -327,11 +370,13 @@ if (!renderer) {
     views?.step(now);
     controls.update(); // fires "change" while the camera is still moving
     if (scene.userData.recording) { invalidate(); return; }
-    if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < (weatherView.animating() || effectsView.animating() ? 33 : 500)) return;
+    if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < (weatherView.animating() || effectsView.animating() || moving ? 33 : 500)) return;
     if (stale) stale--;
     drawnAt = now;
+    const time = stillMotion() ? 0 : now / 1000;
+    moving = tickLook(time) > 0 && !stillMotion(); // something in the Look moves by itself (wind, water)
     // seam P3 begin
-    views?.render(() => (multicam.active() ? multicam.draw() : renderer.render(scene, camera)));
+    views?.render(() => (multicam.active() ? multicam.draw() : finishNow().level === 'plain' ? renderer.render(scene, camera) : pipe.render(scene, camera, { time })));
     // seam P3 end
   })();
 }

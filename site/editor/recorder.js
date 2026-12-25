@@ -51,8 +51,9 @@ export function mountRecorder({ app, scene }) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias, preserveDrawingBuffer: true });
     renderer.setPixelRatio(1); renderer.setSize(width, height, false);
     const cam = new THREE.PerspectiveCamera(50, width / height, 0.1, 1000);
+    const pipe = scene.userData.finish?.pipeFor(renderer); // the Look, on the colour pass only (editor.js)
     const hidden = [];
-    scene.traverse((o) => { if ((o.isLine || o.isLineSegments || o.isGridHelper || o.userData.helper) && o.visible) { hidden.push(o); } });
+    scene.traverse((o) => { if ((o.isLine || o.isLineSegments || o.isGridHelper || o.userData.helper || (depth && o.userData.finishOnly)) && o.visible) { hidden.push(o); } });
     const saved = { bg: scene.background, override: scene.overrideMaterial, fog: scene.fog };
     for (const o of hidden) o.visible = false;
     scene.userData.recording = true; // the Shoot panel pauses its Preview and live redraw while this is set
@@ -65,7 +66,9 @@ export function mountRecorder({ app, scene }) {
         cam.fov = s.vfov; cam.near = shootCam.near; cam.far = shootCam.far; cam.updateProjectionMatrix();
         cam.position.set(...s.position); cam.lookAt(...s.target);
         cam.userData.weatherTime = s.t;   // rain and snow (weather-view.js) follow the clip's time, so a recording repeats exactly
-        renderer.render(scene, cam);
+        scene.userData.finish?.tick(s.t); // and so do wind and water of the Look
+        if (depth || !pipe) renderer.render(scene, cam);
+        else pipe.render(scene, cam, { time: s.t, recording: true, shot: s });
       },
       done() {
         scene.overrideMaterial?.dispose?.();
@@ -73,6 +76,7 @@ export function mountRecorder({ app, scene }) {
         for (const o of hidden) o.visible = true;
         scene.userData.recording = false; scene.userData.restoreCast?.();
         scene.userData.releaseEffects?.(renderer);
+        pipe?.dispose();
         renderer.dispose();
       }
     };
@@ -81,7 +85,7 @@ export function mountRecorder({ app, scene }) {
   // The box around the set only. Editor helpers (grid, move handles, camera outlines, lines) and hidden objects are not in the recording,
   // and the move handles are huge, so counting them stretched the depth range to 1000 m for any world.
   const setBox = (o, box) => {
-    if (!o.visible || o.isLine || o.isLineSegments || o.isGridHelper || o.userData.helper) return box;
+    if (!o.visible || o.isLine || o.isLineSegments || o.isGridHelper || o.userData.helper || o.userData.finishOnly) return box;
     const kids = o.children; o.children = []; // measure this object alone; its children are checked one by one below
     try { box.expandByObject(o); } finally { o.children = kids; }
     for (const c of o.children) setBox(c, box);
@@ -114,7 +118,9 @@ export function mountRecorder({ app, scene }) {
   async function renderShot({ shot, want }) {
     if (busy) throw new Error('A recording is running. Wait for it to finish.');
     lock(true);
+    let endLook;
     try {
+      endLook = scene.userData.finish?.beginRecording(); // one level of the Look for the whole recording
       if (scene.userData.beforeRecord) await scene.userData.beforeRecord();
       const { shoot, states } = shotFrames(app.nlStore().getWorld(), shot);
       const size = frameSize(shoot);
@@ -135,14 +141,16 @@ export function mountRecorder({ app, scene }) {
       const clip = await encodePass(mb, codec, 'Shot clip', shoot, states, size, null);
       say(`Recorded this shot only: ${states.length} frames.`);
       return { blob: new Blob([clip], { type: 'video/mp4' }), name: CLIP_NAME, frames: states.length, fps: shoot.fps, seconds: states.length / shoot.fps, width: size.width, height: size.height };
-    } finally { lock(false); }
+    } finally { endLook?.(); lock(false); }
   }
   document.addEventListener('syok-shot-render', (e) => { const d = e.detail; if (d && d.shot) d.promise = renderShot(d); });
 
   btnRecord.addEventListener('click', async () => {
     if (busy) return;
     lock(true); btnFrames.hidden = true;
+    let endLook;
     try {
+      endLook = scene.userData.finish?.beginRecording();
       if (scene.userData.beforeRecord) { say('Preparing the cast...'); await scene.userData.beforeRecord(); }
       const shoot = shootFromWorld(app.nlStore().getWorld());
       const { states } = frameStates(shoot);
@@ -164,13 +172,15 @@ export function mountRecorder({ app, scene }) {
       document.documentElement.dataset.recorded = JSON.stringify({ codec, frames: states.length, fps: shoot.fps, width: size.width, height: size.height, clipBytes: clip.length, depthBytes: depthClip.length, depthNear: depth.near, depthFar: depth.far });
       say(`${codecMessage(codec)} Saved "${CLIP_NAME}", "${DEPTH_NAME}" (near is white, 8-bit, ${Math.round(depth.near * 100) / 100} to ${Math.round(depth.far * 100) / 100} m) and "${PATH_NAME}".${depth.warning ? ' ' + depth.warning : ''}`);
     } catch (e) { say(`Recording stopped: ${e.message}`, false); }
-    finally { lock(false); }
+    finally { endLook?.(); lock(false); }
   });
 
   btnFrames.addEventListener('click', async () => {
     if (busy) return;
     lock(true);
+    let endLook;
     try {
+      endLook = scene.userData.finish?.beginRecording();
       if (scene.userData.beforeRecord) await scene.userData.beforeRecord();   // the same motion and heads as the video
       const shoot = shootFromWorld(app.nlStore().getWorld());
       const { states } = frameStates(shoot);
@@ -193,6 +203,6 @@ export function mountRecorder({ app, scene }) {
       document.documentElement.dataset.recordedFrames = JSON.stringify({ frames: states.length, zipBytes: zip.length });
       say(`Saved "Whitebox frames.zip": ${states.length} PNG frames and the camera path. Import them in any video tool at ${shoot.fps} frames a second.`);
     } catch (e) { say(`Could not save the frames: ${e.message}`, false); }
-    finally { lock(false); }
+    finally { endLook?.(); lock(false); }
   });
 }

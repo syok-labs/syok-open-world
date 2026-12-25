@@ -14,6 +14,8 @@ import { collectCredits } from './src/geo.mjs';
 import { saveWorld } from './src/world.mjs';
 import { createWorldDraw } from './src/worlddraw.mjs';
 import { createFaces } from './faces.js';
+import { createFinish } from './finish.js';
+import { finishOf, envFor } from './src/finish.mjs';
 
 const SPARK = '../vendor/spark/spark.module.min.js';
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -173,7 +175,8 @@ export function mountPage({ root, frame }) {
     if (worldStage) return;
     const draw = createWorldDraw(THREE), s = new THREE.Scene(), { hemi, sun } = draw.makeLights();
     s.add(hemi, sun, sun.target);
-    worldStage = { renderer: newRenderer('vm-world-gl', true), scene: s, draw, hemi, sun, group: null, owned: [], faces: null };
+    const r = newRenderer('vm-world-gl', true);
+    worldStage = { renderer: r, scene: s, draw, hemi, sun, group: null, owned: [], faces: null, pipe: createFinish(THREE, r) };
   }
   function resize() {
     if (!renderer || busy || !view.clientWidth || !view.clientHeight) return;
@@ -197,7 +200,7 @@ export function mountPage({ root, frame }) {
     }
     aim();
     const state = `${camera.position.toArray()}|${yaw}|${pitch}|${stamp}`;
-    if (current.kind === 'splat' || state !== drawn) { renderer.render(scene, camera); drawn = state; }
+    if (current.kind === 'splat' || state !== drawn) { if (current.kind === 'world') worldStage.pipe.render(scene, camera); else renderer.render(scene, camera); drawn = state; }
     view.dataset.eye = camera.position.toArray().map((v) => v.toFixed(4)).join(',');
     view.dataset.look = `${yaw.toFixed(4)},${pitch.toFixed(4)}`;
   }
@@ -302,7 +305,7 @@ export function mountPage({ root, frame }) {
         if (current.kind === 'splat') { if (!(await settle())) throw new Error('the splats did not finish sorting'); }
         else await frameNo();
         if (run0 !== loadRun) return;
-        renderer.render(scene, camera);
+        if (current.kind === 'world') worldStage.pipe.render(scene, camera); else renderer.render(scene, camera);
         const picture = current.kind === 'world' && current.credits.length ? credited(renderer.domElement, current.credits) : renderer.domElement;   // read at once, before the screen is refreshed
         const blob = await new Promise((r) => picture.toBlob(r, 'image/png'));
         if (!blob) throw new Error('the browser could not make the picture');
@@ -349,16 +352,20 @@ export function mountPage({ root, frame }) {
   }
   // Builds the three.js objects of a world the way Scene Builder does: items, height grid, cast at the start of the clip.
   function buildWorld(world, desc, plan) {
-    const { draw, owned } = worldStage, group = new THREE.Group();
-    draw.itemsInto(group, desc.meshes);
+    const { draw, owned, pipe } = worldStage, group = new THREE.Group();
+    const look = finishOf(world), finish = { ...look, level: pipe.setFinish({ style: look.style }) };   // the Look, as in Scene Builder
+    draw.itemsInto(group, desc.meshes, { finish });
     const terrain = desc.meshes.find((m) => m.type === 'terrain');
-    if (terrain) group.add(draw.terrainObject(terrain));
+    const extras = draw.terrainExtras(terrain, { finish });
+    if (terrain) group.add(draw.terrainObject(terrain, { finish }));
+    if (extras) group.add(extras);
     const own = (m) => { owned.push(m); return m; };
     for (const e of plan) {
       const { object, rig } = draw.castObject(e, { own, faces: worldStage.faces });
       draw.poseCast(e, object, rig, 0);
       group.add(object);
     }
+    draw.tick(group, 0, envFor(desc.sky, finish.level));
     return group;
   }
   const countThings = (world) => ['ground', 'build', 'cast'].reduce((n, l) => n + world.layers[l].items.length, 0);

@@ -58,14 +58,18 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
 
   // ---- drawing the terrain ----
   const draw = createWorldDraw(THREE); // the same drawing code View Maker uses
-  let terrainObj = null;
+  let terrainObj = null, extrasObj = null;
   function drawTerrain(sceneDesc) {
     if (terrainObj) { scene.remove(terrainObj); terrainObj.geometry.dispose(); terrainObj.material.dispose(); terrainObj = null; }
-    const m = sceneDesc.meshes.find((x) => x.type === 'terrain');
+    if (extrasObj) { scene.remove(extrasObj); extrasObj.traverse((o) => o.material?.dispose()); extrasObj = null; }
+    const m = sceneDesc.meshes.find((x) => x.type === 'terrain'), finish = scene.userData.finish?.now(); // the Look (editor.js)
+    const extras = draw.terrainExtras(m, { finish }); // also lets go of what it made before when there is no ground now
     if (!m) return;
-    terrainObj = draw.terrainObject(m);
+    terrainObj = draw.terrainObject(m, { finish });
     scene.add(terrainObj);
+    if (extras) { extrasObj = extras; scene.add(extrasObj); }
   }
+  scene.userData.redrawTerrain = () => drawTerrain(app.getScene());
 
   // ---- drawing the sky ----
   const d = (v) => Math.round(v * 100) / 100;

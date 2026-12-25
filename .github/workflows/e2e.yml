@@ -233,6 +233,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node ground.mjs
+      - name: Run Look e2e (plain on the test machine and the old picture, a forced level, a stand-in detailed shape drawn, picked, ticked by the recorder and light left out of the depth clip; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node finish.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
