@@ -4,6 +4,7 @@
 //  - cast comes from buildCastPlan (editor/shoot-panel.mjs): castObject makes one member, poseCast places it at a time.
 import { isPanelItem, poseAt } from './editor/shoot-panel.mjs';
 import { terrainMesh, MATERIAL_COLOURS } from './terrain.mjs';
+import { buildKind } from './kinds.mjs';
 import { figureParts, figureScale, limbPivots, strideOf, LIMBS } from './look.mjs';
 import { animatePose, poseAngles, phaseOf } from './animate.mjs';
 import { BODY_HEIGHT, NECK_Y, HEAD_CENTRE, DEFAULT_SKIN } from './face.mjs';
@@ -150,10 +151,22 @@ export function createWorldDraw(THREE) {
     object.scale.setScalar(e.scale * figureScale(e.look));
     return { object, rig };
   }
+  // A cast member that is one object kind (not a person, vehicle or crowd): the parts of its kind, the same ones the scene and Export GLB use.
+  function figure(e, own) {
+    const object = new THREE.Group(), mats = new Map();
+    for (const p of buildKind(e.kind) ?? []) {
+      if (!mats.has(p.colour)) mats.set(p.colour, own(lambert(p.colour)));
+      const m = new THREE.Mesh(PART_GEO[p.shape] ?? boxGeo, mats.get(p.colour));
+      m.scale.set(...p.size); m.position.set(...p.offset); object.add(m);
+    }
+    object.scale.setScalar(e.scale);
+    return object;
+  }
   // One entry of buildCastPlan -> { object, rig }. own(material) lets the caller dispose it later.
   function castObject(e, { own, faces = null, selected = false }) {
     if (e.kind === 'vehicle') { const object = vehicle(selected ? CAST_COLOURS.selected : CAST_COLOURS.vehicle, own); object.scale.setScalar(e.scale); return { object, rig: null }; }
     if (e.kind === 'person') return person(e, faces, own);
+    if (e.kind !== 'crowd') return { object: figure(e, own), rig: null };
     const object = new THREE.InstancedMesh(capsule, own(lambert(selected ? CAST_COLOURS.selected : CAST_COLOURS.crowd)), e.people.length);
     object.frustumCulled = false; // instances move; the bounding sphere is not kept up to date
     return { object, rig: null };
@@ -178,7 +191,8 @@ export function createWorldDraw(THREE) {
       rig.legL.rotation.x = -a.legL * rig.stride; rig.legR.rotation.x = -a.legR * rig.stride; rig.armL.rotation.x = -a.armL; rig.armR.rotation.x = -a.armR;
       return { position: p.position, anim: a };
     }
-    object.position.set(...p.position); object.rotation.set(0, p.heading * deg, 0);
+    const bob = e.kind === 'vehicle' ? 0 : animatePose(e, time).bob * e.scale; // an animal walks its path with a small bob; its legs do not swing
+    object.position.set(p.position[0], p.position[1] + bob, p.position[2]); object.rotation.set(0, p.heading * deg, 0);
     return { position: p.position, anim: null };
   }
   return { itemsInto, terrainObject, makeLights, applySky, castObject, poseCast };

@@ -102,7 +102,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
       // a person keeps their colours while being dressed, with a ring on the ground; a vehicle or crowd turns the selected colour
       const { object, rig } = draw.castObject(e, { own, faces, selected: sel });
       let name = null;
-      if (e.kind === 'person') {
+      if (e.kind === 'person' || e.height) { // people, and anything else in the cast that states its height (animals)
         name = nameLabel(e.name || e.id); labelGroup.add(name);
         if (sel) {
           const ring = new THREE.Mesh(ringGeo, own(new THREE.MeshBasicMaterial({ color: SELECTED }))); ring.userData.helper = true; ring.position.y = 0.02; object.add(ring);
@@ -127,9 +127,9 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     let posed = false;
     for (const { entry: e, object, rig, name } of objs.values()) {
       const { position, anim } = draw.poseCast(e, object, rig, time);
-      if (e.kind !== 'person') continue;
-      if (!posed) { posed = true; root.dataset.pose = JSON.stringify({ id: e.id, t: time, ...anim }); } // first person only: lets a test read the pose
-      name.position.set(position[0], position[1] + (FIGURE_HEIGHT + 0.32) * object.scale.y, position[2]);
+      if (!name) continue;
+      if (e.kind === 'person' && !posed) { posed = true; root.dataset.pose = JSON.stringify({ id: e.id, t: time, ...anim }); } // first person only: lets a test read the pose
+      name.position.set(position[0], position[1] + (e.kind === 'person' ? (FIGURE_HEIGHT + 0.32) * object.scale.y : (e.height + 0.25) * e.scale), position[2]);
     }
   }
 
