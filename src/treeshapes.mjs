@@ -280,12 +280,12 @@ function conifer(item, ctx) {
   const h = p.height, R = p.crownRadius, y0 = h * 0.35 * 0.6, box = plainBox(item.kind, item.params), span = h - y0;
   const base = Math.max(0.09, Math.min(h * 0.03, R * 0.2));
   const wood = buffer();
-  const trunk = [[0, 0, 0], [0, Math.min(h * 0.04, base * 2), 0], [0, y0, 0], [(r() - 0.5) * base, y0 + span * 0.5, (r() - 0.5) * base], [0, h * 0.97, 0]];
+  const trunk = [[0, 0, 0], [0, Math.min(h * 0.04, base * 2), 0], [0, y0, 0], [(r() - 0.5) * base, y0 + span * 0.5, (r() - 0.5) * base], [0, h * 0.95, 0]];
   tube(wood, box, trunk, [base * 1.7, base * 1.12, base, base * 0.6, base * 0.1], best ? 9 : 6, (k) => grey(k === 0 ? 0.62 : 0.9), () => 1);
   const tiers = Math.round(clamp(span * 2.2, 8, best ? 24 : 15)), per = best ? 15 : 9, list = [];
   let turn = r() * TAU;
   for (let k = 0; k < tiers; k++) {
-    const u = k / tiers, y = y0 + span * u * 0.93, rad = R * (1 - u * 0.93) * between(r, 0.92, 1);
+    const u = k / tiers, y = y0 + span * u, rad = R * (1 - u * 0.8) * between(r, 0.92, 1);
     turn += GOLD;
     for (let j = 0; j < per; j++) {
       const a = turn + (j / per) * TAU + (r() - 0.5) * 0.35, long = rad * between(r, 0.84, 1), dip = between(r, 0.18, 0.42) * (1 - u * 0.6);
@@ -299,7 +299,7 @@ function conifer(item, ctx) {
   // the pointed top: short fans standing up
   for (let j = 0; j < 6; j++) {
     const a = turn + j * GOLD, long = Math.max(0.12, Math.min(span * 0.09, R * 0.45));
-    list.push(pointing([0, h - long * (0.95 - j * 0.04), 0], a, -1.25 - (j % 3) * 0.08, long, long, long * 0.6));
+    list.push(pointing([0, h - long * (0.95 - j * 0.06), 0], a, -0.95 - (j % 3) * 0.2, long, long, long * 0.8));
   }
   const meshes = [done(wood, { kind: SURFACE_WOOD, colour: BARK, roughness: 0.95 }, { castShadow: true })];
   meshes.push(copies(needleFan(best ? 16 : 9, r), list, box, { kind: SURFACE_LEAF, colour: NEEDLE, roughness: 0.82, doubleSide: true }));
