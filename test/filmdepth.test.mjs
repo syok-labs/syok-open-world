@@ -65,11 +65,17 @@ test('the calls: the clip is lent, the start carries only what is needed, no key
   const a = adapterById('depth-ws-ltx2'), s = shot('depth-ws-ltx2', { prompt: ' a cave ' });
   const request = a.buildRequest(s, ctx(s, { clip: clip({ blob }) }));
   assert.deepEqual(request.clip, clip(), 'the bytes are not part of the reviewed request');
-  const c = a.start({ ...request, videoUrl: 'https://r.example/a.mp4' });
-  assert.equal(c.path, '/v1/effects/depth/start'); assert.equal(c.init.method, 'POST');
-  assert.deepEqual(JSON.parse(c.init.body), { engine: 'ws-ltx2', resolution: '480p', prompt: request.prompt, seconds: 5, width: 1280, height: 720, videoUrl: 'https://r.example/a.mp4' });
+  // updated (router contract, syok-ai-router#685): the price is asked first with the body below, and start posts the SAME body plus a request id and the token
+  const asked = a.quote({ ...request, videoUrl: 'https://r.example/a.mp4' });
+  assert.equal(asked.call.path, '/v1/effects/depth/estimate'); assert.equal(asked.call.init.method, 'POST');
+  assert.deepEqual(JSON.parse(asked.call.init.body), { engine: 'ws-ltx2', resolution: '480p', prompt: request.prompt, seconds: 5, width: 1280, height: 720, videoUrl: 'https://r.example/a.mp4' });
   assert.ok(request.prompt.startsWith('a cave'));
-  assert.equal(JSON.parse(a.start({ ...request, videoUrl: 'https://r.example/a.mp4', imageUrl: 'https://r.example/b.png' }).init.body).imageUrl, 'https://r.example/b.png');
+  assert.equal(a.quote({ ...request, videoUrl: 'https://r.example/a.mp4', imageUrl: 'https://r.example/b.png' }).body.imageUrl, 'https://r.example/b.png');
+  const c = a.start({ requestId: 'req-00000001', send: { ...asked.body, confirmToken: 'tok.sig' } });
+  assert.equal(c.path, '/v1/effects/depth/start'); assert.equal(c.init.method, 'POST');
+  assert.deepEqual(JSON.parse(c.init.body), { ...JSON.parse(asked.call.init.body), confirmToken: 'tok.sig', requestId: 'req-00000001' });
+  for (const bad of [{ send: { ...asked.body, confirmToken: 'tok.sig' } }, { requestId: 'short', send: { confirmToken: 'x' } }, { requestId: 'req-00000001', send: asked.body }, { requestId: 'req-00000001' }]) assert.throws(() => a.start(bad), /price first/);
+  assert.ok(D.isRequestId(crypto.randomUUID()));
   assert.equal(a.buildRequest(s, ctx(s, { resolution: '576p' })).resolution, '480p', 'a size the engine does not have is not sent');
   assert.throws(() => a.buildRequest(s, ctx(s, { offered: [] })), /router/);
   assert.equal(D.depthJobCall('w.abcd').path, '/v1/effects/depth/job?job=w.abcd'); assert.equal(D.depthClipCall('f.abcd').path, '/v1/effects/depth/clip?job=f.abcd');
@@ -107,4 +113,62 @@ test('pure modules, byte copies on the site, and one box in the Film step that o
   }
   for (const f of ['site/editor/film-depth.js', 'site/editor/film-library.js']) assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon)\s*\(/.test(read(f)), f);
   assert.match(read('.github/workflows/e2e.yml'), /run: node filmdepth\.mjs/);
+});
+
+const quote = (o = {}) => ({ estimateUsd: 0.15, measured: { seconds: 2, width: 320, height: 180 }, confirmToken: 'abc.def', expiresInSeconds: 600, leftToday: 18, dailyCap: 20, ...o });
+test('the router\'s price is read strictly, and its figure and measurements replace the page\'s', () => {
+  const q = D.parseDepthQuote(quote());
+  assert.deepEqual(q, { usd: 0.15, measured: { seconds: 2, width: 320, height: 180 }, confirmToken: 'abc.def', expiresInSeconds: 600, leftToday: 18, dailyCap: 20 });
+  for (const bad of [null, {}, quote({ confirmToken: '' }), quote({ estimateUsd: '1' }), quote({ measured: { seconds: 0, width: 1, height: 1 } }), quote({ expiresInSeconds: undefined }), quote({ leftToday: undefined })]) assert.throws(() => D.parseDepthQuote(bad), /nothing can be sent/);
+  const same = D.quoteText({ engine: 'depth-ws-ltx2', resolution: '480p', quote: q, pageUsd: 0.15 });
+  for (const re of [/US\$0\.15 \(charged as 5 s at 480p\)/, /measured itself: 2 s, 320 by 180/, /18 of 20 left today/, /10 minutes/, /estimate, not measured/]) assert.match(same, re);
+  assert.doesNotMatch(same, /more than 10%/);
+  assert.equal(D.quoteLine(q), 'US$0.15 · 2 s, 320 by 180 (measured by your router) · 18 of 20 left today · holds for 10 minutes');
+  assert.match(D.quoteLine({ ...q, expiresInSeconds: 60 }), /1 minute$/);
+  assert.equal(D.startRefusal(new TypeError('Failed to fetch')).text, 'The connection to your router broke, so no answer arrived.');
+  assert.doesNotMatch(D.quoteText({ engine: 'depth-ws-ltx2', resolution: '480p', quote: q, pageUsd: 0.14 }), /more than 10%/);
+  const other = D.quoteText({ engine: 'depth-ws-ltx2', resolution: '480p', quote: { ...q, usd: 0.3 }, pageUsd: 0.15 });
+  assert.match(other, /more than 10% different from the page's first figure \(about US\$0\.15\)/);
+  assert.doesNotMatch(other, /charged as/, 'the page\'s own working is not shown beside a figure it does not give');
+});
+// The same error the page's own bridge (site/bridge.js) throws for a router refusal: the sentence in message and code, the router's short code in data.code.
+const refused = (status, data) => Object.assign(new Error(data.message || data.error), { code: data.error, status, data });
+const routerSays = (status, code, sentence = `say ${code}`) => refused(status, { error: sentence, code, message: sentence });
+test('the real bridge puts the router\'s short code in e.data.code (e.code holds the sentence)', async () => {
+  const store = { syok_access_token: 't', syok_token_expiry: String(Date.now() + 3600e3) };
+  const root = { localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
+    sessionStorage: { getItem: () => null, setItem: () => {} }, crypto, location: { origin: 'https://x.example' }, navigator: {},
+    fetch: async (u) => (u.includes('/v1/me') ? new Response('{}') : new Response(JSON.stringify({ error: 'It was sent once.', code: 'may_have_started', message: 'It was sent once.' }), { status: 502 })) };
+  new Function('window', read('site/bridge.js'))(root);
+  const e = await root.SyokOpenWorldBridge.api('/v1/effects/depth/start', { method: 'POST', body: '{}' }).then(() => null, (x) => x);
+  assert.deepEqual([e.status, e.code, e.data.code, e.message], [502, 'It was sent once.', 'may_have_started', 'It was sent once.']);
+});
+test('a refused price: an old router, a clip that cannot be used, the daily cap', () => {
+  const old = D.quoteRefusal(refused(404, { error: 'not_found' }));
+  assert.equal(old.outdated, true); assert.match(old.text, /Your router needs updating.*Nothing was sent/);
+  for (const code of ['file_gone', 'clip_unreadable', 'clip_mismatch']) { const r = D.quoteRefusal(routerSays(400, code)); assert.equal(r.badClip, true); assert.match(r.text, new RegExp(`say ${code} What to do: .*records this shot afresh.*export it again`)); }
+  assert.equal(D.quoteRefusal(routerSays(429, 'daily_limit', 'You\'ve reached 20 videos from this tool today.')).text, 'You\'ve reached 20 videos from this tool today.');
+  assert.equal(D.quoteRefusal(refused(400, { error: 'no_key', message: 'Add your fal.ai key.' })).text, 'Add your fal.ai key.');
+});
+test('a start that gave no job: nothing started only when the router says so; everything else may have started', () => {
+  const kind = (e, o) => D.startRefusal(e, o).kind;
+  const nothing = [routerSays(400, 'request_id'), routerSays(400, 'file_gone'), routerSays(400, 'clip_unreadable'), routerSays(400, 'clip_mismatch'), refused(400, { error: 'no_key', message: 'key' }), refused(400, { error: 'out of credit' }),
+    routerSays(409, 'confirm_needed'), routerSays(409, 'confirm_used'), routerSays(429, 'daily_limit'), routerSays(503, 'storage'), refused(401, { error: 'x' }), refused(402, { error: 'paid_feature' }), refused(503, { error: 'paid_feature' }), refused(404, { error: 'not_found' })];
+  for (const e of nothing) assert.equal(kind(e), 'nothing', `${e.status} ${e.data.code}`);
+  assert.match(D.startRefusal(routerSays(409, 'confirm_needed')).text, /new price/);
+  // an unclear first send has NO code (src/depthvideo.ts unclear()), a repeat has may_have_started
+  const may = [refused(502, { error: 'The connection broke while sending. The job may have started there.' }), routerSays(502, 'may_have_started'), routerSays(409, 'still_sending'), refused(500, { error: 'x' }), refused(503, {}), refused(409, {}), new TypeError('Failed to fetch'), new Error('Your router did not return a job.')];
+  for (const e of may) { assert.equal(kind(e), 'may', e.message); assert.equal(kind(e, { again: true }), 'may', e.message); }
+  // Check again: only an answer given after the router looked the id up proves anything
+  for (const e of [routerSays(503, 'storage'), refused(401, { error: 'x' }), refused(404, { error: 'not_found' }), routerSays(429, undefined), refused(402, { error: 'paid_feature' })]) assert.equal(kind(e, { again: true }), 'may', `${e.status}`);
+  for (const e of [routerSays(409, 'confirm_needed'), routerSays(400, 'file_gone'), routerSays(429, 'daily_limit')]) {
+    assert.equal(kind(e, { again: true, ageMs: 60_000 }), 'nothing'); assert.equal(kind(e, { again: true, ageMs: 48 * 3600e3 }), 'forgotten');
+  }
+});
+test('a send is remembered before it is posted, with its request id, and read back as it was', () => {
+  const send = { engine: 'ws-ltx2', resolution: '480p', prompt: 'a cave', seconds: 2, width: 320, height: 180, videoUrl: 'https://r.example/a.mp4', confirmToken: 'abc.def' };
+  const j = { requestId: 'req-00000001', send, engine: 'depth-ws-ltx2', job: '', shotId: 's1', take: 1, title: 'Wide', prompt: 'a cave', resolution: '480p', aspect: '', duration: 2, startedAt: 5 };
+  assert.deepEqual(J.readJob(J.jobText(j), D.DEPTH_IDS), j);
+  assert.deepEqual(J.readJob(J.jobText({ ...j, send: { ...send, apiKey: 'never' } }), D.DEPTH_IDS).send, send);
+  for (const bad of [{ requestId: 'x' }, { requestId: undefined }, { send: undefined }, { send: { videoUrl: 'https://r.example/a.mp4' } }]) assert.equal(J.readJob(J.jobText({ ...j, ...bad }), D.DEPTH_IDS), null);
 });
