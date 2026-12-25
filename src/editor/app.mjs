@@ -152,6 +152,12 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       emit(true);
       return { ok: true, message: `Saved ${op.items.length} sound cue${op.items.length === 1 ? '' : 's'}. Undo takes it back.` };
     },
+    // ---- written actions of the cast (src/actions.mjs builds the operation; site/editor/actions-panel.js edits). ONE undo step. ----
+    setActions(op) {
+      if (!op || op.op !== 'set_actions') return { ok: false, message: 'Could not do that: this is not an action change.' };
+      try { store.apply([op], { internal: true }); } catch (e) { return fail(e); }
+      return { ok: true, message: 'Actions saved. Undo takes it back.' };
+    },
     // ---- interiors (src/interiors.mjs builds the operation; site/editor/interiors-panel.js asks for it). ONE undo step. ----
     furnishRoom(op) {
       if (!op || op.op !== 'furnish_room') return { ok: false, message: 'Could not do that: this is not a room.' };
