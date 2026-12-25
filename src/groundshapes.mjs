@@ -55,15 +55,15 @@ function builder() {
   };
 }
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-export const TUFT = Object.freeze({ good: { blades: 4, segments: 2 }, best: { blades: 7, segments: 2 } });
+export const TUFT = Object.freeze({ good: { blades: 4 }, best: { blades: 7 } });
 export const TUFT_HEIGHT = 0.24;
 // One tuft: a few bent blades that start at one spot. Each blade is 3 triangles, drawn from both sides (lit as if it faced up, like the ground).
 export function tuftShape(level = 'good', seed = 3) {
   const b = builder(), { blades } = TUFT[level] ?? TUFT.good;
-  const low = linear('#3d7030'), high = linear('#a3c455');
+  const low = linear('#47782f'), high = linear('#9fbf52');
   for (let k = 0; k < blades; k++) {
     const turn = (k / blades + rand(k, 1, seed) * 0.12) * Math.PI * 2, dx = Math.cos(turn), dz = Math.sin(turn);
-    const h = TUFT_HEIGHT * (0.6 + 0.55 * rand(k, 2, seed)), lean = 0.04 + 0.1 * rand(k, 3, seed), from = 0.02 + 0.09 * rand(k, 4, seed), w = 0.016 + 0.008 * rand(k, 5, seed);
+    const h = TUFT_HEIGHT * (0.45 + 0.65 * rand(k, 2, seed)), lean = 0.04 + 0.11 * rand(k, 3, seed), from = 0.02 + 0.12 * rand(k, 4, seed), w = 0.009 + 0.007 * rand(k, 5, seed);
     const at = (up, out, side, bend) => [dx * (from + lean * out) - dz * side, h * up, dz * (from + lean * out) + dx * side, bend];
     const pts = [at(0, 0, -w, 0), at(0, 0, w, 0), at(0.6, 0.45, -w * 0.65, 0.4), at(0.6, 0.45, w * 0.65, 0.4), at(1, 1.15, 0, 1)];
     const ids = pts.map(([x, y, z, s]) => b.vertex([x, y, z], [0, 1, 0], mix(low, high, y / h), s));
@@ -74,13 +74,13 @@ export function tuftShape(level = 'good', seed = 3) {
 export const FLOWER_COLOURS = Object.freeze(['#f7f3e8', '#f2cf3a', '#e8e2ff', '#e98aa6']);
 // A thin stalk and a small flat head of four petals. colour = the petal colour.
 export function flowerShape(colour = FLOWER_COLOURS[0]) {
-  const b = builder(), stalk = linear('#4d7a30'), petal = linear(colour), eye = linear('#d99a20'), h = 0.27;
+  const b = builder(), stalk = linear('#4d7a30'), petal = linear(colour), eye = linear('#d99a20'), h = 0.29;
   const s = [b.vertex([-0.006, 0, 0], [0, 1, 0], stalk, 0), b.vertex([0.006, 0, 0], [0, 1, 0], stalk, 0), b.vertex([0, h, 0], [0, 1, 0], stalk, 1)];
   b.tri(s[0], s[1], s[2]); b.tri(s[0], s[2], s[1]);
   const mid = b.vertex([0, h + 0.008, 0], [0, 1, 0], eye, 1);
   for (let k = 0; k < 4; k++) {
     const a = (k / 4) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
-    const p = b.vertex([c * 0.04 - sn * 0.018, h, sn * 0.04 + c * 0.018], [0, 1, 0], petal, 1), q = b.vertex([c * 0.04 + sn * 0.018, h, sn * 0.04 - c * 0.018], [0, 1, 0], petal, 1);
+    const p = b.vertex([c * 0.058 - sn * 0.028, h, sn * 0.058 + c * 0.028], [0, 1, 0], petal, 1), q = b.vertex([c * 0.058 + sn * 0.028, h, sn * 0.058 - c * 0.028], [0, 1, 0], petal, 1);
     b.tri(mid, q, p); b.tri(mid, p, q);
   }
   return b.done(true);
@@ -105,11 +105,14 @@ function noise3(x, y, z, seed) {
   return lo + (hi - lo) * s;
 }
 // A ball pushed in and out, with flat faces. It stays inside x, z: -radius..radius and y: 0..height.
-export function stoneShape({ radius, height, seed = 1, detail = 1, colour = '#8d9096', sink = 0.12 }) {
+export function stoneShape({ radius, height, seed = 1, detail = 1, colour = '#99948a', sink = 0.12 }) {
   const { verts, faces } = icosphere(detail), base = linear(colour);
+  // two flat cuts give the stone broad faces, as broken rock has
+  const cuts = [0, 1, 2].map((k) => { const a = rand(k, 21, seed) * Math.PI * 2, up = rand(k, 22, seed) * 1.2 - 0.2, l = Math.hypot(1, up); return { n: [Math.cos(a) / l, up / l, Math.sin(a) / l], d: 0.5 + 0.2 * rand(k, 23, seed) }; });
   const pts = verts.map(([x, y, z]) => {
-    const n = noise3(x * 1.4 + 7, y * 1.4 + 7, z * 1.4 + 7, seed) * 0.7 + noise3(x * 3.5 + 3, y * 3.5 + 3, z * 3.5 + 3, seed ^ 99) * 0.3;
-    const r = 0.55 + 0.45 * n;   // 0.55..1: never outside the plain ball
+    const n = noise3(x * 1.3 + 7, y * 1.3 + 7, z * 1.3 + 7, seed) * 0.75 + noise3(x * 3.5 + 3, y * 3.5 + 3, z * 3.5 + 3, seed ^ 99) * 0.25;
+    let r = Math.min(1, 0.5 + 0.7 * n);   // never outside the plain ball
+    for (const c of cuts) { const along = x * c.n[0] + y * c.n[1] + z * c.n[2]; if (along * r > c.d) r = c.d / along; }
     const yy = Math.max(-1 + sink, y * r);
     return [x * r * radius, ((yy + 1 - sink) / (2 - sink)) * height, z * r * radius];
   });
@@ -118,7 +121,7 @@ export function stoneShape({ radius, height, seed = 1, detail = 1, colour = '#8d
     const [a, b, c] = f.map((i) => pts[i]);
     const u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]);
     const nn = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...nn) || 1;
-    const shade = 0.78 + 0.44 * rand(n, 4, seed), high = (a[1] + b[1] + c[1]) / (3 * height);
+    const shade = 0.88 + 0.24 * rand(n, 4, seed), high = (a[1] + b[1] + c[1]) / (3 * height);
     [a, b, c].forEach((p, k) => {
       const o = n * 9 + k * 3;
       positions.set(p, o); normals.set(nn.map((v) => v / l), o);

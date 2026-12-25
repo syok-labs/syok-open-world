@@ -7,6 +7,7 @@ import { createWorld } from '../src/world.mjs';
 import { applyOperations } from '../src/ops.mjs';
 import { addCastOps, addWaypointOps } from '../src/editor/shoot-panel.mjs';
 import { groundCover, keepOut, blockerIndex, COVER, COVER_KEYS, SINK } from '../src/groundcover.mjs';
+import { buildScene } from '../src/editor/scene.mjs';
 import { tuftShape, flowerShape, stoneShape, moundShape, moundTufts, noiseTile, TUFT_HEIGHT } from '../src/groundshapes.mjs';
 
 const painted = (material, size = 33, cell = 2) => { const t = createTerrain({ size, cell }); t.materials.fill(MATERIALS.indexOf(material)); return t; };
@@ -29,7 +30,8 @@ test('every copy is on the ground it grows on, inside the ground, and the input 
   const c = groundCover({ terrain: t, level: 'good' });
   for (const key of COVER_KEYS) for (const [x, y, z] of spots(c[key])) {
     assert.ok(x >= 0 && x <= 64 && z >= 0 && z <= 64);
-    assert.ok(Math.abs(y - (groundHeight(t, x, z) - SINK)) < 1e-4, `${key} floats at ${x},${z}`);
+    const deep = groundHeight(t, x, z) - SINK - y;   // blades and flowers start at the ground; wide stones may be set deeper on a slope
+    assert.ok(deep > -1e-4 && deep < (key === 'tufts' || key === 'flowers' ? 1e-4 : 0.5), `${key} is ${deep} under the ground at ${x},${z}`);
   }
   assert.equal(JSON.stringify(t), before);
   assert.equal(validateTerrain(t), null);
@@ -144,4 +146,16 @@ test('the noise picture repeats without a seam and is the same every time', () =
   let across = 0, inside = 0;
   for (let j = 0; j < 64; j++) { across += Math.abs(a[(j * 64 + 63) * 4] - a[j * 64 * 4]); inside += Math.abs(a[(j * 64 + 31) * 4] - a[(j * 64 + 32) * 4]); }
   assert.ok(across < inside * 2 + 64 * 6, `${across} ${inside}`);
+});
+
+test('the height grid carries what stands on the ground: small footprints and routes only, and they follow a move', () => {
+  let w = createWorld('k');
+  w = applyOperations(w, [{ op: 'terrain_create', size: 33, cell: 2, amplitude: 0 }, { op: 'add_item', layer: 'build', kind: 'house', id: 'house-1', position: [20, 0, 20] }]);
+  const keep = () => buildScene(w).meshes.find((m) => m.type === 'terrain').item.params.keep;
+  const first = keep();
+  assert.ok(first.length >= 1);
+  for (const s of first) assert.deepEqual(Object.keys(s).length, 1);
+  assert.ok(first.every((s) => (s.e ?? s.line ?? s.poly).length > 0) && JSON.stringify(first).length < 600, JSON.stringify(first));
+  w = applyOperations(w, [{ op: 'move_item', layer: 'build', id: 'house-1', position: [40, 0, 20] }]);
+  assert.notDeepEqual(keep(), first);
 });

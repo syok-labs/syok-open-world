@@ -8,11 +8,12 @@ import { routeOf, castList } from './editor/shoot-panel.mjs';
 
 // perM2 = copies per square metre where that thing grows; max = the most in one ground (both thinned evenly on a larger ground).
 export const COVER = Object.freeze({
-  good: Object.freeze({ tufts: { perM2: 4, max: 20000 }, flowers: { perM2: 1.6, max: 1200 }, pebbles: { perM2: 1.2, max: 1500 }, stones: { perM2: 0.35, max: 600 } }),
-  best: Object.freeze({ tufts: { perM2: 12, max: 80000 }, flowers: { perM2: 3, max: 4000 }, pebbles: { perM2: 3, max: 6000 }, stones: { perM2: 0.8, max: 2000 } }),
+  good: Object.freeze({ tufts: { perM2: 8, max: 20000 }, flowers: { perM2: 3, max: 1500 }, pebbles: { perM2: 1.2, max: 1500 }, stones: { perM2: 0.5, max: 600 } }),
+  best: Object.freeze({ tufts: { perM2: 18, max: 80000 }, flowers: { perM2: 5, max: 5000 }, pebbles: { perM2: 3, max: 6000 }, stones: { perM2: 0.8, max: 2000 } }),
 });
 export const COVER_KEYS = Object.freeze(['tufts', 'flowers', 'pebbles', 'stones']);
 export const SINK = 0.01;          // copies start this far under the ground, so none floats
+const WIDE = { pebbles: 0.05, stones: 0.17 };   // how far each reaches from its middle, metres
 const STEEP = 40;                  // degrees: nothing grows on steeper ground
 const MARGIN = 0.15;               // metres kept free around a footprint
 const LOW = 0.6;                   // only parts that start lower than this cover the ground (a roof or a tree's crown does not)
@@ -74,7 +75,9 @@ export function keepOut(world) {
     const pts = r.points.length === 1 ? [r.points[0], r.points[0]] : r.points;
     for (let i = 1; i < pts.length; i++) out.push({ line: [pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], half] });
   }
-  return out;
+  // only footprints and route points, to the millimetre: this list travels with the height grid's drawing data
+  const mm = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 || 0 : v);
+  return out.map((s) => (s.e ? { e: s.e.map(mm) } : s.line ? { line: s.line.map(mm) } : { poly: s.poly.map((p) => p.map(mm)) }));
 }
 
 const BUCKET = 4;
@@ -122,8 +125,8 @@ function share(material, edge) {
   if (material === M.grass) return { tufts: 1, flowers: 1, pebbles: 0, stones: 0.04 };
   if (material === M.dirt) return { tufts: 0.04, flowers: 0, pebbles: 1, stones: 0.15 };
   if (material === M.rock) return { tufts: 0.03, flowers: 0, pebbles: 0.3, stones: 1 };
-  if (material === M.sand) return { tufts: 0.01, flowers: 0, pebbles: 0.05, stones: 0.04 };
-  if (material === M.snow) return { tufts: 0.004, flowers: 0, pebbles: 0, stones: 0.02 };
+  if (material === M.sand) return { tufts: 0.004, flowers: 0, pebbles: 0.02, stones: 0.03 };
+  if (material === M.snow) return { tufts: 0.002, flowers: 0, pebbles: 0, stones: 0.02 };
   return { tufts: 0, flowers: 0, pebbles: edge ? 0.8 : 0.03, stones: 0 };   // path: stones along its edges
 }
 
@@ -157,13 +160,15 @@ export function groundCover({ terrain, origin = [0, 0, 0], blocked = () => false
       const count = Math.floor(want + rand(k, -1, salt));
       for (let c = 0; c < count; c++) {
         const lx = x0 + rand(k, c * 5, salt) * (x1 - x0), lz = z0 + rand(k, c * 5 + 1, salt) * (z1 - z0);
-        if (key === 'flowers' && noise2(lx / 3.5, lz / 3.5, salt ^ 41) < 0.68) continue;                       // patches
+        if (key === 'flowers' && noise2(lx / 3.5, lz / 3.5, salt ^ 41) < 0.66) continue;                       // patches
         if (key === 'tufts' && rand(k, c * 5 + 4, salt) > 0.35 + 1.1 * noise2(lx / 2.2, lz / 2.2, salt ^ 17)) continue;   // thicker and thinner grass
         if (blocked(ox + lx, oz + lz)) continue;
         const at = triangleAt(terrain, lx, lz);
         if (triangleSlope(terrain, at.i, at.j, at.tri) > STEEP && key !== 'stones') continue;
         const turn = rand(k, c * 5 + 2, salt) * Math.PI * 2, r = rand(k, c * 5 + 3, salt), scale = 0.65 + 0.75 * r * r;
-        list.push(lx, groundHeight(terrain, lx, lz) - SINK, lz, turn, scale);
+        // a stone is wide: on a slope it is set deeper, or its downhill side would stand clear of the ground
+        const deep = WIDE[key] ? WIDE[key] * scale * Math.tan((triangleSlope(terrain, at.i, at.j, at.tri) * Math.PI) / 180) : 0;
+        list.push(lx, groundHeight(terrain, lx, lz) - SINK - deep, lz, turn, scale);
       }
     }
     const total = list.length / 5, keep = Math.min(total, max);
