@@ -18,6 +18,7 @@ import { FIGURE_HEIGHT } from './look.mjs';
 import { fovDegrees, SENSOR_36, MAX_DURATION } from './shoot.mjs';
 import { rerouteAroundBoxes, MAX_COORD, MAX_SPEED } from './routes.mjs';
 import { extractJson } from './words.mjs';
+import { addActionOp } from './actions.mjs';
 
 export const DIRECTOR_PROMPT_MAX = 2000;
 export const PACES = Object.freeze({ sneak: 0.7, stroll: 1, walk: 1.4, jog: 2.5, run: 4, sprint: 6, drive: 8 });
@@ -682,15 +683,13 @@ export function compileIntents(world, intents, context = {}) {
       } else if (it.do === 'rig') {
         const c = cameraRef(it.camera);
         if (!['tripod', 'handheld', 'gimbal'].includes(it.mode)) throw new Refuse('Camera feel is tripod, handheld or gimbal.');
-        later([{ op: 'set_rig', id: c.id, mode: it.mode }], 'Handheld, gimbal and tripod');
+        later([{ op: 'set_rig', id: c.id, rig: { ...(c.rig ?? {}), mode: it.mode } }], 'Handheld, gimbal and tripod');
         notes.push(`${c.name} is now ${it.mode}.`);
       } else if (it.do === 'act') {
         const m = person(it.who, [i, 'who']);
         const text = String(it.text ?? '').trim().slice(0, 200);
         const start = it.start ?? 0, end = it.end ?? Math.min(previewDuration(w), start + 3);
-        const rows = w.layers.events.items.filter((x) => x.kind === 'action_row').map(({ label, position, ...row }) => row);
-        let n = 1; while (w.layers.events.items.some((x) => x.id === `act-${n}`)) n++;
-        later([{ op: 'set_actions', items: [...rows, { id: `act-${n}`, kind: 'action_row', cast: m.id, start, end, text }] }], 'Written actions');
+        later([addActionOp(w, m.id, { start, end, text })], 'Written actions');
         last = m.id;
         notes.push(`${shownName(m)}: “${text}” from ${start} to ${end} s.`);
       } else throw new Refuse('The director cannot do that yet. It makes paths, shots, follow cameras and reverse shots.');

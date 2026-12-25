@@ -18,7 +18,7 @@ const run = (w, sentence, context) => {
   const intents = parseIntents(sentence, w);
   assert.ok(intents, `not read with no model: ${sentence}`);
   const r = compileIntents(w, intents, context);
-  return { ...r, intents, world: r.ok ? applyOperations(w, r.ops) : w };
+  return { ...r, intents, world: r.ok ? applyOperations(w, r.ops, { internal: r.internal }) : w };
 };
 const cams = (w) => cameraList(w).map((c) => ({ ...c, at: c.keyframes[0].position, look: c.keyframes[0].target }));
 const endOf = (w, id) => poseAt(buildCastPlan(w).find((e) => e.id === id), 600).position;
@@ -162,13 +162,15 @@ test('names, roles, pace, directions, "then" and two people at once', () => {
   assert.equal(run(w, 'call person 1 Ali').world.layers.cast.items[0].name, 'Ali');
 });
 
-test('written actions and camera feel are refused plainly while their operations are not built', () => {
+test('written actions go through set_actions; camera feel is saved, or refused plainly while it is not built', () => {
   const w = run(world(), 'three shots').world;
-  for (const s of ['Along waves from 2 to 4 seconds', 'make camera 1 handheld']) {
-    const r = run(w, s);
-    if (!r.ok) assert.match(r.message, /not built yet/, s);
-    assert.ok(r.ok || r.ops.length === 0);
-  }
+  const act = run(w, 'Along waves from 2 to 4 seconds');
+  assert.ok(act.ok, act.message);
+  const row = act.world.layers.events.items.find((i) => i.kind === 'action_row');
+  assert.deepEqual([row.cast, row.start, row.end, row.text], ['person-1', 2, 4, 'waves']);
+  const rig = run(w, 'make camera 1 handheld');
+  if (rig.ok) assert.equal(cameraList(rig.world)[0].rig.mode, 'handheld');
+  else assert.match(rig.message, /not built yet/);
 });
 
 test('every starting template with two people: three shots and a walk give valid worlds', () => {

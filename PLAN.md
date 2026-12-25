@@ -138,7 +138,7 @@ Each package edits only its own block below. "Not started" means only the empty 
 <!-- seam P2 begin -->
 | Item | Status | Evidence |
 |---|---|---|
-| Director: movement and shots from words, in the words box and its own box in the Shoot group. Paths with timing, 1 to 4 shots with a true reverse (180 degree rule), follow cameras, reverse of a camera, renaming; common requests need no model; an unclear name or place asks one question; one Undo each | built, on branch sb-director, not merged | src/director.mjs, site/editor/director-panel.js; test/director.test.mjs, test/e2e/director.mjs (fake model). Limits: not tried with a real model; paths all start at 0 s; written actions and camera feel wait for their operations; places are matched by their id, kind or model name. |
+| Director: movement and shots from words, in the words box and its own box in the Shoot group. Paths with timing, 1 to 4 shots with a true reverse (180 degree rule), follow cameras, reverse of a camera, renaming; common requests need no model; an unclear name or place asks one question; one Undo each | built, on branch sb-director, not merged | src/director.mjs, site/editor/director-panel.js; test/director.test.mjs, test/e2e/director.mjs (fake model). Limits: not tried with a real model; paths all start at 0 s; camera feel waits for its operation; places are matched by their id, kind or model name. |
 <!-- seam P2 end -->
 
 <!-- seam P3 begin -->

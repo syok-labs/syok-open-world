@@ -129,6 +129,13 @@ const steps = [
     await undo(page); await undo(page); await undo(page);
     assert.deepEqual(await saved(page), start);
   } },
+  { name: "a written action for a person, typed as words, lands in their row; one Undo", async run({ page, assert }) {
+    await say(page, "Along waves from 1 to 3 seconds");
+    const row = (await saved(page)).layers.events.items.find((i) => i.kind === "action_row");
+    assert.deepEqual([row.cast, row.start, row.end, row.text], ["person-1", 1, 3, "waves"]);
+    await undo(page);
+    assert.deepEqual(await saved(page), start);
+  } },
   { name: "other sentences: the director's own prompt for movement it cannot read itself, the words box for building", async run({ page, assert }) {
     await say(page, "have Mei circle round by the tree");
     const [call] = await modelCalls(page);
