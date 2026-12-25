@@ -200,8 +200,16 @@ export function checkOperation(o, opts = {}) {
   return r ? null : `bad fields for "${o.op}"`;
 }
 
+// However a cast member was removed, their route points go with them (same Undo step). Done after all operations, so a list that also removes
+// the points itself (the Shoot panel's Delete) still works.
+const dropOrphanRoutes = (w, gone) => {
+  const here = new Set(w.layers.cast.items.map((m) => m.id));
+  w.layers.events.items = w.layers.events.items.filter((x) => { const m = /^route~(.+)~(\d+|speed)$/.exec(x.id); return !(m && gone.has(m[1]) && !here.has(m[1])); });
+};
+
 export function applyOperations(world, ops, opts = {}) {
   const w = structuredClone(world);
+  const castBefore = world.layers.cast.items.map((m) => m.id);
   for (const [i, o] of ops.entries()) {
     const err = checkOperation(o, opts);
     if (err) throw new Error(`operation ${i}: ${err}`);
@@ -363,6 +371,7 @@ export function applyOperations(world, ops, opts = {}) {
       it.params = { ...(it.params ?? {}), ...clampGiven(it.kind, o.params) };
     }
   }
+  dropOrphanRoutes(w, new Set(castBefore));
   const errors = validateWorld(w);
   if (errors.length) throw new Error('result invalid: ' + errors.join('; '));
   return w;

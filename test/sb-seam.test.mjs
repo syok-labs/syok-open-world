@@ -68,6 +68,7 @@ test('action rows and model items are checked and are not drawn as shapes; the p
   assert.equal(validateWorld(w).length, 2);
   for (const op of ['set_actions', 'set_rig', 'place_model']) {
     assert.throws(() => applyOperations(createWorld('w'), [{ op }]), /unknown operation/);
-    assert.throws(() => applyOperations(createWorld('w'), [{ op }], { internal: true }), /not built yet/);
+    // updated: set_actions is built now (package P1), so a bare one is refused for what it is missing; the other two are still stubs
+    assert.throws(() => applyOperations(createWorld('w'), [{ op }], { internal: true }), op === 'set_actions' ? /needs items/ : /not built yet/);
   }
 });
