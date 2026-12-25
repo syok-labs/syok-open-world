@@ -7,22 +7,20 @@
 //  - The recorder calls scene.userData.setCastTime(t) before each frame so cast positions follow their routes; Preview uses the same function.
 import * as THREE from 'three';
 import { castList, cameraList, previewDuration, addCastOps, removeCastOps, buildCastPlan, poseAt, routeOf, addWaypointOps, removeLastWaypointOps, clearRouteOps, setSpeedOps, DEFAULT_SPEED, MAX_CROWD, MAX_SPEED, MAX_POINTS, addCameraOps, removeCameraOps, keyframeOps, cameraViews, cutRows, cutOps, MAX_DURATION } from './src/editor/shoot-panel.mjs';
-import { buildKind } from './src/kinds.mjs';
 import { isAnimalKind } from './src/kinds-animals.mjs';
-import { BUILDS, BOTTOMS, HEADS, CARRIES, MIN_HEIGHT, MAX_HEIGHT, LIMBS, FIGURE_HEIGHT, figureParts, figureScale, limbPivots, strideOf } from './src/look.mjs';
+import { BUILDS, BOTTOMS, HEADS, CARRIES, MIN_HEIGHT, MAX_HEIGHT, FIGURE_HEIGHT } from './src/look.mjs';
+import { createWorldDraw, CAST_COLOURS } from './src/worlddraw.mjs';
 
 import { checkShots, summarise } from './src/shotcheck.mjs';
-import { animatePose, poseAngles, phaseOf } from './src/animate.mjs';
 import { places } from './src/director.mjs';
-import { addFacePersonOps, BODY_HEIGHT, NECK_Y, HEAD_CENTRE, DEFAULT_SKIN } from './src/face.mjs';
+import { addFacePersonOps, BODY_HEIGHT, NECK_Y, HEAD_CENTRE } from './src/face.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
 const num = (id, label, props) => ({ input: el('input', { id, type: 'number', ...props }), label });
-const VEHICLE = 0xffb000, CROWD = 0x7cff4f, SELECTED = 0xff2d55, CAMERA = 0xff00ff;
+const SELECTED = CAST_COLOURS.selected, CAMERA = 0xff00ff;
 const deg = Math.PI / 180;
 const markerGeo = new THREE.SphereGeometry(0.2, 8, 6), ringGeo = new THREE.RingGeometry(0.38, 0.46, 32).rotateX(-Math.PI / 2);
-const HEIGHT = 1.7, RADIUS = 0.25;
 
 export function mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces = null }) {
   const root = document.getElementById('shoot-panel');
@@ -69,51 +67,14 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   });
 
   // ---- 3D: cast ----
+  const draw = createWorldDraw(THREE); // the same drawing code View Maker uses
   const castGroup = new THREE.Group(), helperGroup = new THREE.Group();
   helperGroup.userData.helper = true;
   scene.add(castGroup, helperGroup);
-  const capsule = new THREE.CapsuleGeometry(RADIUS, HEIGHT - 2 * RADIUS, 4, 10).translate(0, HEIGHT / 2, 0);
-  const boxGeo = new THREE.BoxGeometry(1, 1, 1), wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.25, 14).rotateZ(Math.PI / 2);
-  const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 });
   const disposables = [];
   const own = (m) => { disposables.push(m); return m; };
   let objs = new Map(); // cast id -> { entry, object, kind }
 
-  function vehicle(colour, selectedNow) {
-    const g = new THREE.Group(), body = own(mat(selectedNow ? SELECTED : colour)), dark = own(mat(0x222222));
-    const hull = new THREE.Mesh(boxGeo, body); hull.scale.set(1.8, 0.7, 4.2); hull.position.y = 0.35 + 0.35;
-    const cabin = new THREE.Mesh(boxGeo, body); cabin.scale.set(1.6, 0.6, 2.0); cabin.position.set(0, 1.4 + 0.0, -0.2);
-    g.add(hull, cabin);
-    for (const [x, z] of [[-0.9, 1.4], [0.9, 1.4], [-0.9, -1.4], [0.9, -1.4]]) { const wh = new THREE.Mesh(wheelGeo, dark); wh.position.set(x, 0.35, z); g.add(wh); }
-    return g;
-  }
-  // ---- a person: the parts of src/look.mjs (the same ones Export GLB writes), arms and legs on pivots so they can swing ----
-  const PART_GEO = { box: boxGeo, cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 16), cone: new THREE.ConeGeometry(0.5, 1, 20), sphere: new THREE.SphereGeometry(0.5, 16, 12) };
-  function person(e) {
-    const object = new THREE.Group(), pivots = limbPivots(e.look), realHead = !!(e.face && faces), mats = new Map();
-    const rig = { stride: strideOf(e.look) };
-    for (const l of LIMBS) { rig[l] = new THREE.Group(); rig[l].position.set(...pivots[l]); object.add(rig[l]); }
-    for (const p of figureParts(e.look, { realHead })) {
-      if (!mats.has(p.colour)) mats.set(p.colour, own(mat(p.colour)));
-      const m = new THREE.Mesh(PART_GEO[p.shape], mats.get(p.colour)), at = p.limb === 'body' ? [0, 0, 0] : pivots[p.limb];
-      m.scale.set(...p.size); m.position.set(p.offset[0] - at[0], p.offset[1] - at[1], p.offset[2] - at[2]); m.rotation.z = p.tilt * deg;
-      (rig[p.limb] ?? object).add(m);
-    }
-    if (realHead) object.add(headGroup(e.face));
-    object.scale.setScalar(e.scale * figureScale(e.look));
-    return { object, rig };
-  }
-  // ---- an animal: the parts of its kind (src/kinds-animals.mjs), the same ones the scene and Export GLB use ----
-  function animal(e) {
-    const object = new THREE.Group(), mats = new Map();
-    for (const p of buildKind(e.kind)) {
-      if (!mats.has(p.colour)) mats.set(p.colour, own(mat(p.colour)));
-      const m = new THREE.Mesh(PART_GEO[p.shape], mats.get(p.colour));
-      m.scale.set(...p.size); m.position.set(...p.offset); object.add(m);
-    }
-    object.scale.setScalar(e.scale);
-    return object;
-  }
   // ---- names above people: helpers, so the recorder and its depth range leave them out ----
   const labelGroup = new THREE.Group(); labelGroup.userData.helper = true; labelGroup.userData.viewTool = true; scene.add(labelGroup);
   function nameLabel(text) {
@@ -132,54 +93,21 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   const noteLabels = () => { root.dataset.placeLabels = names.checked ? JSON.stringify(placeLabels) : '[]'; };
   let placeLabels = [];
   names.addEventListener('change', () => { labelGroup.visible = names.checked; noteLabels(); });
-  // ---- the real head of a person with a face, from the GNM model (loaded on first need; a box until then) ----
-  const headGeos = new Map(); // JSON of the face -> [{ name, colour, roughness, geometry }]; kept between redraws, oldest dropped past 16
-  function headGroup(face) {
-    const g = new THREE.Group(); g.position.y = BODY_HEIGHT - NECK_Y;
-    const skin = face.skin ?? DEFAULT_SKIN;
-    if (faces.state() !== 'ready') {
-      if (faces.state() === 'idle') faces.ensure();
-      const box = new THREE.Mesh(boxGeo, own(mat(skin))); box.scale.set(0.26, 0.34, 0.3); box.position.set(...HEAD_CENTRE); g.add(box);
-      return g;
-    }
-    const key = JSON.stringify(face);
-    let geos = headGeos.get(key);
-    if (!geos) {
-      geos = faces.pieces(face).map((p) => {
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(p.positions, 3)); geometry.setAttribute('normal', new THREE.BufferAttribute(p.normals, 3)); geometry.setIndex(new THREE.BufferAttribute(p.indices, 1));
-        geometry.computeBoundingSphere();
-        return { name: p.name, colour: p.colour, roughness: p.roughness, geometry };
-      });
-      headGeos.set(key, geos);
-      while (headGeos.size > 16) { const k = headGeos.keys().next().value; headGeos.get(k).forEach((x) => x.geometry.dispose()); headGeos.delete(k); }
-    }
-    for (const p of geos) g.add(new THREE.Mesh(p.geometry, own(new THREE.MeshStandardMaterial({ color: p.name === 'skin' ? skin : p.colour, roughness: p.roughness, metalness: 0 }))));
-    return g;
-  }
   function drawCast() {
     for (const o of objs.values()) castGroup.remove(o.object);
     while (disposables.length) disposables.pop().dispose();
     objs = new Map(); labelGroup.clear();
+    if (faces?.state() === 'idle' && plan.some((e) => e.face)) faces.ensure(); // heads are boxes until the model has loaded
     for (const e of plan) {
       const sel = selected?.type === 'cast' && selected.id === e.id;
-      let object, rig = null, name = null;
-      if (e.kind === 'vehicle') { object = vehicle(VEHICLE, sel); object.scale.setScalar(e.scale); }
-      else if (e.kind === 'person') {
-        ({ object, rig } = person(e));
-        name = nameLabel(e.name || e.id); labelGroup.add(name);
-        if (sel) { // the person keeps their colours while they are being dressed; a ring on the ground shows who is selected
-          const ring = new THREE.Mesh(ringGeo, own(new THREE.MeshBasicMaterial({ color: SELECTED }))); ring.userData.helper = true; ring.position.y = 0.02; object.add(ring);
-        }
-      } else if (isAnimalKind(e.kind)) {
-        object = animal(e);
+      // a person keeps their colours while being dressed, with a ring on the ground; a vehicle or crowd turns the selected colour
+      const { object, rig } = draw.castObject(e, { own, faces, selected: sel });
+      let name = null;
+      if (e.kind === 'person' || e.height) { // people, and anything else in the cast that states its height (animals)
         name = nameLabel(e.name || e.id); labelGroup.add(name);
         if (sel) {
           const ring = new THREE.Mesh(ringGeo, own(new THREE.MeshBasicMaterial({ color: SELECTED }))); ring.userData.helper = true; ring.position.y = 0.02; object.add(ring);
         }
-      } else {
-        object = new THREE.InstancedMesh(capsule, own(mat(sel ? SELECTED : CROWD)), e.people.length);
-        object.frustumCulled = false; // instances move; the bounding sphere is not kept up to date
       }
       object.userData.castId = e.id;
       castGroup.add(object); objs.set(e.id, { entry: e, object, rig, name });
@@ -196,29 +124,13 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     }
     noteLabels();
   }
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3();
   function placeCast(time) {
     let posed = false;
     for (const { entry: e, object, rig, name } of objs.values()) {
-      const p = poseAt(e, time);
-      if (e.kind === 'crowd') {
-        const lead = animatePose(e, time); // procedural walk or idle (src/animate.mjs): same time, same pose, also while recording
-        e.people.forEach((c, i) => {
-          const bob = poseAngles({ moving: lead.moving, speed: e.route?.speed, t: time, phase: phaseOf(`${e.id}:${i}`) }).bob;
-          q.setFromAxisAngle(up, c.heading * deg); pos.set(p.position[0] + c.dx, p.position[1] + bob * e.scale, p.position[2] + c.dz); sc.setScalar(e.scale);
-          object.setMatrixAt(i, m4.compose(pos, q, sc));
-        });
-        object.instanceMatrix.needsUpdate = true;
-      } else if (e.kind === 'person') {
-        const a = animatePose(e, time); // procedural walk or idle (src/animate.mjs); legs and arms swing
-        object.rotation.order = 'YXZ'; object.position.set(p.position[0], p.position[1] + a.bob * e.scale, p.position[2]); object.rotation.set(a.lean, p.heading * deg, a.sway);
-        if (!posed) { posed = true; root.dataset.pose = JSON.stringify({ id: e.id, t: time, ...a }); } // first person only: lets a test read the pose
-        rig.legL.rotation.x = -a.legL * rig.stride; rig.legR.rotation.x = -a.legR * rig.stride; rig.armL.rotation.x = -a.armL; rig.armR.rotation.x = -a.armR;
-        name.position.set(p.position[0], p.position[1] + (FIGURE_HEIGHT + 0.32) * object.scale.y, p.position[2]);
-      } else if (isAnimalKind(e.kind)) { // walks its path like a person, with the same small bob; the legs do not swing
-        object.position.set(p.position[0], p.position[1] + animatePose(e, time).bob * e.scale, p.position[2]); object.rotation.set(0, p.heading * deg, 0);
-        name.position.set(p.position[0], p.position[1] + (e.height + 0.25) * e.scale, p.position[2]);
-      } else { object.position.set(...p.position); object.rotation.set(0, p.heading * deg, 0); }
+      const { position, anim } = draw.poseCast(e, object, rig, time);
+      if (!name) continue;
+      if (e.kind === 'person' && !posed) { posed = true; root.dataset.pose = JSON.stringify({ id: e.id, t: time, ...anim }); } // first person only: lets a test read the pose
+      name.position.set(position[0], position[1] + (e.kind === 'person' ? (FIGURE_HEIGHT + 0.32) * object.scale.y : (e.height + 0.25) * e.scale), position[2]);
     }
   }
 
