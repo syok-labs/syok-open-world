@@ -18,6 +18,9 @@ const all = () => files.map(read).join('\n');
 /* updated: the Scene Builder seam. Each package lists every file it adds to site/editor/ inside its own block only; the list is used below in the exact
    file listing, the no-network list and editor.js's import allow-list (no assertion loosened). */
 const SEAM_FILES = [
+  // package P9a: visible weather
+  'weather-view.js',
+
   // seam P1 begin
   'actions-panel.js',
   // seam P1 end

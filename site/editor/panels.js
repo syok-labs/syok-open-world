@@ -64,6 +64,7 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
     g.computeBoundingSphere();
     // polygonOffset pushes the terrain back a little so flat roads and ponds of a template draw over flat ground.
     terrainObj = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, wireframe: m.label === 'captured' })); // a captured collision proxy is drawn as a wire so the splat stays visible
+    terrainObj.userData.ground = true;   // weather-view.js darkens or whitens it in rain and snow
     terrainObj.position.set(...m.position);
     scene.add(terrainObj);
   }

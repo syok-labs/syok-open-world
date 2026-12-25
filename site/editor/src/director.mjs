@@ -11,6 +11,7 @@
 //   { do:'shots', of?:[ref], shots?:['mcu'|'reverse'|'wide'|'medium'|'close'|'two'], count?, mm?, atEnd? }
 //   { do:'follow', who, shot?, mm?, side?:'behind'|'front'|'left'|'right' }          { do:'reverse', camera? }          { do:'rename', who, name }
 //   { do:'rig', camera, mode?, follow? }      { do:'act', who, text, start?, end? }
+import { weatherIntent, weatherWords } from './weather.mjs';
 import { applyOperations } from './ops.mjs';
 import { castList, cameraList, addCastOps, addCameraOps, addWaypointOps, clearRouteOps, setSpeedOps, routeOf, buildCastPlan, poseAt, previewDuration } from './editor/shoot-panel.mjs';
 import { buildKind, kindDef, ALIASES } from './kinds.mjs';
@@ -270,6 +271,8 @@ function parseClause(raw, world, prev) {
 // The intents of a sentence the director can read with no model, or null when it cannot read all of it.
 export function parseIntents(sentence, world) {
   if (typeof sentence !== 'string' || !sentence.trim() || sentence.length > MAX_TEXT) return null;
+  const sky = weatherIntent(sentence);
+  if (sky) return [{ do: 'weather', ...sky }];
   const out = [];
   for (const c of clauses(sentence)) {
     const it = parseClause(c, world, out[out.length - 1]);
@@ -695,6 +698,11 @@ export function compileIntents(world, intents, context = {}) {
       else if (it.do === 'shots') shots(it, i);
       else if (it.do === 'follow') follow(it, i);
       else if (it.do === 'reverse') reverse(it);
+      else if (it.do === 'weather') {
+        const { do: _, ...sky } = it;
+        run([{ op: 'set_sky', ...sky }]);
+        notes.push(weatherWords(w.sky) || 'The weather is now clear.');
+      }
       else if (it.do === 'rename') {
         const m = person(it.who, [i, 'who']);
         const name = String(it.name ?? '').trim();

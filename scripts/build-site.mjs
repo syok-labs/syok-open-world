@@ -24,6 +24,7 @@ export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'editor/app.mjs', 'editor/store
   // seam P5 begin
   'glbimport.mjs',
   'glbmerge.mjs',
+  'weather.mjs',
   // seam P5 end
 ];
 const root = new URL('../', import.meta.url);

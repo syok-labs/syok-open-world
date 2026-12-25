@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
 import { mountPanels } from './panels.js';
+import { mountWeatherView } from './weather-view.js';
 import { mountAreaPanel } from './area-panel.js';
 import { flyTo } from './src/streetsearch.mjs';
 import { mountLibraryPanel } from './library-panel.js';
@@ -273,6 +274,7 @@ if (!renderer) {
     if (hit) app.select(hit.object.userData.layer, hit.object.userData.id); else app.clearSelection();
   });
   mountPanels({ app, scene, camera, controls, renderer, host, hemi, sun: dl, say });
+  const weatherView = mountWeatherView({ app, scene, invalidate, say });
   mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces });
   scene.userData.beforeRecord = () => (app.needsHeads() ? faces.ensure() : null); // heads must be real before frames are drawn
   mountFilmPanel({ app, say });
@@ -313,7 +315,7 @@ if (!renderer) {
     views?.step(now);
     controls.update(); // fires "change" while the camera is still moving
     if (scene.userData.recording) { invalidate(); return; }
-    if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < 500) return;
+    if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < (weatherView.animating() ? 33 : 500)) return;
     if (stale) stale--;
     drawnAt = now;
     // seam P3 begin
