@@ -200,7 +200,7 @@ export function mountLibraryPanel({ app, say, adapter }) {
           tell(true, `${inFilm ? 'This file is used in your film, which will miss it. ' : ''}This deletes the file from this browser for good. Press again to delete.`); return;
         }
         armed = null; await change(removeItem(lib, id), `Deleted ${id}.`);
-        if (clip && !lib.items.some((i) => i.id === id || i.clip === clip)) { await removeClip(clip); await readFiles(); render(); }
+        if (clip && !lib.items.some((i) => i.id === id || i.clip === clip)) { await removeClip(clip); document.dispatchEvent(new CustomEvent('syok:library')); }
       }
     } catch (err) { tell(false, err.message); }
   });
@@ -212,7 +212,7 @@ export function mountLibraryPanel({ app, say, adapter }) {
   search.addEventListener('input', render);
   app.subscribe(() => render());
   // Another page (Picture Maker's Send to Library) wrote the stored library: read it again, so the next change here does not overwrite that record.
-  const reload = async () => { const l = await loadLibrary(adapter); await readFiles(); lib = l; ready = true; render(); };
+  const reload = async () => { lib = await loadLibrary(adapter); ready = true; await readFiles(); render(); };   // the records first: a press while the files are read must not save an older list
   document.addEventListener('syok:library', () => { reload().catch((e) => { tell(false, e.message); }); });
   render();
   reload().catch((e) => { ready = true; render(); tell(false, `${e.message} It was not changed; fix or clear it before adding records.`); root.dataset.damaged = 'true'; });
