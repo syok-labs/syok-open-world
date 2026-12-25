@@ -1,6 +1,6 @@
 // The Dig box of the Scene Builder: add a block of solid rock, carve it and fill it by dragging on the 3D view, or press a ready shape.
 // The rock itself is ./src/dig.mjs. One drag, and one button, is one checked change and one Undo step.
-import { digItems, addDigOp, compileDig, toLocal, overlaps, MAX_BLOCKS, MAX_STROKES, REACH_MAX, BRUSH_MIN, BRUSH_MAX, CARVE, FILL } from './src/dig.mjs';
+import { DIG_KIND, digItems, addDigOp, compileDig, toLocal, overlaps, MAX_BLOCKS, MAX_STROKES, REACH_MAX, BRUSH_MIN, BRUSH_MAX, CARVE, FILL } from './src/dig.mjs';
 import { applyOperations } from './src/ops.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -122,5 +122,8 @@ export function mountDigPanel({ app, THREE, scene, camera, renderer, host, say, 
       apply([{ op: 'set_dig', id, add }], `Dig ${mode === 'fill' ? 'filled' : 'carved'} the rock. Undo reverses it.`);
     });
   }
+  // how many faces the rock in the view has (the tests read it to see that a stroke was drawn)
+  const count = () => { root.dataset.faces = String(app.getScene().meshes.filter((m) => m.kind === DIG_KIND).reduce((n, m) => n + m.trimesh.indices.length / 3, 0)); };
+  app.subscribe(count); count();
   root.dataset.mounted = 'true';
 }

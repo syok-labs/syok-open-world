@@ -392,7 +392,9 @@ export function scaledDig(item, k) {
 // ---------- where a block stands ----------
 export function groundAt(world, x, z) {
   const t = world?.layers?.ground?.items?.find((i) => i.id === TERRAIN_ID && i.kind === TERRAIN_KIND && !validateTerrain(i));
-  return t ? t.position[1] + sampleHeight(t, x - t.position[0], z - t.position[2]) : 0;
+  if (!t) return 0;
+  const [tx, ty, tz] = t.position ?? [0, 0, 0];
+  return ty + sampleHeight(t, x - tx, z - tz);
 }
 // The lowest ground under the block, so that no edge of it floats.
 export function baseY(world, x, z, size, rotationY = 0) {
