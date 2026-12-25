@@ -44,6 +44,8 @@ export const ENTRY = ['mapbuild.mjs', 'mvt.mjs', 'editor/app.mjs', 'editor/store
   // seam P9b end
   // Templates: animal shapes, characters, animals and film layouts
   'kinds-animals.mjs', 'templates/people.mjs', 'templates/animals.mjs', 'templates/films.mjs',
+  // templates: nature places
+  'templates/nature.mjs', 'kinds-nature.mjs',
   // Templates: indoor places
   'templates/indoor.mjs',
 ];
