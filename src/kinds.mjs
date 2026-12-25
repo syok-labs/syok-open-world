@@ -4,6 +4,7 @@
 //  - offset is the CENTRE of the part, relative to the object origin (origin is on the ground, y up).
 import { ANIMAL_KINDS } from './kinds-animals.mjs';
 // Stated bound for every kind at any clamped params: |x| <= 60, |z| <= 60, 0 <= y <= 80 (units: metres).
+import { registerIndoorKinds } from './kinds-indoor.mjs';
 export const BOUND = { x: 60, z: 60, yMin: 0, yMax: 80 };
 export const SHAPES = ['box', 'cylinder', 'cone', 'sphere', 'plane'];
 
@@ -251,6 +252,7 @@ def('tram_stop', 'Tram stop: low platform, glass back, roof on two posts, bench,
 export const MORE_KIND_NAMES = Object.freeze(['stage', 'truss', 'speaker_stack', 'tent_marquee', 'barrier_fence', 'food_stall', 'scaffolding', 'shipping_pallet', 'market_table', 'tram_stop']);
 
 Object.assign(HIDDEN_KINDS, ANIMAL_KINDS); // the Templates animals (src/kinds-animals.mjs): hidden, like the furniture
+registerIndoorKinds({ def, P, part, box, cyl, ball, C });   // indoor kinds for src/templates/indoor.mjs (hidden)
 
 export const KIND_NAMES = Object.keys(KINDS);
 // Names already used elsewhere in the repo that are not parametric kinds themselves.

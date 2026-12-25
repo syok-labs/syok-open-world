@@ -11,6 +11,7 @@ import { buildingsOf, pointInBuilding, segmentCrossesWall, bodySeen, SUBJECT_HEI
 import { modelBoxes } from './glbimport.mjs';
 import { buildKind } from './kinds.mjs';
 import { FURNITURE_KINDS } from './interiors.mjs';
+import { INDOOR_SOLID_KINDS } from './kinds-indoor.mjs';
 import { buildCastPlan, poseAt } from './editor/shoot-panel.mjs';
 
 export const LIMITS = Object.freeze({
@@ -34,7 +35,7 @@ export const LIMITS = Object.freeze({
 //         exactly like bridge, arch, gazebo and bus_stop, so their box would block good shots.
 const EXTRA_SOLID = Object.freeze(['fountain', 'picnic_table', 'traffic_light', 'pallet_rack', 'crate_stack', 'forklift', 'statue', 'stage', 'speaker_stack', 'food_stall', 'shipping_pallet', 'market_table']);
 export const PASSABLE_KINDS = Object.freeze(['gazebo', 'bus_stop', 'swing_set', 'truss', 'tent_marquee', 'barrier_fence', 'scaffolding', 'tram_stop']);
-export const SOLID_KINDS = Object.freeze(['tree', 'rock', 'car', 'boat', 'tent', 'container', 'wall', 'column', 'bush', 'bench', 'lamp_post', ...EXTRA_SOLID, ...FURNITURE_KINDS]);
+export const SOLID_KINDS = Object.freeze(['tree', 'rock', 'car', 'boat', 'tent', 'container', 'wall', 'column', 'bush', 'bench', 'lamp_post', ...EXTRA_SOLID, ...FURNITURE_KINDS, ...INDOOR_SOLID_KINDS]);
 export const RULES = Object.freeze(['camera_inside_solid', 'path_through_geometry', 'subject_in_frame', 'shot_length', 'lens_range', 'cut_jump', 'camera_speed']);
 const STEP = 0.1, MAX_SAMPLES = 600;
 const r1 = (v) => Math.round(v * 10) / 10;
