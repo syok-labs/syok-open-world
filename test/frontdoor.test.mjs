@@ -94,7 +94,7 @@ test('share link paste: only an address with #world= and a body is accepted', ()
 });
 test('the page: skeleton only in index.html (no fact text copied there), the three ways lead to controls that exist, the door is in the flow and never an overlay', () => {
   assert.match(html, /<section id="front-door" class="front-door" aria-labelledby="door-title" hidden><\/section>/);
-  assert.match(html, /<button id="door-again" class="linklike" type="button" hidden>About this page<\/button>/);
+  assert.match(html, /<button id="door-again" class="linklike" type="button" hidden data-tip="Shows what this page can and cannot do yet\.">About this page<\/button>/);
   assert.ok(html.indexOf('id="front-door"') < html.indexOf('id="editor"'));
   for (const t of [PRODUCT.line, ...FACTS.works.map((f) => f.text), ...FACTS.notYet.map((f) => f.text), ...PRIVACY.map((f) => f.text)]) assert.ok(!html.includes(t), 'copy lives in src/frontdoor.mjs only');
   for (const w of WAYS) { assert.match(html, new RegExp(`id="${w.goes}"`), w.goes); if (w.second) assert.match(html, new RegExp(`id="${w.second.goes}"`)); }

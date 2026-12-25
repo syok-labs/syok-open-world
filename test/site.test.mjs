@@ -54,6 +54,10 @@ const SEAM_FILES = [
   'phone.html',
   'phonecam-panel.js',
   // seam P9b end
+
+  // tool book begin: hover descriptions and the tool opener
+  'tip.js', 'toolopen.js',
+  // tool book end
 ];
 const URL_RE = /(?:https?:)?\/\/[^\s"')<>]+/g;
 const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;

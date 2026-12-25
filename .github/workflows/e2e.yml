@@ -419,6 +419,18 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node later.mjs
+      # tool book begin
+      - name: Run tool book e2e (a description on every control of every page, hover, focus, long press and Escape at a wide and a phone size; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node tips.mjs
+      - name: Run tool picker e2e (a sentence opens the right tool and says so, a build sentence still builds, Talk says it; fake bridge, software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node toolpick.mjs
+      # tool book end
 
       - uses: actions/upload-artifact@v4
         if: always()
