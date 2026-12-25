@@ -722,7 +722,7 @@ export async function mountPage({ root, frame }) {
     const names = [...Object.keys(KINDS), ...HIDDEN].filter((k) => !q || L.kindLabel(k).toLowerCase().includes(q));
     addList.replaceChildren(...[['Buildings and landscape', names.filter((k) => !HIDDEN.has(k))], ['Furniture, street and event props', names.filter((k) => HIDDEN.has(k) && !isAnimalKind(k))], ['Animals', names.filter((k) => isAnimalKind(k))]]
       .filter(([, list]) => list.length).flatMap(([title, list]) => [el('h6', { textContent: title }), el('div', { className: 'lb-kinds' }, ...list.map((k) => {
-        const b = el('button', { type: 'button', textContent: L.kindLabel(k), title: kindDef(k).description, tip: `Adds a ${L.kindLabel(k).toLowerCase()} to the scene.` });
+        const b = el('button', { type: 'button', textContent: L.kindLabel(k), title: kindDef(k).description, tip: `Adds ${/^[aeiou]/i.test(L.kindLabel(k)) ? 'an' : 'a'} ${L.kindLabel(k).toLowerCase()} to the scene.` });
         b.dataset.kind = k;
         b.addEventListener('click', () => add(k));
         return b;
