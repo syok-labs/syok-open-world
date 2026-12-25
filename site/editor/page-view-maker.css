@@ -29,6 +29,8 @@
 #route-view-maker .vm-optwrap .vm-opt{padding-bottom:30px}
 #route-view-maker #vm-to-picture{position:absolute;left:0;right:0;bottom:9px;text-align:center;font-size:12px;font-weight:500;color:var(--accent-text,#C6613F)}
 #route-view-maker .vm-filerow{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:12px}
+#route-view-maker .vm-worldrow b{font-size:15px;font-weight:500}
+#route-view-maker .vm-view canvas[hidden]{display:none}
 #route-view-maker .vm-btn{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--accent,#D97757);border-radius:10px;padding:8px 14px;background:var(--accent,#D97757);color:var(--accent-ink,#FFFFFF);font-weight:600}
 #route-view-maker .vm-btn.vm-quiet{background:var(--surface,#FFFFFF);border-color:var(--line-2,#D6D3C7);color:var(--fg,#141413);font-weight:500}
 #route-view-maker .vm-btn:disabled{opacity:.5}
@@ -77,7 +79,7 @@
 @container vm-card (max-width:380px){#route-view-maker .vm-opts{grid-template-columns:minmax(0,1fr)}#route-view-maker .vm-th{height:64px}#route-view-maker .vm-tuts{flex-direction:column}#route-view-maker .vm-docs{width:auto}}
 }
 @media (max-width:700px){
-#route-view-maker .vm-canvas:not([data-screen="splat"]) .vm-full{display:none}
+#route-view-maker .vm-canvas:not([data-screen="splat"]):not([data-screen="world"]) .vm-full{display:none}
 #route-view-maker .vm-card{padding:14px;margin:auto}
 #route-view-maker .vm-opts{grid-template-columns:minmax(0,1fr)}
 #route-view-maker .vm-th{height:64px}

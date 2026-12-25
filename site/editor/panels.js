@@ -2,7 +2,7 @@
 // editor.js calls mountPanels() once the 3D view exists. Everything is drawn into <div id="panels">.
 import * as THREE from 'three';
 import { TOOLS, MATERIALS, WEATHER, TERRAIN_SIZES, TERRAIN_CELL, RADIUS_RANGE, STRENGTH_RANGE, createStroke, hourLabel, terrainSummary } from './src/editor/panels.mjs';
-import { terrainMesh, MATERIAL_COLOURS } from './src/terrain.mjs';
+import { createWorldDraw } from './src/worlddraw.mjs';
 import { MATERIAL_NAMES, MATERIAL_LAYERS } from './src/materials.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -48,41 +48,20 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
   app.subscribe(refreshMaterial);
 
   // ---- drawing the terrain ----
+  const draw = createWorldDraw(THREE); // the same drawing code View Maker uses
   let terrainObj = null;
-  const colours = MATERIAL_COLOURS.map((h) => new THREE.Color(h));
   function drawTerrain(sceneDesc) {
     if (terrainObj) { scene.remove(terrainObj); terrainObj.geometry.dispose(); terrainObj.material.dispose(); terrainObj = null; }
     const m = sceneDesc.meshes.find((x) => x.type === 'terrain');
     if (!m) return;
-    const mesh = terrainMesh({ kind: 'heightgrid', ...m.terrain });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(mesh.positions, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(mesh.normals, 3));
-    const col = new Float32Array(m.terrain.materials.length * 3);
-    m.terrain.materials.forEach((mi, k) => { col[k * 3] = colours[mi].r; col[k * 3 + 1] = colours[mi].g; col[k * 3 + 2] = colours[mi].b; });
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setIndex(mesh.indices);
-    g.computeBoundingSphere();
-    // polygonOffset pushes the terrain back a little so flat roads and ponds of a template draw over flat ground.
-    terrainObj = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, wireframe: m.label === 'captured' })); // a captured collision proxy is drawn as a wire so the splat stays visible
-    terrainObj.userData.ground = true;   // weather-view.js darkens or whitens it in rain and snow
-    terrainObj.position.set(...m.position);
+    terrainObj = draw.terrainObject(m);
     scene.add(terrainObj);
   }
 
   // ---- drawing the sky ----
   const d = (v) => Math.round(v * 100) / 100;
   function drawSky(s) {
-    scene.background = new THREE.Color(s.backgroundHex);
-    scene.fog = new THREE.FogExp2(new THREE.Color(s.backgroundHex), s.fogDensity);
-    sun.color.setRGB(...s.sunColor);
-    sun.intensity = 3 * s.sunIntensity;
-    const c = controls.target;
-    sun.position.set(c.x + s.direction[0] * 80, c.y + s.direction[1] * 80, c.z + s.direction[2] * 80);
-    sun.target.position.copy(c); sun.target.updateMatrixWorld();
-    hemi.color.setRGB(...s.ambient.map((v) => Math.min(1, v * 1.6)));
-    hemi.groundColor.setRGB(...s.ambient.map((v) => v * 0.6));
-    hemi.intensity = 2.2;
+    draw.applySky(s, { scene, sun, hemi, centre: controls.target });
     hour.value = String(s.hour); weather.value = s.weather;
     hourText.textContent = hourLabel(s.hour);
     sInfo.dataset.background = s.backgroundHex; sInfo.dataset.weather = s.weather;
