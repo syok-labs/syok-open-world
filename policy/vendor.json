@@ -108,6 +108,9 @@
       "licenceFile": "site/vendor/fonts/LICENSE-LORA",
       "source": "npm package @fontsource/lora@5.3.1, LICENSE",
       "sha256": "948aed765160f7b974105606c21994715a171f89fca48e57bf1e0a23aca0bef1"
-    }
+    },
+    { "component": "jolt-physics", "version": "1.1.2", "licence": "MIT", "path": "site/vendor/jolt/LICENSE", "licenceFile": "site/vendor/jolt/LICENSE", "source": "npm package jolt-physics@1.1.2, LICENSE", "sha256": "9907e3cd4976e88e7b4d8aee1a035ffa7d3ebe84993d00b6b273f716c74b794c" },
+    { "component": "jolt-physics", "version": "1.1.2", "licence": "MIT", "path": "site/vendor/jolt/jolt-physics.wasm.js", "licenceFile": "site/vendor/jolt/LICENSE", "source": "npm package jolt-physics@1.1.2, dist/jolt-physics.wasm.js", "sha256": "dbf26c49be76946b9f881961862512d2dafed687a36a8314e140c7c09c18ef6d" },
+    { "component": "jolt-physics", "version": "1.1.2", "licence": "MIT", "path": "site/vendor/jolt/jolt-physics.wasm.wasm", "licenceFile": "site/vendor/jolt/LICENSE", "source": "npm package jolt-physics@1.1.2, dist/jolt-physics.wasm.wasm", "sha256": "13de99d6b111f8a9ed934d39bfa9093ea767e05a2cc1b30ff1025d5f175b5080" }
   ]
 }

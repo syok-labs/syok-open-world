@@ -315,3 +315,9 @@ Three.js 0.188.0 addon TransformControls (MIT, three.js authors, site/vendor/thr
 
 Three.js 0.188.0 addons (MIT, three.js authors, site/vendor/three/LICENSE), unmodified from the npm package: GLTFLoader, BufferGeometryUtils, SkeletonUtils,
 RectAreaLightUniformsLib and RectAreaLightTexturesLib (site/vendor/three/addons/). Used by the Lighting page.
+
+Jolt Physics, compiled for the browser as JoltPhysics.js 1.1.2 (MIT). Copyright 2021 Jorrit Rouwe (Jolt Physics, https://github.com/jrouwe/JoltPhysics) and
+Copyright (c) 2022-2024 Jorrit Rouwe (JoltPhysics.js, https://github.com/jrouwe/JoltPhysics.js); licence text in site/vendor/jolt/LICENSE. site/vendor/jolt/jolt-physics.wasm.js
+and jolt-physics.wasm.wasm are the unmodified files of the npm package jolt-physics@1.1.2 (dist/). They are built with Emscripten, so they also contain parts of the
+Emscripten runtime (MIT or University of Illinois/NCSA) and of its C library, musl (MIT), and C++ library (Apache-2.0 with LLVM exception). Loaded only when a shot has
+something that falls or collides, from this site's own folder.

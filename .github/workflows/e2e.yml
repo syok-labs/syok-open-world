@@ -193,6 +193,11 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: node picture.mjs
       # package P9a end
+      - name: Run Falling and colliding e2e (real vendored Jolt - loose crate lands, sentence stacks and topples, recorder plays the baked motion, reload, Undo, library blocked, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node physics.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

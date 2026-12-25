@@ -21,6 +21,7 @@ import { rerouteAroundBoxes, MAX_COORD, MAX_SPEED } from './routes.mjs';
 import { extractJson } from './words.mjs';
 import { addActionOp } from './actions.mjs';
 import { rigPose } from './camrig.mjs';
+import { parseFall, compileFall } from './falling.mjs';
 
 export const DIRECTOR_PROMPT_MAX = 2000;
 export const PACES = Object.freeze({ sneak: 0.7, stroll: 1, walk: 1.4, jog: 2.5, run: 4, sprint: 6, drive: 8 });
@@ -34,6 +35,8 @@ export const SHOT_TYPES = Object.freeze({
 });
 export const MAX_SHOTS = 4;
 const MAX_INTENTS = 8, MAX_TEXT = 500, EYE = 0.92, ANGLE = (28 * Math.PI) / 180;
+// how falling.mjs looks up what a sentence names
+const FIND = { places: (world, ref) => findPlaces(world, ref).hits, people: (world, ref) => findPeople(world, ref) };
 const DIRS = { left: [-1, 0], right: [1, 0], forward: [0, 1], back: [0, -1] };
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -281,6 +284,8 @@ export function parseIntents(sentence, world) {
   if (typeof sentence !== 'string' || !sentence.trim() || sentence.length > MAX_TEXT) return null;
   const sky = weatherIntent(sentence);
   if (sky) return [{ do: 'weather', ...sky }];
+  const fall = parseFall(sentence, world, FIND);   // falling and colliding: read as a whole, before clauses are split
+  if (fall) return [fall];
   const out = [];
   for (const c of clauses(sentence)) {
     const it = parseClause(c, world, out[out.length - 1]);
@@ -726,6 +731,12 @@ export function compileIntents(world, intents, context = {}) {
       else if (it.do === 'shots') shots(it, i);
       else if (it.do === 'follow') follow(it, i);
       else if (it.do === 'reverse') reverse(it);
+      else if (it.do === 'fall') {
+        const r = compileFall(w, it, context, FIND);
+        if (r.error) throw new Refuse(r.error);
+        later(r.ops, 'Falling things');
+        notes.push(r.message);
+      }
       else if (it.do === 'weather') {
         const { do: _, ...sky } = it;
         run([{ op: 'set_sky', ...sky }]);

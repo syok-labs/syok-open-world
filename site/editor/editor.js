@@ -47,6 +47,7 @@ import { mountActionsPanel } from './actions-panel.js';
 
 // seam P2 begin
 import { mountDirectorPanel } from './director-panel.js';
+import { mountPhysics } from './physics-panel.js';
 // seam P2 end
 
 // seam P3 begin
@@ -138,10 +139,12 @@ mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a bu
 mountPicturePanel({ app }); // "Start from a picture": nothing is sent before its button is pressed
 
 // ---- words and voice (the model call goes only through window.SyokOpenWorldBridge) ----
-const wordsCtl = createNlController({
-  nl: createNl({ store: app.nlStore(), complete: createBridgeComplete(window.SyokOpenWorldBridge) }),
+const physics = mountPhysics({ app, say });   // falling and colliding: subscribes before the view, so it knows of a change first
+app.physics = physics;
+const wordsCtl = physics.wordsController(createNlController({
+  nl: createNl({ store: physics.storeForWords(app.nlStore()), complete: createBridgeComplete(window.SyokOpenWorldBridge) }),
   voice: createVoice({ root: window }),
-});
+}));
 // seam P2 begin
 const directorCtl = mountDirectorPanel({ app, say, nlCtl: wordsCtl });
 // seam P2 end
@@ -252,8 +255,12 @@ if (!renderer) {
   });
   mountPanels({ app, scene, camera, controls, renderer, host, hemi, sun: dl, say });
   const weatherView = mountWeatherView({ app, scene, invalidate, say });
+  app.viewFrom = () => camera.position.toArray(); // a push comes from the side the person looks from
+  scene.userData.poseMotion = (time) => physics.pose(group, time);
+  scene.userData.prepareMotion = () => physics.ensure();
   mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces });
-  scene.userData.beforeRecord = () => (app.needsHeads() ? faces.ensure() : null); // heads must be real before frames are drawn
+  // before frames are drawn: the baked motion is there, the things stand where the shot starts, and heads are real
+  scene.userData.beforeRecord = async () => { await physics.ensure(); physics.pose(group, 0); if (app.needsHeads()) await faces.ensure(); };
   mountFilmPanel({ app, say });
   mountSoundPanel({ app, say });
   mountBiblePanel({ app, say });

@@ -80,17 +80,25 @@ export function mountDirectorPanel({ app, nlCtl }) {
   // a new sentence in the words box drops an unanswered question (before the words box handles it)
   document.getElementById('nl-form').addEventListener('submit', close, true);
 
-  const context = () => ({ last, selected: app.selectedItem()?.id ?? null });
+  const context = () => ({ last, selected: app.selectedItem()?.id ?? null, at: app.viewCentre?.(), viewFrom: app.viewFrom?.() });
   function finish(sentence, intents, r, panel) {
     if (r.ask) { showQuestion({ sentence, intents, ask: r.ask, panel }); emit({ phase: 'idle', message: 'The director has one question.', applied: 0 }); return { ok: false, asked: true }; }
     if (!r.ok) { emit({ phase: 'error', message: r.message, applied: 0 }); return { ok: false }; }
+    let more = '';
     try {
       const store = app.nlStore();
-      if (r.internal) { const done = app.restoreWorld(applyOperations(store.getWorld(), r.ops, { internal: true })); if (!done.ok) throw new Error(done.message); } else store.apply(r.ops);
+      let ops = r.ops;
+      // falling and colliding: the motion is worked out here, so it is part of the same Undo step
+      if (intents.some((i) => i.do === 'fall')) {
+        const baked = app.physics.bake(applyOperations(store.getWorld(), ops, { internal: true }));
+        if (baked.ok) ops = [...ops, { op: 'set_motion', motion: baked.motion }];
+        more = baked.ok ? ' Press Play preview to watch.' : ` ${baked.message}`;
+      }
+      if (r.internal) { const done = app.restoreWorld(applyOperations(store.getWorld(), ops, { internal: true })); if (!done.ok) throw new Error(done.message); } else store.apply(ops);
     } catch (e) { emit({ phase: 'error', message: `The director could not make that change: ${e.message}`, applied: 0 }); return { ok: false }; }
     last = r.last ?? last;
     input.value = '';
-    emit({ phase: 'done', message: `${r.message} Undo reverses it.`, applied: r.ops.length });
+    emit({ phase: 'done', message: `${r.message}${more} Undo reverses it.`, applied: r.ops.length });
     return { ok: true, applied: r.ops.length };
   }
   async function direct(sentence, panel = false) {
@@ -98,8 +106,14 @@ export function mountDirectorPanel({ app, nlCtl }) {
     close();
     const text = typeof sentence === 'string' ? sentence.trim() : '';
     if (!text) { emit({ phase: 'error', message: 'Please type or say who moves or what to film.', applied: 0 }); return { ok: false }; }
-    const world = app.nlStore().getWorld();
+    let world = app.nlStore().getWorld();
     const local = parseIntents(text, world);
+    if (local?.some((i) => i.do === 'fall')) {
+      busy = true;
+      emit({ phase: 'working', message: 'Getting the physics ready…', applied: 0 });
+      try { await app.physics.load(); } finally { busy = false; }
+      world = app.nlStore().getWorld();
+    }
     if (local) return finish(text, local, compileIntents(world, local, context()), panel);
     busy = true;
     emit({ phase: 'working', message: 'The director is working on it…', applied: 0 });
