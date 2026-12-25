@@ -84,7 +84,7 @@ test('the world stays valid with panel items, and the editor scene does not draw
   const s = fresh(); const id = add(s, 'person'); withRoute(s, id, [[0, 0], [3, 0]]);
   assert.equal(s.getWorld().layers.events.items.length, 3);
   assert.equal(buildScene(s.getWorld()).meshes.filter((m) => m.layer === 'events').length, 0);
-  assert.equal(buildScene(s.getWorld()).meshes.filter((m) => m.layer === 'cast').length, 1);
+  assert.equal(buildScene(s.getWorld()).meshes.filter((m) => m.layer === 'cast' && m.key.endsWith('#0')).length, 1); // updated: a person is several parts; still one person
   assert.equal(P.isPanelItem('events', { kind: 'route_point' }), true);
   assert.equal(P.isPanelItem('ground', { kind: 'route_point' }), false);
   assert.equal(P.isPanelItem('cast', { kind: 'person' }), true);

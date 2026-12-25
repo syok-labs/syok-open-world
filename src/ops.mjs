@@ -5,6 +5,7 @@ import { KINDS, kindDef, clampParams } from './kinds.mjs';
 import { WEATHER } from './sky.mjs';
 import { makeCastMember } from './cast.mjs';
 import { FACE_DEFAULTS, FACE_FIELDS, makeFace, validateFace } from './face.mjs';
+import { LOOK_FIELDS, validateLook } from './look.mjs';
 import { createCamera, addKeyframe, MAX_DURATION, MAX_FPS } from './shoot.mjs';
 import { createTerrain, applyBrush, checkBrush, validateTerrain, TERRAIN_ID, TERRAIN_KIND } from './terrain.mjs';
 import { validateSoundItem, MAX_CUES } from './soundplan.mjs';
@@ -86,11 +87,22 @@ const checkSetMaterial = (o) => {
   if (typeof o.material !== 'string' || validateMaterial(o.material)) return `material must be one of ${MATERIAL_NAMES.join(', ')} (or null to remove it)`;
   return null;
 };
+// set_look (look.mjs): INTERNAL like set_material (the words prompt is at its size cap). The Shoot panel applies it. Works like set_face.
+// { op, id: cast person, any of LOOK_FIELDS } changes just those fields; { op, id, clear: true } goes back to the look the id gives. One op = one Undo step.
+const checkSetLook = (o) => {
+  if (!isStr(o.id)) return 'set_look needs id (a cast person)';
+  const u = unknownMsg(o, [...LOOK_FIELDS, 'clear']); if (u) return u;
+  const { op, id, clear, ...fields } = o;
+  if (clear !== undefined && clear !== true) return 'clear must be true';
+  if (clear && Object.keys(fields).length) return 'clear removes the look; give no other look field with it';
+  if (!clear && !Object.keys(fields).length) return `set_look needs at least one of ${LOOK_FIELDS.join(', ')}, or clear:true`;
+  return clear ? null : validateLook(fields);
+};
 // set_bible (bible.mjs): INTERNAL like set_sound. Replaces the whole Bible (characters, locations, style) of the world file; one op = one Undo step.
 const checkSetBible = (o) => unknownMsg(o, ['bible']) || checkBible(o.bible) || true;
 // set_captured (splatlayer.mjs): INTERNAL like set_bible. Puts the one captured splat item (file name, scale, credit; never the splat itself) in the ground layer, or removes it with item null. One op = one Undo step.
 const checkSetCapturedFull = (o) => checkSetCaptured(o) || (o.item ? checkLevelFields(o.item) : null) || (o.terrain ? checkProxyTerrain(o.terrain) : null) || true;   // terrain: the collision proxy (src/splatproxy.mjs), a height grid labelled captured
-const INTERNAL_OPS = { set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_bible: checkSetBible, furnish_room: checkFurnishRoom };
+const INTERNAL_OPS = { set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, set_bible: checkSetBible, furnish_room: checkFurnishRoom };
 // Cast and shoot operations (cast.mjs, shoot.mjs). Fields are whitelisted; values are validated by those modules when applied.
 const CAST_FIELDS = ['kind', 'label', 'position', 'heading', 'scale', 'name', 'count'];
 const CAMERA_FIELDS = ['name', 'focalLength', 'sensorWidth', 'aspect', 'aperture', 'near', 'far', 'interpolation'];
@@ -239,6 +251,15 @@ export function applyOperations(world, ops, opts = {}) {
       if (items[at].kind !== 'person') throw new Error(`operation ${i}: "${o.id}" is a ${items[at].kind}; only a person can have a face`);
       const { face: _old, ...rest } = items[at];
       items[at] = clear ? rest : tryMake(i, () => makeCastMember({ ...rest, face: makeFace({ ...(items[at].face ?? FACE_DEFAULTS), ...fields }) }));
+      continue;
+    }
+    if (o.op === 'set_look') {
+      const items = w.layers.cast.items;
+      const at = items.indexOf(castFor(w, o.id, i));
+      const { op, id, clear, ...fields } = o;
+      if (items[at].kind !== 'person') throw new Error(`operation ${i}: "${o.id}" is a ${items[at].kind}; only a person can have a look`);
+      const { look, ...rest } = items[at];
+      items[at] = clear ? rest : tryMake(i, () => makeCastMember({ ...rest, look: { ...look, ...fields } }));
       continue;
     }
     if (o.op === 'add_camera' || o.op === 'set_camera' || o.op === 'add_keyframe') {
