@@ -87,7 +87,7 @@ const steps = [
     await page.fill("#film-clip-link", LINK);
     await readyToSend(page);
     assert.match(await text(page, "#film-confirm-text"), /estimate, not measured/);
-    assert.match(await text(page, "#film-confirm-text"), /send 1 of 2/);
+    assert.match(await text(page, "#film-confirm-text"), /did not fail: 0\./); /* updated: was "send 1 of 2"; the 2-sends cap is gone */
     assert.equal(await page.isDisabled("#film-send"), true);
     assert.match(await text(page, "#film-send-missing"), /Check this shot found a problem to fix first/);
     await page.evaluate(() => { const b = document.getElementById("film-send"); b.disabled = false; b.click(); });

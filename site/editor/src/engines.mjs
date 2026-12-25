@@ -1,0 +1,96 @@
+// The engine registry of the Film step: one adapter per way of turning a shot into a finished clip, so an engine can be swapped without
+// touching the panel. Pure: no DOM, no network, no keys. An adapter only builds requests and reads answers; the page's bridge sends them.
+// Adapter: { id, engine (the shot engine it belongs to), label, needs, built, limits, resultKinds, provider,
+//   canSend(ctx) -> { ok, reasons[] }, estimate(shot, options), buildRequest(shot, ctx), start(request) -> { path, init },
+//   parseStart(answer) -> { taskId, job, done }, pollCall(task), parseStatus(answer) -> { state, videoUrl, error, job? },
+//   finalError(error), pollOptions, confirmLines(request, sent) }
+import { ENGINE_IDS, DEFAULT_ENGINE, engineInfo, PROMPT_LIMIT } from './film.mjs';
+import { sendProblems, buildSendRequest, sendEstimate, confirmSummary, buildStartCall, buildPollCall, parseStart, parsePoll, checkResultVideo, shotEngineFor, maxSecondsFor, minSecondsFor, resolutionsFor, SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, MAX_CLIP_BYTES, SEND_RULE } from './filmsend.mjs';
+import { MODAL_ID, DEPTH_GUIDED_ID, DEPTH_GUIDED_LABEL, DEPTH_GUIDED_WHY, MODAL_MAX_SECONDS, MODAL_PROMPT_MAX, MODAL_RESOLUTIONS, MODAL_SIZES, GPU_RATE, modalProblems, modalEstimate, buildModalRequest, buildModalStart, parseModalStart, buildModalPoll, parseModalPoll, modalFinalError, durationFor } from './filmsend-modal.mjs';
+
+const verdict = (reasons) => ({ ok: reasons.length === 0, reasons });
+const signIn = (ctx) => (ctx.signedIn === false ? ['Sign in to Syok AI first.'] : []);
+
+function alibaba(route, label, accepts) {
+  return Object.freeze({
+    id: `alibaba-${route}`, engine: shotEngineFor(route), route, label, provider: 'Alibaba', built: true,
+    needs: { account: 'Syok AI sign-in', key: 'alibaba' },
+    limits: { minSeconds: minSecondsFor(route), maxSeconds: maxSecondsFor(route), wholeSeconds: route !== SEND_ENGINE_VACE, sizes: route === SEND_ENGINE_VACE ? ['720P'] : [...resolutionsFor(route)], maxClipBytes: MAX_CLIP_BYTES, promptChars: PROMPT_LIMIT, accepts },
+    resultKinds: ['https-mp4'],
+    canSend: (ctx) => verdict([...signIn(ctx), ...sendProblems({ shot: ctx.shot, clip: ctx.clip, link: ctx.link, sendEngine: route })]),
+    estimate: (shot, options = {}) => sendEstimate({ sendEngine: route, seconds: shot.seconds, resolution: options.resolution }),
+    buildRequest: (shot, ctx) => buildSendRequest({ shot, pkg: ctx.pkg, clipLink: ctx.link, sendEngine: route, control: ctx.control, resolution: ctx.resolution, ...(route === SEND_ENGINE_VACE ? {} : { videoeditRef: ctx.refImage }) }),
+    start: buildStartCall,
+    parseStart: (answer) => { const taskId = parseStart(answer); return { taskId, job: taskId, done: null }; },
+    pollCall: (task) => buildPollCall(task.job ?? task.taskId),
+    parseStatus: parsePoll,
+    finalError: () => false,
+    pollOptions: {},
+    confirmLines: (request, sent) => confirmSummary(request, sent).lines,
+  });
+}
+
+const modal = Object.freeze({
+  id: MODAL_ID, engine: MODAL_ID, route: null, label: 'LTX-2 on your own Modal account: first and last frame', provider: 'Modal', built: true,
+  needs: { account: 'Syok AI sign-in', key: 'modal' },
+  limits: { minSeconds: 0, maxSeconds: MODAL_MAX_SECONDS, wholeSeconds: false, sizes: MODAL_RESOLUTIONS.map((r) => `${r} ${MODAL_SIZES[r]['16:9'].join(' by ')}`), promptChars: MODAL_PROMPT_MAX, accepts: { clip: false, depth: false, firstFrame: true, lastFrame: true, pictures: 0 } },
+  resultKinds: ['data-mp4', 'https-mp4'],
+  canSend: (ctx) => verdict([...signIn(ctx), ...modalProblems({ shot: ctx.shot, startPicture: ctx.startPicture, endPicture: ctx.endPicture })]),
+  estimate: (shot, options = {}) => modalEstimate(options),
+  buildRequest: (shot, ctx) => buildModalRequest({ shot, prompt: ctx.pkg?.prompt, startPicture: ctx.startPicture, endPicture: ctx.endPicture, aspect: ctx.aspect, resolution: ctx.resolution }),
+  start: buildModalStart,
+  parseStart: (answer) => { const r = parseModalStart(answer); return { taskId: r.job ?? 'modal-finished', job: r.job, done: r.done }; },
+  pollCall: (task) => buildModalPoll(task.job),
+  parseStatus: parseModalPoll,
+  finalError: modalFinalError,
+  pollOptions: { provider: 'Modal', where: 'your Modal dashboard', check: checkResultVideo },
+  confirmLines: (request, sent) => [
+    `Make one ${request.duration} s clip${request.duration === durationFor(request.seconds) && request.duration !== request.seconds ? ` (your shot is ${request.seconds} s; the engine only makes 3 s or 5 s)` : ''} with LTX-2 on your own Modal account, through your own Syok router. First and last frame, ${request.resolution}, ${request.aspect}.`,
+    'Your start picture, your end picture and the words below are sent to Modal. The camera move between the two pictures is not guaranteed.',
+    `Words sent: ${request.prompt}`,
+    `Cost: ${modalEstimate().text}`,
+    'This is an estimate, not a price. Modal measures the real GPU time and charges your own Modal account for it. Nothing is spent until you tick the box and press Send to engine.',
+    `${SEND_RULE} Sends that started a job in this tab and did not fail: ${sent}. A failed send is not counted.`,
+  ],
+});
+
+// Listed so it is visible what is missing. It cannot be picked, built or sent.
+const depthGuided = Object.freeze({
+  id: DEPTH_GUIDED_ID, engine: null, route: null, label: DEPTH_GUIDED_LABEL, provider: 'Modal', built: false, disabledReason: DEPTH_GUIDED_WHY,
+  needs: { account: 'Syok AI sign-in', key: 'modal' },
+  limits: { minSeconds: 0, maxSeconds: 0, sizes: [], accepts: { clip: true, depth: true, firstFrame: true, lastFrame: false, pictures: 0 } },
+  resultKinds: [],
+  canSend: () => verdict([DEPTH_GUIDED_WHY]),
+  estimate: () => null,
+  buildRequest: () => { throw new Error(DEPTH_GUIDED_WHY); },
+});
+
+export const ADAPTERS = Object.freeze([
+  modal,
+  alibaba(SEND_ENGINE_VACE, 'Alibaba wan2.1-vace-plus (depth control)', { clip: true, depth: false, firstFrame: false, lastFrame: false, pictures: 0 }),
+  alibaba(SEND_ENGINE_VIDEOEDIT, 'Alibaba wan2.7-videoedit', { clip: true, depth: false, firstFrame: false, lastFrame: false, pictures: 1 }),
+  alibaba(SEND_ENGINE_WAN30, 'Alibaba wan3.0-video (successor test entry)', { clip: true, depth: false, firstFrame: false, lastFrame: false, pictures: 1 }),
+  depthGuided,
+]);
+export const adapterById = (id) => ADAPTERS.find((a) => a.id === id) ?? null;
+// The adapter for a shot engine (and, for Alibaba, the chosen send route). null = that engine has no way to send.
+export function adapterFor(shotEngine, route) {
+  const mine = ADAPTERS.filter((a) => a.built && a.engine === shotEngine);
+  return mine.find((a) => a.route === route) ?? mine[0] ?? null;
+}
+export const canEverSend = (shotEngine) => adapterFor(shotEngine) !== null;
+// The engine a new shot gets: the data layer's default when it can send, else the Modal one (the cheapest), else the first that can.
+export const firstSendable = (ids = ENGINE_IDS) => [DEFAULT_ENGINE, MODAL_ID, ...ids].find((id) => ids.includes(id) && canEverSend(id)) ?? ids[0];
+// The Engine list: the ones that can send first, then the ones that cannot (with why in their name), then the disabled entries.
+export function engineOptions(ids = ENGINE_IDS) {
+  const real = [...ids].sort((a, b) => (canEverSend(b) - canEverSend(a)) || ((b === firstSendable(ids)) - (a === firstSendable(ids))));
+  return [...real.map((id) => ({ id, label: engineInfo(id).name, disabled: false })), { id: DEPTH_GUIDED_ID, label: DEPTH_GUIDED_LABEL, disabled: true }];
+}
+
+// Puts a finished clip into the Library through its keeper (site/editor/clip-keeper.js, keepClip) when the page has one. Without a clip
+// store this does nothing and returns null, so hooking it up later is one line in the panel.
+export function saveFinishedClip(keeper, adapterStore, { blob, name, note } = {}) {
+  if (typeof keeper !== 'function' || !blob) return null;
+  return keeper(adapterStore, { blob, name, type: 'take', ...(note ? { note } : {}) });
+}
+export const MODAL_NOTE = `Character pictures cannot go along separately: put your characters into the start and end pictures (Picture Maker takes reference pictures). GPU price read at ${GPU_RATE.source} on ${GPU_RATE.read}.`;

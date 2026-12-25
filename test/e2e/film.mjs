@@ -15,8 +15,10 @@ const steps = [
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.shots === "3");
     assert.equal(await page.locator("#film-list button").count(), 3);
     assert.match(await text(page, "#film-list li:first-child button"), /draft/);
-    assert.equal(await page.inputValue("#film-engine"), "wan21-vace-modal");
-    assert.equal(await page.locator("#film-engine option").count(), 3);
+    // updated: a new shot gets an engine that can send (was "wan21-vace-modal", which cannot); four engines plus one disabled, not built entry (was 3)
+    assert.equal(await page.inputValue("#film-engine"), "modal-ltx-frames");
+    assert.equal(await page.locator("#film-engine option").count(), 5);
+    assert.deepEqual(await page.locator("#film-engine option:disabled").allInnerTexts(), ["depth-guided (not built)"]);
     assert.match(await text(page, "#film-estimate"), /estimate, not measured/);
     assert.match(await text(page, "#film-sizes"), /960 by 544.*1920 by 1088.*544, not 540/);
   } },
@@ -25,7 +27,12 @@ const steps = [
     assert.equal(await page.isDisabled("#film-retake"), true);
     assert.equal(await page.isEnabled("#film-make-draft"), true);
     assert.equal(await page.isDisabled("#film-send"), true);
-    assert.match(await text(page, "#film-send-missing"), /Send to engine is off\. Missing: .*not built/);
+    // updated: the default engine can send, so what is missing is the draft and the two pictures; the old "not built" sentence is still checked on that engine
+    assert.match(await text(page, "#film-send-missing"), /Send to engine is off\. Missing: .*Make a draft first.*Attach a realistic start picture.*Attach a realistic end picture/);
+    await page.selectOption("#film-engine", "wan21-vace-modal");
+    assert.match(await text(page, "#film-real-note"), /Make it real cannot use this engine: .*not built/);
+    assert.equal(await page.isDisabled("#film-real"), true);
+    await page.selectOption("#film-engine", "modal-ltx-frames");
     assert.equal(await page.isHidden("#film-package"), true);
   } },
   { name: "Make draft builds the package and shows it, without sending anything", async run({ page, assert, responses }) {
@@ -34,9 +41,9 @@ const steps = [
     assert.match(await text(page, "#film-status"), /Draft package built \(not sent\)\. Nothing was sent\./);
     const pkg = JSON.parse(await text(page, "#film-package"));
     assert.equal(pkg.sent, false); assert.equal(pkg.send.enabled, false);
-    assert.deepEqual(pkg.size, { width: 960, height: 544 });
+    assert.deepEqual(pkg.size, { width: 768, height: 448 }); // updated: the Modal engine's draft size (was 960 by 544)
     assert.equal(pkg.files.whiteboxClip, "Whitebox clip.mp4"); assert.equal(pkg.files.depthPass, "Depth pass.mp4"); assert.equal(pkg.files.cameraPath, "Camera path.json");
-    assert.equal(pkg.engine, "wan21-vace-modal"); assert.ok(pkg.prompt.length > 0);
+    assert.equal(pkg.engine, "modal-ltx-frames"); assert.ok(pkg.prompt.length > 0); // updated: the default engine
     assert.equal(pkg.estimate.label, "estimate, not measured");
     assert.match(await text(page, "#film-list li:first-child button"), /1 take/);
     assert.equal(await page.isEnabled("#film-approve"), true);

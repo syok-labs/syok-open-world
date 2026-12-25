@@ -124,7 +124,7 @@ const steps = [
     assert.equal(start.auth, "Bearer " + TOKEN);
     assert.ok((await text(page, "#film-result")).includes(RESULT));
   } },
-  { name: "second send (retake): 720P and a reference picture are added, still no control or strength; the third send is refused by the 2 sends limit", async run({ page, assert }) {
+  { name: "second send (retake): 720P and a reference picture are added, still no control or strength; a third send is not capped but needs its own confirm", async run({ page, assert }) {
     await page.click("#film-retake"); await page.click("#film-make-draft");
     await page.selectOption("#film-resolution", "720P");
     await page.fill("#film-ref-image", REFPIC);
@@ -137,7 +137,14 @@ const steps = [
     assert.deepEqual(Object.keys(body).sort(), ["engine", "prompt", "refImageUrl", "resolution", "seconds", "videoUrl"]);
     assert.equal(body.engine, "wan30"); assert.equal(body.resolution, "720P"); assert.equal(body.refImageUrl, REFPIC); assert.equal(body.videoUrl, LINK);
     await page.click("#film-retake"); await page.click("#film-make-draft");
-    assert.match(await text(page, "#film-send-missing"), /Limit reached: 2 sends per session/);
+    // updated: the 2-sends cap is gone; a third send is possible, and only after its own estimate and tick
+    assert.doesNotMatch(await text(page, "#film-send-missing"), /Limit reached/);
+    const count = sends().length;
+    await page.click("#film-review");
+    assert.match(await text(page, "#film-confirm-text"), /Every send needs its own estimate.*did not fail: 2\./);
+    assert.equal(await page.isDisabled("#film-send"), true);
+    await page.evaluate(() => { const b = document.getElementById("film-send"); b.disabled = false; b.click(); });   // no tick: nothing goes out
+    assert.equal(sends().length, count);
     assert.equal(await page.isDisabled("#film-send"), true);
   } },
   { name: "switch off again: the entry disappears, the shot goes back to the default engine, no key in any request, no real host called", async run({ page, assert }) {

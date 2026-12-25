@@ -14,7 +14,7 @@ beforeEach(() => { S.setSuccessorRuntime('off'); setLtxRuntime('off'); });
 
 test('off by default: the built-in list is exactly what it was, and the entry is in OPTIONAL_ENGINES only', () => {
   assert.equal(S.getSuccessorRuntime(), 'off');
-  assert.deepEqual(ENGINE_IDS, ['wan21-vace-modal', 'hosted-own-key', 'alibaba-wan21-vace-plus']);
+  assert.deepEqual(ENGINE_IDS, ['wan21-vace-modal', 'hosted-own-key', 'alibaba-wan21-vace-plus', 'modal-ltx-frames']); // updated: the Modal first/last frame engine is built in
   assert.deepEqual(availableEngineIds(), ENGINE_IDS);
   assert.ok(!(S.SUCCESSOR_ID in ENGINES) && !ENGINE_IDS.includes(S.SUCCESSOR_ID));
   assert.equal(engineInfo(S.SUCCESSOR_ID), OPTIONAL_ENGINES[S.SUCCESSOR_ID]); assert.equal(OPTIONAL_ENGINES[S.SUCCESSOR_ID], S.SUCCESSOR_ENGINE);

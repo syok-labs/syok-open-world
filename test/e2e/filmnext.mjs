@@ -17,7 +17,9 @@ const beforeGoto = async (page, srv) => {
   page.on("request", (r) => { const u = r.url(); if (!u.startsWith(srv.url) && !u.startsWith("data:") && !u.startsWith("blob:")) requests.push(u); });
   await page.route("**/*", async (route) => { const u = route.request().url(); if (u.startsWith(srv.url) || u.startsWith("data:") || u.startsWith("blob:")) return route.continue(); outside.push(u); return route.abort(); });
 };
-const BUILT_IN = ["wan21-vace-modal", "hosted-own-key", "alibaba-wan21-vace-plus"];
+// updated: the list now holds the Modal engine too, puts the ones that can send first, and ends with the disabled "depth-guided (not built)" entry
+const BUILT_IN = ["modal-ltx-frames", "alibaba-wan21-vace-plus", "wan21-vace-modal", "hosted-own-key", "modal-ltx-depth"];
+const WITH_TEST = ["modal-ltx-frames", "alibaba-wan21-vace-plus", "alibaba-wan30-video", "wan21-vace-modal", "hosted-own-key", "modal-ltx-depth"];
 const text = (page, sel) => page.locator(sel).innerText();
 const engines = (page) => page.$$eval("#film-engine option", (o) => o.map((x) => x.value));
 const calls = (page) => page.evaluate(() => window.__bridgeCalls);
@@ -53,7 +55,7 @@ const steps = [
     await page.check("#adv-consent"); await page.click("#adv-apply");
     assert.deepEqual(JSON.parse(await stored(page)), { connectionsOff: false, endpoints: [], successorOn: true });
     assert.equal(await page.getAttribute("#settings-panel", "data-successor"), "on"); assert.equal(await page.getAttribute("#settings-panel", "data-ltx"), "off");
-    assert.deepEqual(await engines(page), [...BUILT_IN, "alibaba-wan30-video"]);
+    assert.deepEqual(await engines(page), WITH_TEST); // updated: same entries, sendable ones first
     await page.selectOption("#film-engine", "alibaba-wan30-video");
     assert.equal(await page.isVisible("#film-engine-note"), true);
     assert.match(await text(page, "#film-engine-note"), /has not been tried/); assert.match(await text(page, "#film-engine-note"), /cannot lock the layout with depth/); assert.match(await text(page, "#film-engine-note"), /Send to engine is built for it/); assert.doesNotMatch(await text(page, "#film-engine-note"), /not built/);   // updated: sending is now built; the never-run wording stays
@@ -133,8 +135,10 @@ const steps = [
     assert.equal(await page.getAttribute("#settings-panel", "data-successor"), "off");
     assert.equal(JSON.parse(await stored(page)).successorOn, undefined);
     assert.deepEqual(await engines(page), BUILT_IN);
-    assert.equal(await page.inputValue("#film-engine"), "wan21-vace-modal");
-    assert.equal(await page.isHidden("#film-engine-note"), true);
+    assert.equal(await page.inputValue("#film-engine"), "modal-ltx-frames"); // updated: back to an engine that can send
+    // updated: the default engine now has its own note, so instead of "hidden": the test entry's note is gone and only the Modal one shows
+    assert.doesNotMatch(await text(page, "#film-engine-note"), /has not been tried|wan3\.0/);
+    assert.match(await text(page, "#film-engine-note"), /camera move between the two pictures is NOT guaranteed/);
     await page.reload({ waitUntil: "load" });
     assert.deepEqual(await engines(page), BUILT_IN);
     await noTraffic(page, assert);

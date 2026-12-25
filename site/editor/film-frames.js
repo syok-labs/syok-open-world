@@ -1,0 +1,69 @@
+// The Film panel's "first and last frame" box (browser layer): the two pictures the Modal LTX engine needs for a shot, next to the shot's own
+// first and last whitebox frames. Pictures stay in this page: they are read from the person's device, made smaller and kept in memory until the
+// page is closed. Nothing is uploaded or sent from here; the Film panel sends them only after the estimate and the tick.
+import { MODAL_RESOLUTIONS, DEFAULT_MODAL_RESOLUTION } from './src/filmsend-modal.mjs';
+import { MODAL_NOTE } from './src/engines.mjs';
+
+const MAX_FILE = 20 * 1024 * 1024, MAX_SIDE = 1280;
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const WHICH = [['start', 'Start picture'], ['end', 'End picture']];
+
+// A picture from the device, drawn once into a canvas (longest side at most 1280) and handed on as a JPEG data address.
+async function readPicture(file) {
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error(`${file.name} is not a PNG, JPEG or WebP picture.`);
+  if (file.size > MAX_FILE) throw new Error(`${file.name} is over 20 MB.`);
+  let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Error(`${file.name} could not be read as a picture.`); }
+  const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+  const c = el('canvas', { width: Math.max(1, Math.round(bmp.width * k)), height: Math.max(1, Math.round(bmp.height * k)) });
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+  return c.toDataURL('image/jpeg', 0.92);
+}
+
+// onChange() runs whenever something that would be sent changes; say(ok, message) reports a problem with a file.
+export function createFramesBox({ onChange, say }) {
+  const pictures = new Map();   // shot id -> { start, end }
+  const frames = new Map();     // shot id -> { key, first, last }
+  let shown = '';
+  const resolution = el('select', { id: 'film-modal-resolution' }); resolution.setAttribute('aria-label', 'Quality');
+  for (const r of MODAL_RESOLUTIONS) resolution.append(el('option', { value: r, textContent: r === '480p' ? '480p (cheapest)' : '720p' }));
+  resolution.value = DEFAULT_MODAL_RESOLUTION;
+  resolution.addEventListener('change', () => onChange());
+  const slots = WHICH.map(([which, label]) => {
+    const file = el('input', { id: `film-picture-${which}`, type: 'file', accept: 'image/png,image/jpeg,image/webp' }); file.setAttribute('aria-label', `${label} (a realistic picture from your device)`);
+    const frame = el('img', { id: `film-frame-${which}`, alt: `Whitebox ${which === 'start' ? 'first' : 'last'} frame of this shot`, hidden: true });
+    const picture = el('img', { id: `film-picture-${which}-view`, alt: `${label} chosen for this shot`, hidden: true });
+    const save = el('a', { id: `film-frame-${which}-save`, textContent: 'Save this whitebox frame', hidden: true, download: `Whitebox ${which === 'start' ? 'first' : 'last'} frame.png` });
+    file.addEventListener('change', async () => {
+      const f = file.files && file.files[0], shot = shown; if (!f || !shot) return;
+      try { const data = await readPicture(f); pictures.set(shot, { ...pictures.get(shot), [which]: data }); }
+      catch (e) { const p = { ...pictures.get(shot) }; delete p[which]; pictures.set(shot, p); say(false, e.message); }
+      file.value = ''; draw(); onChange();
+    });
+    const node = el('div', { className: 'film-slot' }, el('strong', { textContent: label }),
+      el('div', { className: 'film-pair' }, frame, picture), save, el('label', { textContent: 'Realistic picture ' }, file));
+    return { which, node, frame, picture, save };
+  });
+  const node = el('div', { id: 'film-modal-box', hidden: true },
+    el('p', { className: 'note', textContent: MODAL_NOTE }),
+    el('p', { className: 'note', textContent: 'How: press Make it real to draw this shot\'s first and last whitebox frames. Save them, make a realistic picture of each (in Picture Maker, with the frame and your character pictures as references), and attach the two pictures here. Then press Make it real again.' }),
+    el('div', { className: 'film-slots' }, ...slots.map((s) => s.node)),
+    el('div', { className: 'bar' }, el('label', { textContent: 'Quality ' }, resolution)));
+  const image = (img, src) => { if (src) { if (img.getAttribute('src') !== src) img.src = src; img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; } };
+  function draw() {
+    const p = pictures.get(shown) ?? {}, f = frames.get(shown);
+    for (const s of slots) {
+      const frame = f ? (s.which === 'start' ? f.first : f.last) : '';
+      image(s.frame, frame); image(s.picture, p[s.which]);
+      s.save.hidden = !frame; if (frame) s.save.href = frame; else s.save.removeAttribute('href');
+    }
+  }
+  return {
+    node,
+    show(shotId) { if (shown !== shotId) { shown = shotId; draw(); } },
+    pictures: (shotId) => ({ startPicture: pictures.get(shotId)?.start ?? '', endPicture: pictures.get(shotId)?.end ?? '' }),
+    resolution: () => resolution.value,
+    hasFrames: (shotId, key) => frames.get(shotId)?.key === key,
+    setFrames(shotId, key, ends) { frames.set(shotId, { key, first: ends.first, last: ends.last }); draw(); },
+    clear() { pictures.clear(); frames.clear(); shown = ''; draw(); },
+  };
+}

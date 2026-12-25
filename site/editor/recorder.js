@@ -2,11 +2,12 @@
 // vendored Mediabunny (site/vendor/mediabunny, loaded only when Record is pressed). No network use: everything stays in the page.
 // The pure parts (shoot from world, starter shoot, frame states, camera-path file, depth range, zip) are in ./src/recorder-ui.mjs.
 import * as THREE from 'three';
-import { shootFromWorld, starterShootOps, frameStates, frameSize, cameraPathFile, depthRangeFor, codecMessage, frameFileName, zipStore, CLIP_NAME, DEPTH_NAME, PATH_NAME, CODEC_LADDER } from './src/recorder-ui.mjs';
+import { shootFromWorld, shotFrames, starterShootOps, frameStates, frameSize, cameraPathFile, depthRangeFor, codecMessage, frameFileName, zipStore, CLIP_NAME, DEPTH_NAME, PATH_NAME, CODEC_LADDER } from './src/recorder-ui.mjs';
 
 const $ = (id) => document.getElementById(id);
 const nextTurn = () => new Promise((r) => setTimeout(r, 0));
 const MEDIABUNNY = '../vendor/mediabunny/mediabunny.min.mjs';
+const loadWriter = async () => await import(MEDIABUNNY);
 
 function download(name, bytes, type) {
   const url = URL.createObjectURL(new Blob([bytes], { type }));
@@ -93,7 +94,7 @@ export function mountRecorder({ app, scene }) {
       await output.start();
       for (const f of states) {
         drawer.draw(f, shoot.cameras.find((c) => c.id === f.camera));
-        await source.add(f.t, f.duration, f.keyFrame ? { keyFrame: true } : undefined);
+        await source.add(f.t - states[0].t, f.duration, f.keyFrame ? { keyFrame: true } : undefined);
         progress(label, f.index + 1, states.length);
         if (f.index % 8 === 7) await nextTurn();
       }
@@ -102,6 +103,35 @@ export function mountRecorder({ app, scene }) {
       return new Uint8Array(output.target.buffer);
     } finally { drawer.done(); }
   }
+
+  // ONE shot for the Film step: the Film panel asks with a 'syok-shot-render' event and reads the promise left on it. want 'ends' draws the shot's
+  // first and last frame as pictures; anything else records that shot alone as a clip (not the whole shoot). Nothing is downloaded or sent here.
+  async function renderShot({ shot, want }) {
+    if (busy) throw new Error('A recording is running. Wait for it to finish.');
+    lock(true);
+    try {
+      if (scene.userData.beforeRecord) await scene.userData.beforeRecord();
+      const { shoot, states } = shotFrames(app.nlStore().getWorld(), shot);
+      const size = frameSize(shoot);
+      const camera = shoot.cameras.find((c) => c.id === shot.cameraId);
+      if (want === 'ends') {
+        const drawer = makeDrawer(size.width, size.height, true, null);
+        try {
+          drawer.draw(states[0], camera); const first = drawer.canvas.toDataURL('image/png');
+          drawer.draw(states[states.length - 1], camera); const last = drawer.canvas.toDataURL('image/png');
+          say('Drew the first and last frame of this shot.');
+          return { first, last, width: size.width, height: size.height };
+        } finally { drawer.done(); }
+      }
+      const mb = await loadWriter();
+      const codec = await mb.getFirstEncodableVideoCodec(CODEC_LADDER, { width: size.width, height: size.height });
+      if (!codec) throw new Error(codecMessage(null));
+      const clip = await encodePass(mb, codec, 'Shot clip', shoot, states, size, null);
+      say(`Recorded this shot only: ${states.length} frames.`);
+      return { blob: new Blob([clip], { type: 'video/mp4' }), name: CLIP_NAME, frames: states.length, fps: shoot.fps, seconds: states.length / shoot.fps };
+    } finally { lock(false); }
+  }
+  document.addEventListener('syok-shot-render', (e) => { const d = e.detail; if (d && d.shot) d.promise = renderShot(d); });
 
   btnRecord.addEventListener('click', async () => {
     if (busy) return;
@@ -112,7 +142,7 @@ export function mountRecorder({ app, scene }) {
       const { states } = frameStates(shoot);
       const size = frameSize(shoot);
       say('Loading the video writer...');
-      const mb = await import(MEDIABUNNY);
+      const mb = await loadWriter();
       const codec = await mb.getFirstEncodableVideoCodec(CODEC_LADDER, { width: size.width, height: size.height });
       if (!codec) { say(codecMessage(null), false); btnFrames.hidden = false; return; }
       const depth = depthRangeFor(shoot, sceneBounds());

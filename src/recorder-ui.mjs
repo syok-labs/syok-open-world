@@ -66,6 +66,20 @@ export function frameStates(shoot) {
   return { plan, states };
 }
 
+// ONE shot's frames: this camera alone from the shot's start to its end time, whatever the cut list says. So a send holds that shot only, not
+// the whole shoot. Each frame keeps its shoot time `t` (the cast is posed by it); the writer counts video time from the first frame's `t`.
+export function shotFrames(world, shot) {
+  const layer = world && world.layers && world.layers.shoot;
+  if (!layer) throw new Error('This world has no shoot layer.');
+  const duration = layer.duration ?? 10;
+  const shoot = shootFromWorld({ ...world, layers: { ...world.layers, shoot: { ...layer, cuts: [{ camera: shot.cameraId, start: 0, end: duration }] } } });
+  const { states } = frameStates(shoot);
+  const first = Math.max(0, Math.round(shot.start * shoot.fps)), last = Math.min(states.length, Math.round(shot.end * shoot.fps));
+  const mine = states.slice(first, last).map((f, i) => ({ ...f, index: i, keyFrame: i === 0 }));
+  if (!mine.length) throw new Error('This shot has no frames.');
+  return { shoot, states: mine };
+}
+
 export function cameraPathFile(shoot) {
   const { states } = frameStates(shoot);
   const path = buildCameraPath({

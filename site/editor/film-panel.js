@@ -1,22 +1,30 @@
 // Film panel (browser layer): lists one shot per camera of the shoot, lets you pick an engine, shows a cost estimate, and walks a shot through
-// Make draft, Approve, Retake and Drop. DOM only: no three.js and no network call of its own. All logic is in ./src/film.mjs and ./src/filmsend.mjs.
+// Make draft, Approve, Retake and Drop, and has ONE "Make it real" button per shot: it prepares the chosen engine's request (the engines are
+// adapters in ./src/engines.mjs), shows the estimate, and after the tick and Send the finished clip appears on this page. DOM only: no three.js and no network call of its own. All logic is in ./src/film.mjs and ./src/filmsend.mjs.
 // "Make draft" ONLY builds the film job package (files, size, engine, prompt text) and shows it.
 // "Upload clip" (own button: the owner pressing it) puts the clip the recorder just made into Alibaba's temporary storage (kept 48 hours, under the owner's own key) through the same bridge, and fills the link box with the oss:// link. It never starts an engine job.
-// "Send to engine" works for the Alibaba routes only (wan2.1-vace-plus by default; wan2.7-videoedit can be chosen under Send route; wan3.0-video is the send route of the successor test entry, which exists only while its switch is on in Settings > Advanced) and stays disabled, with a plain reason, until the owner has chosen the clip
-// file, pasted a public link to it, reviewed the estimate and ticked the confirm box. It sends only through window.SyokOpenWorldBridge.api (the
-// page's own signed-in bridge to the owner's router: the panel never sees or stores a key or token), at most 2 times per session.
+// "Send to engine" works for the Alibaba routes (wan2.1-vace-plus; wan2.7-videoedit can be chosen under Send route; wan3.0-video is the send route of the successor test entry, which
+// exists only while its switch is on in Settings > Advanced) and for LTX-2 on the person's own Modal account (first and last frame, the default). It stays disabled, with a plain reason,
+// until what the engine needs is there, the estimate has been reviewed and the confirm box ticked: EVERY send needs that, and a failed send is not counted. It sends only through
+// window.SyokOpenWorldBridge.api (the page's own signed-in bridge to the owner's router: the panel never sees or stores a key or token).
 // Shot states (state, engine, prompt text, number of drafts) are kept on this device through the same storage as Save (app.keepGet / keepPut / keepRemove), checked on read by ./src/film.mjs, and cleared when the world is replaced by a different one. Clip links, keys and tokens are never kept.
 // "Write an upscale recipe into the edit files" (a tick box, off by default) only keeps the owner's choice in this panel's data-upscale attribute; the Edit export then writes the plan as comment lines (./src/upscale.mjs). No upscaler is run, nothing is sent, no file is read.
 // Mounts into <div id="film-panel">.
-import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, takeRows, setPick, KEEP_NAME, worldKey, serializeShots, applyKept, keptIsFor, ENGINES, ENGINE_IDS, engineInfo, availableEngineIds, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL, OPTIONAL_ENGINES, UPSCALE_TARGETS, UPSCALE_METHODS, UPSCALE_LABEL, DEFAULT_UPSCALE_TARGET, DEFAULT_UPSCALE_METHOD, planUpscale, upscaleDataText, defaultFpsFor } from './src/film.mjs';
-import { ESTIMATE_EXPLAIN, STOPPED_NOTE, taskLine, SEND_ENGINE, MAX_SENDS_PER_SESSION, POLL_MS, sendProblems, buildSendRequest, confirmSummary, createGate, createTask, applyPoll, applyPollError, cancelTask, isTerminal, addResult, resultKey, buildStartCall, buildPollCall, parseStart, parsePoll, SEND_ENGINES, SEND_ENGINE_NAMES, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, SUCCESSOR_ID, SUCCESSOR_RATE_NOTE, successorEstimate, DEFAULT_SEND_ENGINE, VIDEOEDIT, CONTROLS, CONTROL, maxSecondsFor, minSecondsFor, resolutionsFor, defaultResolutionFor, controlDisabledReason, videoeditEstimate, RATE_NOTE } from './src/filmsend.mjs';
+import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, takeRows, setPick, KEEP_NAME, worldKey, serializeShots, applyKept, keptIsFor, ENGINES, engineInfo, availableEngineIds, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL, OPTIONAL_ENGINES, UPSCALE_TARGETS, UPSCALE_METHODS, UPSCALE_LABEL, DEFAULT_UPSCALE_TARGET, DEFAULT_UPSCALE_METHOD, planUpscale, upscaleDataText, defaultFpsFor } from './src/film.mjs';
+import { ESTIMATE_EXPLAIN, STOPPED_NOTE, taskLine, SEND_ENGINE, POLL_MS, createGate, createTask, applyPoll, applyPollError, cancelTask, isTerminal, addResult, resultKey, isDataClip, dataClipBytes, SEND_ENGINES, SEND_ENGINE_NAMES, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, SUCCESSOR_ID, SUCCESSOR_RATE_NOTE, successorEstimate, DEFAULT_SEND_ENGINE, VIDEOEDIT, CONTROLS, CONTROL, maxSecondsFor, minSecondsFor, resolutionsFor, defaultResolutionFor, controlDisabledReason, videoeditEstimate, RATE_NOTE } from './src/filmsend.mjs';
 import { runShotChecks, blockers, summariseChecks } from './src/shotchecks.mjs';
 import { checkClip, expectedFromShot, summariseClip } from './src/clipcheck.mjs';
 import { readClip } from './clip-reader.js';
 import { checkStage, buildStageCall, parseStage, stageErrorMessage, safeName, DEFAULT_NAME } from './src/clipupload.mjs';
+import { adapterFor, adapterById, engineOptions, firstSendable, saveFinishedClip } from './src/engines.mjs';
+import { MODAL_ID, MODAL_SIZES } from './src/filmsend-modal.mjs';
+import { createFramesBox } from './film-frames.js';
 
-const USED_KEY = 'syok_film_sends';   // how many sends this tab has made (a count only; no key, token or link is ever stored)
-const readUsed = () => { try { const n = Number(window.sessionStorage.getItem(USED_KEY)); return Number.isInteger(n) && n >= 0 && n <= MAX_SENDS_PER_SESSION ? n : MAX_SENDS_PER_SESSION; } catch { return 0; } };
+// The Library's clip keeper is not on this page yet. When it is, import keepClip (file clip-keeper.js, PR #123) and name it here: finished clips are then saved.
+const keepFinished = null;
+
+const USED_KEY = 'syok_film_sends';   // how many sends started a job in this tab and did not fail (a count shown to the person, not a limit; no key, token or link is ever stored)
+const readUsed = () => { try { const n = Number(window.sessionStorage.getItem(USED_KEY)); return Number.isInteger(n) && n >= 0 ? n : 0; } catch { return 0; } };
 const writeUsed = (n) => { try { window.sessionStorage.setItem(USED_KEY, String(n)); } catch { /* storage blocked: the count then lives in this page only */ } };
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -45,12 +53,12 @@ export function mountFilmPanel({ app, say }) {
 
   const list = el('ul', { id: 'film-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Shots');
   const engine = el('select', { id: 'film-engine' }); engine.setAttribute('aria-label', 'Engine');
-  // The engine list: the built-in engines always; the optional LTX engine only while it is switched on in Settings > Advanced (and a shot that already uses it keeps showing it).
+  // The engine list: the ones that can send first; the optional engines only while switched on in Settings > Advanced (and a shot that already uses one keeps showing it); the not-built entry is disabled.
   function fillEngines(keep) {
     const ids = availableEngineIds(); if (keep && !ids.includes(keep) && engineInfo(keep)) ids.push(keep);
     if (engine.dataset.ids === ids.join('|')) return;
     engine.dataset.ids = ids.join('|');
-    engine.replaceChildren(...ids.map((id) => el('option', { value: id, textContent: engineInfo(id).name })));
+    engine.replaceChildren(...engineOptions(ids).map((o) => el('option', { value: o.id, textContent: o.label, disabled: o.disabled })));
   }
   fillEngines(null);
   const retakeCount = el('input', { id: 'film-retakes', type: 'number', min: 0, max: 20, step: 1, value: 0 });
@@ -113,8 +121,13 @@ export function mountFilmPanel({ app, say }) {
     el('div', { className: 'bar' }, el('label', { textContent: 'Send route ' }, sendEngine), el('label', { textContent: 'Control ' }, controlPick), controlWhy, resolutionLabel), el('div', { className: 'bar' }, refLabel), lengthNote,
     el('div', { className: 'bar' }, el('label', { textContent: 'Clip file ' }, clipFile)),
     el('div', { className: 'bar' }, upload), uploadNote,
-    el('div', { className: 'bar' }, el('label', { textContent: 'Public link to the clip ' }, clipLink), review),
-    confirmBox, el('div', { className: 'bar' }, stopBtn), taskNote, resultNote, el('div', { className: 'bar' }, playBtn), resultVideo);
+    el('div', { className: 'bar' }, el('label', { textContent: 'Public link to the clip ' }, clipLink), review));
+  // Shared by every engine that can send: the estimate and tick, the job line, and the finished clip.
+  const saveResult = btn('film-result-save', 'Save clip', { hidden: true });
+  const runBox = el('div', { id: 'film-run-box', hidden: true }, confirmBox, el('div', { className: 'bar' }, stopBtn), taskNote, resultNote, el('div', { className: 'bar' }, playBtn, saveResult), resultVideo);
+  const real = btn('film-real', 'Make it real', { className: 'primary' }); real.setAttribute('aria-describedby', 'film-real-note');
+  const realNote = el('p', { id: 'film-real-note', className: 'note' });
+  const framesBox = createFramesBox({ onChange: () => { unstage(); draw(); }, say: (ok, message) => tell(ok, message) });
   // "Check this shot": hand-written rules (./src/shotchecks.mjs) run on the selected shot. A failed 'block' result keeps Send to engine off until it is fixed or the owner ticks "send anyway".
   const checksNote = el('p', { id: 'film-checks-summary', className: 'note', role: 'status' }); checksNote.setAttribute('aria-live', 'polite');
   const checksList = el('ul', { id: 'film-checks', className: 'shoot-list' }); checksList.setAttribute('aria-label', 'Check this shot');
@@ -153,12 +166,12 @@ export function mountFilmPanel({ app, say }) {
     clipNote.textContent = clipBusy ? 'Reading the clip on this device...' : (r ? `Check this clip (${r.name}): ${summariseClip(r.results)}` : `No clip checked for this shot yet.${lastClip ? ' Press "Check the recorded clip" or choose a file.' : ' Choose a clip file, or record one first.'}`);
     root.dataset.clipChecked = r ? String(r.results.filter((c) => !c.ok).length) : '';
   }
-  async function runClipCheck(blob, name, wholeShoot = false) {
-    const s = cur(); if (!s || clipBusy) return;
+  async function runClipCheck(blob, name, wholeShoot = false, forShot = null, expected = null) {
+    const s = forShot ?? cur(); if (!s || clipBusy) return;
     clipBusy = true; draw();
     try {
       const data = await readClip(blob);
-      clipResults.set(s.id, { name, results: checkClip({ clip: data, expected: expectedFromShot({ world: world(), shot: s, wholeShoot }) }) });
+      clipResults.set(s.id, { name, results: checkClip({ clip: data, expected: { ...expectedFromShot({ world: world(), shot: s, wholeShoot }), ...(expected ?? {}) } }) });
       tell(true, `Checked "${name}" against ${wholeShoot ? 'the whole shoot (the recorder saves every shot in one clip)' : s.cameraName}.`);
     } catch (e) { tell(false, `The clip could not be checked (${e.message}).`); }
     finally { clipBusy = false; draw(); }
@@ -170,17 +183,18 @@ export function mountFilmPanel({ app, say }) {
   const detail = el('div', { id: 'film-detail' },
     el('div', { className: 'bar' }, el('label', { textContent: 'Engine ' }, engine), el('label', { textContent: 'Retakes you expect ' }, retakeCount)),
     el('label', { textContent: 'Prompt text ' }, prompt), engineNote, estimate,
-    checksNote, checksList, overrideBox, clipBox,
-    el('div', { className: 'bar' }, make, approve, retake, drop, send), missing, takesList, sendBox, out);
+    checksNote, checksList, overrideBox,
+    el('div', { className: 'bar' }, real), realNote, framesBox.node,
+    el('div', { className: 'bar' }, make, approve, retake, drop, send), missing, runBox, clipBox, takesList, sendBox, out);
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Film: shots to finished video' }),
-    el('p', { className: 'note', textContent: 'One shot per camera. Make draft only builds the package that would be sent. Sending is built for the Alibaba route only, needs your confirmation first, and is limited to 2 sends per session.' }),
+    el('p', { className: 'note', textContent: 'One shot per camera. Press Make it real on a shot: you see the estimate first, and nothing is sent until you tick the box and press Send to engine. Every send needs that; a failed send is not counted. Make draft only builds the package and sends nothing.' }),
     list, detail, sizes, upBox, status));
 
   const cur = () => shots.find((s) => s.id === selected) ?? null;
   const replace = (s) => { shots = shots.map((x) => (x.id === s.id ? s : x)); };
   function sync() {
     const first = shots.length === 0;
-    shots = shotsFromWorld(world(), shots);
+    shots = shotsFromWorld(world(), shots, firstSendable());
     if (!shots.some((s) => s.id === selected)) { selected = shots[0]?.id ?? null; pkg = null; }
     if (first && shots.length > 0 && keptLoaded) {
       if (kept !== null && keptIsFor(kept, world())) { const r = applyKept(kept, world(), shots); shots = r.shots; lastText = kept; if (r.restored) tell(true, `Brought back ${r.restored} shot state${r.restored === 1 ? '' : 's'} saved on this device.`); }
@@ -210,6 +224,11 @@ export function mountFilmPanel({ app, say }) {
     try {
       if (wan30(s)) { fillResolutions(SEND_ENGINE_WAN30); const v = successorEstimate({ seconds: s.seconds, resolution: resolutionPick.value, retakes }); estimate.textContent = `US$${v.lowUsd.toFixed(2)} for ${v.billedSeconds} billed s of drafts at ${v.resolution} (${ESTIMATE_LABEL}). ${SUCCESSOR_RATE_NOTE} ${v.note} ${ESTIMATE_EXPLAIN}`; estimate.dataset.label = v.label; }
       else if (videoedit(s)) { fillResolutions(SEND_ENGINE_VIDEOEDIT); const v = videoeditEstimate({ seconds: s.seconds, resolution: resolutionPick.value, retakes }); estimate.textContent = `US$${v.lowUsd.toFixed(2)} for ${v.billedSeconds} s of drafts at ${v.resolution} (${ESTIMATE_LABEL}). ${RATE_NOTE} ${ESTIMATE_EXPLAIN}`; estimate.dataset.label = v.label; }
+      else if (s.engine === MODAL_ID) {
+        const e = estimateCost({ seconds: s.seconds, engine: s.engine, retakes });
+        estimate.textContent = e.allowed ? `${usd(e.lowUsd)} to ${usd(e.highUsd)} for ${1 + retakes} run${retakes ? 's' : ''} (${ESTIMATE_LABEL}). ${e.notes.slice(1).join(' ')} ${ESTIMATE_EXPLAIN}` : `Not possible with this engine. ${e.notes.slice(1).join(' ')}`;
+        estimate.dataset.label = e.label;
+      }
       else {
       const e = estimateCost({ seconds: s.seconds, engine: s.engine, retakes });
       estimate.textContent = `${e.allowed ? (e.lowUsd === null ? 'unknown' : `${usd(e.lowUsd)} to ${usd(e.highUsd)}`) : 'Not possible with this engine'} for ${e.billedSeconds} s of drafts (${ESTIMATE_LABEL}). ${e.notes.slice(1).join(' ')} ${ESTIMATE_EXPLAIN}`;
@@ -262,9 +281,29 @@ export function mountFilmPanel({ app, say }) {
   // ---- Send to engine (Alibaba route only) ----
   const unstage = () => { staged = null; gate.unstage(); confirmCheck.checked = false; confirmBox.hidden = true; };
   const active = () => task && !isTerminal(task);
+  const signedIn = () => { const b = bridge(); return !b || typeof b.signedIn !== 'function' || b.signedIn(); };
+  const cameraOf = (s) => (world().layers?.shoot?.items ?? []).find((i) => i.kind === 'camera' && i.id === s.cameraId) ?? null;
+  // The request this shot would send now, or a thrown plain sentence. Alibaba routes take the clip link and their pickers; Modal takes the two pictures.
+  function requestFor(s) {
+    const a = adapterFor(s.engine, route()); if (!a) throw new Error(`Nothing can be sent with this engine. ${buildJobPackage(s).send.missing.join(' ')}`);
+    const pkg = buildJobPackage(s, { world: world() });
+    if (a.id === MODAL_ID) return a.buildRequest(s, { pkg, ...framesBox.pictures(s.id), aspect: cameraOf(s)?.aspect, resolution: framesBox.resolution() });
+    return a.buildRequest(s, { pkg, link: clipLink.value, control: controlPick.value, resolution: resolutionPick.value, refImage: refImage.value });
+  }
+  // What stops a send of this shot, apart from the estimate and the tick. [] = it may be reviewed.
+  function problemsFor(s) {
+    const a = adapterFor(s.engine, route()); if (!a) return buildJobPackage(s).send.missing;
+    const problems = [...a.canSend({ shot: s, clip, link: clipLink.value, ...framesBox.pictures(s.id) }).reasons];
+    if (results[`${s.id}#${s.takes.length}`]) problems.push('This take already has its result. Retake it and make a new draft to send again.');
+    return problems;
+  }
+  let sending = false, realBusy = false;
   function drawSend(s) {
     const w30 = s.engine === SUCCESSOR_ID, alibaba = s.engine === SEND_ENGINE || w30;   // both Alibaba shot engines have a send box; the successor one is the test entry
+    const modal = s.engine === MODAL_ID, sendable = alibaba || modal;
     sendBox.hidden = !alibaba;
+    runBox.hidden = !sendable;
+    framesBox.node.hidden = !modal; framesBox.show(s.id);
     for (const o of sendEngine.options) o.disabled = o.value === SEND_ENGINE_WAN30 ? !w30 : w30;   // wan30 only for the successor entry; the other two only for the vace entry
     if (w30) sendEngine.value = SEND_ENGINE_WAN30; else if (sendEngine.value === SEND_ENGINE_WAN30) sendEngine.value = DEFAULT_SEND_ENGINE;
     sendEngine.disabled = w30;
@@ -272,20 +311,27 @@ export function mountFilmPanel({ app, say }) {
     if (alibaba) fillResolutions(route() === SEND_ENGINE_WAN30 ? SEND_ENGINE_WAN30 : SEND_ENGINE_VIDEOEDIT);
     controlPick.disabled = ve; controlWhy.textContent = why; resolutionLabel.hidden = !ve; resolutionLabel.style.display = ve ? '' : 'none'; refLabel.hidden = !ve; refLabel.style.display = ve ? '' : 'none';   // the page's label rule would otherwise beat the hidden attribute
     lengthNote.textContent = `Longest shot for this route: ${maxSecondsFor(route())} s${ve ? ` (shortest ${minSecondsFor(route())} s)` : ''}.${w30 ? ` ${SUCCESSOR_RATE_NOTE} This route has never been run.` : (ve ? ` ${RATE_NOTE}` : '')}`;
-    root.dataset.sendEngine = route();
+    root.dataset.sendEngine = modal ? 'modal' : route();
     root.dataset.sends = String(gate.state().used);
+    const running = sending || active();
+    if (staged && staged.shotId !== s.id) unstage();
     let off = '';
-    if (!alibaba) { off = `Missing: ${buildJobPackage(s).send.missing.join(' ')}`; unstage(); }
+    if (!sendable) { off = `Missing: ${buildJobPackage(s).send.missing.join(' ')}`; unstage(); }
     else {
-      const problems = sendProblems({ shot: s, clip, link: clipLink.value, used: gate.state().used, sendEngine: route() });
-      if (results[`${s.id}#${s.takes.length}`]) problems.push('This take already has its result. Retake it and make a new draft to send again.');
-      review.disabled = problems.length > 0 || active();
+      const problems = problemsFor(s);
+      review.disabled = problems.length > 0 || running;
       if (problems.length) { off = `Missing: ${problems.join(' ')}`; unstage(); }
-      else if (active()) off = 'A send is running. Wait for it to finish or press Stop waiting.';
-      else if (!gate.state().confirmed) off = 'Missing: press "Review before sending", read the estimate and tick the confirm box.';
+      else if (running) off = 'A send is running. Wait for it to finish or press Stop waiting.';
+      else if (!gate.state().confirmed) off = modal ? 'Missing: press "Make it real", read the estimate and tick the confirm box.' : 'Missing: press "Review before sending", read the estimate and tick the confirm box.';
       else if (checkBlocked()) off = 'Check this shot found a problem to fix first (see the list above), or tick "Send anyway".';
     }
-    drawUpload();
+    const locked = s.status !== 'draft' && s.status !== 'retaken';
+    real.disabled = !sendable || running || realBusy || locked;
+    realNote.textContent = !sendable ? `Make it real cannot use this engine: ${buildJobPackage(s).send.missing.join(' ')} Pick another under Engine.`
+      : locked ? `This shot is ${s.status}, so it is not sent again. Pick another shot.`
+      : modal ? 'Make it real draws this shot\'s first and last frame, then shows the estimate. Nothing is sent until you tick the box and press Send to engine.'
+      : 'Make it real records this shot only, saves it in Alibaba\'s temporary storage for 48 hours under your own Alibaba key (no charge, no job), then shows the estimate. Nothing is sent to an engine until you tick the box and press Send to engine.';
+    if (alibaba) drawUpload();
     send.disabled = off !== '';
     send.setAttribute('aria-disabled', String(send.disabled));
     missing.textContent = off ? `Send to engine is off. ${off}` : 'Ready: this exact request was confirmed. Pressing Send to engine sends it once.';
@@ -294,14 +340,27 @@ export function mountFilmPanel({ app, say }) {
     stopBtn.hidden = !active();
     taskNote.textContent = taskLine(t);
     root.dataset.task = t ? t.state : '';
-    const r = results[`${s.id}#${s.takes.length}`] ?? (t && t.state === 'done' ? results[resultKey(t)] : null);
-    resultNote.hidden = !r;
-    resultNote.textContent = r ? `Finished clip link (Alibaba keeps it for about 24 hours, so save it soon): ${r.url}` : '';
-    const playable = r && String(r.url).toLowerCase().startsWith('https:') ? r.url : '';
-    if (resultVideo.dataset.url !== playable) { resultVideo.dataset.url = playable; resultVideo.removeAttribute('src'); resultVideo.hidden = true; }
-    playBtn.hidden = !playable || !resultVideo.hidden;
+    drawResult(results[`${s.id}#${s.takes.length}`] ?? (t && t.state === 'done' ? results[resultKey(t)] : null));
   }
-  playBtn.addEventListener('click', () => { const u = resultVideo.dataset.url; if (!u) return; resultVideo.src = u; resultVideo.hidden = false; playBtn.hidden = true; });
+  // The finished clip. A link plays from its own host, a clip that came as data plays from memory; either way only when Play is pressed.
+  let resultUrl = '', localUrl = '';
+  const clipBlob = (url) => { const bin = atob(url.slice(url.indexOf(',') + 1)), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return new Blob([bytes], { type: 'video/mp4' }); };
+  const localAddress = () => { if (!localUrl) localUrl = URL.createObjectURL(clipBlob(resultUrl)); return localUrl; };
+  function drawResult(r) {
+    const url = r ? String(r.url) : '', data = isDataClip(url);
+    resultNote.hidden = !r;
+    resultNote.textContent = !r ? '' : data ? `Finished clip from your Modal account (${(dataClipBytes(url) / 1048576).toFixed(1)} MB). It is kept only while this page is open: press Save clip to keep it.` : `Finished clip link (Alibaba keeps it for about 24 hours, so save it soon): ${url}`;
+    const next = data || url.toLowerCase().startsWith('https:') ? url : '';
+    if (next !== resultUrl) {
+      if (localUrl) URL.revokeObjectURL(localUrl);
+      localUrl = ''; resultUrl = next; resultVideo.removeAttribute('src'); resultVideo.hidden = true;
+    }
+    resultVideo.dataset.url = data ? 'data' : next;
+    playBtn.hidden = !next || !resultVideo.hidden;
+    saveResult.hidden = !data;
+  }
+  playBtn.addEventListener('click', () => { if (!resultUrl) return; resultVideo.src = isDataClip(resultUrl) ? localAddress() : resultUrl; resultVideo.hidden = false; playBtn.hidden = true; });
+  saveResult.addEventListener('click', () => { if (!isDataClip(resultUrl)) return; const a = el('a', { href: localAddress(), download: 'Finished clip.mp4' }); document.body.append(a); a.click(); a.remove(); });
   const bridge = () => window.SyokOpenWorldBridge;
   function drawUpload() {
     const problem = lastClip ? checkStage({ type: lastClip.blob.type, bytes: lastClip.blob.size }, route()) : 'No clip recorded in this tab yet. Press Record in the Shoot panel first, or paste a link below.';
@@ -316,29 +375,45 @@ export function mountFilmPanel({ app, say }) {
     let call;
     try { call = route() === SEND_ENGINE_VIDEOEDIT || route() === SEND_ENGINE_WAN30 ? buildStageCall({ blob: lastClip.blob, engine: route() }) : buildStageCall({ blob: lastClip.blob }); } catch (e) { tell(false, e.message); return draw(); }
     uploading = true; draw();
+    let done = false;
     try {
       const head = new Uint8Array(await lastClip.blob.slice(0, 12).arrayBuffer());
       const bad = checkStage({ type: lastClip.blob.type, bytes: lastClip.blob.size, head }, route());
       if (bad) throw new Error(bad);
       const staged = parseStage(await b.api(call.path, call.init));
       clipLink.value = staged.url; unstage();
+      done = true;
       tell(true, `Clip saved in Alibaba's temporary storage for ${staged.expiresHours} hours under your own Alibaba key, and the link is filled in below. Nothing was sent to an engine; review and confirm when ready.`);
     } catch (e) { tell(false, stageErrorMessage(e)); }
     finally { uploading = false; draw(); }
+    return done;
   }
   const sleep = (ms) => new Promise((go) => { timer = setTimeout(go, ms); });
-  async function poll(mine) {
+  // A job reached its end: record the result (or take the failed send off the count), tell the person, check and keep the clip.
+  function finish(a, request) {
+    if (task.state === 'done') {
+      try { results = addResult(results, task); } catch { /* already recorded */ }
+      if (isDataClip(task.resultUrl)) {
+        const s = shots.find((x) => x.id === task.shotId), size = MODAL_SIZES[request.resolution][request.aspect], blob = clipBlob(task.resultUrl);
+        Promise.resolve(saveFinishedClip(keepFinished, { get: app.keepGet, put: app.keepPut }, { blob, name: 'Finished clip.mp4', note: request.prompt.slice(0, 200) })).catch((e) => tell(false, e.message));
+        if (s) runClipCheck(blob, 'Finished clip', false, s, { seconds: request.duration, aspect: size[0] / size[1] });
+      }
+    } else { gate.failed(); writeUsed(gate.state().used); }
+    announce(task.state === 'done' ? 'Succeeded' : 'Failed', task.state === 'done' ? shownEstimate : `${shownEstimate}. ${task.error || 'The job was stopped.'}`);
+    tell(task.state === 'done', task.state === 'done' ? `${a.provider} finished the clip.` : (task.error || 'The job was stopped.'));
+  }
+  async function poll(mine, a, request) {
     const ms = Math.min(30000, Math.max(50, Number(root.dataset.pollMs) || POLL_MS));
     while (task && task.taskId === mine.taskId && !isTerminal(task)) {
       await sleep(ms);
       if (!task || task.taskId !== mine.taskId || isTerminal(task)) break;
       let answer = null, failure = null;
-      try { const call = buildPollCall(task.taskId); answer = parsePoll(await bridge().api(call.path, call.init)); } catch (e) { failure = e; }
+      try { const call = a.pollCall(task); answer = a.parseStatus(await bridge().api(call.path, call.init)); } catch (e) { failure = e; }
       if (!task || task.taskId !== mine.taskId || isTerminal(task)) break;   // stopped (or replaced) while the call was in flight: a stopped task stays stopped and its message is not overwritten
-      task = failure ? applyPollError(task, failure.message || 'no answer', Date.now()) : applyPoll(task, answer, Date.now());
-      if (task.state === 'done') { try { results = addResult(results, task); } catch { /* already recorded */ } }
-      if (isTerminal(task)) announce(task.state === 'done' ? 'Succeeded' : 'Failed', task.state === 'done' ? shownEstimate : `${shownEstimate}. ${task.error || 'The job was stopped.'}`);
-      if (isTerminal(task)) tell(task.state === 'done', task.state === 'done' ? 'Alibaba finished the clip.' : (task.error || 'The job was stopped.'));
+      if (failure && a.finalError(failure)) task = { ...task, state: 'failed', error: failure.message, reason: 'engine' };
+      else task = failure ? applyPollError(task, failure.message || 'no answer', Date.now(), a.pollOptions) : applyPoll(task, answer, Date.now(), a.pollOptions);
+      if (answer && answer.job) task = { ...task, job: answer.job };   // the Modal route hands out a new job code with each answer
+      if (isTerminal(task)) finish(a, request);
       draw();
       if (isTerminal(task)) break;
     }
@@ -352,33 +427,86 @@ export function mountFilmPanel({ app, say }) {
     if (!b || typeof b.api !== 'function') { tell(false, 'The Syok connection is not available on this page.'); return draw(); }
     if (typeof b.signedIn === 'function' && !b.signedIn()) { tell(false, 'Please sign in to Syok AI to send a shot.'); return draw(); }
     if (checkBlocked()) { tell(false, 'Check this shot found a problem to fix first, or tick "Send anyway".'); return draw(); }
-    const request = staged;
+    const request = staged, a = adapterById(s.engine === MODAL_ID ? MODAL_ID : `alibaba-${request.sendEngine ?? DEFAULT_SEND_ENGINE}`);
     shownEstimate = /^.*?\)/.exec(estimate.textContent)?.[0] ?? estimate.textContent.slice(0, 160);
     try { gate.beginSend(request); } catch (e) { tell(false, e.message); return draw(); }
-    writeUsed(gate.state().used); staged = null; confirmCheck.checked = false; confirmBox.hidden = true;
-    task = null; tell(true, 'Sending to the router...'); draw();
+    staged = null; confirmCheck.checked = false; confirmBox.hidden = true;
+    task = null; sending = true; tell(true, 'Sending to the router...'); draw();
     try {
-      const call = buildStartCall(request);
-      const id = parseStart(await b.api(call.path, call.init));
-      task = createTask({ shotId: request.shotId, take: request.take, taskId: id, now: Date.now() });
-      tell(true, 'Started. Checking for the result.'); announce('Started', shownEstimate); draw();
-      poll(task);
-    } catch (e) { announce('Failed', `${shownEstimate}. ${e.message || 'The send failed.'}`); tell(false, `${e.message || 'The send failed.'} This still counts as one of your ${MAX_SENDS_PER_SESSION} sends.`); draw(); }
+      const call = a.start(request);
+      const started = a.parseStart(await b.api(call.path, call.init));
+      gate.started(); writeUsed(gate.state().used);
+      task = { ...createTask({ shotId: request.shotId, take: request.take, taskId: started.taskId, now: Date.now() }), job: started.job, provider: a.provider };
+      tell(true, 'Started. Checking for the result.'); announce('Started', shownEstimate);
+      sending = false;
+      if (started.done) { task = applyPoll(task, started.done, Date.now(), a.pollOptions); finish(a, request); }
+      else poll(task, a, request);
+      draw();
+    } catch (e) {
+      sending = false; announce('Failed', `${shownEstimate}. ${e.message || 'The send failed.'}`);
+      tell(false, `${e.message || 'The send failed.'} This failed send is not counted.${a.provider === 'Modal' && !e.status ? ' If the connection dropped, look in your Modal dashboard before you send again: the job may have started.' : ''}`); draw();
+    }
   }
+  // Shows the estimate for the exact request and waits for the tick. Nothing is sent.
+  function reviewNow() {
+    const s = cur(); if (!s) return;
+    try {
+      const request = requestFor(s), a = adapterFor(s.engine, route());
+      staged = request; gate.stage(request); confirmCheck.checked = false;
+      confirmText.textContent = a.confirmLines(request, gate.state().used).join(' ');
+      confirmBox.hidden = false; tell(true, 'Read the estimate, then tick the box to confirm. Nothing has been sent.');
+    } catch (e) { unstage(); tell(false, e.message); }
+    draw();
+    if (!confirmBox.hidden) confirmBox.scrollIntoView({ block: 'nearest' });   // the estimate comes to the person, not the other way round
+  }
+  // Asks the recorder (recorder.js) for this shot alone: its end frames, or its clip.
+  async function renderShot(s, want) {
+    const detail = { shot: s, want };
+    document.dispatchEvent(new CustomEvent('syok-shot-render', { detail }));
+    if (!detail.promise) throw new Error('The 3D view is not available, so the shot cannot be drawn.');
+    return detail.promise;
+  }
+  const shotKey = (s) => JSON.stringify([s.cameraId, s.start, s.end, cameraOf(s), world().layers?.cast ?? null, world().layers?.events ?? null]);
+  let madeLink = null;   // { link, key }: the storage link Make it real filled in, and the shot it holds
+  // The one button: get this shot ready for the chosen engine and show the estimate. It never sends to an engine.
+  async function makeReal() {
+    let s = cur(); if (!s || realBusy || sending || active()) return;
+    realBusy = true; unstage(); draw();
+    try {
+      if (s.status === 'draft' && s.takes.length && results[`${s.id}#${s.takes.length}`]) { s = transition(s, 'retake'); replace(s); }
+      if (s.status === 'retaken' || s.takes.length === 0) { s = transition(s, 'make_draft'); replace(s); pkg = buildJobPackage(s, { world: world() }); draw(); }
+      const a = adapterFor(s.engine, route()); if (!a) throw new Error(buildJobPackage(s).send.missing.join(' '));
+      const key = shotKey(s);
+      if (a.id === MODAL_ID) {
+        if (!framesBox.hasFrames(s.id, key)) {
+          try { framesBox.setFrames(s.id, key, await renderShot(s, 'ends')); }
+          catch (e) { tell(false, `The whitebox frames could not be drawn (${e.message}).`); }
+        }
+      } else {
+        const stale = madeLink && clipLink.value === madeLink.link && madeLink.key !== `${route()}|${key}`;
+        if (!clipLink.value.trim() || stale) {
+          if (!signedIn()) throw new Error('Please sign in to Syok AI first: the clip has to be saved where Alibaba can read it.');
+          const made = await renderShot(s, 'clip');
+          lastClip = { blob: made.blob, name: made.name }; clip = { name: made.name, type: made.blob.type, bytes: made.blob.size }; clipFile.value = '';
+          root.dataset.shotClipFrames = String(made.frames);
+          clipLink.value = '';
+          if (!(await doUpload())) return;
+          madeLink = { link: clipLink.value, key: `${route()}|${key}` };
+        }
+      }
+      if (cur()?.id !== s.id) return;
+      const problems = problemsFor(s);
+      if (problems.length) tell(false, `Not ready yet: ${problems.join(' ')}`);
+      else reviewNow();
+    } catch (e) { tell(false, e.message); }
+    finally { realBusy = false; draw(); }
+  }
+  real.addEventListener('click', makeReal);
   refImage.addEventListener('input', () => { unstage(); draw(); });
   for (const c of [sendEngine, controlPick, resolutionPick]) c.addEventListener('change', () => { unstage(); draw(); });   // any change to what would be sent takes the confirmation back
   clipFile.addEventListener('change', () => { const f = clipFile.files && clipFile.files[0]; clip = f ? { name: f.name, type: f.type, bytes: f.size } : null; unstage(); draw(); });
   clipLink.addEventListener('input', () => { unstage(); draw(); });
-  review.addEventListener('click', () => {
-    const s = cur(); if (!s) return;
-    try {
-      const request = buildSendRequest({ shot: s, pkg: buildJobPackage(s), clipLink: clipLink.value, sendEngine: route(), control: controlPick.value, resolution: resolutionPick.value, ...(route() === SEND_ENGINE_VIDEOEDIT || route() === SEND_ENGINE_WAN30 ? { videoeditRef: refImage.value } : {}) });
-      staged = request; gate.stage(request); confirmCheck.checked = false;
-      confirmText.textContent = confirmSummary(request, gate.state().used).lines.join(' ');
-      confirmBox.hidden = false; tell(true, 'Read the estimate, then tick the box to confirm. Nothing has been sent.');
-    } catch (e) { unstage(); tell(false, e.message); }
-    draw();
-  });
+  review.addEventListener('click', reviewNow);
   confirmCheck.addEventListener('change', () => { try { if (confirmCheck.checked) gate.confirm(); else gate.unconfirm(); } catch (e) { confirmCheck.checked = false; tell(false, e.message); } draw(); });
   stopBtn.addEventListener('click', () => { if (task) { task = cancelTask(task); clearTimeout(timer); tell(true, STOPPED_NOTE); draw(); } });
 
@@ -387,7 +515,7 @@ export function mountFilmPanel({ app, say }) {
     unstage();
     try {
       const n = transition(s, action); replace(n);
-      if (action === 'make_draft') { pkg = buildJobPackage(n); tell(true, `${msg} Nothing was sent.`); } else tell(true, msg);
+      if (action === 'make_draft') { pkg = buildJobPackage(n, { world: world() }); tell(true, `${msg} Nothing was sent.`); } else tell(true, msg);
     } catch (err) { tell(false, err.message); }
     draw();
   };
@@ -405,7 +533,7 @@ export function mountFilmPanel({ app, say }) {
   // An optional engine (LTX, the successor test entry) was switched on or off in Settings > Advanced: a shot that was waiting on one that is now off goes back to the default engine; the list is rebuilt either way.
   document.addEventListener('syok-ltx-changed', () => {
     const avail = availableEngineIds(), gone = (x) => { const i = engineInfo(x.engine); return !!(i && i.optional) && !avail.includes(x.engine); };
-    if (Object.keys(OPTIONAL_ENGINES).some((id) => !avail.includes(id))) { shots = shots.map((x) => (gone(x) && (x.status === 'draft' || x.status === 'retaken') ? setEngine(x, ENGINE_IDS[0]) : x)); pkg = null; unstage(); }
+    if (Object.keys(OPTIONAL_ENGINES).some((id) => !avail.includes(id))) { shots = shots.map((x) => (gone(x) && (x.status === 'draft' || x.status === 'retaken') ? setEngine(x, firstSendable()) : x)); pkg = null; unstage(); }
     draw();
   });
   document.addEventListener('syok-clip-ready', (e) => { const d = e.detail; if (d && d.blob && typeof d.blob.size === 'number') { lastClip = { blob: d.blob, name: typeof d.name === 'string' ? d.name : DEFAULT_NAME }; draw(); } });
@@ -414,6 +542,8 @@ export function mountFilmPanel({ app, say }) {
   app.subscribe((ev) => {
     if (ev && ev.reframe && syncedKey !== '' && worldKey(world()) !== syncedKey) { shots = []; selected = null; pkg = null; syncedKey = ''; unstage(); forget(); draw(); }
     refresh();
+    // if the change altered what would be sent, the confirmation is taken back
+    if (staged) { const s = cur(); let same = false; try { same = !!s && JSON.stringify(requestFor(s)) === JSON.stringify(staged); } catch { same = false; } if (!same) { unstage(); draw(); } }
   });
   Promise.resolve(app.keepGet(KEEP_NAME)).catch(() => null).then((t) => { kept = typeof t === 'string' ? t : null; keptLoaded = true; shots = []; refresh(); });
   refresh();

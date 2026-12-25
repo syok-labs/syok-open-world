@@ -1,7 +1,8 @@
 // e2e for Film "Send to engine" (Alibaba route), with a FAKE bridge and a FAKE local router (a node http server on 127.0.0.1).
 // The page never reaches a real host: every request is intercepted, the router host in the page's own policy is answered by the local mock,
 // and any other host is aborted and counted (that count must be 0). Proves: nothing is sent before the confirm step, the confirm step shows the
-// labelled estimate, no key or token is in any request address or in the page's storage, polling reaches done and failed, and the 2-send limit holds.
+// labelled estimate, no key or token is in any request address or in the page's storage, polling reaches done and failed, every send needs its own
+// confirm, and a failed send is not counted. updated: the silent 2-sends-per-tab cap is gone (owner plan item 1).
 import http from "node:http";
 import { runPage } from "./page.mjs";
 
@@ -93,7 +94,7 @@ const steps = [
   { name: "Review shows the labelled estimate; Send stays off and a forced click sends nothing until the box is ticked", async run({ page, assert }) {
     await page.click("#film-review");
     const t = await text(page, "#film-confirm-text");
-    assert.match(t, /estimate, not measured/); assert.ok(t.includes(LINK)); assert.match(t, /send 1 of 2/); assert.match(t, /your own Alibaba key/);
+    assert.match(t, /estimate, not measured/); assert.ok(t.includes(LINK)); assert.match(t, /Every send needs its own estimate, your tick/); assert.match(t, /did not fail: 0\./); assert.match(t, /your own Alibaba key/); // updated: was "send 1 of 2"
     assert.equal(await page.isVisible("#film-confirm"), true);
     assert.equal(await page.isDisabled("#film-send"), true);
     await page.evaluate(() => { const b = document.getElementById("film-send"); b.disabled = false; b.click(); });   // force past the disabled button: the handler itself must refuse
@@ -123,14 +124,14 @@ const steps = [
     assert.ok(log.filter((l) => l.method === "GET").length >= 2);
     assert.match(await text(page, "#film-task"), /Take 1: failed\. Free quota used up \(fixture\)\./);
     assert.equal(await page.isHidden("#film-result"), true);
-    assert.equal(await page.getAttribute("#film-panel", "data-sends"), "1");
+    assert.equal(await page.getAttribute("#film-panel", "data-sends"), "0"); // updated: a failed send is not counted (was "1")
     assert.equal(await page.isDisabled("#film-send"), true);                                      // the confirmation was used up by that send
     assert.equal(await page.isHidden("#film-confirm"), true);
   } },
   { name: "send 2 (fixture says done): poll reaches done and the returned clip link is shown, once", async run({ page, assert }) {
     state.mode = "done";
     await page.click("#film-review");
-    assert.match(await text(page, "#film-confirm-text"), /send 2 of 2/);
+    assert.match(await text(page, "#film-confirm-text"), /did not fail: 0\./); // updated: the failed one is not counted (was "send 2 of 2")
     await page.check("#film-confirm-check");
     await page.click("#film-send");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "done");
@@ -138,20 +139,31 @@ const steps = [
     assert.equal(await page.isVisible("#film-result"), true);
     assert.ok((await text(page, "#film-result")).includes(RESULT));
     assert.match(await text(page, "#film-status"), /Alibaba finished the clip/);
-    assert.equal(await page.getAttribute("#film-panel", "data-sends"), "2");
+    assert.equal(await page.getAttribute("#film-panel", "data-sends"), "1"); // updated: only the send that did not fail (was "2")
   } },
-  { name: "limit: a third send is refused, Review and Send are off, a forced click sends nothing, and the count is kept in this tab (a count only)", async run({ page, assert }) {
+  // updated: this step was "a third send is refused" (2 per tab). Now: a take with a result is still not sent again, and a new draft can be sent with a new confirm.
+  { name: "no cap: a take with its result is not sent again; a new draft needs its own confirm and then sends once; the tab keeps a count only", async run({ page, assert }) {
     assert.equal(await page.isDisabled("#film-review"), true);
-    assert.match(await text(page, "#film-send-missing"), /Limit reached: 2 sends per session/);
-    const before = log.length;
+    assert.match(await text(page, "#film-send-missing"), /This take already has its result/);
+    let before = log.length;
     await page.evaluate(() => { for (const id of ["film-review", "film-send"]) { const b = document.getElementById(id); b.disabled = false; b.click(); } });   // forced past the disabled buttons
     assert.equal(log.length, before);
+    await page.click("#film-retake"); await page.click("#film-make-draft");
+    await page.click("#film-review");
+    assert.match(await text(page, "#film-confirm-text"), /did not fail: 1\./);
+    before = log.length;
+    await page.evaluate(() => { const b = document.getElementById("film-send"); b.disabled = false; b.click(); });   // no tick: nothing goes out
+    assert.equal(log.length, before);
+    await page.check("#film-confirm-check"); await page.click("#film-send");
+    await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "done");
+    assert.equal(sends().length, 3);
+    assert.equal(await page.getAttribute("#film-panel", "data-sends"), "2");
     assert.equal(await page.evaluate(() => window.sessionStorage.getItem("syok_film_sends")), "2");
   } },
   { name: "the Activity log holds one row when each send starts and one when it ends, with the estimate that was shown", async run({ page, assert }) {
     const rows = await page.evaluate(() => JSON.parse(localStorage.getItem("syok-open-world:activity:log") || "[]"));
     const film = (Array.isArray(rows) ? rows : rows.rows || []).filter((r) => r.task === "Film: send to engine");
-    assert.deepEqual(film.map((r) => r.status), ["Succeeded", "Started", "Failed", "Started"]);   // newest first
+    assert.deepEqual(film.map((r) => r.status), ["Succeeded", "Started", "Succeeded", "Started", "Failed", "Started"]);   // newest first
     assert.ok(film.every((r) => r.detail.includes("US$")), JSON.stringify(film.map((r) => r.detail)));
     assert.ok(!JSON.stringify(film).includes(TOKEN) && !JSON.stringify(film).includes(LINK));
   } },

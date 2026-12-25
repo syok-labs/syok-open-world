@@ -16,6 +16,9 @@ const beforeGoto = async (page, srv) => {
   await page.route("**/*", async (route) => { const u = route.request().url(); if (u.startsWith(srv.url) || u.startsWith("data:") || u.startsWith("blob:")) return route.continue(); outside.push(u); return route.abort(); });
 };
 const text = (page, sel) => page.locator(sel).innerText();
+// updated: the list now holds the Modal engine too, puts the ones that can send first, and ends with the disabled "depth-guided (not built)" entry
+const BUILT_IN = ["modal-ltx-frames", "alibaba-wan21-vace-plus", "wan21-vace-modal", "hosted-own-key", "modal-ltx-depth"];
+const WITH_LTX = ["modal-ltx-frames", "alibaba-wan21-vace-plus", "wan21-vace-modal", "hosted-own-key", "ltx", "modal-ltx-depth"];
 const engines = (page) => page.$$eval("#film-engine option", (o) => o.map((x) => x.value));
 const calls = (page) => page.evaluate(() => window.__bridgeCalls);
 const stored = (page) => page.evaluate(() => localStorage.getItem("syok_open_world_advanced"));
@@ -26,7 +29,7 @@ const steps = [
   { name: "LTX off by default: the Film engine list has the three built-in engines only, and nothing is stored", async run({ page, assert }) {
     await page.click("#starter-shoot");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.shots === "3");
-    assert.deepEqual(await engines(page), ["wan21-vace-modal", "hosted-own-key", "alibaba-wan21-vace-plus"]);
+    assert.deepEqual(await engines(page), BUILT_IN);
     assert.equal(await stored(page), null);
     await openAdv(page);
     assert.equal(await page.isChecked("#adv-ltx-on"), false);
@@ -40,7 +43,7 @@ const steps = [
     await page.evaluate(() => { const b = document.getElementById("adv-apply"); b.disabled = false; b.click(); });
     assert.match(await text(page, "#adv-status"), /Tick the box/);
     assert.equal(await stored(page), null);
-    assert.deepEqual(await engines(page), ["wan21-vace-modal", "hosted-own-key", "alibaba-wan21-vace-plus"]);
+    assert.deepEqual(await engines(page), BUILT_IN);
     await noTraffic(page, assert);
   } },
   { name: "on without an endpoint: LTX is listed, a draft shows the request, Send stays off and says what is missing", async run({ page, assert }) {
@@ -48,7 +51,7 @@ const steps = [
     assert.deepEqual(JSON.parse(await stored(page)), { connectionsOff: false, endpoints: [], ltxOn: true });
     assert.equal(await page.getAttribute("#settings-panel", "data-ltx"), "no_endpoint");
     assert.match(await text(page, "#adv-status"), /no Cloud GPU endpoint named "LTX"/);
-    assert.deepEqual(await engines(page), ["wan21-vace-modal", "hosted-own-key", "alibaba-wan21-vace-plus", "ltx"]);
+    assert.deepEqual(await engines(page), WITH_LTX);
     await page.selectOption("#film-engine", "ltx");
     assert.equal(await page.isHidden("#film-send-box"), true, "no Alibaba send box for LTX");
     assert.equal(await page.isDisabled("#film-send"), true);
@@ -94,10 +97,10 @@ const steps = [
     await page.click("#adv-apply");
     assert.equal(await page.getAttribute("#settings-panel", "data-ltx"), "off");
     assert.deepEqual(JSON.parse(await stored(page)).ltxOn, undefined);
-    assert.deepEqual(await engines(page), ["wan21-vace-modal", "hosted-own-key", "alibaba-wan21-vace-plus"]);
+    assert.deepEqual(await engines(page), BUILT_IN);
     assert.equal(await page.inputValue("#film-engine") !== "ltx", true);
     await page.reload({ waitUntil: "load" });
-    assert.deepEqual(await engines(page), ["wan21-vace-modal", "hosted-own-key", "alibaba-wan21-vace-plus"]);
+    assert.deepEqual(await engines(page), BUILT_IN);
     await noTraffic(page, assert);
   } },
 ];

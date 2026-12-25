@@ -402,3 +402,6 @@ html[data-gate="open"]{overflow:hidden}
   @keyframes gate-turn{to{transform:rotate(360deg)}}
   @keyframes gate-pulse{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.5);opacity:0}}
 }
+.film-slots{display:flex;flex-wrap:wrap;gap:12px;margin:6px 0}.film-slot{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:10px;padding:8px}
+.film-pair{display:flex;flex-wrap:wrap;gap:6px}.film-pair img{width:calc(50% - 3px);min-width:100px;height:auto;border:1px solid var(--line);border-radius:6px;background:var(--tile)}.film-slot input{max-width:100%}
+#film-real{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600;min-height:40px;padding:0 20px}#film-real:disabled{opacity:.45}#film-engine{max-width:100%}
