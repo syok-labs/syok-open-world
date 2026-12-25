@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { inspectSplat, HEADER_BYTES } from './src/splatlayer.mjs';
 import { getSplatRuntime, buildSplatJob, describeJob, splatMissing, laplacianVariance, fitLongSide, MAX_PHOTOS, MIN_PHOTOS, ITERATIONS, LONG_SIDE, MATCHERS, DEFAULT_MATCHER } from './src/splatjob.mjs';
-import { MAX_CAMERAS, VIEW_WIDTH, VIEW_HEIGHT, CAMERAS_KEY, addCamera, removeCamera, viewName, viewFileName, flipCameras, flipPoint, fileKey, readKept, writeKept, gateLines, gateSummary, moveAxes, directionOf, anglesOf, look, PREFILL_KEY, NOT_A_WORLD, MAX_WORLD_CHARS, readWorldText, parsePrefill, textHash, notDrawn, frameBox } from './src/viewmaker.mjs';
+import { MAX_CAMERAS, VIEW_WIDTH, VIEW_HEIGHT, CAMERAS_KEY, addCamera, removeCamera, viewName, viewFileName, flipCameras, flipPoint, fileKey, readKept, writeKept, gateLines, gateSummary, moveAxes, directionOf, anglesOf, look, PREFILL_KEY, NOT_A_WORLD, MAX_WORLD_CHARS, readWorldText, parsePrefill, textHash, notDrawn, viewOf } from './src/viewmaker.mjs';
 import { buildScene } from './src/editor/scene.mjs';
 import { buildCastPlan } from './src/editor/shoot-panel.mjs';
 import { collectCredits } from './src/geo.mjs';
@@ -211,7 +211,7 @@ export function mountPage({ root, frame }) {
     aim();
   }
   function overview() {
-    if (current.kind === 'world') { const v = frameBox(current.box, { fov: camera.fov, aspect: camera.aspect }); goTo(v.position, v.target); return; }
+    if (current.kind === 'world') { const v = viewOf(current.boxes, { fov: camera.fov, aspect: camera.aspect, single: current.lone }); goTo(v.position, v.target); return; }
     const c = current.centre.toArray(), r = current.radius;
     goTo([c[0], c[1] + r * 0.5, c[2] + r * 1.2], c);
   }
@@ -388,7 +388,9 @@ export function mountPage({ root, frame }) {
       const centre = box.getCenter(new THREE.Vector3());
       const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.5);
       worldStage.draw.applySky(desc.sky, { scene: worldStage.scene, sun: worldStage.sun, hemi: worldStage.hemi, centre });
-      current = { kind: 'world', world, desc, plan, heads, name, key, centre, radius, box: { min: box.min.toArray(), max: box.max.toArray() }, credits: collectCredits(world) };
+      const boxes = group.children.filter((o) => !o.userData.ground).map((o) => new THREE.Box3().setFromObject(o)).filter((b) => !b.isEmpty()).map((b) => ({ min: b.min.toArray(), max: b.max.toArray() }));
+      const lone = !world.layers.build.items.length && !world.layers.ground.items.length && world.layers.cast.items.length > 0;   // a character or an animal on its own
+      current = { kind: 'world', world, desc, plan, heads, name, key, centre, radius, boxes, lone, credits: collectCredits(world) };
       use(worldStage);
       camera.near = Math.max(radius / 500, 0.05); camera.far = Math.max(radius * 100, 2000); camera.updateProjectionMatrix();
       ({ cameras } = readKept(kept, key)); flipped = false;

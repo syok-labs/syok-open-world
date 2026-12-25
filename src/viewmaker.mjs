@@ -156,3 +156,29 @@ export function frameBox({ min, max }, { fov = 60, aspect = 16 / 9, azimuth = 39
   }
   return { position: target.map((v, i) => v + dir[i] * distance), target, distance };
 }
+
+// For a room: how much of each side of `box` is closed by something wall-like (thin and higher than a table), as { turn, closed 0..1 }.
+// turn is the azimuth that looks in through that side.
+export function closedSides(boxes, box, near = 0.8) {
+  return [[0, 2, 'max', 0], [90, 0, 'max', 2], [180, 2, 'min', 0], [270, 0, 'min', 2]].map(([turn, axis, end, along]) => {
+    let length = 0;
+    for (const b of boxes) if (b.max[1] - b.min[1] > 1.5 && b.max[axis] - b.min[axis] < near && Math.abs(b[end][axis] - box[end][axis]) < near) length += b.max[along] - b.min[along];
+    return { turn, closed: length / Math.max(0.1, box.max[along] - box.min[along]) };
+  });
+}
+// Where to stand to see a whole world. `boxes` holds one { min, max } per thing (not the height grid).
+// Frames what stands up (flat ground, roads and water may run out of the picture). A place walled on two sides or more is looked down into through its
+// most open side; `cave` stands low, to look in at a mouth; `single` (a character or an animal) is framed at body height.
+export function viewOf(boxes, { fov = 36, aspect = 16 / 9, single = false, cave = false } = {}) {
+  const standing = boxes.filter((b) => b.max[1] > 0.3), used = standing.length ? standing : boxes;
+  const box = used.length ? { min: [0, 1, 2].map((i) => Math.min(...used.map((b) => b.min[i]))), max: [0, 1, 2].map((i) => Math.max(...used.map((b) => b.max[i]))) } : { min: [-10, 0, -10], max: [10, 4, 10] };
+  let azimuth = single ? 28 : cave ? 14 : 34, elevation = single ? 12 : cave ? 15 : 30;
+  const sides = single || cave ? [] : closedSides(used, box);
+  if (sides.filter((s) => s.closed > 0.5).length >= 2) {
+    azimuth = sides.reduce((a, b) => (b.closed < a.closed - 0.01 ? b : a)).turn + 18;
+    elevation = 52;
+  }
+  const points = [];   // the corners of each thing rather than of one big box, which would leave the picture mostly empty
+  for (const b of used) for (let n = 0; n < 8; n++) points.push([0, 1, 2].map((i) => ((n >> i) & 1 ? b.max[i] : b.min[i])));
+  return { ...frameBox(box, { fov, aspect, azimuth, elevation, margin: single ? 1.12 : 1.06, points }), box };
+}

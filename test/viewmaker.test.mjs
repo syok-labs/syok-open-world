@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MAX_CAMERAS, MAX_KEPT_FILES, PITCH_LIMIT, addCamera, removeCamera, viewName, viewFileName, flipCameras, fileKey, readKept, writeKept, gateLines, gateSummary, moveAxes, directionOf, anglesOf, look } from '../src/viewmaker.mjs';
 import { buildSplatJob } from '../src/splatjob.mjs';
 import * as THREE from '../site/vendor/three/three.module.js';
-import { PREFILL_KEY, BAD_PREFILL, NOT_A_WORLD, parsePrefill, readWorldText, textHash, notDrawn, frameBox } from '../src/viewmaker.mjs';
+import { PREFILL_KEY, BAD_PREFILL, NOT_A_WORLD, parsePrefill, readWorldText, textHash, notDrawn, frameBox, viewOf, closedSides } from '../src/viewmaker.mjs';
 import { templateText, buildTemplate } from '../src/templates.mjs';
 import { saveWorld, createWorld } from '../src/world.mjs';
 import { buildScene } from '../src/editor/scene.mjs';
@@ -140,6 +140,19 @@ test('frameBox with points: the picture is centred on them and filled', () => {
   for (const axis of [0, 1]) { const v = seen.map((s) => s[axis]); assert.ok(Math.abs(Math.max(...v) + Math.min(...v)) < 0.05, `centred on axis ${axis}: ${v}`); }
   const widest = Math.max(...seen.flat().map(Math.abs));
   assert.ok(widest <= 1.0001 && widest > 0.95, `${widest}`);
+});
+test('viewOf: flat ground runs out of the picture; a walled room is looked down into through its open side', () => {
+  const flat = { min: [-100, 0, -100], max: [100, 0.04, 100] }, hut = { min: [-2, 0, -2], max: [2, 3, 2] };
+  assert.deepEqual(viewOf([flat, hut]).box, hut);
+  assert.ok(viewOf([flat]).distance > 100);
+  assert.deepEqual(viewOf([]).box, { min: [-10, 0, -10], max: [10, 4, 10] });
+  const wall = (x0, z0, x1, z1) => ({ min: [x0, 0, z0], max: [x1, 3, z1] });
+  const room = [wall(-4, -3.1, 4, -2.9), wall(-4.1, -3, -3.9, 3), wall(3.9, -3, 4.1, 3)];   // open to the south (+z)
+  const sides = closedSides(room, { min: [-4.1, 0, -3.1], max: [4.1, 3, 3] });
+  assert.deepEqual(sides.map((s) => s.closed > 0.5), [false, true, true, true]);
+  const v = viewOf(room);
+  assert.ok(v.position[2] > v.target[2], 'stands on the open side');
+  assert.ok((v.position[1] - v.target[1]) / v.distance > Math.sin((45 * Math.PI) / 180), 'looks down in');
 });
 test('world drawing: items, height grid, sun and cast become three.js objects', () => {
   const draw = createWorldDraw(THREE), group = new THREE.Group(), w = buildTemplate('village');

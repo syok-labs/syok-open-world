@@ -14,7 +14,6 @@ import { TEMPLATES, buildTemplate } from '../src/templates.mjs';
 const root = new URL('../', import.meta.url);
 const OUT = new URL('site/editor/template-thumbs/', root);
 const WIDTH = 480, HEIGHT = 300, QUALITIES = [0.7, 0.6, 0.5, 0.4], TARGET_BYTES = 25 * 1024;
-const ROOMS = ['Indoor', 'Office', 'Shops and cafes', 'Public rooms'];   // may have walls: look in through the open side
 
 // Every entry as { id, type, category, world() | film() }. The catalogue when it exists, otherwise the eighteen starting templates.
 async function catalogueEntries() {
@@ -37,7 +36,7 @@ function job(e) {
     return { type: 'film', words: String(card?.text ?? card?.name ?? '').split('\n')[0].slice(0, 60), shots, seconds: Math.round(end / film.fps) };
   }
   const world = e.world() ?? createWorld();
-  return { type: e.type, room: ROOMS.includes(e.category), scene: buildScene(world), plan: buildCastPlan(world) };
+  return { type: e.type, cave: e.category === 'Caves', scene: buildScene(world), plan: buildCastPlan(world) };
 }
 
 // Runs inside the page.
@@ -62,7 +61,7 @@ async function draw({ job: j, width, height, qualities, target }) {
   }
   const THREE = await import('three');
   const { createWorldDraw } = await import(new URL('editor/src/worlddraw.mjs', document.baseURI).href);
-  const { frameBox } = await import(new URL('editor/src/viewmaker.mjs', document.baseURI).href);
+  const { viewOf } = await import(new URL('editor/src/viewmaker.mjs', document.baseURI).href);
   const state = (window.__thumbs ??= (() => {
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(1); renderer.setSize(width * 2, height * 2, false); renderer.setClearColor(0xffffff, 1);
@@ -83,33 +82,12 @@ async function draw({ job: j, width, height, qualities, target }) {
     d.poseCast(e, object, rig, 0); group.add(object);
   }
   group.updateMatrixWorld(true);
-  // Frame what stands up; flat ground, roads and water may run out of the picture.
-  const boxes = group.children.filter((o) => !o.userData.ground).map((o) => new THREE.Box3().setFromObject(o)).filter((b) => !b.isEmpty());
-  const all = new THREE.Box3(); for (const b of boxes) all.union(b);
-  const tall = new THREE.Box3(); for (const b of boxes) if (b.max.y > 0.3) tall.union(b);
-  let box = tall.isEmpty() ? all : tall;
-  if (box.isEmpty()) box = new THREE.Box3(new THREE.Vector3(-10, 0, -10), new THREE.Vector3(10, 4, 10));
-  const single = j.type !== 'place';
-  let azimuth = single ? 28 : 34, elevation = single ? 12 : 30;
-  if (j.room) {
-    // How much of each side of the room is closed by something wall-like (thin, and higher than a table).
-    const near = 0.8, sides = [[0, 'z', 'max', 'x'], [90, 'x', 'max', 'z'], [180, 'z', 'min', 'x'], [270, 'x', 'min', 'z']].map(([turn, axis, end, along]) => {
-      let length = 0;
-      for (const b of boxes) if (b.max.y - b.min.y > 1.5 && b.max[axis] - b.min[axis] < near && Math.abs(b[end][axis] - box[end][axis]) < near) length += b.max[along] - b.min[along];
-      return { turn, closed: length / Math.max(0.1, box.max[along] - box.min[along]) };
-    });
-    if (sides.filter((s) => s.closed > 0.5).length >= 2) {
-      const open = sides.reduce((a, b) => (b.closed < a.closed - 0.01 ? b : a));
-      azimuth = open.turn + 18; elevation = 40;
-    }
-  }
-  // Fit to the corners of each thing rather than of one big box, which would leave the picture mostly empty.
-  const points = [];
-  for (const b of boxes) if (tall.isEmpty() || b.max.y > 0.3) for (let n = 0; n < 8; n++) points.push([n & 1 ? b.max.x : b.min.x, n & 2 ? b.max.y : b.min.y, n & 4 ? b.max.z : b.min.z]);
-  const fov = single ? 30 : 36, camera = new THREE.PerspectiveCamera(fov, width / height, 0.05, 5000);
-  const view = frameBox({ min: box.min.toArray(), max: box.max.toArray() }, { fov, aspect: width / height, azimuth, elevation, margin: single ? 1.12 : 1.06, points });
+  const boxes = group.children.filter((o) => !o.userData.ground).map((o) => new THREE.Box3().setFromObject(o)).filter((b) => !b.isEmpty()).map((b) => ({ min: b.min.toArray(), max: b.max.toArray() }));
+  const single = j.type !== 'place', fov = single ? 30 : 36;
+  const view = viewOf(boxes, { fov, aspect: width / height, single, cave: j.cave });
+  const camera = new THREE.PerspectiveCamera(fov, width / height, 0.05, 5000);
   camera.position.set(...view.position); camera.lookAt(...view.target);
-  d.applySky(j.scene.sky, { scene, sun, hemi, centre: box.getCenter(new THREE.Vector3()) });
+  d.applySky(j.scene.sky, { scene, sun, hemi, centre: new THREE.Vector3(...view.target) });
   if (scene.fog) scene.fog.density = Math.min(scene.fog.density, 0.4 / view.distance);   // a small picture of a big place must not fade away
   renderer.render(scene, camera);
   const url = save(renderer.domElement);
