@@ -5,6 +5,7 @@
 import { createTerrain, applyBrush, validateTerrain, sampleHeight, heightRange, TERRAIN_ID, TERRAIN_KIND } from './terrain.mjs';
 import { buildKind } from './kinds.mjs';
 import { crc32 } from './zip.mjs';
+import { digItems, toWorld } from './dig.mjs';
 
 export const GROUND_SIZE = 65;        // points per side of a ground made by itself (128 m across)
 export const GROUND_MAX_SIZE = 129;   // the most points per side the tool makes by itself
@@ -212,7 +213,7 @@ export function compileGround(world, it, { find, centre = [0, 0], selected = nul
     const [x, y, z] = thing.item.position, dy = r3(change(mid));
     if (dy) { ops.push({ op: 'move_item', layer: thing.layer, id: thing.id, position: [x, r3(y + dy), z] }); moved = thing.id; }
   }
-  const stuck = things.filter((p) => p.id !== moved && p.item.kind !== 'ribbon' && Math.abs(change(p.at)) > 0.3).length;
+  const stuck = things.filter((p) => p.id !== moved && p.item.kind !== 'ribbon' && p.item.kind !== 'dig_block' && Math.abs(change(p.at)) > 0.3).length;
 
   const where = it.all || it.act === 'path' ? '' : thing ? ` ${prep} the ${thing.label}`.replace(/ (?:near to|close to) /, ' near ') : ' in the middle of your view';
   const whole = it.all ? 'all the ground' : 'the ground';
@@ -230,9 +231,21 @@ export function compileGround(world, it, { find, centre = [0, 0], selected = nul
   if (lost.length) notes.push(`I could not find “${lost[0]}”, so I used the middle of your view.`);
   if (moved) notes.push(`The ${thing.label} went ${it.act === 'raise' ? 'up' : 'down'} with it.`);
   if (stuck) notes.push(`${stuck === 1 ? '1 thing stands' : `${stuck} things stand`} on the changed ground and did not move.`);
+  if (rockStayed(world, terrain, after, moved)) notes.push(ROCK_STAYED);
   if (!it.all && slabOver(world, spot)) notes.push('Paving covers that spot, so you may not see the change there.');
   return { ok: true, ops, message: notes.join(' ') };
 }
+
+// A rock block (Dig) keeps its own height: it does not settle onto new ground. True when the ground changed under one that stayed.
+export function rockStayed(world, before, after, moved = null) {
+  if (!after) return false;
+  const [ox, , oz] = originOf(after);
+  return digItems(world).some((b) => b.id !== moved && [-0.5, -0.25, 0, 0.25, 0.5].some((u) => [-0.5, -0.25, 0, 0.25, 0.5].some((v) => {
+    const [x, , z] = toWorld(b, u * b.size[0], 0, v * b.size[2]);
+    return Math.abs(sampleHeight(after, x - ox, z - oz) - (before ? sampleHeight(before, x - ox, z - oz) : 0)) > 0.05;
+  })));
+}
+export const ROCK_STAYED = 'The rock block stayed at its own height: it does not settle onto new ground.';
 
 // ---- height map files ----
 export function heightInfo(t) {

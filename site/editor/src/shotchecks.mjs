@@ -9,6 +9,7 @@ import { rigPose } from './camrig.mjs';
 import { ENGINES, DEFAULT_ENGINE, engineInfo } from './film.mjs';
 import { buildingsOf, pointInBuilding, segmentCrossesWall, bodySeen, SUBJECT_HEIGHT } from './shotcheck.mjs';
 import { modelBoxes } from './glbimport.mjs';
+import { rockAt, rockBetween } from './dig.mjs';
 import { buildKind } from './kinds.mjs';
 import { URBAN_SOLID } from './kinds-urban.mjs';
 import { NATURE_SOLID_KINDS } from './kinds-nature.mjs';
@@ -93,13 +94,21 @@ export function runShotChecks({ world, shot, engine, limits = {}, maxClipSeconds
   // (a) camera inside a solid object
   const solids = solidsOf(world);
   let hit = null;
-  for (const s of S) { const b = solids.find((x) => pointInBuilding(s.position, x)); if (b) { hit = { b, t: s.t }; break; } }
+  for (const s of S) {
+    const rock = rockAt(world, ...s.position);   // rock blocks are checked exactly: in a cave is not in the rock (src/dig.mjs)
+    const b = rock ? { name: rock.id } : solids.find((x) => pointInBuilding(s.position, x));
+    if (b) { hit = { b, t: s.t }; break; }
+  }
   out.push(hit ? res('camera_inside_solid', false, `${name} is inside "${hit.b.name}" at ${r1(hit.t)} s, so the picture would show the inside of a solid wall. Move the camera outside it.`, 'block')
     : res('camera_inside_solid', true, 'The camera is not inside any solid object.'));
 
   // (b) the camera path goes through geometry (samples are joined by straight lines and tested against the walls)
   let cross = null;
-  for (let i = 0; i + 1 < S.length && !cross; i++) for (const b of solids) if (segmentCrossesWall(S[i].position, S[i + 1].position, b)) { cross = { b, t: S[i].t }; break; }
+  for (let i = 0; i + 1 < S.length && !cross; i++) {
+    const rock = rockBetween(world, S[i].position, S[i + 1].position);
+    const b = rock ? { name: rock.id } : solids.find((x) => segmentCrossesWall(S[i].position, S[i + 1].position, x));
+    if (b) cross = { b, t: S[i].t };
+  }
   out.push(cross ? res('path_through_geometry', false, `${name} flies through a wall of "${cross.b.name}" around ${r1(cross.t)} s. Add a keyframe to steer it round, or lift it over the top.`, 'block')
     : res('path_through_geometry', true, 'The camera path does not go through any wall.'));
 

@@ -39,7 +39,7 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   // sway: loose parts lag and settle
   'sway.mjs', 'swaywords.mjs',
   // effects picker
-  'effects.mjs', 'effects-particles.mjs',
+  'effects.mjs', 'dig.mjs', 'effects-particles.mjs',
 
   // plan item 9: talk to build
   'talk.mjs',

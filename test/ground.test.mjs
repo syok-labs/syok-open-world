@@ -24,6 +24,7 @@ import { godotLevel, COL } from '../src/godotexport.mjs';
 import { buildScene, sceneToGlbParts } from '../src/editor/scene.mjs';
 import { worldToFragment, fragmentToWorld, MAX_FRAGMENT_CHARS } from '../src/share.mjs';
 import { createVersions, saveVersion, restoreVersion } from '../src/versions.mjs';
+import { addDigOp, baseY, digItems } from '../src/dig.mjs';
 import { pickTool } from '../src/toolpick.mjs';
 import { buildTemplate, TEMPLATE_NAMES } from '../src/templates.mjs';
 import { catalogue, worldFor } from '../src/templatecatalog.mjs';
@@ -37,7 +38,7 @@ function say(world, sentence, context = {}) {
   const intents = parseIntents(sentence, world);
   assert.ok(intents, `not read: ${sentence}`);
   const r = compileIntents(world, intents, { centre: { x: 0, z: 0 }, ...context });
-  return { ...r, world: r.ok ? applyOperations(world, r.ops) : world };
+  return { ...r, world: r.ok ? applyOperations(world, r.ops, { internal: true }) : world };
 }
 const height = (w, x, z) => { const t = groundOf(w); return t.position[1] + sampleHeight(t, x - t.position[0], z - t.position[2]); };
 const surface = (w, x, z) => { const t = groundOf(w), i = Math.round((x - t.position[0]) / t.cell), j = Math.round((z - t.position[2]) / t.cell); return MATERIALS[t.materials[j * t.size + i]]; };
@@ -331,4 +332,38 @@ test('a scanned ground is left alone, and a path needs two places that are there
   assert.match(say(scanned, 'make a hill').message, /made from a scan/);
   assert.match(say(town(), 'paint a path from the house to the castle').message, /could not find “castle”.*no path was painted/);
   assert.match(say(town(), 'paint a path from the house to the house').message, /two different places/);
+});
+
+// ---- the Ground tool and Dig: neither takes the other's sentences ----
+const rocky = () => {
+  let w = applyOperations(town(), groundOps(town()).ops);
+  return applyOperations(w, [addDigOp(w, -24, -20, { shape: 'cave' })], { internal: true });
+};
+test('ground sentences go to the Ground tool and rock sentences go to Dig, with or without a rock block there', () => {
+  const ground = ['dig a pond-shaped dip next to the barn', 'dig a hole', 'dig a deep pit behind the house', 'make a hill', 'make a hill behind the cave', 'raise the ground', 'flatten the ground under the rock block',
+    'smooth the ground near the cave', 'paint a sand path from the house to the cave', 'paint the ground around the rock block with snow', 'make the ground rocky', 'make the ground rocky near the cliff', 'reset the ground'];
+  const rock = ['dig a cave', 'dig a tunnel through the rock', 'dig a cave in the hill', 'dig a tunnel through the hill behind the house', 'carve an overhang', 'make a rock arch', 'carve into the cliff', 'dig into the rock'];
+  const withRock = ['make the cave bigger', 'fill the tunnel', 'fill in the cave', 'remove the cave', 'remove the rock block'];
+  for (const w of [town(), rocky()]) {
+    for (const s of ground) assert.equal(parseIntents(s, w)?.[0].do, 'ground', s);
+    for (const s of rock) { assert.equal(parseIntents(s, w)?.[0].do, 'dig', s); assert.equal(parseGround(s), null, s); }
+  }
+  for (const s of withRock) { assert.equal(parseIntents(s, rocky())?.[0].do, 'dig', s); assert.equal(parseGround(s), null, s); }
+});
+
+test('a rock block follows "raise or lower the ground under it"; otherwise it stays, and the line says so', () => {
+  const start = rocky(), block = (w) => digItems(w)[0], sits = (w) => baseY(w, -24, -20, block(w).size);
+  assert.equal(block(start).position[1], 0);
+  for (const [s, y] of [['raise the ground under the rock block by 2 metres', 2], ['lower the ground under the cave by 2 metres', -2]]) {
+    const r = say(start, s);
+    assert.equal(block(r.world).position[1], y, r.message);
+    assert.equal(sits(r.world), y, 'it sits on the lowest ground under it');
+    assert.match(r.message, /The .+ went (up|down) with it\./);
+    assert.doesNotMatch(r.message, /did not settle|stayed at its own height/);
+  }
+  const hill = say(start, 'make a hill under the rock block');
+  assert.equal(block(hill.world).position[1], 0);
+  assert.match(hill.message, /The rock block stayed at its own height: it does not settle onto new ground\./);
+  assert.doesNotMatch(say(start, 'make a hill under the house').message, /rock block/);
+  assert.doesNotMatch(say(start, 'make the ground snowy').message, /rock block/);
 });

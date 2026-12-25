@@ -46,8 +46,9 @@ export function createWorldDraw(THREE) {
       if (isPanelItem(m.layer, m)) continue;
       if (m.type === 'trimesh') { // a loaded building or road
         const road = m.kind === 'ribbon';
-        const tm = new THREE.Mesh(trimeshGeometry(m.trimesh), new THREE.MeshStandardMaterial({ color: m.colour, roughness: 0.9, polygonOffset: road, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+        const tm = new THREE.Mesh(trimeshGeometry(m.trimesh), new THREE.MeshStandardMaterial({ color: m.colour, roughness: 0.9, polygonOffset: road, polygonOffsetFactor: -1, polygonOffsetUnits: -1, flatShading: !!m.flat }));
         tm.position.set(...m.position);
+        if (m.rotation) tm.rotation.set(m.rotation[0] * Math.PI / 180, m.rotation[1] * Math.PI / 180, m.rotation[2] * Math.PI / 180);
         tm.userData = { layer: m.layer, id: m.id };
         group.add(tm);
         continue;

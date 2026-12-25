@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { TOOLS, MATERIALS, WEATHER, TERRAIN_SIZES, TERRAIN_CELL, RADIUS_RANGE, STRENGTH_RANGE, createStroke, hourLabel, terrainSummary } from './src/editor/panels.mjs';
 import { createWorldDraw } from './src/worlddraw.mjs';
-import { groundOps, groundOf, originOf, heightPng, heightRaw, heightInfoText, heightFileName } from './src/ground.mjs';
+import { groundOps, groundOf, originOf, heightPng, heightRaw, heightInfoText, heightFileName, rockStayed, ROCK_STAYED } from './src/ground.mjs';
 import { MATERIAL_NAMES, MATERIAL_LAYERS } from './src/materials.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -141,19 +141,21 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
     const made = groundOps(app.nlStore().getWorld(), [[spot.x, spot.z]]), [ox, , oz] = originOf(made.terrain);
     return { point: [spot.x - ox, spot.z - oz], make: () => app.nlStore().apply(made.ops) };
   }
-  let stroke = null;
+  let stroke = null, strokeFrom = null;
   // Capture on the viewport box so the brush sees the press before OrbitControls and click-to-select do.
   host.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || tool.value === 'off' || stroke) return;
     const made = app.terrain() ? null : newGround(e);
     const p = made ? made.point : groundPoint(e); if (!p) return;
+    strokeFrom = groundOf(app.nlStore().getWorld());
     e.stopPropagation(); e.preventDefault();
     stroke = createStroke(app, { tool: tool.value, radius: Number(radius.value), strength: Number(strength.value), material: material.value, make: made?.make });
     const r = stroke.start(...p);
     if (!r.ok) { say(r); stroke = null; }
   }, true);
   window.addEventListener('pointermove', (e) => { if (!stroke) return; const p = groundPoint(e); if (p) stroke.move(...p); });
-  const finish = () => { if (!stroke) return; const n = stroke.end(); stroke = null; say({ ok: true, message: `Brush stroke done with the Ground tool (${n} dabs). Undo takes the whole stroke back.` }); };
+  const finish = () => { if (!stroke) return; stroke.end(); stroke = null; const world = app.nlStore().getWorld(), stayed = rockStayed(world, strokeFrom, groundOf(world));
+    say({ ok: true, message: `Brush stroke done with the Ground tool. Undo takes the whole stroke back.${stayed ? ` ${ROCK_STAYED}` : ''}` }); };
   window.addEventListener('pointerup', finish);
   window.addEventListener('pointercancel', finish);
 

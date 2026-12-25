@@ -5,6 +5,7 @@
 //   warn  = it may not give you what you want (the subject is tiny, or action happens off camera): your call.
 // Cameras are only checked while they are the camera on screen (the cut list). Buildings are map "extrusion" items
 // (any layer) and building-like parametric kinds (house, shop, warehouse, tower, lighthouse), taken as the box around their parts.
+import { rockAt, rockBetween } from './dig.mjs';
 import { createShoot } from './shoot.mjs';
 import { rigPose } from './camrig.mjs';
 import { buildKind } from './kinds.mjs';
@@ -184,6 +185,22 @@ export function checkShots(world) {
           ? { code: 'camera_through_model', level: 'block', ids: [s.cam.id, b.id], message: `${s.cam.name} flies through the box around your model ${b.model} around ${r1(s.t)} s. Add a keyframe to steer it round, or lift it over the top.` }
           : { code: 'camera_through_wall', level: 'block', ids: [s.cam.id, b.id], message: `${s.cam.name} flies through a wall of ${b.id} around ${r1(s.t)} s. Add a keyframe to steer it round the building, or lift it over the roof.` });
       }
+    }
+  }
+
+  // rock blocks, checked against the rock itself: a camera in a cave or tunnel is fine
+  const inRock = new Set(), throughRock = new Set();
+  for (let i = 0; i < S.length; i++) {
+    const s = S[i], n = S[i + 1];
+    const at = rockAt(world, ...s.position);
+    if (at && !inRock.has(`${s.cam.id}|${at.id}`)) {
+      inRock.add(`${s.cam.id}|${at.id}`);
+      results.push({ code: 'camera_inside_rock', level: 'block', ids: [s.cam.id, at.id], message: `${s.cam.name} is inside the rock of ${at.id} at ${r1(s.t)} s, so the shot would show the inside of it. Move the camera into the open or into a cave.` });
+    }
+    const hit = !at && n && !s.last && n.cut === s.cut ? rockBetween(world, s.position, n.position) : null;
+    if (hit && !inRock.has(`${s.cam.id}|${hit.id}`) && !throughRock.has(`${s.cam.id}|${hit.id}`)) {
+      throughRock.add(`${s.cam.id}|${hit.id}`);
+      results.push({ code: 'camera_through_rock', level: 'block', ids: [s.cam.id, hit.id], message: `${s.cam.name} flies through the rock of ${hit.id} around ${r1(s.t)} s. Add a keyframe to steer it round, or through a tunnel.` });
     }
   }
 
