@@ -11,8 +11,11 @@ const CLIP = { name: 'Whitebox clip.mp4', type: 'video/mp4', bytes: 3 * 1048576 
 const drafted = (o = {}) => { let s = createShot({ id: 's1', cameraId: 'c1', cameraName: 'Wide', start: 0, end: 4, engine: S.SEND_ENGINE, ...o }); s = transition(s, 'make_draft'); return s; };
 const req = (o = {}) => { const s = drafted(); return S.buildSendRequest({ shot: s, pkg: buildJobPackage(s), clipLink: LINK, ...o }); };
 
-test('limits are the plan\'s: 5 s, 50 MB, 2 sends per session', () => {
-  assert.equal(S.MAX_CLIP_SECONDS, 5); assert.equal(S.MAX_CLIP_BYTES, 50 * 1048576); assert.equal(S.MAX_SENDS_PER_SESSION, 2);
+test('limits are the plan\'s: 5 s and 50 MB; every send is confirmed on its own, with no fixed count', () => {
+  assert.equal(S.MAX_CLIP_SECONDS, 5); assert.equal(S.MAX_CLIP_BYTES, 50 * 1048576);
+  // updated: the silent "2 sends per tab" cap was replaced by the confirm-each-send rule (owner plan item 1)
+  assert.equal(S.MAX_SENDS_PER_SESSION, undefined);
+  assert.equal(S.SEND_RULE, 'Every send needs its own estimate, your tick and a second press of Make it real. Nothing is ever sent twice by itself.');
   assert.deepEqual(S.TASK_STATES, ['queued', 'running', 'done', 'failed', 'cancelled']);
 });
 test('checkLink: only a public https .mp4 link is accepted', () => {
@@ -40,8 +43,7 @@ test('sendProblems: each rule, in plain words, and nothing when all is well', ()
   const long = drafted({ end: 6 }); assert.match(S.sendProblems({ shot: long, clip: CLIP, link: LINK }).join(' '), /5 s or less/);
   assert.match(S.sendProblems({ shot: s, clip: null, link: LINK })[0], /Choose the clip/);
   assert.match(S.sendProblems({ shot: s, clip: CLIP, link: '' })[0], /empty/);
-  assert.match(S.sendProblems({ shot: s, clip: CLIP, link: LINK, used: 2 })[0], /Limit reached: 2 sends per session/);
-  assert.deepEqual(S.sendProblems({ shot: s, clip: CLIP, link: LINK, used: 1 }), []);
+  for (const used of [1, 2, 20]) assert.deepEqual(S.sendProblems({ shot: s, clip: CLIP, link: LINK, used }), []); // updated: no cap on the number of sends
   assert.deepEqual(S.sendProblems({}), ['There is no shot selected.']);
   assert.ok(S.sendProblems({ shot: { ...s, status: 'approved' }, clip: CLIP, link: LINK }).some((x) => /Make a draft/.test(x)));
 });
@@ -68,10 +70,13 @@ test('the estimate is labelled, and the confirm text always carries it, the link
   const longer = S.sendEstimate({ ...r, seconds: 5 }, 0); assert.equal(longer.lowUsd, 0.5);
   const c = S.confirmSummary(r, 1);
   const text = c.lines.join('\n');
-  assert.match(text, /estimate, not measured/); assert.ok(text.includes(LINK)); assert.match(text, /send 2 of 2/); assert.match(text, /your own Alibaba key/);
+  assert.match(text, /estimate, not measured/); assert.ok(text.includes(LINK)); assert.match(text, /your own Alibaba key/);
+  assert.ok(c.lines.includes(`${S.SEND_RULE} Sends that started a job in this tab and did not fail: 1. A failed send is not counted.`)); // updated: was "send 2 of 2"
+
   assert.match(text, /anyone with it can see the clip/);
 });
-test('gate: nothing is sent before confirm, only the exact reviewed request, and at most 2 per session', () => {
+// updated: the two gate tests held the old cap (at most 2, "left", "Limit reached"). The confirm rule is checked as before; the count is now only shown.
+test('gate: nothing is sent before confirm, only the exact reviewed request, and every send needs its own confirm', () => {
   const g = S.createGate(), r = req();
   assert.throws(() => g.beginSend(r), /not the request you reviewed/);
   assert.throws(() => g.confirm(), /Review the send first/);
@@ -80,18 +85,20 @@ test('gate: nothing is sent before confirm, only the exact reviewed request, and
   g.confirm(); assert.equal(g.state().confirmed, true);
   assert.throws(() => g.beginSend({ ...r, prompt: 'changed' }), /not the request you reviewed/);
   assert.deepEqual(g.beginSend(r), { n: 1 });
-  assert.deepEqual(g.state(), { used: 1, left: 1, staged: false, confirmed: false });
+  assert.deepEqual(g.state(), { used: 0, staged: false, confirmed: false });   // nothing is counted until the engine took the job
   assert.throws(() => g.beginSend(r), /not the request you reviewed/);   // a confirmation is used up by its send
-  g.stage(r); g.confirm(); assert.deepEqual(g.beginSend(r), { n: 2 });
-  g.stage(r); assert.throws(() => g.confirm(), /Limit reached/);
-  assert.equal(g.state().left, 0);
+  g.stage(r); assert.throws(() => g.beginSend(r), /Confirm the send first/);
+  for (let i = 0; i < 6; i++) { g.stage(r); g.confirm(); g.beginSend(r); g.started(); assert.throws(() => g.beginSend(r), /not the request you reviewed/); }
+  assert.equal(g.state().used, 6);
 });
-test('gate: re-staging a different request drops the confirmation; unstage drops it too; a stored count carries over', () => {
+test('gate: re-staging a different request drops the confirmation; unstage drops it too; a failed job is taken off the count', () => {
   const g = S.createGate(), r = req();
   g.stage(r); g.confirm(); g.stage(r); assert.equal(g.state().confirmed, true);
   g.stage({ ...r, strength: 0.8 }); assert.equal(g.state().confirmed, false);
-  g.confirm(); g.unstage(); assert.deepEqual(g.state(), { used: 0, left: 2, staged: false, confirmed: false });
-  const h = S.createGate({ used: 2 }); h.stage(r); assert.throws(() => h.confirm(), /Limit reached/); assert.throws(() => S.createGate({ used: -1 }), /bad gate/);
+  g.confirm(); g.unstage(); assert.deepEqual(g.state(), { used: 0, staged: false, confirmed: false });
+  const h = S.createGate({ used: 2 }); assert.equal(h.state().used, 2);
+  assert.equal(h.started(), 3); assert.equal(h.failed(), 2); assert.equal(h.failed(), 1); assert.equal(h.failed(), 0); assert.equal(h.failed(), 0);
+  assert.throws(() => S.createGate({ used: -1 }), /bad gate/); assert.throws(() => S.createGate({ used: 1.5 }), /bad gate/);
 });
 test('adapter: the draft contract, in one file (path, body, answers in both spellings)', () => {
   const r = req(), c = A.buildStartCall({ ...r, refImageUrl: 'https://files.example.com/l.png' });
@@ -163,7 +170,7 @@ test('oss:// is NOT accepted anywhere else: checkLink, the reference picture and
 test('sendProblems and buildSendRequest accept an oss:// clip link and keep every other rule', () => {
   const s = drafted();
   assert.deepEqual(S.sendProblems({ shot: s, clip: CLIP, link: OSS }), []);
-  assert.match(S.sendProblems({ shot: s, clip: CLIP, link: OSS, used: 2 })[0], /Limit reached: 2 sends per session/);
+  assert.deepEqual(S.sendProblems({ shot: s, clip: CLIP, link: OSS, used: 2 }), []); // updated: no cap
   assert.match(S.sendProblems({ shot: { ...s, status: 'approved' }, clip: CLIP, link: OSS }).join(' '), /Make a draft/);
   assert.match(S.sendProblems({ shot: s, clip: CLIP, link: 's3://b/a.mp4' })[0], /https/);
   const r = S.buildSendRequest({ shot: s, pkg: buildJobPackage(s), clipLink: ` ${OSS} ` });
@@ -174,21 +181,20 @@ test('confirm text for oss:// says Alibaba temporary storage, 48 hours, your own
   const text = S.confirmSummary(r, 0).lines.join('\n');
   assert.match(text, /Alibaba's temporary storage for 48 hours under your own Alibaba key/);
   assert.ok(text.includes(OSS)); assert.ok(!/anyone with it/.test(text));
-  assert.match(text, /estimate, not measured/); assert.match(text, /send 1 of 2/);
+  assert.match(text, /estimate, not measured/); assert.ok(text.includes(S.SEND_RULE)); assert.match(text, /did not fail: 0\./); // updated: was "send 1 of 2"
   assert.match(S.confirmSummary(req(), 0).lines.join('\n'), /anyone with it can see the clip/);
 });
 
-test('later fixes: the limit message does not claim a reload resets the count (the count is kept for the tab session, so a reload keeps it)', () => {
+// updated: there is no send limit any more, so there is no limit message; what stays is that no wording claims a reload resets anything.
+test('later fixes: no send limit message is left, and the confirm text does not claim a reload resets anything', () => {
   const s = drafted();
-  const m = S.sendProblems({ shot: s, clip: CLIP, link: LINK, used: 2 })[0];
-  assert.ok(!/Reload the page to start/.test(m), m);
-  assert.match(m, /Reloading does not reset it/);
-  assert.match(m, /new tab/);
+  assert.deepEqual(S.sendProblems({ shot: s, clip: CLIP, link: LINK, used: 2 }), []);
+  assert.ok(!/Limit reached|Reload/i.test(S.confirmSummary(req(), 2).lines.join('\n')));
 });
 
 test('estimate wording: plain sentences for a beginner are pinned, and no number or rule moved', () => {
-  assert.equal(S.ESTIMATE_EXPLAIN, 'This is an estimate, not a price. The provider measures the real usage and charges for that. Nothing is spent until you press Send to engine and confirm.');
-  assert.equal(S.ESTIMATE_EXPLAIN_CONFIRM, 'This is an estimate, not a price. Alibaba measures the real usage and charges your own Alibaba account for that. Nothing is spent until you tick the box and press Send to engine.');
+  assert.equal(S.ESTIMATE_EXPLAIN, 'This is an estimate, not a price. The provider measures the real usage and charges for that. Nothing is spent until you confirm and press Make it real again.');
+  assert.equal(S.ESTIMATE_EXPLAIN_CONFIRM, 'This is an estimate, not a price. Alibaba measures the real usage and charges your own Alibaba account for that. Nothing is spent until you tick the box and press Make it real again.');
   const r = req(), e = S.sendEstimate(r);
   assert.equal(e.lowUsd, 0); assert.equal(e.highUsd, 0); assert.equal(S.sendEstimate({ ...r, seconds: 5 }, 0).lowUsd, 0.5);   // numbers as before
   assert.ok(S.confirmSummary(r, 0).lines.includes(S.ESTIMATE_EXPLAIN_CONFIRM));

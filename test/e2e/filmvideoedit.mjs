@@ -5,6 +5,9 @@
 import http from "node:http";
 import { runPage } from "./page.mjs";
 
+// updated: there is one button now. "Cannot send" = nothing is confirmed, and with the estimate on screen the button is also off.
+const cannotSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "false" && ((await page.isHidden("#film-confirm")) || (await page.isDisabled("#film-real")));
+const canSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "true" && (await page.isEnabled("#film-real"));
 const ROUTER = "https://syok-ai-router.hosehmanagement.workers.dev";   // the host the page's policy already allows (bridge.js calls it)
 const TOKEN = "FAKE-TOKEN-ZZZ-0000";                                    // exists only inside the fake bridge's header; it must never reach a URL or storage
 const LINK = "https://files.example.com/m/clip1.mp4";
@@ -99,13 +102,13 @@ const steps = [
     await page.click("#film-review");
     const t = await text(page, "#film-confirm-text");
     assert.match(t, /wan2\.7-videoedit, 1080P, no depth or pose control/); assert.match(t, /US\$0\.15 per second/); assert.match(t, /estimate, not measured/);
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await cannotSend(page), true);
     await page.check("#film-confirm-check");
-    assert.equal(await page.isEnabled("#film-send"), true);
+    assert.equal(await canSend(page), true);
     await page.selectOption("#film-resolution", "720P");                                           // any change to what would be sent drops the confirmation
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await cannotSend(page), true);
     await page.click("#film-review"); await page.check("#film-confirm-check");
-    await page.click("#film-send");
+    await page.click("#film-real");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "done");
     const start = sends().find((l) => l.url === "/v1/qwen/repaint");
     const body = JSON.parse(start.body);
@@ -128,11 +131,11 @@ const steps = [
     await page.click("#film-review");
     assert.match(await text(page, "#film-confirm-text"), new RegExp("Reference picture Alibaba will download: " + REFPIC.replace(/\./g, "\\.")));
     await page.fill("#film-ref-image", REFPIC + "x");                                               // any edit drops the confirmation
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await cannotSend(page), true);
     await page.fill("#film-ref-image", REFPIC);
     await page.click("#film-review"); await page.check("#film-confirm-check");
-    assert.equal(sends().length, before);                                                          // still nothing sent before Send to engine
-    await page.click("#film-send");
+    assert.equal(sends().length, before);                                                          // still nothing sent before the second press
+    await page.click("#film-real");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "done");
     const body = JSON.parse(sends().filter((l) => l.url === "/v1/qwen/repaint").pop().body);
     assert.deepEqual(Object.keys(body).sort(), ["engine", "prompt", "refImageUrl", "resolution", "seconds", "videoUrl"]);

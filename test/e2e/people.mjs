@@ -16,7 +16,7 @@ const WORLD = applyOperations(createWorld("People test"), [{ op: "terrain_create
   { op: "set_cut_list", cuts: [{ camera: "cam", start: 0, end: 5 }], duration: 5 }]);
 const LOOKS = [["person-1", { top: "#d62828", bottom: "trousers", bottomColour: "#22304f", head: "short_hair", headColour: "#17120f" }], ["person-2", { top: "#ffd23f", bottom: "skirt", bottomColour: "#f2f2f2", head: "sun_hat", headColour: "#c8a165" }]];
 const PROMPT = 'Warm evening light. Along (fisherman; red top, navy trousers, short black hair). Mei (lead; yellow top, white skirt, a tan sun hat). '
-  + 'Along: Dawdles down to the beach, looking back over his shoulder. Mei: Waves from the boat. Mei says "Along, wait for me!".';
+  + 'Along: Walks to the market stall and waves. Mei: Waves from the boat. Mei says "Along, wait for me!".';
 
 const settle = (page) => page.evaluate(() => { const d = document.querySelector("#viewport canvas").dataset, n = Number(d.draws || 0); return new Promise((r) => { let left = 40; const t = setInterval(() => { if (Number(d.draws || 0) > n + 1 || !left--) { clearInterval(t); r(); } }, 50); }); });
 const canvas = async (page) => { await settle(page); return (await page.locator("#viewport canvas").screenshot({ style: "body * { visibility: hidden !important; } #viewport canvas { visibility: visible !important; }" })).toString("base64"); };
@@ -55,11 +55,11 @@ await main([
     assert.ok(await canvas(page) === named, "the labels do not come back");
   } },
   { name: "actions: add, edit, drag, arrow keys, delete, one Undo step each", async run({ page, assert }) {
-    await addAction(page, "person-1", "Dawdles", "0", "3");
+    await addAction(page, "person-1", "Walks", "0", "3");
     await addAction(page, "person-2", "Waves from the boat", "2", "4");
     assert.equal(await page.getAttribute("#actions-panel", "data-actions"), "2");
-    await change(page, "#act-text-act-1", "Dawdles down to the beach, looking back over his shoulder");
-    assert.match(await page.innerText("#act-bar-act-1"), /^Dawdles down to the beach/);
+    await change(page, "#act-text-act-1", "Walks to the market stall and waves");
+    assert.match(await page.innerText("#act-bar-act-1"), /^Walks to the market stall/);
     // drag the bar right by a fifth of the timeline: 1 second of 5
     await page.locator("#act-bar-act-1").scrollIntoViewIfNeeded();
     const lane = await page.locator("#act-lane-person-1").boundingBox(), bar = await page.locator("#act-bar-act-1").boundingBox();
@@ -95,7 +95,7 @@ await main([
     const w = await saved(page);
     assert.ok(w, "nothing saved");
     assert.deepEqual(w.layers.cast.items.map((m) => [m.id, m.name, m.role]), [["person-1", "Along", "fisherman"], ["person-2", "Mei", "lead"]]);
-    assert.deepEqual(rows(w), [["person-1", 0, 3, "Dawdles down to the beach, looking back over his shoulder"], ["person-2", 2, 4, "Waves from the boat"]]);
+    assert.deepEqual(rows(w), [["person-1", 0, 3, "Walks to the market stall and waves"], ["person-2", 2, 4, "Waves from the boat"]]);
     assert.deepEqual(w.layers.events.items.filter((i) => i.kind === "sound_dialogue").map((i) => [i.cast, i.t, i.text]), [["person-2", 1, "Along, wait for me!"]]);
     await page.click("#film-select-shot-cam");
     await page.fill("#film-prompt", "Warm evening light");

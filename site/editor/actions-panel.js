@@ -63,7 +63,7 @@ export function mountActionsPanel({ app, say }) {
     const scale = el('p', { className: 'act-scale' });
     const rows = el('div', { className: 'act-rows' }), lines = el('div', { className: 'act-rows' });
     const num = (nid, label) => named(el('input', { id: nid, type: 'number', min: 0, max: 600, step: 0.1, className: 'act-num' }), label);
-    const newText = named(el('input', { id: `act-new-${id}`, type: 'text', maxLength: MAX_ACTION_TEXT, placeholder: 'What they do, for example: Dawdles down to the beach', autocomplete: 'off' }), 'New action');
+    const newText = named(el('input', { id: `act-new-${id}`, type: 'text', maxLength: MAX_ACTION_TEXT, placeholder: 'What they do, for example: Walks to the market stall and waves', autocomplete: 'off' }), 'New action');
     const newStart = num(`act-new-start-${id}`, 'New action starts at (seconds)'), newEnd = num(`act-new-end-${id}`, 'New action ends at (seconds)');
     const add = el('button', { id: `act-add-${id}`, type: 'button', textContent: 'Add action' });
     const newLine = named(el('input', { id: `act-line-new-${id}`, type: 'text', maxLength: 300, placeholder: 'What they say', autocomplete: 'off' }), 'New spoken line');

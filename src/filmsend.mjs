@@ -19,7 +19,6 @@ export const shotEngineFor = (sendEngine) => (sendEngine === SEND_ENGINE_WAN30 ?
 export const SEND_ENGINE = 'alibaba-wan21-vace-plus';
 export const MAX_CLIP_SECONDS = 5;
 export const MAX_CLIP_BYTES = 50 * 1024 * 1024;
-export const MAX_SENDS_PER_SESSION = 2;            // the plan's cost guard
 export const DEFAULT_STRENGTH = 1;                 // Alibaba rejected 0.9 live (context_scale must be a whole number); docs list default 1.0
 export const CONTROL = 'depth';
 export const CONTROLS = Object.freeze(['depth', 'posebodyface', 'posebody', 'scribble']);   // the control_condition values Alibaba documents for wan2.1-vace-plus (docs/phase4-engines.md); vace only
@@ -27,6 +26,9 @@ export const MAX_PROMPT = 800;
 export const POLL_MS = 5000;
 export const POLL_TIMEOUT_MS = 10 * 60 * 1000;
 export const MAX_POLL_ERRORS = 3;
+export const MAX_RESULT_BYTES = 60 * 1024 * 1024;   // the largest finished clip taken as a data: address
+// The cost guard is the confirm step, not a count: every send needs its own estimate, tick and press.
+export const SEND_RULE = 'Every send needs its own estimate, your tick and a second press of Make it real. Nothing is ever sent twice by itself.';
 export const TASK_STATES = Object.freeze(['queued', 'running', 'done', 'failed', 'cancelled']);
 
 // ---------- the link ----------
@@ -66,7 +68,7 @@ export function checkClip(clip, sendEngine = DEFAULT_SEND_ENGINE) {
 }
 
 // Everything that stops a send, in plain words. Empty list = a send may be confirmed. `used` = sends already made this session.
-export function sendProblems({ shot, clip, link, used = 0, sendEngine = DEFAULT_SEND_ENGINE } = {}) {
+export function sendProblems({ shot, clip, link, sendEngine = DEFAULT_SEND_ENGINE } = {}) {
   const p = [];
   if (!shot) return ['There is no shot selected.'];
   if (sendEngine === SEND_ENGINE_WAN30) {
@@ -79,7 +81,6 @@ export function sendProblems({ shot, clip, link, used = 0, sendEngine = DEFAULT_
   else if (!(shot.seconds > 0) || shot.seconds > MAX_CLIP_SECONDS) p.push(`This shot is ${shot.seconds} s; the engine takes ${MAX_CLIP_SECONDS} s or less. Cut it shorter.`);
   const c = checkClip(clip, sendEngine); if (c) p.push(c);
   const l = checkClipLink(link); if (l) p.push(l);
-  if (used >= MAX_SENDS_PER_SESSION) p.push(`Limit reached: ${MAX_SENDS_PER_SESSION} sends per session, to keep cost small. Reloading does not reset it: close this tab and open the page again in a new tab to start a new session.`);
   return p;
 }
 
@@ -112,8 +113,8 @@ export function buildSendRequest({ shot, pkg, clipLink, strength = DEFAULT_STREN
 
 // ---------- the estimate shown before sending ----------
 // Plain words for a beginner: what the number on screen is. Shown next to the estimate in the Film panel and in the confirm step. No number or rule depends on them.
-export const ESTIMATE_EXPLAIN = 'This is an estimate, not a price. The provider measures the real usage and charges for that. Nothing is spent until you press Send to engine and confirm.';
-export const ESTIMATE_EXPLAIN_CONFIRM = 'This is an estimate, not a price. Alibaba measures the real usage and charges your own Alibaba account for that. Nothing is spent until you tick the box and press Send to engine.';
+export const ESTIMATE_EXPLAIN = 'This is an estimate, not a price. The provider measures the real usage and charges for that. Nothing is spent until you confirm and press Make it real again.';
+export const ESTIMATE_EXPLAIN_CONFIRM = 'This is an estimate, not a price. Alibaba measures the real usage and charges your own Alibaba account for that. Nothing is spent until you tick the box and press Make it real again.';
 export const SUCCESSOR_RATE_NOTE = `wan3.0-video costs about US$${SUCCESSOR_PRICE_PER_SECOND['480P'].toFixed(2)} per billed second at 480P, US$${SUCCESSOR_PRICE_PER_SECOND['720P'].toFixed(2)} at 720P and US$${SUCCESSOR_PRICE_PER_SECOND['1080P'].toFixed(2)} at 1080P, and the billed time is the clip you send plus the clip you get back, with no free part counted here.`;
 const usd = (v) => `US$${v.toFixed(2)}`;
 export function sendEstimate(request, freeSecondsLeft) {
@@ -141,31 +142,48 @@ export function confirmSummary(request, used = 0) {
       ...(request.refImageUrl ? [`Reference picture Alibaba will download: ${request.refImageUrl}`] : []),
       `Cost: ${e.text}`,
       ESTIMATE_EXPLAIN_CONFIRM,
-      `This is send ${used + 1} of ${MAX_SENDS_PER_SESSION} allowed in this session.`,
+      `${SEND_RULE} Sends that started a job in this tab and did not fail: ${used}. A failed send is not counted.`,
     ],
   };
 }
 
 // ---------- the confirm gate: nothing is sent unless the exact request on screen was confirmed, and sends are counted ----------
-export function createGate({ used = 0, max = MAX_SENDS_PER_SESSION } = {}) {
-  if (!Number.isInteger(used) || used < 0 || !Number.isInteger(max) || max < 1) throw new Error('bad gate settings');
+export function createGate({ used = 0 } = {}) {
+  if (!Number.isInteger(used) || used < 0) throw new Error('bad gate settings');
   let staged = null, confirmed = false, count = used;
   const fp = (r) => JSON.stringify(r);
   return {
-    state: () => ({ used: count, left: Math.max(0, max - count), staged: staged !== null, confirmed }),
+    state: () => ({ used: count, staged: staged !== null, confirmed }),
     stage(request) { const f = fp(request); if (f !== staged) { staged = f; confirmed = false; } },
     unstage() { staged = null; confirmed = false; },
-    confirm() { if (staged === null) throw new Error('Review the send first.'); if (count >= max) throw new Error(`Limit reached: ${max} sends per session.`); confirmed = true; },
+    confirm() { if (staged === null) throw new Error('Review the send first.'); confirmed = true; },
     unconfirm() { confirmed = false; },
-    // Call right before the network call. Throws unless this exact request was confirmed and a send is left; then the confirmation is used up.
+    // started(): the engine took the job. failed(): that job came to nothing, so it is taken off the count again.
+    started() { count += 1; return count; },
+    failed() { count = Math.max(0, count - 1); return count; },
+    // Call right before the network call. Throws unless this exact request was confirmed; then the confirmation is used up.
     beginSend(request) {
       if (staged === null || fp(request) !== staged) throw new Error('This is not the request you reviewed.');
       if (!confirmed) throw new Error('Confirm the send first.');
-      if (count >= max) throw new Error(`Limit reached: ${max} sends per session.`);
-      count += 1; confirmed = false; staged = null;
-      return { n: count };
+      confirmed = false; staged = null;
+      return { n: count + 1 };
     },
   };
+}
+
+// ---------- a finished clip ----------
+// '' when the address is a usable finished clip: a public https .mp4, or a data:video/mp4 address (the Modal route sends the clip itself)
+// of a believable size whose first bytes really are an MP4's. Nothing is fetched here.
+const DATA_MP4 = 'data:video/mp4;base64,';
+export const isDataClip = (url) => typeof url === 'string' && url.startsWith(DATA_MP4);
+export const dataClipBytes = (url) => { const b = url.length - DATA_MP4.length; return Math.floor((b * 3) / 4) - (url.endsWith('==') ? 2 : url.endsWith('=') ? 1 : 0); };
+export function checkResultVideo(url) {
+  if (!isDataClip(url)) return checkLink(url, 'The finished clip link');
+  const body = url.slice(DATA_MP4.length);
+  if (body.length < 16 || body.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body)) return 'The finished clip is not readable.';
+  if (dataClipBytes(url) > MAX_RESULT_BYTES) return `The finished clip is over ${MAX_RESULT_BYTES / 1048576} MB, so this page does not open it.`;
+  if (atob(body.slice(0, 16)).slice(4, 8) !== 'ftyp') return 'The finished clip is not an MP4 file.';
+  return '';
 }
 
 // ---------- the job: poll state machine ----------
@@ -174,24 +192,25 @@ export function createTask({ shotId, take, taskId, now }) {
   return { shotId, take, taskId, state: 'queued', startedAt: now, polls: 0, errors: 0, resultUrl: null, error: null, reason: null };
 }
 // parsed = parsePoll(answer). A finished task never changes again (so one take has one result).
-export function applyPoll(task, parsed, now, { timeoutMs = POLL_TIMEOUT_MS } = {}) {
+// provider / where name the engine's owner in the messages; check decides which finished-clip addresses are accepted (default: a public https .mp4 only).
+export function applyPoll(task, parsed, now, { timeoutMs = POLL_TIMEOUT_MS, provider = 'Alibaba', where = "Alibaba's console", check = (u) => checkLink(u, 'The finished clip link') } = {}) {
   if (isTerminal(task)) return task;
   const t = { ...task, polls: task.polls + 1, errors: 0 };
   if (parsed.state === 'done') {
-    const bad = checkLink(parsed.videoUrl ?? '', 'The finished clip link');
-    if (bad) return { ...t, state: 'failed', error: 'Alibaba said the clip is done but sent no usable link.', reason: 'no_link' };
+    const bad = check(parsed.videoUrl ?? '');
+    if (bad) return { ...t, state: 'failed', error: `${provider} said the clip is done but sent no usable link.`, reason: 'no_link' };
     return { ...t, state: 'done', resultUrl: parsed.videoUrl.trim() };
   }
-  if (parsed.state === 'failed') return { ...t, state: 'failed', error: parsed.error || 'Alibaba could not make this clip.', reason: 'engine' };
+  if (parsed.state === 'failed') return { ...t, state: 'failed', error: parsed.error || `${provider} could not make this clip.`, reason: 'engine' };
   if (parsed.state === 'cancelled') return { ...t, state: 'cancelled', reason: 'engine' };
-  if (now - task.startedAt > timeoutMs) return { ...t, state: 'failed', error: `No answer after ${Math.round(timeoutMs / 60000)} minutes. Check Alibaba's console before trying again; the job may still be running there.`, reason: 'timeout' };
+  if (now - task.startedAt > timeoutMs) return { ...t, state: 'failed', error: `No answer after ${Math.round(timeoutMs / 60000)} minutes. Check ${where} before trying again; the job may still be running there.`, reason: 'timeout' };
   return { ...t, state: parsed.state };
 }
-// A poll that could not be read or reached. Three in a row fail the task (the job may still run at Alibaba).
-export function applyPollError(task, message, now, { timeoutMs = POLL_TIMEOUT_MS } = {}) {
+// A poll that could not be read or reached. Three in a row fail the task (the job may still run at the provider).
+export function applyPollError(task, message, now, { timeoutMs = POLL_TIMEOUT_MS, provider = 'Alibaba' } = {}) {
   if (isTerminal(task)) return task;
   const t = { ...task, errors: task.errors + 1 };
-  if (t.errors >= MAX_POLL_ERRORS) return { ...t, state: 'failed', error: `Could not check the job ${MAX_POLL_ERRORS} times in a row (${message}). It may still be running at Alibaba.`, reason: 'poll_errors' };
+  if (t.errors >= MAX_POLL_ERRORS) return { ...t, state: 'failed', error: `Could not check the job ${MAX_POLL_ERRORS} times in a row (${message}). It may still be running at ${provider}.`, reason: 'poll_errors' };
   if (now - task.startedAt > timeoutMs) return { ...t, state: 'failed', error: 'No answer in time.', reason: 'timeout' };
   return t;
 }
@@ -207,7 +226,8 @@ export function taskLine(t) {
   const parts = [`Take ${t.take}: ${t.state}${t.error ? `. ${t.error}` : ''}`];
   if (t.state === 'cancelled' && t.reason === 'user') parts.push(STOPPED_NOTE);
   else if (!isTerminal(t)) parts.push(STOP_WARNING);
-  if (typeof t.taskId === 'string' && t.taskId) parts.push(`Job id: ${t.taskId}. ${JOB_ID_NOTE}`);
+  if (t.provider === 'Modal') parts.push('To see whether it finished or what it cost, look in your Modal dashboard.');
+  else if (typeof t.taskId === 'string' && t.taskId) parts.push(`Job id: ${t.taskId}. ${JOB_ID_NOTE}`);
   return parts.join('. ').replace(/\.\. /g, '. ');
 }
 // One result per take: a second result for the same shot and take is refused, and only a done task can be recorded.

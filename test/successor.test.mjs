@@ -14,7 +14,7 @@ beforeEach(() => { S.setSuccessorRuntime('off'); setLtxRuntime('off'); });
 
 test('off by default: the built-in list is exactly what it was, and the entry is in OPTIONAL_ENGINES only', () => {
   assert.equal(S.getSuccessorRuntime(), 'off');
-  assert.deepEqual(ENGINE_IDS, ['wan21-vace-modal', 'hosted-own-key', 'alibaba-wan21-vace-plus']);
+  assert.deepEqual(ENGINE_IDS, ['wan21-vace-modal', 'hosted-own-key', 'alibaba-wan21-vace-plus', 'modal-ltx-frames', 'depth-fal-ltx2', 'depth-ws-ltx2', 'depth-ws-vace']); // updated: the Modal first/last frame engine and the three depth-guided engines are built in
   assert.deepEqual(availableEngineIds(), ENGINE_IDS);
   assert.ok(!(S.SUCCESSOR_ID in ENGINES) && !ENGINE_IDS.includes(S.SUCCESSOR_ID));
   assert.equal(engineInfo(S.SUCCESSOR_ID), OPTIONAL_ENGINES[S.SUCCESSOR_ID]); assert.equal(OPTIONAL_ENGINES[S.SUCCESSOR_ID], S.SUCCESSOR_ENGINE);
@@ -37,7 +37,7 @@ test('status: on only when successorOn is exactly true', () => {
 test('the entry is data only and says honestly that it has never been run', () => {
   const e = S.SUCCESSOR_ENGINE;
   assert.equal(e.neverRun, true); assert.equal(e.isDefault, false); assert.equal(e.optional, true);
-  assert.match(e.name, /never run/); assert.match(e.uiNote, /never been tried|Test entry, never run/); assert.match(e.uiNote, /cannot lock the layout with depth/); assert.match(e.uiNote, /Send to engine is built for it/); assert.doesNotMatch(e.uiNote, /not built/);   // updated: sending is now built (router engine wan30), so the old claim is gone; the never-run wording stays
+  assert.match(e.name, /never run/); assert.match(e.uiNote, /never been tried|Test entry, never run/); assert.match(e.uiNote, /cannot lock the layout with depth/); assert.match(e.uiNote, /Sending is built for it/); assert.doesNotMatch(e.uiNote, /not built/);   // updated: sending is now built (router engine wan30), so the old claim is gone; the never-run wording stays
   assert.deepEqual(e.modelNames, { standard: 'wan3.0-video', prime: 'wan3.0-video-prime' });
   assert.equal(e.maxClipSeconds.value, 15);
   assert.equal(e.usdPerClipSecond.unverified, true); assert.equal(e.freeAllowance.value, null); assert.equal(e.freeAllowance.unverified, true);

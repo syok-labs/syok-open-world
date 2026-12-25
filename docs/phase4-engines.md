@@ -99,8 +99,8 @@ temporary presigned link when the owner uses their own cloud instead.
 Smallest honest design (built): the owner saves the clip to Storage, My files (their own R2) and pastes the link into the Film panel. The panel checks
 the link (https, public host, ends in .mp4) and the chosen file's name and size (MP4, 50 MB or less; the file is not read or uploaded), then shows the
 estimate, then needs a ticked confirm box, then sends through the page's own bridge: `window.SyokOpenWorldBridge.api`. The bridge adds the sign-in
-header and picks the owner's own Worker; the panel never sees or stores a key or token. At most 2 sends per session (the count is kept in the tab's
-session storage, a count only).
+header and picks the owner's own Worker; the panel never sees or stores a key or token. Updated 25 Dec 2026: the old "2 sends per session" cap is
+gone. Every send needs its own estimate, a tick and a second press of Make it real; the tab keeps a count only, and a failed send is not counted.
 
 Not built (the next step, needs a decision): uploading the clip from the page. It needs the recorder to keep the clip bytes (today it only
 downloads them) and one more bridge call to `PUT /v1/store/files`. The page would then ask for the link itself. The router call is a draft and lives
@@ -112,3 +112,14 @@ only in `src/filmsend-alibaba.mjs` (`POST /v1/qwen/repaint`, poll `GET /v1/qwen/
 - The successor `wan3.0-video` has a **data-only test entry** in the Film engine list, behind its own switch in Settings > Advanced, never run, sending not built (`docs/film-successor.md`, section 8).
 - LTX sending: design and recommendation in `docs/ltx-send-design.md` (relay through the owner's Worker; needs a router change first).
 - Upscaling: the draft is made small and enlarged later; the plan and the commands (nothing run) are in `docs/film-upscale.md`.
+
+## Update 25 Dec 2026: swappable engines and one "Make it real" button
+
+- `src/engines.mjs` is the engine registry. Each adapter says what it needs, its limits, why it cannot send, its estimate, how it builds a request and how it reads an answer. To add or swap an engine, add one adapter and one entry in `ENGINES` / `ENGINE_IDS` (`src/film.mjs`).
+- The new default for a shot is **LTX-2 on your own Modal account, first and last frame** (`src/filmsend-modal.mjs`): a realistic start picture, a realistic end picture and one sentence go to `POST /v1/gen/run` (`ltx-i2v`) on the person's own Worker, then `GET /v1/gen/job`. The camera move between the two pictures is not guaranteed. The plain clip is NOT sent: that model keeps input frames as finished frames, so it would hand the grey clip back.
+- **Depth-guided repaint** (`src/filmsend-depth.mjs`, `site/editor/film-depth.js`): LTX-2 on fal.ai, LTX-2 on WaveSpeed and Wan 2.1 VACE on WaveSpeed, on the person's own key through their router. These need router update `syok-ai-router#685`; until the router offers them, the page says so and Send stays off. The clip is this shot (recorded by the page) or a video from the Library. The clip is lent for one hour, the finished video is fetched through the router and kept in the Library.
+- A paid Modal or depth-guided job is remembered in this browser until its video is in the Library (`src/filmjob.mjs`), and only one is kept at a time. A start that may have gone through is never sent again by itself.
+- "Modal depth-guided (not built)" is listed, disabled: depth guidance on the person's own Modal account needs new work there.
+- The Alibaba routes record the one shot being sent, not the whole shoot.
+- The words sent are the person's sentence first, then who is in frame (name, role, look) and any written action or line, within the engine's character limit (`castPromptFor` in `src/actions.mjs`).
+- Nothing was run against a real engine: every test uses fakes. Timings and cost are estimates.

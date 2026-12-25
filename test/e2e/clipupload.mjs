@@ -6,6 +6,9 @@
 import http from "node:http";
 import { runPage } from "./page.mjs";
 
+// updated: there is one button now. "Cannot send" = nothing is confirmed, and with the estimate on screen the button is also off.
+const cannotSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "false" && ((await page.isHidden("#film-confirm")) || (await page.isDisabled("#film-real")));
+const canSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "true" && (await page.isEnabled("#film-real"));
 const ROUTER = "https://syok-ai-router.hosehmanagement.workers.dev";
 const TOKEN = "FAKE-TOKEN-ZZZ-0000";
 const URL_BACK = "oss://dashscope-instant/fakeid01/2026-12-23/clip.mp4";
@@ -88,14 +91,14 @@ const steps = [
     assert.equal(p.body.subarray(4, 8).toString("latin1"), "ftyp");
     assert.equal(await page.inputValue("#film-clip-link"), URL_BACK);
     assert.match(await text(page, "#film-status"), /Clip saved in Alibaba's temporary storage for 48 hours under your own Alibaba key.*Nothing was sent to an engine/);
-    assert.equal(await page.isDisabled("#film-send"), true);                                      // upload is not a send: Review and confirm are still needed
+    assert.equal(await cannotSend(page), true);                                      // upload is not a send: Review and confirm are still needed
   } },
   { name: "no engine job is started: Send stays off until Review and the confirm box, and the only /v1/qwen request is the stage upload", async run({ page, assert }) {
     await page.click("#film-make-draft");
     await page.setInputFiles("#film-clip-file", { name: "Whitebox clip.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(2048) });
     assert.equal(await page.isEnabled("#film-review"), true);
-    assert.equal(await page.isDisabled("#film-send"), true);
-    assert.match(await text(page, "#film-send-missing"), /press "Review before sending"/);
+    assert.equal(await cannotSend(page), true);
+    assert.match(await text(page, "#film-send-missing"), /press "Make it real"/);
     assert.equal(log.filter((l) => l.url.startsWith("/v1/qwen") && l.url !== "/v1/qwen/stage").length, 0);
   } },
   { name: "router refuses (too big, 413): the router's plain words are shown and the link box is left as it was", async run({ page, assert }) {

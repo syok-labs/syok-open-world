@@ -58,7 +58,7 @@ test('cast role is kept and length checked', () => {
   assert.throws(() => applyOperations(w, [{ op: 'set_cast', id: 'person-1', role: 'x'.repeat(61) }]), /role/);
 });
 
-test('action rows and model items are checked and are not drawn as shapes; the package operations are internal and not built yet', () => {
+test('action rows and model items are checked and are not drawn as shapes; the package operations are internal; those not built yet say so', () => {
   const w = createWorld('w');
   w.layers.events.items.push(row('act-1', 'person-1'));
   w.layers.build.items.push({ id: 'm-1', kind: 'model', position: [0, 0, 0], model: { hash: 'a'.repeat(64), name: 'chair.glb', size: 10 } });

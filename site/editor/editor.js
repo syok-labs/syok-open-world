@@ -61,7 +61,7 @@ const say = (r) => { status.textContent = r.message; status.dataset.ok = String(
 
 let adapter, storageNote = '';
 try { adapter = localStorageAdapter(window.localStorage); window.localStorage.getItem('syok-open-world:probe'); }
-catch (e) { adapter = memoryAdapter(); storageNote = ' Saving to this browser is blocked here, so saves last only until you close the page.'; }
+catch (e) { adapter = { ...memoryAdapter(), lasting: false }; storageNote = ' Saving to this browser is blocked here, so saves last only until you close the page.'; }
 
 /* Settings > General can name the template this page starts from; an unknown or unreadable value means the usual one. */
 let chosen = null;

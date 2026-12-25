@@ -71,10 +71,10 @@ test('estimate: input plus output are billed at the per-second price of the chos
   assert.equal(W.successorEstimate({ seconds: 5 }).lowUsd, 1);                                       // the old default (720P, no retakes) is unchanged
   assert.throws(() => W.successorEstimate({ seconds: 5, retakes: 21 }), /retakes/);
 });
-test('confirm text: names the model, the resolution, the estimate and that the route has never been run; this is send 1 of 2', () => {
+test('confirm text: names the model, the resolution, the estimate and that the route has never been run; it says each send is confirmed on its own', () => {
   const t = S.confirmSummary(wreq(), 0).lines.join('\n');
   assert.match(t, /wan3\.0-video, 480P, no depth or pose control, a test route that has never been run/); assert.ok(!/wan2\.1-vace-plus|wan2\.7/.test(t));
-  assert.match(t, /Cost: US\$0\.80 for 16 billed s at 480P/); assert.match(t, /estimate, not measured/); assert.match(t, /send 1 of 2/);
+  assert.match(t, /Cost: US\$0\.80 for 16 billed s at 480P/); assert.match(t, /estimate, not measured/); assert.match(t, /Every send needs its own estimate/); assert.match(t, /did not fail: 0\./); // updated: was "send 1 of 2"
   assert.match(S.confirmSummary(wreq({ clipLink: OSS }), 1).lines.join('\n'), /temporary storage for 48 hours/);
 });
 test('gating: off by default; while the switch is off a send is refused with the reason and nothing can be built', () => {
@@ -100,13 +100,13 @@ test('the route belongs to the successor shot engine only; the other two routes 
   assert.deepEqual(S.sendProblems({ shot: vace, clip, link: LINK }), []);
   assert.throws(() => S.buildSendRequest({ shot: w, pkg: buildJobPackage(vace), clipLink: LINK, sendEngine: 'wan30' }), /does not match/);
 });
-test('draft first, a link, a clip file and the 2 sends limit still apply', () => {
+test('draft first, a link, and a clip file still apply', () => {
   const fresh = setEngine(createShot({ id: 's1', cameraId: 'c1', cameraName: 'Wide', start: 0, end: 4 }), W.SUCCESSOR_ID);
   assert.match(S.sendProblems({ shot: fresh, clip, link: LINK, sendEngine: 'wan30' }).join(' '), /Make a draft first/);
   const s = shotOf(4);
   assert.match(S.sendProblems({ shot: s, clip: null, link: LINK, sendEngine: 'wan30' }).join(' '), /Choose the clip file/);
   assert.match(S.sendProblems({ shot: s, clip, link: '', sendEngine: 'wan30' }).join(' '), /empty/);
-  assert.match(S.sendProblems({ shot: s, clip, link: LINK, used: 2, sendEngine: 'wan30' }).join(' '), /Limit reached: 2 sends per session/);
+  assert.deepEqual(S.sendProblems({ shot: s, clip, link: LINK, used: 2, sendEngine: 'wan30' }), []); // updated: no cap
   assert.match(S.sendProblems({ shot: s, clip: { ...clip, name: 'a.webm', type: 'video/webm' }, link: LINK, sendEngine: 'wan30' }).join(' '), /MP4 or MOV/);
   assert.deepEqual(S.sendProblems({ shot: s, clip: { name: 'a.mov', type: 'video/quicktime', bytes: 9 }, link: LINK, sendEngine: 'wan30' }), []);
 });
@@ -127,7 +127,7 @@ test('stage call: ?engine=wan30, mp4 only (the router stages MP4 or WebM and the
 });
 test('honest wording: never run stays true, "sending is not built" is gone, needs and missing say what is real', () => {
   const e = W.SUCCESSOR_ENGINE;
-  assert.equal(e.neverRun, true); assert.match(e.name, /never run/); assert.match(e.uiNote, /never run/); assert.match(e.uiNote, /Send to engine is built for it/);
+  assert.equal(e.neverRun, true); assert.match(e.name, /never run/); assert.match(e.uiNote, /never run/); assert.match(e.uiNote, /Sending is built for it/);
   assert.doesNotMatch(e.uiNote + W.SUCCESSOR_WARNING + W.successorMissing('on').join(' '), /not built/i);
   assert.match(W.successorMissing('on').join(' '), /never been run/); assert.match(W.successorMissing('off').join(' '), /switched off/);
   assert.ok(e.needs.some((n) => /wan30 engine/.test(n)) && !e.needs.some((n) => /does not exist yet/.test(n)));

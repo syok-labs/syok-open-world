@@ -26,9 +26,9 @@ const shotOf = (w) => shotsFromWorld(w)[0];
 
 test('set_actions adds, changes and removes rows; the input world is not changed; save and load keep them', () => {
   const w0 = scene();
-  const w1 = run(w0, addActionOp(w0, 'person-1', { start: 0, end: 3, text: '  Dawdles down to the beach ' }));
+  const w1 = run(w0, addActionOp(w0, 'person-1', { start: 0, end: 3, text: '  Walks to the market stall ' }));
   assert.equal(actionRows(w0).length, 0);
-  assert.deepEqual(actionRows(w1).map((a) => [a.id, a.cast, a.start, a.end, a.text]), [['act-1', 'person-1', 0, 3, 'Dawdles down to the beach']]);
+  assert.deepEqual(actionRows(w1).map((a) => [a.id, a.cast, a.start, a.end, a.text]), [['act-1', 'person-1', 0, 3, 'Walks to the market stall']]);
   const w2 = run(w1, addActionOp(w1, 'person-2', { start: 1, end: 2, text: 'Waves' }));
   const w3 = run(w2, changeActionOp(w2, 'act-1', { start: 4, end: 6 }));
   assert.deepEqual(actionRows(w3).map((a) => a.id), ['act-2', 'act-1']);
@@ -85,7 +85,7 @@ test('colour and look words', () => {
 
 test('the shot words: the typed sentence first, then name, role and look of who is in view, then actions and lines active in the shot', () => {
   let w = scene();
-  w = run(w, addActionOp(w, 'person-1', { start: 0, end: 3, text: 'Dawdles down to the beach, looking back over his shoulder' }));
+  w = run(w, addActionOp(w, 'person-1', { start: 0, end: 3, text: 'Walks to the market stall and waves' }));
   w = run(w, addActionOp(w, 'person-2', { start: 5, end: 8, text: 'Starts after the shot' }));
   w = run(w, addActionOp(w, 'person-3', { start: 0, end: 3, text: 'Out of the picture' }));
   w = run(w, addLineOp(w, 'person-2', { t: 1, text: 'Along, wait!' }));
@@ -95,7 +95,7 @@ test('the shot words: the typed sentence first, then name, role and look of who 
   const { text, left } = castPromptFor(w, shot);
   assert.equal(left, 0);
   assert.ok(text.startsWith('Golden evening, hand held. Along (fisherman; red top, navy trousers, short black hair). Mei (lead; '), text);
-  assert.ok(text.endsWith('). Along: Dawdles down to the beach, looking back over his shoulder. Mei says "Along, wait!".'), text);
+  assert.ok(text.endsWith('). Along: Walks to the market stall and waves. Mei says "Along, wait!".'), text);
   assert.doesNotMatch(text, /Behind|Out of the picture|Starts after|Too late/);
 });
 

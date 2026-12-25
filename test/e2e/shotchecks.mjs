@@ -8,6 +8,9 @@ import { createWorld } from "../../src/world.mjs";
 import { makeEnvelope } from "../../src/storage.mjs";
 import { applyOperations } from "../../src/ops.mjs";
 
+// updated: there is one button now. "Cannot send" = nothing is confirmed, and with the estimate on screen the button is also off.
+const cannotSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "false" && ((await page.isHidden("#film-confirm")) || (await page.isDisabled("#film-real")));
+const canSend = async (page) => (await page.getAttribute("#film-panel", "data-send-ready")) === "true" && (await page.isEnabled("#film-real"));
 const ROUTER = "https://syok-ai-router.hosehmanagement.workers.dev";
 const TOKEN = "FAKE-TOKEN-ZZZ-0000";
 const LINK = "https://files.example.com/m/clip1.mp4";
@@ -77,7 +80,7 @@ const steps = [
     assert.equal(await page.locator('#film-checks li[data-rule="camera_inside_solid"][data-severity="block"][data-ok="false"]').count(), 1);
     assert.match(await text(page, "#film-checks-summary"), /1 problem to fix before sending/);
     assert.equal(await page.isVisible("#film-checks-override-box"), true);
-    const order = await page.evaluate(() => { const l = document.getElementById("film-checks"), s = document.getElementById("film-send"); return !!(l.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING); });
+    const order = await page.evaluate(() => { const l = document.getElementById("film-checks"), s = document.getElementById("film-real"); return !!(l.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING); });
     assert.equal(order, true);
     assert.equal(log.length, 0);
   } },
@@ -87,20 +90,20 @@ const steps = [
     await page.fill("#film-clip-link", LINK);
     await readyToSend(page);
     assert.match(await text(page, "#film-confirm-text"), /estimate, not measured/);
-    assert.match(await text(page, "#film-confirm-text"), /send 1 of 2/);
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.match(await text(page, "#film-confirm-text"), /did not fail: 0\./); /* updated: was "send 1 of 2"; the 2-sends cap is gone */
+    assert.equal(await cannotSend(page), true);
     assert.match(await text(page, "#film-send-missing"), /Check this shot found a problem to fix first/);
-    await page.evaluate(() => { const b = document.getElementById("film-send"); b.disabled = false; b.click(); });
-    assert.equal(await page.isDisabled("#film-send"), true);
+    await page.evaluate(() => { const b = document.getElementById("film-real"); b.disabled = false; b.click(); });
+    assert.equal(await cannotSend(page), true);
     assert.match(await text(page, "#film-status"), /Check this shot found a problem/);
     assert.equal(sends().length, 0); assert.equal(log.length, 0);
     assert.equal(await page.getAttribute("#film-panel", "data-sends"), "0");
   } },
   { name: "Send anyway: ticking it turns Send on, unticking turns it off again; nothing is sent yet", async run({ page, assert }) {
     await page.check("#film-checks-override");
-    assert.equal(await page.isEnabled("#film-send"), true);
+    assert.equal(await canSend(page), true);
     await page.uncheck("#film-checks-override");
-    assert.equal(await page.isDisabled("#film-send"), true);
+    assert.equal(await cannotSend(page), true);
     assert.equal(log.length, 0);
   } },
   { name: "fixing the camera (moved outside) clears the block and takes the override back; the confirmed shot then sends once", async run({ page, assert }) {
@@ -113,8 +116,8 @@ const steps = [
     assert.match(await text(page, "#film-checks-summary"), /All checks passed|warning/);
     await page.fill("#film-clip-link", LINK);
     await readyToSend(page);
-    assert.equal(await page.isEnabled("#film-send"), true, await text(page, "#film-send-missing"));
-    await page.click("#film-send");
+    assert.equal(await canSend(page), true, await text(page, "#film-send-missing"));
+    await page.click("#film-real");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "done");
     assert.equal(sends().length, 1);
     assert.equal(await page.getAttribute("#film-panel", "data-sends"), "1");

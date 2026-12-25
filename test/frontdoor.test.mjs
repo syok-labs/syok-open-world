@@ -4,7 +4,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { PRODUCT, WAYS, FACTS, PRIVACY, LINKS, REPO, MAP_HOSTS, DOOR_KEY, freshDoor, parseDoor, serializeDoor, shouldShowDoor, dismissDoor, reopenDoor, shareFragmentOf } from '../src/frontdoor.mjs';
 import { HOSTS } from '../src/mapplan.mjs';
 import { TEMPLATE_NAMES } from '../src/templates.mjs';
-import { MAX_SENDS_PER_SESSION } from '../src/filmsend.mjs';
+import { SEND_RULE } from '../src/filmsend.mjs';
 import { hasShare, PREFIX } from '../src/share.mjs';
 
 const repo = new URL('../', import.meta.url);
@@ -44,10 +44,10 @@ test('the facts the owner named are all on the page, each on the list where it b
   assert.match(works + not, /signed-in Syok account/);
   for (const t of [works]) assert.ok(!/Godot|splat|Film needs/.test(t), 'limits stay on the other list');
 });
-test('facts are backed by the repository: Godot 4.3 only, two sends a tab, the template count, the browser notes and the map hosts', () => {
+test('facts are backed by the repository: Godot 4.3 only, a confirm for every send, the template count, the browser notes and the map hosts', () => {
   const g = read('docs/phase7-game-export.md');
   assert.match(g, /Godot 4\.3-stable/); assert.match(g, /Only Godot 4\.3 was tried/);
-  assert.equal(MAX_SENDS_PER_SESSION, 2); assert.match(FACTS.notYet.find((f) => f.id === 'film').text, /twice/);
+  assert.match(SEND_RULE, /^Every send needs its own estimate, your tick/); assert.match(FACTS.notYet.find((f) => f.id === 'film').text, /every send needs its own estimate and tick/); assert.ok(!/twice/.test(FACTS.notYet.find((f) => f.id === 'film').text)); // updated: the 2-sends cap is gone
   assert.ok(WAYS.find((w) => w.id === 'template').text.includes(`${TEMPLATE_NAMES.length} templates`));
   assert.ok(FACTS.works[0].text.includes(`${TEMPLATE_NAMES.length} templates`));
   assert.match(html, /eighteen templates/); assert.equal(TEMPLATE_NAMES.length, 18);

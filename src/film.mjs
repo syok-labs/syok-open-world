@@ -6,8 +6,10 @@
 // once approved, because most first attempts are retaken or dropped.
 import { CLIP_NAME, DEPTH_NAME, PATH_NAME } from './recorder-ui.mjs';
 import { buildPrompt } from './package.mjs';
-import { castPieces, fitCastPrompt } from './actions.mjs';
+import { castPieces, castPromptFor, fitCastPrompt } from './actions.mjs';
 import { LTX_ENGINE, LTX_ID, getLtxRuntime, ltxMissing, buildLtxJob, ltxEstimate } from './ltx.mjs';
+import { MODAL_ID, MODAL_ENGINE, MODAL_PROMPT_MAX, modalEstimate } from './filmsend-modal.mjs';
+import { DEPTH_ENGINES, DEPTH_IDS, DEPTH_PROMPT_MAX, depthEstimate, DEPTH_NOTE } from './filmsend-depth.mjs';
 import { SUCCESSOR_ENGINE, SUCCESSOR_ID, SUCCESSOR_WARNING, getSuccessorRuntime, successorMissing, successorEstimate } from './successor.mjs';
 import { shotSegments } from './multicam.mjs';
 export { UPSCALE_TARGETS, UPSCALE_METHODS, UPSCALE_LABEL, DEFAULT_UPSCALE_TARGET, DEFAULT_UPSCALE_METHOD, planUpscale, upscaleNotes, upscaleDataText, upscaleFromData, defaultFpsFor } from './upscale.mjs';
@@ -29,11 +31,14 @@ export const MAX_RETAKES = 20;
 // draft count is measured. Phase 4 closes only when an estimate has been compared with a real charge.
 const U = (value, source) => ({ value, unverified: true, source });
 const NOT_BUILT = 'The call to the engine is not built in this version.';
+// The data layer's fallback for a shot with no engine named. It was never built, so the Film panel does not offer it first: it gives new shots the first
+// engine that can send (firstSendable in ./engines.mjs, the Modal one below).
 export const DEFAULT_ENGINE = 'wan21-vace-modal';
+export const PROMPT_LIMIT = 800;            // the Alibaba routes' limit (filmsend.mjs MAX_PROMPT); the Modal route takes more
 export const ENGINES = Object.freeze({
   'wan21-vace-modal': Object.freeze({
     id: 'wan21-vace-modal',
-    name: 'Open Wan 2.1 VACE on your own Modal account (default)',
+    name: 'Open Wan 2.1 VACE on your own Modal account (not built yet)',
     route: 'open-model-own-modal',
     isDefault: true,
     draftSize: { ...DRAFT_SIZE, unverified: true, source: 'PLAN.md: engine makes a draft at 960 by 544' },
@@ -47,7 +52,7 @@ export const ENGINES = Object.freeze({
   }),
   'hosted-own-key': Object.freeze({
     id: 'hosted-own-key',
-    name: 'A hosted video service on your own key',
+    name: 'A hosted video service on your own key (not built yet)',
     route: 'hosted-own-key',
     isDefault: false,
     draftSize: { ...DRAFT_SIZE, unverified: true, source: 'PLAN.md: 960 by 544, or the lowest size a hosted service offers' },
@@ -70,6 +75,20 @@ export const ENGINES = Object.freeze({
     needs: ['Your own Alibaba Model Studio key', 'Alibaba\'s "Free quota only" switch on, so nothing is charged after the free part'],
     missing: [NOT_BUILT, 'The repainting call for wan2.1-vace-plus is not built yet.', 'No Alibaba key is connected.'],
   }),
+  [MODAL_ID]: MODAL_ENGINE,
+  ...Object.fromEntries(DEPTH_ENGINES.map((d) => [d.id, Object.freeze({
+    id: d.id,
+    name: `${d.label}: depth-guided repaint (your own ${d.provider} key)`,
+    route: 'hosted-own-key-depth',
+    isDefault: false,
+    uiNote: DEPTH_NOTE,
+    draftSize: { width: 1280, height: 720, unverified: true, source: 'The size the router asks for follows the clip and the chosen resolution.' },
+    maxClipSeconds: U(d.maxSeconds, 'The engine\'s own page, read 25 Dec 2026.'),
+    freeAllowance: U('none', 'No free allowance is claimed.'),
+    usdPerClipSecond: U(null, `Priced by ${d.provider} per job: see the estimate.`),
+    needs: [`Your own ${d.provider} key, saved in your Syok account`, 'A router that offers the depth-guided engines (router update #685)'],
+    missing: ['Make draft sends nothing: press Make it real.', 'The estimate and your tick are needed before anything is sent.'],
+  })])),
 });
 export const ENGINE_IDS = Object.keys(ENGINES);
 // The optional LTX engine is kept out of ENGINES and ENGINE_IDS on purpose: it is off by default and is listed only while the owner has switched it on
@@ -104,6 +123,16 @@ export function estimateCost({ seconds, engine = DEFAULT_ENGINE, retakes = 0, fr
   const out = { label: ESTIMATE_LABEL, engine: e.id, seconds, retakes, billedSeconds, lowUsd: null, highUsd: null, allowed: true, notes };
   const max = e.maxClipSeconds.value;
   if (max !== null && seconds > max) { out.allowed = false; notes.push(`${e.name} takes clips of ${max} seconds or less; this shot is ${seconds} seconds. Cut it shorter.`); return out; }
+  if (e.id === MODAL_ID) {   // billed by GPU second, not by clip second: one run costs about the same for a 3 s or a 5 s shot
+    const m = modalEstimate({ retakes });
+    out.lowUsd = m.lowUsd; out.highUsd = m.highUsd; notes.push(m.text);
+    return out;
+  }
+  if (DEPTH_IDS.includes(e.id)) {   // priced per job by the engine's own rule; the size here is the recorder's usual 1280 by 720, the send step uses the real clip's
+    const d = depthEstimate({ engine: e.id, resolution: DEPTH_ENGINES.find((x) => x.id === e.id).resolutions[0], clip: { seconds, width: 1280, height: 720 } });
+    out.lowUsd = out.highUsd = Math.round(d.usd * (1 + retakes) * 100) / 100; notes.push(d.text);
+    return out;
+  }
   const price = e.usdPerClipSecond.value;
   if (!price) { notes.push(e.id === LTX_ID ? `Cost: unknown. ${ltxEstimate({ seconds: Math.min(seconds, e.maxClipSeconds.value) }).note}` : 'No price is known for this route yet, so no cost range can be given.'); return out; }
   let paid = billedSeconds;
@@ -198,7 +227,7 @@ export function setLookPicture(shot, name) { return { ...shot, lookPicture: name
 
 // Shots from the world's shoot layer (shotSegments in multicam.mjs): with a cut list, one per cut, so a camera cut to twice gets two shots and
 // nothing overlaps; with none, one per camera for the whole preview length. Existing shots (matched by id) keep their state, takes, engine and prompt.
-export function shotsFromWorld(world, previous = []) {
+export function shotsFromWorld(world, previous = [], engine = DEFAULT_ENGINE) {
   if (!world?.layers?.shoot) throw new Error('the world has no shoot layer');
   const old = new Map(previous.map((s) => [s.id, s]));
   // castText: the words about the people this shot sees (./actions.mjs), worked out again on every call; it is never stored.
@@ -207,16 +236,18 @@ export function shotsFromWorld(world, previous = []) {
     const parts = { ...(slot ? { slot } : {}), ...(dropKey ? { dropKey } : {}) };
     const { slot: s0, dropKey: d0, ...prev } = old.get(id) ?? {};
     if (old.has(id)) return people({ ...prev, cameraName: name, start, end, seconds: Math.round((end - start) * 1000) / 1000, whiteboxClips: [{ ...prev.whiteboxClips[0], start, end }], ...parts });
-    return people({ ...createShot({ id, cameraId, cameraName: name, start, end }), ...parts });
+    return people({ ...createShot({ id, cameraId, cameraName: name, start, end, engine }), ...parts });
   });
 }
 
 // ---------- film job package (what would be sent; built, never sent) ----------
-export function buildJobPackage(shot) {
+// world (optional): when given, the people in frame and their written actions and lines follow the sentence, within the engine's limit.
+export function buildJobPackage(shot, { world } = {}) {
   const e = engineOf(shot.engine);
   const prompt = shot.prompt.trim() ? { text: shot.prompt.trim(), warnings: [] } : (() => { const r = buildPrompt({ subject: `Shot from ${shot.cameraName}`, durationSeconds: shot.seconds }, 'generic'); return { text: r.prompt, warnings: r.warnings }; })();
-  const cast = fitCastPrompt(prompt.text, shot.castText); prompt.text = cast.text;
-  if (cast.left) prompt.warnings = [...prompt.warnings, `${cast.left} note${cast.left === 1 ? '' : 's'} about people did not fit the character limit and ${cast.left === 1 ? 'was' : 'were'} left out. Your sentence was kept whole.`];
+  const limit = e.id === MODAL_ID ? MODAL_PROMPT_MAX : DEPTH_IDS.includes(e.id) ? DEPTH_PROMPT_MAX : PROMPT_LIMIT;
+  const cast = world ? castPromptFor(world, shot, limit, prompt.text) : fitCastPrompt(prompt.text, shot.castText, limit); prompt.text = cast.text;
+  if (cast.left) prompt.warnings = [...prompt.warnings, `${cast.left} note${cast.left === 1 ? '' : 's'} about people did not fit the engine's character limit and ${cast.left === 1 ? 'was' : 'were'} left out. Your sentence was kept whole.`];
   const est = estimateCost({ seconds: shot.seconds, engine: shot.engine });
   const size = { width: e.draftSize.width, height: e.draftSize.height };
   return {
@@ -264,7 +295,7 @@ export function serializeShots(world, shots) {
     prompt: typeof s.prompt === 'string' ? s.prompt.slice(0, MAX_KEEP_PROMPT) : '',
     takes: Array.isArray(s.takes) ? Math.min(s.takes.length, MAX_KEEP_TAKES) : 0,
   }));
-  if (!rows.some((r) => r.status !== 'draft' || r.takes > 0 || r.prompt !== '' || r.engine !== ENGINE_IDS[0])) return null;
+  if (!rows.some((r) => r.status !== 'draft' || r.takes > 0 || r.prompt !== '' || r.engine !== DEFAULT_ENGINE && r.engine !== MODAL_ID)) return null;
   // Optional extras at the top level, written only when there is something in them: the take history per camera and the picked take per camera.
   const log = {}, picks = {};
   for (const s of shots.slice(0, MAX_KEEP_SHOTS)) {
