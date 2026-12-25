@@ -22,6 +22,7 @@ const followed = () => apply(createWorld('f'), [{ op: 'add_cast', id: 'ana', kin
   { op: 'set_rig', id: 'c1', rig: { follow: 'ana' } }, { op: 'set_rig', id: 'c2', rig: { follow: 'ana', mode: 'handheld' } }]);
 const rigs = (w) => w.layers.shoot.items.map((c) => c.rig ?? null);
 
+import { findPlaces, directorPrompt } from '../src/director.mjs';
 test('removing a followed person stops the cameras following, by every route, and one Undo brings both back', () => {
   for (const op of [{ op: 'remove_cast', id: 'ana' }, { op: 'remove_item', layer: 'cast', id: 'ana' }]) {
     const store = createStore(followed()), before = structuredClone(store.getWorld());
@@ -123,4 +124,26 @@ test('unsaved Sound cues take in a line edited in a person\'s card, so saving th
   const gone = apply(w, [removeLineOp(w, id)]);
   assert.ok(!mergeCues(gone, cuesInShot(w, shot), cuesInShot(w, shot), cuesInShot(gone, shot)).draft.some((c) => c.id === id));
   assert.equal(mergeCues(w, base, draft, base).draft, draft, 'nothing changed: the draft is left alone');
+});
+
+test('set_name names a thing on the ground in one Undo step; the director finds it by that name and lists it', () => {
+  const w = applyOperations(createWorld('n'), [{ op: 'add_item', layer: 'build', id: 'house-9', kind: 'house', position: [4, 0, -2] }, { op: 'terrain_create' }]);
+  const store = createStore(w);
+  store.apply([{ op: 'set_name', layer: 'build', id: 'house-9', name: '  Cave mouth ' }], { internal: true });
+  const named = store.getWorld();
+  assert.equal(named.layers.build.items[0].name, 'Cave mouth');
+  assert.deepEqual(validateWorld(named), []);
+  assert.deepEqual(findPlaces(named, 'the cave mouth').hits.map((p) => p.id), ['house-9']);
+  assert.ok(directorPrompt(named).includes('house-9 "Cave mouth" 4,-2'));
+  store.undo();
+  assert.deepEqual(store.getWorld(), w);
+  const op = (o) => () => applyOperations(named, [{ op: 'set_name', layer: 'build', id: 'house-9', name: 'x', ...o }], { internal: true });
+  assert.equal('name' in op({ name: null })().layers.build.items[0], false);
+  assert.equal('name' in op({ name: '  ' })().layers.build.items[0], false);
+  assert.throws(op({ name: 'x'.repeat(31) }), /longer than 30/);
+  assert.throws(op({ name: 7 }), /plain text/);
+  assert.throws(op({ name: 'a\nb' }), /plain text/);
+  assert.throws(op({ id: 'nobody' }), /no item/);
+  assert.throws(op({ layer: 'ground', id: 'terrain' }), /cannot be named|no item/);
+  assert.throws(() => applyOperations(w, [{ op: 'set_name', layer: 'build', id: 'house-9', name: 'x' }]), /unknown operation/);   // the words box is not offered it
 });

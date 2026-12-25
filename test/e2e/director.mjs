@@ -69,6 +69,28 @@ const steps = [
     assert.deepEqual(await saved(page), w);
     await undo(page);
   } },
+  { name: "a place the user names 'Cave mouth' in the Inspector is what 'Along runs to the cave mouth' means; the name shows as a label; one Undo each", async run({ page, assert }) {
+    await page.evaluate(() => { if (document.getElementById("outline").hidden) document.getElementById("toggle-outline").click(); });
+    await page.click('#outline button[data-id="tree-1"]');
+    await page.evaluate(() => { if (document.getElementById("inspector").hidden) document.getElementById("toggle-inspector").click(); });
+    await page.fill("#insp-name", "Cave mouth"); await page.press("#insp-name", "Tab");
+    let w = await saved(page);
+    assert.equal(w.layers.build.items.find((i) => i.id === "tree-1").name, "Cave mouth");
+    const labels = () => page.evaluate(() => JSON.parse(document.getElementById("shoot-panel").dataset.placeLabels));
+    assert.deepEqual(await labels(), ["Cave mouth"]);
+    await page.evaluate(() => document.getElementById("shoot-names").click());
+    assert.deepEqual(await labels(), [], "the switch for names hides place names too");
+    await page.evaluate(() => document.getElementById("shoot-names").click());
+    const msg = await say(page, "Along runs to the cave mouth");
+    assert.match(msg, /Along runs [\d.]+ m to the Cave mouth in [\d.]+ s\./);
+    const [x, z] = route(await saved(page), "person-1").at(-1);
+    assert.ok(Math.hypot(x - 3, z - 6) < 2.5, `ends at the named place, not at the house called cave-1: ${x},${z}`);
+    await undo(page); await undo(page);
+    w = await saved(page);
+    assert.equal(route(w, "person-1").length, 0);
+    assert.equal("name" in w.layers.build.items.find((i) => i.id === "tree-1"), false, "one Undo takes the name off");
+    await page.evaluate(() => { document.getElementById("toggle-inspector").click(); document.getElementById("toggle-outline").click(); });
+  } },
   { name: "three shots of the two of them: 50 mm close-up, its mirrored reverse, a wide, one side of the line, one Undo", async run({ page, assert }) {
     await say(page, "give me three shots of the two of them talking");
     const w = await saved(page), [a, b, wide] = cameras(w).map((c) => ({ ...c, at: c.keyframes[0].position, look: c.keyframes[0].target }));

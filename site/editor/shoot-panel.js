@@ -11,6 +11,7 @@ import { BUILDS, BOTTOMS, HEADS, CARRIES, MIN_HEIGHT, MAX_HEIGHT, LIMBS, FIGURE_
 
 import { checkShots, summarise } from './src/shotcheck.mjs';
 import { animatePose, poseAngles, phaseOf } from './src/animate.mjs';
+import { places } from './src/director.mjs';
 import { addFacePersonOps, BODY_HEIGHT, NECK_Y, HEAD_CENTRE, DEFAULT_SKIN } from './src/face.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -54,7 +55,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Shoot: cast and cameras' }),
     el('div', { className: 'bar' }, addPerson, addFace, addVehicle, field('Crowd size (1 to 60)', crowdCount), addCrowd, addCam),
     el('p', { id: 'shoot-face-note', className: 'note', hidden: !faces, textContent: 'A person with a face gets a real human head (Google GNM Head, Apache-2.0). The first one downloads about 32 MB, once; nothing is downloaded before that. Change it by typing, for example: give face-1 a happy expression.' }),
-    list, el('div', { className: 'bar' }, field('Show names above people (never in recordings)', names)), detail,
+    list, el('div', { className: 'bar' }, field('Show names above people and places (never in recordings)', names)), detail,
     el('div', { className: 'bar' }, play, field('Preview time', scrub), timeText), cutBox, el('div', { className: 'bar' }, checkBtn, el('span', { className: 'note', textContent: 'Looks for problems before you pay for a video: a camera inside a building or through a wall, a subject too small, action no camera sees.' })), checkList, status));
   list.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-act]'); if (!b) return;
@@ -115,7 +116,9 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     s.scale.set((0.17 * c.width) / c.height, 0.17, 1); s.renderOrder = 10; s.userData.helper = true;
     return s;
   }
-  names.addEventListener('change', () => { labelGroup.visible = names.checked; });
+  const noteLabels = () => { root.dataset.placeLabels = names.checked ? JSON.stringify(placeLabels) : '[]'; };
+  let placeLabels = [];
+  names.addEventListener('change', () => { labelGroup.visible = names.checked; noteLabels(); });
   // ---- the real head of a person with a face, from the GNM model (loaded on first need; a box until then) ----
   const headGeos = new Map(); // JSON of the face -> [{ name, colour, roughness, geometry }]; kept between redraws, oldest dropped past 16
   function headGroup(face) {
@@ -162,6 +165,17 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
       object.userData.castId = e.id;
       castGroup.add(object); objs.set(e.id, { entry: e, object, rig, name });
     }
+    drawPlaceNames();
+  }
+  // The names people gave to places, above the top of each, in the same bubbles (and behind the same switch) as people's names.
+  const PLACE_LABEL = 8; // a place is looked at from much further off than a face, so its bubble is bigger
+  function drawPlaceNames() {
+    const w = world(); placeLabels = [];
+    if (['ground', 'build'].some((l) => w.layers[l].items.some((it) => it.name))) for (const p of places(w)) {
+      if (!p.item.name) continue;
+      const s = nameLabel(p.item.name); s.scale.multiplyScalar(PLACE_LABEL); s.position.set(p.at[0], p.item.position[1] + p.box.h + 0.6, p.at[1]); labelGroup.add(s); placeLabels.push(p.item.name);
+    }
+    noteLabels();
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3();
   function placeCast(time) {

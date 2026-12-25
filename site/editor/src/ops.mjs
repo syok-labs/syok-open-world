@@ -105,7 +105,19 @@ const checkSetLook = (o) => {
 const checkSetBible = (o) => unknownMsg(o, ['bible']) || checkBible(o.bible) || true;
 // set_captured (splatlayer.mjs): INTERNAL like set_bible. Puts the one captured splat item (file name, scale, credit; never the splat itself) in the ground layer, or removes it with item null. One op = one Undo step.
 const checkSetCapturedFull = (o) => checkSetCaptured(o) || (o.item ? checkLevelFields(o.item) : null) || (o.terrain ? checkProxyTerrain(o.terrain) : null) || true;   // terrain: the collision proxy (src/splatproxy.mjs), a height grid labelled captured
-const INTERNAL_OPS = { set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, set_bible: checkSetBible, furnish_room: checkFurnishRoom,
+// set_name: INTERNAL like set_material. { op, layer: ground|build, id, name: text | null } names a thing that stands on the ground, so the director and the
+// labels in the view can call it by that name; null or blank text removes it. One op = one Undo step.
+export const MAX_PLACE_NAME = 30;
+const checkSetName = (o) => {
+  const u = unknownMsg(o, ['layer', 'name']); if (u) return u;
+  if (!MATERIAL_LAYERS.includes(o.layer) || !isStr(o.id)) return `set_name needs layer (${MATERIAL_LAYERS.join(' or ')}) and id`;
+  if (o.name === null) return null;
+  if (typeof o.name !== 'string' || /[\u0000-\u001f\u007f]/.test(o.name)) return 'name must be plain text (or null to remove it)';
+  return o.name.trim().length > MAX_PLACE_NAME ? `name is longer than ${MAX_PLACE_NAME} characters` : null;
+};
+// Terrain and the captured splat are the ground itself, and a thing with no position is not a place: none of them take a name.
+export const canBeNamed = (it) => Array.isArray(it?.position) && it.kind !== TERRAIN_KIND && it.kind !== SPLAT_KIND;
+const INTERNAL_OPS = { set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, set_bible: checkSetBible, furnish_room: checkFurnishRoom,
   // Scene Builder packages: each check and apply function lives in the package's own module.
   set_actions: checkSetActions, set_rig: checkSetRig, place_model: checkPlaceModel };
 const PACKAGE_APPLY = { set_actions: applySetActions, set_rig: applySetRig, place_model: applyPlaceModel };
@@ -317,6 +329,14 @@ export function applyOperations(world, ops, opts = {}) {
       if (!it) throw new Error(`operation ${i}: no item "${o.id}"`);
       if (!kindOf(it.kind)) throw new Error(`operation ${i}: "${o.id}" (kind "${it.kind}") cannot take a material; only objects made from the object kinds can`);
       if (o.material === null) delete it.material; else it.material = o.material;
+      continue;
+    }
+    if (o.op === 'set_name') {
+      const it = w.layers[o.layer].items.find((x) => x.id === o.id);
+      if (!it) throw new Error(`operation ${i}: no item "${o.id}"`);
+      if (!canBeNamed(it)) throw new Error(`operation ${i}: "${o.id}" cannot be named; only a thing standing on the ground can`);
+      const name = (o.name ?? '').trim();
+      if (name) it.name = name; else delete it.name;
       continue;
     }
     if (o.op === 'set_captured') {
