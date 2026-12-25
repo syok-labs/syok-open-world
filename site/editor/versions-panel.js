@@ -2,6 +2,7 @@
 // All logic is in ./src/versions.mjs. Stored through the same storage the editor uses for Save (app.keepGet / keepPut / keepRemove).
 // Restore replaces the world as ONE undo step (app.restoreWorld). No network. Mounts into <div id="versions-panel">.
 import { parseVersions, serializeVersions, saveVersion, deleteVersion, restoreVersion, listVersions, capturedText, diffWorlds, VERSIONS_NAME, MAX_VERSIONS, MAX_NAME } from './src/versions.mjs';
+import { logRow } from './log-row.js';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
@@ -9,6 +10,7 @@ export function mountVersionsPanel({ app, say }) {
   const root = document.getElementById('versions-panel');
   if (!root) return;
   let store = parseVersions(null).store, ready = false;
+  document.addEventListener('syok:log-row', (e) => logRow(app, e.detail)); // the Film and agent panels only announce their jobs; the Activity row is written here
   const world = () => app.nlStore().getWorld();
   const status = el('p', { id: 'versions-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
@@ -42,15 +44,15 @@ export function mountVersionsPanel({ app, say }) {
   }
   save.addEventListener('click', async () => {
     if (!ready) { tell(false, 'Still loading your versions. Try again in a moment.'); return; }
-    try { const r = saveVersion(store, world(), name.value); await write(r.store); render(); name.value = ''; tell(true, `Saved ${r.id}.`); }
-    catch (e) { tell(false, e.message); }
+    try { const r = saveVersion(store, world(), name.value); await write(r.store); render(); name.value = ''; tell(true, `Saved ${r.id}.`); logRow(app, { task: 'Version saved', status: 'Succeeded', detail: `${r.id}: ${r.store.versions.at(-1).name}`, route: 'activity' }); }
+    catch (e) { tell(false, e.message); logRow(app, { task: 'Version saved', status: 'Failed', detail: e.message, route: 'activity' }); }
   });
   list.addEventListener('click', async (e) => {
     const b = e.target.closest('button[data-act]'); if (!b) return;
     try {
       const id = b.dataset.id;
       if (b.dataset.act === 'compare') { const d = diffWorlds(restoreVersion(store, id), world()); diff.textContent = `Since ${id}: ${d.summary}`; diff.dataset.summary = d.summary; return; }
-      if (b.dataset.act === 'restore') { const w = restoreVersion(store, id), r = app.restoreWorld(w); const cap = (w.layers.ground?.items ?? []).find((x) => x && x.kind === 'splat'); tell(r.ok, r.ok ? `Restored ${id}. Your earlier world is one Undo away.${cap ? ` It has a captured place, but the splat file is not in a version: pick "${cap.fileName}" again to draw it.` : ''}` : r.message); return; }
+      if (b.dataset.act === 'restore') { const w = restoreVersion(store, id), r = app.restoreWorld(w); logRow(app, { task: 'Version restored', status: r.ok ? 'Succeeded' : 'Failed', detail: r.ok ? id : r.message, route: 'activity' }); const cap = (w.layers.ground?.items ?? []).find((x) => x && x.kind === 'splat'); tell(r.ok, r.ok ? `Restored ${id}. Your earlier world is one Undo away.${cap ? ` It has a captured place, but the splat file is not in a version: pick "${cap.fileName}" again to draw it.` : ''}` : r.message); return; }
       await write(deleteVersion(store, id)); render(); tell(true, `Deleted ${id}.`);
     } catch (err) { tell(false, err.message); }
   });

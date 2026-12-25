@@ -19,7 +19,11 @@ const steps = [
     assert.match(await text(page, "#library-status"), /Added take-1/);
     await page.selectOption("#library-type", "reference"); await page.fill("#library-title", "Lighthouse photo");
     await page.click("#library-add");
-    assert.deepEqual(await ids(page), ["reference-1", "take-1"]);
+    /* updated: the Library page has an Outputs / Uploads switch. Adding a reference shows Uploads; Outputs holds the take. */
+    await page.waitForFunction(() => /Lighthouse photo/.test(document.getElementById("library-list").textContent));
+    assert.deepEqual(await ids(page), ["reference-1"]);
+    await page.click("#library-tab-outputs");
+    assert.deepEqual(await ids(page), ["take-1"]);
     await page.click("#library-star-take-1-4");
     assert.equal(await page.getAttribute('#library-list li[data-id="take-1"]', "data-stars"), "4");
     await page.selectOption("#library-filter-stars", "3");
@@ -33,12 +37,16 @@ const steps = [
     await page.reload();
     await page.click("#library-box summary");
     await page.waitForFunction(() => !/Loading/.test(document.getElementById("library-list").innerText));
-    assert.deepEqual(await ids(page), ["reference-1", "take-1"]);
+    assert.deepEqual(await ids(page), ["take-1"]);   /* updated: Outputs and Uploads are separate, both are checked */
     assert.equal(await page.getAttribute('#library-list li[data-id="take-1"]', "data-stars"), "2");
+    await page.click("#library-tab-uploads");
+    assert.deepEqual(await ids(page), ["reference-1"]);
     await page.fill("#library-search", "lighthouse");
     assert.deepEqual(await ids(page), ["reference-1"]);
     await page.fill("#library-search", "");
     await page.click("#library-delete-reference-1");
+    assert.deepEqual(await ids(page), []);
+    await page.click("#library-tab-outputs");
     assert.deepEqual(await ids(page), ["take-1"]);
   } },
   { name: "records kept in the world's events layer are listed, read only", async run({ page, assert }) {

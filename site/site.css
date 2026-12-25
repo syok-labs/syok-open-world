@@ -84,6 +84,7 @@ a.agent-pill[hidden]{display:none}
 .crumb .ic,.crumb-sep{flex:none}
 /* a long session or file name gives way first; the tool name shrinks only after it, and never below its icon and a few letters */
 #crumb-parent,#crumb-tool{flex:0 0 auto;min-width:64px;max-width:calc(100% - 80px)}
+#crumb-tool:has(~ .crumb-session[hidden]){max-width:100%} /* with no session name after it, the page name needs no room kept: without this "Library" was cut to "L..." */
 .crumb-session,#crumb-session-text{flex:0 1 auto;min-width:56px;overflow:hidden}
 #crumb-session-text:not([hidden]){display:block;text-overflow:ellipsis}
 .crumb-sep{color:var(--faint);margin:0 4px}

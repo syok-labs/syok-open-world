@@ -78,7 +78,10 @@ export async function reveal(page, selector, { query = false } = {}) {
     let n; try { n = document.querySelector(s); } catch { return null; }
     if (!n) return null;
     const route = n.closest(".route");
-    if (route && route.hidden) return { route: route.dataset.route };
+    // a control of one Settings section is opened by that section's own address, so the default section (Profile) is not visited on the way
+    if (route && route.hidden) return { route: route.dataset.route, direct: route.dataset.route === "settings" ? n.closest("[data-settings-section]")?.dataset.settingsSection ?? (n.closest("#settings-wrap") ? "advanced" : "") : "" };
+    const pane = n.closest("[data-settings-section]");   // Settings shows one section at a time (#/settings/<section>)
+    if (pane && pane.hidden) return { section: pane.dataset.settingsSection };
     const m = n.closest(".shell-menu"), open = document.querySelector('.shell-menu[data-open="true"]');
     if (m) {
       const sub = n.closest("[data-sub]");
@@ -92,7 +95,13 @@ export async function reveal(page, selector, { query = false } = {}) {
   // the start card covers the middle of an empty view and the prompt box waits behind it: close it with its own button, as a person would
   if (!query && await page.evaluate((s) => { try { return document.documentElement.dataset.doorOpen === "true" && !!document.querySelector(s)?.closest("#prompt-dock, #viewport"); } catch { return false; } }, selector)) await page.locator("#door-skip").click();
   let where = await look();
-  if (where?.route) { await goRoute(page, where.route); where = await look(); }
+  // going to Advanced settings unfolds its panels; a test that opens them by clicking expects them folded as they were, so put them back after the harness's own navigation
+  const folds = () => page.evaluate(() => ["settings-wrap", "adv-box"].map((id) => !!document.getElementById(id)?.open));
+  const before = where?.direct === "advanced" || where?.section === "advanced" ? await folds() : null;
+  if (where?.direct) { await page.evaluate((s) => { location.hash = "#/settings/" + s; }, where.direct); await page.waitForSelector("#route-settings:not([hidden])"); where = await look(); }
+  else if (where?.route) { await goRoute(page, where.route); where = await look(); }
+  if (where?.section) { await page.evaluate((s) => { location.hash = "#/settings/" + s; }, where.section); await page.waitForSelector(`[data-settings-section="${where.section}"]:not([hidden])`); where = await look(); }
+  if (before) { await page.evaluate((was) => ["settings-wrap", "adv-box"].forEach((id, i) => { const n = document.getElementById(id); if (n) n.open = was[i]; }), before); where = await look(); }
   if (!where) return;
   if (where.close && !query) await page.keyboard.press("Escape");
   if (where.menu) await openMenu(page, where.menu, where.sub);
@@ -100,6 +109,11 @@ export async function reveal(page, selector, { query = false } = {}) {
     if (await page.locator('html[data-route="scene-builder"]').count() === 0) await goRoute(page, "scene-builder");
     await page.locator(`#steps .step[data-step="${where.group}"]`).click();
   }
+}
+// Opens the folded Settings and Advanced panels, whether or not the page unfolded them itself (the frame does that on #/settings/advanced); a click on an open one would close it.
+export async function openAdvanced(page) {
+  await reveal(page, "#adv-box > summary");
+  for (const id of ["settings-wrap", "adv-box"]) if (!(await page.evaluate((i) => document.getElementById(i).open, id))) await page.click(`#${id} > summary`);
 }
 export async function goRoute(page, route) {
   await page.evaluate((r) => { location.hash = "#/" + r; }, route);

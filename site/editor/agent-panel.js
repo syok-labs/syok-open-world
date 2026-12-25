@@ -7,6 +7,7 @@ import { AGENT_CONSENT_TEXT, MAX_ORIGINS, PROTOCOL, createAgentApi, handleMessag
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const OBJECT_NAME = 'SyokOpenWorldAgent';
+const CHANGES = ['apply', 'undo', 'redo', 'export'];   // the calls that do something: each gets an Activity row (reads do not)
 
 export function mountAgentPanel({ app, say } = {}) {
   const host = document.getElementById('adv-box') || document.getElementById('settings-panel');
@@ -40,7 +41,7 @@ export function mountAgentPanel({ app, say } = {}) {
   host.append(box);
 
   // ---- the two doors: the page object and postMessage. Both exist only while it is on. ----
-  const run = (method, params) => { calls += 1; last = typeof method === 'string' ? method.slice(0, 20) : '?'; const r = api.call(method, params); drawState(); return r; };
+  const run = (method, params) => { calls += 1; last = typeof method === 'string' ? method.slice(0, 20) : '?'; const r = api.call(method, params); drawState(); if (CHANGES.includes(method)) document.dispatchEvent(new CustomEvent('syok:log-row', { detail: { task: `Agent: ${method}`, status: r.ok ? 'Succeeded' : 'Failed', detail: r.ok ? r.message ?? r.filename ?? '' : r.error, route: 'developer' } })); return r; };
   function onMessage(ev) {
     const r = handleMessage({ origin: ev.origin, data: ev.data }, { enabled: applied.enabled, origins: applied.config.origins, api: { call: run } });
     if (!r || !ev.source || typeof ev.source.postMessage !== 'function') return;

@@ -121,8 +121,14 @@ async function checkSize(page, assert, size, tag) {
   }
   // Settings, the Library and Versions are pages of their own
   await page.evaluate(() => { location.hash = "#/settings"; });
-  await page.locator("#settings-wrap > summary").click();
-  for (const x of ["settings-panel", "account-note"]) assert.equal(await page.locator("#" + x).isVisible(), true, `${tag}: #${x} on Settings`);
+  /* updated: the Settings page is split into sections now, so the settings panel is under Advanced settings and the account note under Your keys */
+  await page.locator('#route-settings a[data-section="advanced"]').click();
+  await page.waitForSelector('[data-settings-section="advanced"]:not([hidden])');
+  if (!(await page.evaluate(() => document.getElementById("settings-wrap").open))) await page.locator("#settings-wrap > summary").click();   // the frame may have unfolded it already
+  assert.equal(await page.locator("#settings-panel").isVisible(), true, `${tag}: #settings-panel on Settings`);
+  await page.locator('#route-settings a[data-section="keys"]').click();
+  await page.waitForSelector('[data-settings-section="keys"]:not([hidden])');
+  assert.equal(await page.locator("#account-note").isVisible(), true, `${tag}: #account-note on Settings`);
   assert.equal(await noSideScroll(page), true, `${tag}: Settings has no sideways scroll`);
   await shot(page, `shell-${tag}-settings.png`);
   for (const [route, id] of [["library", "library-panel"], ["activity", "versions-panel"]]) {

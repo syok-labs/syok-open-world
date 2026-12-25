@@ -1,7 +1,7 @@
 // e2e for Settings > Advanced, with a FAKE bridge and no network. Proves: Apply stays off until the risk box is ticked (and a forced click does nothing),
 // nothing is saved before Apply, "turn off the connection" makes the bridge refuse and survives a reload, turning it on restores the original calls,
 // bad endpoint addresses (login, ?key=) are refused, endpoints are saved without any secret, and the page called no outside host.
-import { runPage } from "./page.mjs";
+import { runPage, openAdvanced } from "./page.mjs";
 
 const outside = [];
 const fakeBridge = () => {
@@ -19,8 +19,11 @@ const stored = (page) => page.evaluate(() => localStorage.getItem("syok_open_wor
 
 const steps = [
   { name: "Settings > Advanced is on the page, closed; nothing is stored; Apply is off", async run({ page, assert }) {
+    /* updated: the panel now lives in the Settings page, section Advanced settings, not in a menu of the editor */
+    await page.evaluate(() => { location.hash = "#/settings/advanced"; });
+    await page.waitForSelector("#settings-wrap:visible");
     assert.equal(await page.isVisible("#settings-wrap"), true);
-    await page.click("#settings-wrap > summary"); await page.click("#adv-box > summary");
+    await openAdvanced(page);   // updated: the frame unfolds these panels on #/settings/advanced, so they are only clicked when still folded
     assert.equal(await page.isDisabled("#adv-apply"), true);
     assert.equal(await stored(page), null);
     assert.match(await text(page, "#adv-state"), /Connection to Syok: on\. Saved endpoints: 0/);
@@ -49,7 +52,7 @@ const steps = [
   { name: "after a reload the saved OFF still holds (no call gets through)", async run({ page, assert }) {
     await page.reload({ waitUntil: "load" });
     assert.equal(await call(page), "connections_off");
-    await page.click("#settings-wrap > summary"); await page.click("#adv-box > summary");
+    await openAdvanced(page);
     assert.match(await text(page, "#adv-state"), /Connection to Syok: OFF/);
   } },
   { name: "bad endpoints are refused with a reason: login in the address, a ?key= part, plain http to the internet, no name", async run({ page, assert }) {
@@ -100,7 +103,7 @@ const steps = [
     await page.evaluate(() => localStorage.setItem("syok_open_world_advanced", "{broken"));
     await page.reload({ waitUntil: "load" });
     assert.equal(await call(page), "connections_off");
-    await page.click("#settings-wrap > summary"); await page.click("#adv-box > summary");
+    await openAdvanced(page);
     assert.match(await text(page, "#adv-status"), /Saved settings could not be read; connection kept off until you apply new settings/);
     assert.match(await text(page, "#adv-state"), /Connection to Syok: OFF/);
     await page.evaluate(() => { Storage.prototype.setItem = function () { throw new Error("blocked"); }; });

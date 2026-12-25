@@ -2,7 +2,7 @@
 // unanswered by default; the risk box gates Apply; bad origins are refused; once on, the object and an allowed-origin message work through the editor's own checks (apply = one undo
 // step, internal operations refused, export is real GLB bytes); a message from an origin that is not listed, and from a sandboxed frame (origin "null"), gets no reply; turning off removes
 // the object; after a reload it is off again while the origin list is kept; no answer or storage holds the fake token; the page called no outside host.
-import { runPage } from "./page.mjs";
+import { runPage, openAdvanced } from "./page.mjs";
 
 const TOKEN = "FAKE-TOKEN-AGENT-9999";
 const outside = [];
@@ -31,7 +31,7 @@ const steps = [
   { name: "off by default: no page object, nothing stored, Apply is off, and a message to the page gets no reply", async run({ page, assert }) {
     own = await page.evaluate(() => location.origin);
     assert.equal(await has(page), false);
-    await page.click("#settings-wrap > summary"); await page.click("#adv-box > summary");
+    await openAdvanced(page);   // updated: the frame unfolds these panels on #/settings/advanced, so they are only clicked when still folded
     assert.match(await text(page, "#agent-box legend"), /Outside-agent control \(off\)/);
     assert.equal(await page.isDisabled("#agent-apply"), true);
     assert.equal(await stored(page), null);
@@ -155,7 +155,7 @@ const steps = [
     await page.click("#agent-origins li:first-child button"); await page.check("#agent-enabled");   // draft only: nothing applied
     await page.reload({ waitUntil: "load" });
     assert.equal(await has(page), false);
-    await page.click("#settings-wrap > summary"); await page.click("#adv-box > summary");
+    await openAdvanced(page);
     assert.match(await text(page, "#agent-state"), /off\. Allowed origins saved: 1/);
     assert.equal(await page.locator("#agent-origins li").count(), 1);
     assert.ok(!/enabled|true/i.test(await stored(page)));

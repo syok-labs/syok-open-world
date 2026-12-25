@@ -1,1 +1,59 @@
-/* Styles of the Settings page. Every rule is scoped under #route-settings. */
+/* settings page, scoped to its own route section */
+#route-settings .ws-head{margin:0 0 20px}
+#route-settings h1{font:600 30px/1.3 var(--font-head);margin:0 0 8px;color:var(--fg)}
+#route-settings h2{font:600 21px/1.35 var(--font-head);margin:28px 0 12px;color:var(--fg)}
+#route-settings .ws-sub{color:var(--muted);font-size:15px;margin:0}
+#route-settings a{color:var(--accent-text);font-weight:500}
+#route-settings .ws-bar,#route-settings .lib-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#route-settings .ws-space,#route-settings .lib-space{flex:1}
+#route-settings select,#route-settings input[type="text"],#route-settings input[type="search"],#route-settings textarea{font:inherit;font-size:14px;color:var(--fg);background:var(--surface);border:1px solid var(--line-2);border-radius:9px;padding:6px 11px;max-width:100%}
+#route-settings button,#route-settings .ws-btn{font:inherit;font-size:14px;color:var(--fg);background:var(--surface);border:1px solid var(--line-2);border-radius:10px;padding:7px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+#route-settings button:disabled{color:var(--faint);cursor:default}
+#route-settings :is(button,a,select,input,textarea,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#route-settings .ws-seg{display:inline-flex;background:var(--hover);border-radius:10px;padding:3px}
+#route-settings .ws-seg button{border:0;background:transparent;color:var(--muted);font-weight:500;border-radius:8px;padding:6px 14px}
+#route-settings .ws-seg button[aria-pressed="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(20,20,19,.13)}
+#route-settings .ws-table{border:1px solid var(--line);border-radius:12px;overflow-x:auto;margin-top:18px}
+#route-settings table{width:100%;border-collapse:collapse;font-size:14px}
+#route-settings th{text-align:left;color:var(--muted);font-weight:500;background:var(--bg);padding:10px 16px}
+#route-settings td{padding:11px 16px;border-top:1px solid var(--line);color:var(--fg)}
+#route-settings .ws-task{font-weight:600}
+#route-settings .ws-mono{font-family:var(--font-mono);font-size:13px;color:var(--muted)}
+#route-settings .ws-pill{display:inline-block;background:var(--tile-2);color:var(--muted);border-radius:6px;padding:2px 8px;font-size:12px}
+#route-settings .ws-pill.ok{background:var(--ok-bg);color:var(--ok)}
+#route-settings .ws-pill.bad{background:var(--bad-bg);color:var(--bad)}
+#route-settings .ws-pill.wait{background:var(--warn-bg);color:var(--warn)}
+#route-settings .ws-empty,#route-settings .ws-note{color:var(--muted);margin:10px 0}
+#route-settings [hidden]{display:none!important}
+#route-settings details.panel,#route-settings fieldset.panel{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:12px 16px;margin:12px 0;max-width:1040px;min-width:0}
+#route-settings .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0;justify-content:flex-start}
+#route-settings summary{cursor:pointer;font-weight:600}
+#route-settings .note{color:var(--muted);font-size:13px}
+#route-settings ul.shoot-list{list-style:none;padding:0;margin:8px 0}
+#route-settings .ws-set{display:flex;gap:48px;margin-top:22px}
+#route-settings .ws-nav{width:210px;flex:none;display:flex;flex-direction:column;gap:2px}
+#route-settings .ws-nav h4{font-size:12px;font-weight:500;color:var(--muted);margin:14px 10px 4px}
+#route-settings .ws-nav h4:first-child{margin-top:0}
+#route-settings .ws-nav a{display:block;padding:8px 12px;border-radius:9px;color:var(--fg-2);text-decoration:none;font-weight:400}
+#route-settings .ws-nav a[aria-current]{background:var(--hover);color:var(--fg);font-weight:500}
+#route-settings .ws-col{flex:1;min-width:0;max-width:900px}
+#route-settings .ws-col h2{margin:0 0 16px}
+#route-settings .ws-col h3{font:600 15px/1.4 var(--font-head);margin:40px 0 4px}
+#route-settings .ws-box{border:1px solid var(--line);border-radius:14px;background:var(--surface);margin:0 0 12px}
+#route-settings .ws-row{display:flex;flex-wrap:wrap;gap:16px;align-items:center;padding:14px 18px}
+#route-settings .ws-row+.ws-row{border-top:1px solid var(--line)}
+#route-settings .ws-row small{display:block;color:var(--muted);font-size:13px}
+#route-settings .ws-row>div{min-width:0;overflow-wrap:anywhere}
+#route-settings .ws-avatar{width:56px;height:56px;border-radius:50%;background:var(--line-2);flex:none}
+#route-settings .ws-btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+@media (max-width:760px){#route-settings .ws-set{flex-direction:column;gap:20px}#route-settings .ws-nav{width:auto;flex-direction:row;flex-wrap:wrap}#route-settings .ws-nav h4{width:100%;margin:8px 4px 0}}
+#route-settings #settings-wrap>summary{border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin-bottom:12px}
+#route-settings #settings-panel details.panel{margin-top:0}
+#route-settings #settings-panel input[type="text"]{flex:1 1 160px;min-width:0}
+#route-settings #settings-panel label{min-width:0;overflow-wrap:anywhere}
+#route-settings #adv-apply:not(:disabled),#route-settings #agent-apply:not(:disabled){background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+#route-settings .ws-nav a{display:flex;align-items:center;gap:11px}
+#route-settings svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#route-settings .ws-sq{width:40px;height:40px;border-radius:10px;background:var(--tile-2);display:grid;place-items:center;color:var(--muted);flex:none}
+#route-settings .ws-row>.ws-sq+div{min-width:0}
+#route-settings>.shell-source{margin-top:28px}

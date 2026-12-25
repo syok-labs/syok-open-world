@@ -148,6 +148,13 @@ const steps = [
     assert.equal(log.length, before);
     assert.equal(await page.evaluate(() => window.sessionStorage.getItem("syok_film_sends")), "2");
   } },
+  { name: "the Activity log holds one row when each send starts and one when it ends, with the estimate that was shown", async run({ page, assert }) {
+    const rows = await page.evaluate(() => JSON.parse(localStorage.getItem("syok-open-world:activity:log") || "[]"));
+    const film = (Array.isArray(rows) ? rows : rows.rows || []).filter((r) => r.task === "Film: send to engine");
+    assert.deepEqual(film.map((r) => r.status), ["Succeeded", "Started", "Failed", "Started"]);   // newest first
+    assert.ok(film.every((r) => r.detail.includes("US$")), JSON.stringify(film.map((r) => r.detail)));
+    assert.ok(!JSON.stringify(film).includes(TOKEN) && !JSON.stringify(film).includes(LINK));
+  } },
   { name: "no key or token in any request address, request body or storage; the page called no real host", async run({ page, assert, url }) {
     for (const l of log) { assert.ok(!l.url.includes(TOKEN) && !/token|key|secret/i.test(l.url), l.url); assert.ok(!l.body.includes(TOKEN) && !/token|key|secret/i.test(l.body), "body of " + l.url); }
     assert.equal(log.filter((l) => l.auth).length, log.length);                                   // every call carried the bridge's header, nowhere else
