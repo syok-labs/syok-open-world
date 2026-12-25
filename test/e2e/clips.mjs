@@ -43,7 +43,7 @@ const steps = [
     await page.waitForFunction(() => document.getElementById("library-player-media")?.currentTime > 0.1);
     assert.equal(await page.evaluate(() => document.getElementById("library-player-media").videoWidth), 1280);
     await page.click("#library-player-close");
-    assert.equal(await page.locator("#library-player-media").count(), 0);
+    await page.waitForFunction(() => !document.getElementById("library-player-media"));   // closing is announced a moment later
   } },
   { name: "Download saves the same bytes", async run({ page, assert }) {
     const [d] = await Promise.all([page.waitForEvent("download"), page.click("#library-download-whitebox-1")]);
