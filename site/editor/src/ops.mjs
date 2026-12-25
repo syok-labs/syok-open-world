@@ -2,6 +2,7 @@
 // before it touches a world. Unknown or malformed operations are refused.
 import { LAYERS, LABELS, validateWorld } from './world.mjs';
 import { KINDS, kindDef, clampParams } from './kinds.mjs';
+import { isAnimalKind } from './kinds-animals.mjs';
 import { WEATHER } from './sky.mjs';
 import { makeCastMember } from './cast.mjs';
 import { FACE_DEFAULTS, FACE_FIELDS, makeFace, validateFace } from './face.mjs';
@@ -48,6 +49,7 @@ const OPS = {
     if (o.position !== undefined && !(Array.isArray(o.position) && o.position.length === 3 && o.position.every(Number.isFinite))) return 'position must be [x,y,z] numbers';
     if ((opts.strictKinds || o.params !== undefined) && !kindOf(o.kind)) return `unknown kind "${o.kind}" (allowed: ${Object.keys(KINDS).join(', ')})`;
     if (o.params !== undefined) { const e = checkParams(o.kind, o.params); if (e) return e; }
+    if (o.layer === 'cast' && isAnimalKind(o.kind)) return 'an animal in the cast is added with add_cast';
     if (o.rotationY !== undefined) return rotErr(o.rotationY) ?? true;
     return true;
   },

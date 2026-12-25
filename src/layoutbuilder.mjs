@@ -2,6 +2,8 @@
 // Plan coordinates: x is east, z is south, so on screen x runs right and z runs down (north, -z, is up).
 import { kindDef } from './kinds.mjs';
 import { isPanelItem } from './editor/shoot-panel.mjs';
+import { isCastKind } from './cast.mjs';
+import { isAnimalKind } from './kinds-animals.mjs';
 
 export const PREFS_KEY = 'layout-builder:prefs';
 export const RECENT_KEY = 'layout-builder:recent';
@@ -78,7 +80,7 @@ export function gridStep(ppm, snapSize = 1, minPx = 32) {
 // ---- items ----
 export const ITEM_LAYERS = Object.freeze(['ground', 'build', 'cast', 'shoot', 'events']);
 const isPoint = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite);
-export const kindLabel = (kind) => String(kind ?? '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+export const kindLabel = (kind) => String(kind ?? '').replace(/^animal_/, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 // Every placed thing a person can find in this view: not the height grid, the splat record, route points or sound cues.
 export function listLayoutItems(world) {
@@ -116,16 +118,18 @@ export function newItemId(world, kind) {
 export function addItemOp(world, kind, x, z, step = 0) {
   if (!kindDef(kind)) throw new Error(`unknown kind "${kind}"`);
   const [px, pz] = snapPoint(x, z, step);
+  // an animal joins the cast, so it can be given a walking path like a person
+  if (isAnimalKind(kind)) return { op: 'add_cast', id: newItemId(world, kind), kind, name: kindLabel(kind), position: [px, 0, pz], heading: 0, scale: 1 };
   return { op: 'add_item', layer: 'build', id: newItemId(world, kind), kind, position: [px, 0, pz] };
 }
 // Moving an item as one operation. Cast members have their own operation; everything else uses move_item.
 export function moveOp(item, x, y, z) {
   const position = [clamp(r3(x), -MAX_COORD, MAX_COORD), r3(y), clamp(r3(z), -MAX_COORD, MAX_COORD)];
-  return item.layer === 'cast' && ['person', 'vehicle', 'crowd'].includes(item.kind) ? { op: 'set_cast', id: item.id, position } : { op: 'move_item', layer: item.layer, id: item.id, position };
+  return item.layer === 'cast' && isCastKind(item.kind) ? { op: 'set_cast', id: item.id, position } : { op: 'move_item', layer: item.layer, id: item.id, position };
 }
 export function turnOp(item, degrees) {
   const d = ((degrees % 360) + 360) % 360;
-  return item.layer === 'cast' && ['person', 'vehicle', 'crowd'].includes(item.kind) ? { op: 'set_cast', id: item.id, heading: r3(d) } : { op: 'rotate_item', layer: item.layer, id: item.id, rotationY: r3(d) };
+  return item.layer === 'cast' && isCastKind(item.kind) ? { op: 'set_cast', id: item.id, heading: r3(d) } : { op: 'rotate_item', layer: item.layer, id: item.id, rotationY: r3(d) };
 }
 
 // ---- words about the layout, for Picture Maker ----
