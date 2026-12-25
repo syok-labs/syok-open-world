@@ -8,7 +8,7 @@ import { ENTRIES as animals } from './templates/animals.mjs';
 import { ENTRIES as films } from './templates/films.mjs';
 import { TEMPLATES, buildTemplate } from './templates.mjs';
 import { createWorld, validateWorld, saveWorld, LAYERS } from './world.mjs';
-import { CAST_KINDS } from './cast.mjs';
+import { CAST_KINDS, makeCastMember } from './cast.mjs';
 import { kindDef } from './kinds.mjs';
 import { validateFilm } from './timeline.mjs';
 import { buildScene } from './editor/scene.mjs';
@@ -71,12 +71,21 @@ export function checkShape(e) {
   return null;
 }
 
+// Is this item a cast member (added with add_cast, which keeps name, role, scale, look and face) rather than a plain thing in the cast layer?
+function isMember(it) {
+  if (CAST_KINDS.includes(it.kind)) return true;
+  try { makeCastMember(structuredClone(it)); return true; } catch { return false; }
+}
+// A plain thing is added with add_item, which keeps only kind, label, position, params and rotationY: anything else would be lost, so it is refused.
+const lostOnAdd = (it) => ['name', 'role', 'count', 'look', 'face'].find((k) => it[k] !== undefined) ?? (it.scale !== undefined && it.scale !== 1 ? 'scale' : it.heading !== undefined && it.heading !== 0 ? 'heading' : null);
+
 export function checkCast(list) {
   if (!Array.isArray(list) || !list.length || list.length > MAX_PLACE_ITEMS) return 'cast must be a list of 1 or more items';
   for (const it of list) {
     if (!it || typeof it !== 'object' || typeof it.id !== 'string' || !it.id || typeof it.kind !== 'string') return 'a cast item needs an id and a kind';
     if (!isPoint(it.position)) return 'a cast item needs a position [x,y,z]';
     if (!CAST_KINDS.includes(it.kind) && !kindDef(it.kind)) return `unknown kind "${it.kind}"`;
+    if (!isMember(it) && lostOnAdd(it)) return `a ${it.kind} in the cast cannot keep its ${lostOnAdd(it)}`;
   }
   return validateWorld(castWorldOf('check', list))[0] ?? null;
 }
@@ -195,7 +204,8 @@ export function castOps(world, items, centre = { x: 0, z: 0 }) {
   for (const it of items) {
     const id = nextId(it.kind), position = [clamp(cx + dx + it.position[0]), it.position[1], clamp(cz + dz + it.position[2])];
     ids.push(id);
-    if (CAST_KINDS.includes(it.kind)) {
+    // Whatever the cast checker takes (people, vehicles, crowds and any later kind it learns) goes in with add_cast and keeps every field.
+    if (isMember(it)) {
       ops.push({ op: 'add_cast', id, kind: it.kind, position, ...given(it, ['heading', 'scale', 'name', 'role', 'count', 'label']) });
       if (it.look && Object.keys(it.look).length) ops.push({ op: 'set_look', id, ...structuredClone(it.look) });
       if (it.face) ops.push({ op: 'set_face', id, ...structuredClone(it.face) });

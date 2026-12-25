@@ -149,3 +149,27 @@ test('the page makes no storage or network calls of its own', () => {
   const text = readFileSync(new URL('../site/editor/page-templates.js', import.meta.url), 'utf8');
   assert.ok(!/localStorage|sessionStorage|indexedDB|fetch\(|XMLHttpRequest|WebSocket/.test(text));
 });
+
+test('a cast entry arrives in the world with its name, role, look, face, scale and every group member unchanged, as one undo step', () => {
+  const look = { height: 1.2, build: 'slim', top: '#ffffff', bottom: 'trousers', bottomColour: '#22304f', head: 'short_hair', headColour: '#17120f', skin: '#dba577', carry: 'backpack' };
+  const items = [
+    person('a', 0, { name: 'Schoolchild', role: 'schoolchild', look, scale: 0.8, heading: 90 }),
+    person('b', 1, { name: 'Teacher', role: 'teacher', face: makeFace({ ...FACE_DEFAULTS, seed: 9 }) }),
+    makeCastMember({ id: 'c', kind: 'crowd', position: [3, 0, 0], count: 7, name: 'Class', role: 'pupils' }),
+  ];
+  const store = createStore(createWorld('t'));
+  const { ops, ids } = C.castOps(store.getWorld(), items);
+  store.apply(ops, { internal: true });
+  const added = store.getWorld().layers.cast.items;
+  assert.deepEqual(added.map((m) => m.id), ids);
+  const rest = ({ id, position, ...m }) => m;
+  assert.deepEqual(added.map(rest), items.map(rest));
+  store.undo();
+  assert.equal(store.getWorld().layers.cast.items.length, 0);
+});
+
+test('a plain thing in a cast list is refused when it holds something that adding it would drop', () => {
+  const bush = { id: 'bush', kind: 'bush', position: [0, 0, 0] };
+  assert.equal(C.checkCast([bush]), null);
+  for (const [field, value] of [['name', 'Spike'], ['role', 'hedge'], ['scale', 2], ['heading', 90], ['look', { build: 'slim' }]]) assert.equal(C.checkCast([{ ...bush, [field]: value }]), `a bush in the cast cannot keep its ${field}`);
+});

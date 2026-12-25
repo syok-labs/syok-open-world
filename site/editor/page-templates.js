@@ -3,6 +3,7 @@
 import * as C from './src/templatecatalog.mjs';
 import { fitPlan, worldToScreen } from './src/layoutbuilder.mjs';
 import * as T from './src/timeline.mjs';
+import { MAX_NAME } from './src/versions.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const attrs = (n, list) => { for (const [k, v] of Object.entries(list)) n.setAttribute(k, v); return n; };
@@ -213,15 +214,15 @@ export function mountPage({ root, frame }) {
         if (dialog !== mine) return;
         const world = app.nlStore().getWorld();
         if (entry.type === 'place') {
-          if (C.itemCount(world) > 0) {
-            const n = C.itemCount(world);
-            const ok = await ask('Replace the world you have open?', `“${world.name}” is open now, with ${n} thing${n === 1 ? '' : 's'} in it. “${entry.name}” takes its place. Press Undo to get your world back; that works until you close or reload this page.`,
-              'Replace my world', 'Open the template in place of your world.', 'Keep my world');
-            if (!ok) return;
+          let back = 'Undo brings your earlier world back.';
+          if (!app.isStartingWorld()) {
+            const kept = await keepFirst(entry, world);
+            if (!kept) return;
+            back = kept.name ? `Your earlier world is saved in Activity as “${kept.name}”. Undo also brings it back while this page stays open.` : 'Undo brings your earlier world back until you close or reload this page.';
           }
           const r = app.restoreWorld(C.worldFor(entry), { reframe: true });
           if (!r.ok) return failed(task, r.message);
-          arrive(tool.route, task, `Opened “${entry.name}” in ${tool.label}. Undo brings your earlier world back.`, detail);
+          arrive(tool.route, task, `Opened “${entry.name}” in ${tool.label}. ${back}`, detail);
         } else {
           const { ops, ids } = C.castOps(world, entry.cast(), app.viewCentre?.());
           const r = app.addFromTemplate(ops);
@@ -233,6 +234,24 @@ export function mountPage({ root, frame }) {
     } catch (e) {
       failed(task, `That could not be opened: ${e.message}`);
     }
+  }
+
+  // Before a world with something to lose is replaced: ask, then save it as a version (Activity can restore it after a reload).
+  // Resolves null when nothing may be replaced, { name } when the version was saved, { name: '' } when the person chose to go on without it.
+  async function keepFirst(entry, world) {
+    const mine = dialog, n = C.itemCount(world), name = `Before template: ${entry.name}`.slice(0, MAX_NAME);
+    const captured = world.layers.ground.items.some((i) => i.kind === 'splat') ? ' The captured place file is not kept in a version, so you pick that file again after restoring.' : '';
+    const yes = await ask('Replace the world you have open?', `“${world.name}” is open now, with ${n} thing${n === 1 ? '' : 's'} in it. “${entry.name}” takes its place. First your world is saved as a version named “${name}”. Bring it back from Activity, under “Versions of this world”, or press Undo while this page stays open.${captured}`,
+      'Save and replace', 'Save your world, then open the template.', 'Keep my world');
+    if (!yes || dialog !== mine) return null;
+    const request = { name };
+    document.dispatchEvent(new CustomEvent('syok:keep-version', { detail: request }));
+    const saved = (await request.done) ?? { ok: false, message: 'Versions are not available on this page.' };
+    if (dialog !== mine) return null;
+    if (saved.ok) return { name };
+    const anyway = await ask('Your world could not be saved', `${saved.message} Nothing has been changed. If you replace “${world.name}” now, it is lost when you close or reload this page; until then, Undo can bring it back.`,
+      'Replace it anyway', 'Open the template and lose your world on closing.', 'Keep my world');
+    return anyway && dialog === mine ? { name: '' } : null;
   }
 
   async function useFilm(entry, task, detail) {

@@ -26,7 +26,7 @@ const beforeGoto = async (page, srv) => {
 const initScript = () => {
   const set = Storage.prototype.setItem;
   window.__writes = [];
-  Storage.prototype.setItem = function (k, v) { window.__writes.push([k, String(v)]); return set.call(this, k, v); };
+  Storage.prototype.setItem = function (k, v) { if (window.__blockVersions && k.endsWith("world-versions")) throw new DOMException("full", "QuotaExceededError"); window.__writes.push([k, String(v)]); return set.call(this, k, v); };
 };
 
 const P = "syok-open-world:";
@@ -133,28 +133,71 @@ const steps = [
     assert.deepEqual(await page.evaluate(() => window.__writes.map((w) => w[0]).filter((k) => /view-maker|film-editor|project/.test(k))), []);
     assert.deepEqual(await readWorld(page), before);
   } },
-  { name: "a place replaces the world only after the question, and Undo brings the old world back", async run({ page, assert }) {
+  { name: "the untouched starting world is replaced without a question and without a version; Undo brings it back", async run({ page, assert }) {
     const before = await readWorld(page);
     await use(page, "farm", "scene-builder");
+    await onRoute(page, "scene-builder");
+    assert.equal(await page.locator("#tp-dialog").count(), 0, "nothing to lose, so nothing is asked");
+    assert.match(await page.innerText("#status"), /Opened .Farm. in Scene Builder/);
+    assert.equal((await readWorld(page)).name, "Farm");
+    assert.equal(await stored(page, "world-versions"), null);
+    await page.click("#undo");
+    assert.deepEqual(await readWorld(page), before);
+  } },
+  { name: "a changed world is saved as a version before it is replaced, and Activity restores it after a reload", async run({ page, assert }) {
+    await use(page, "t_baker", "scene-builder");   // the change
+    await onRoute(page, "scene-builder");
+    const mine = await readWorld(page);
+    await use(page, "farm", "scene-builder");
     await page.waitForSelector("#tp-question");
-    assert.match(await page.innerText("#tp-question"), /Undo/);
+    const question = await page.innerText("#tp-question");
+    for (const words of [/Before template: Farm/, /Activity/, /Versions of this world/, /Undo while this page stays open/]) assert.match(question, words);
     assert.deepEqual(await untipped(page), []);
     await page.click("#tp-cancel");
-    assert.deepEqual(await readWorld(page), before, "Keep my world changes nothing");
+    assert.deepEqual(await readWorld(page), mine, "Keep my world changes nothing");
+    assert.equal(await stored(page, "world-versions"), null, "and saves no version");
     await use(page, "farm", "scene-builder");
     await page.click("#tp-confirm");
     await onRoute(page, "scene-builder");
-    assert.match(await page.innerText("#status"), /Opened .Farm. in Scene Builder/);
+    assert.match(await page.innerText("#status"), /saved in Activity as .Before template: Farm./);
     assert.equal((await readWorld(page)).name, "Farm");
-    await page.click("#undo");
-    assert.deepEqual(await readWorld(page), before);
+    await page.reload({ waitUntil: "load" });
+    await goRoute(page, "activity");
+    await page.click("#versions-box summary");
+    assert.match(await page.innerText("#versions-list li[data-id]"), /Before template: Farm/);
+    assert.equal(await page.locator("#versions-list li[data-id]").count(), 1);
+    await page.click('#versions-list button[data-act="restore"]');
+    await page.waitForFunction(() => /Restored v-1/.test(document.getElementById("versions-status").textContent));
+    assert.deepEqual(await readWorld(page), mine);
+  } },
+  { name: "when the version cannot be saved, nothing is replaced until the person says a second time that the world may be lost", async run({ page, assert }) {
+    const mine = await readWorld(page);   // the restored world: not the one this page started with
+    const versions = await stored(page, "world-versions");
+    await page.evaluate(() => { window.__blockVersions = true; });
     await use(page, "village", "layout-builder");
     await page.click("#tp-confirm");
+    await page.waitForFunction(() => document.getElementById("tp-dialog-title")?.textContent === "Your world could not be saved");
+    const warning = await page.innerText("#tp-question");
+    assert.match(warning, /would not keep the versions/);
+    assert.match(warning, /Nothing has been changed/);
+    assert.match(warning, /lost when you close or reload this page/);
+    assert.deepEqual(await untipped(page), []);
+    await page.click("#tp-cancel");
+    assert.deepEqual(await readWorld(page), mine, "a failed save replaces nothing");
+    await use(page, "village", "layout-builder");
+    await page.click("#tp-confirm");
+    await page.waitForFunction(() => document.getElementById("tp-dialog-title")?.textContent === "Your world could not be saved");
+    await page.click("#tp-confirm");
     await onRoute(page, "layout-builder");
-    await page.waitForFunction(() => /Opened .Village. in Layout Builder/.test(document.getElementById("lb-status")?.textContent ?? ""));
+    await page.waitForFunction(() => /Opened .Village. in Layout Builder.*until you close or reload/.test(document.getElementById("lb-status")?.textContent ?? ""));
     assert.equal((await readWorld(page)).name, "Village");
+    assert.equal(await stored(page, "world-versions"), versions);
+    await page.click("#undo");
+    assert.deepEqual(await readWorld(page), mine);
+    await page.evaluate(() => { window.__blockVersions = false; });
     const log = JSON.parse(await stored(page, "activity:log"));
     assert.ok(log.some((r) => r.task === "Template opened" && r.status === "Succeeded" && r.detail === "Village in Layout Builder"));
+    assert.ok(log.some((r) => r.task === "Version saved" && r.status === "Failed"));
   } },
   { name: "a character or animal is added as one undo step and never replaces the world", async run({ page, assert }) {
     const before = await readWorld(page);

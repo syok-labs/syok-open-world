@@ -31,6 +31,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
   let link = null;   // live link (src/livelink.mjs): set while building with friends
   const open = (world) => hookStore(createStore(world), () => link);
   let store = open(buildTemplate(template));
+  const startText = JSON.stringify(store.getWorld());   // the world this page began with, to tell whether there is anything to lose
   let currentTemplate = template;
   const selection = createSelection();
   const listeners = new Set();
@@ -49,6 +50,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     // A store-shaped view of the CURRENT world (it follows template/load swaps), for createNl. One apply = one undo step.
     nlStore: () => ({ getWorld: () => store.getWorld(), apply: (ops) => store.apply(ops) }),
     template: () => currentTemplate,
+    isStartingWorld: () => JSON.stringify(store.getWorld()) === startText,
     worldName: () => store.getWorld().name,
     getScene: () => buildScene(store.getWorld(), selection.get()),
     newFromTemplate(id) {
