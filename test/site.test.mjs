@@ -15,6 +15,29 @@ const vendorFiles = everything.filter((f) => f.startsWith('vendor/'));
 const ours = everything.filter((f) => !f.startsWith('vendor/'));   // every shipped file except pinned third-party code
 const copies = everything.filter((f) => f.startsWith('editor/src/'));
 const all = () => files.map(read).join('\n');
+/* updated: the Scene Builder seam. Each package lists every file it adds to site/editor/ inside its own block only; the list is used below in the exact
+   file listing, the no-network list and editor.js's import allow-list (no assertion loosened). */
+const SEAM_FILES = [
+  // seam P1 begin
+  'actions-panel.js',
+  // seam P1 end
+
+  // seam P2 begin
+  'director-panel.js',
+  // seam P2 end
+
+  // seam P3 begin
+  'multicam-panel.js',
+  // seam P3 end
+
+  // seam P4 begin
+  'camrig-panel.js',
+  // seam P4 end
+
+  // seam P5 begin
+  'glbimport-panel.js',
+  // seam P5 end
+];
 const URL_RE = /(?:https?:)?\/\/[^\s"')<>]+/g;
 const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;
 
@@ -25,7 +48,7 @@ test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
   // updated: the Atlas-frame build adds frame.js, viewtools.js and one page-<route>.js/.css pair per route.
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['frame.js', 'viewtools.js', 'clip-keeper.js', 'clipstore.js', 'media-probe.js', 'film-draw.js', 'film-sound.js', 'film-player.js', 'film-export.js', ...['view-maker', 'layout-builder', 'picture-maker', 'lighting', 'mesh-maker', 'splat-viewer', 'film-editor', 'library', 'activity', 'settings', 'developer'].flatMap((r) => [`page-${r}.js`, `page-${r}.css`]), 'agent-panel.js', 'keepclear.js', 'area-panel.js', 'audio-length.js', 'bible-panel.js', 'captured-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'docread.js', 'edit-export.js', 'editor.js', 'entrygate.js', 'faces.js', 'film-panel.js', 'front-door.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'log-row.js', 'mapload.js', 'ocr.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shell.js', 'shoot-panel.js', 'sound-panel.js', 'splat-stage.js', 'src', 'tour.js', 'versions-panel.js'].sort());
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['frame.js', 'viewtools.js', 'clip-keeper.js', 'clipstore.js', 'media-probe.js', 'film-draw.js', 'film-sound.js', 'film-player.js', 'film-export.js', ...['view-maker', 'layout-builder', 'picture-maker', 'lighting', 'mesh-maker', 'splat-viewer', 'film-editor', 'library', 'activity', 'settings', 'developer'].flatMap((r) => [`page-${r}.js`, `page-${r}.css`]), 'agent-panel.js', 'keepclear.js', 'area-panel.js', 'audio-length.js', 'bible-panel.js', 'captured-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'docread.js', 'edit-export.js', 'editor.js', 'entrygate.js', 'faces.js', 'film-panel.js', 'front-door.js', 'guide.js', 'interiors-panel.js', 'library-panel.js', 'log-row.js', 'mapload.js', 'ocr.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shell.js', 'shoot-panel.js', 'sound-panel.js', 'splat-stage.js', 'src', 'tour.js', 'versions-panel.js', ...SEAM_FILES].sort());
   assert.deepEqual(vendorFiles, ['vendor/fonts/LICENSE-INTER', 'vendor/fonts/LICENSE-LORA', 'vendor/fonts/inter-latin-400-normal.woff2', 'vendor/fonts/inter-latin-500-normal.woff2', 'vendor/fonts/inter-latin-600-normal.woff2', 'vendor/fonts/lora-latin-400-normal.woff2', 'vendor/fonts/lora-latin-500-normal.woff2', 'vendor/fonts/lora-latin-600-normal.woff2', 'vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/mammoth/LICENSE', 'vendor/mammoth/mammoth.browser.min.js', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/pdfjs/LICENSE', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/spark/LICENSE', 'vendor/spark/spark.module.min.js', 'vendor/tesseract/LICENSE', 'vendor/tesseract/LICENSE-CORE', 'vendor/tesseract/LICENSE-TESSDATA', 'vendor/tesseract/chi_sim.traineddata', 'vendor/tesseract/eng.traineddata', 'vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/addons/controls/TransformControls.js', 'vendor/three/addons/lights/RectAreaLightTexturesLib.js', 'vendor/three/addons/lights/RectAreaLightUniformsLib.js', 'vendor/three/addons/loaders/GLTFLoader.js', 'vendor/three/addons/postprocessing/Pass.js', 'vendor/three/addons/utils/BufferGeometryUtils.js', 'vendor/three/addons/utils/SkeletonUtils.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
 });
 test('no external urls in any shipped file we wrote (strict); vendored files are pinned instead', () => {
@@ -41,7 +64,7 @@ test('no external urls in any shipped file we wrote (strict); vendored files are
   assert.ok(read('index.html').includes('href="https://github.com/syok-labs/syok-open-world"'));
 });
 test('the editor code makes no network calls of its own', () => {
-  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/audio-length.js' || x === 'editor/bible-panel.js' || x === 'editor/captured-panel.js' || x === 'editor/page-view-maker.js' || x === 'editor/page-lighting.js' || x === 'editor/interiors-panel.js' || x === 'editor/clarify-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'editor/agent-panel.js' || x === 'editor/clip-reader.js' || x === 'editor/docread.js' || x === 'editor/ocr.js' || x === 'editor/tour.js' || x === 'editor/frame.js' || x === 'editor/viewtools.js' || x === 'editor/shell.js' || /^editor\/page-[a-z-]+\.js$/.test(x) || x === 'editor/front-door.js' || x === 'editor/log-row.js' || x === 'editor/entrygate.js' || x === 'editor/splat-stage.js' || x === 'editor/keepclear.js' || x === 'site.js')) {
+  for (const f of ours.filter((x) => x === 'editor/editor.js' || x === 'editor/faces.js' || x === 'editor/area-panel.js' || x === 'editor/library-panel.js' || x === 'editor/versions-panel.js' || x === 'editor/panels.js' || x === 'editor/share-panel.js' || x === 'editor/film-panel.js' || x === 'editor/edit-export.js' || x === 'editor/sound-panel.js' || x === 'editor/audio-length.js' || x === 'editor/bible-panel.js' || x === 'editor/captured-panel.js' || x === 'editor/page-view-maker.js' || x === 'editor/page-lighting.js' || x === 'editor/interiors-panel.js' || x === 'editor/clarify-panel.js' || x === 'editor/settings-panel.js' || x === 'editor/recorder.js' || x === 'editor/shoot-panel.js' || x.startsWith('editor/src/') || x === 'editor/agent-panel.js' || x === 'editor/clip-reader.js' || x === 'editor/docread.js' || x === 'editor/ocr.js' || x === 'editor/tour.js' || x === 'editor/frame.js' || x === 'editor/viewtools.js' || x === 'editor/shell.js' || /^editor\/page-[a-z-]+\.js$/.test(x) || x === 'editor/front-door.js' || x === 'editor/log-row.js' || x === 'editor/entrygate.js' || x === 'editor/splat-stage.js' || x === 'editor/keepclear.js' || x === 'site.js' || SEAM_FILES.some((s) => x === 'editor/' + s))) {
     let text = read(f);
     // The recorder may load exactly one thing dynamically: the pinned, vendored Mediabunny file, by a constant path.
     if (f === 'editor/recorder.js') {
@@ -181,7 +204,7 @@ test('browser code imports pure modules from site files only', () => {
   const src = read('editor/editor.js');
   const specs = [...src.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
   assert.ok(specs.length >= 3);
-  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s === './shoot-panel.js' || s === './film-panel.js' || s === './edit-export.js' || s === './sound-panel.js' || s === './bible-panel.js' || s === './captured-panel.js' || s === './interiors-panel.js' || s === './clarify-panel.js' || s === './settings-panel.js' || s === './faces.js' || s === './area-panel.js' || s === './library-panel.js' || s === './versions-panel.js' || s === './share-panel.js' || s.startsWith('three/addons/') || s === './agent-panel.js' || s === './tour.js' || s === './front-door.js' || s === './shell.js' || s === './frame.js' || s === './viewtools.js' || s.startsWith('./src/'), s);
+  for (const s of specs) assert.ok(s === 'three' || s === './panels.js' || s === './guide.js' || s === './recorder.js' || s === './shoot-panel.js' || s === './film-panel.js' || s === './edit-export.js' || s === './sound-panel.js' || s === './bible-panel.js' || s === './captured-panel.js' || s === './interiors-panel.js' || s === './clarify-panel.js' || s === './settings-panel.js' || s === './faces.js' || s === './area-panel.js' || s === './library-panel.js' || s === './versions-panel.js' || s === './share-panel.js' || s.startsWith('three/addons/') || s === './agent-panel.js' || s === './tour.js' || s === './front-door.js' || s === './shell.js' || s === './frame.js' || s === './viewtools.js' || SEAM_FILES.some((f) => s === './' + f) || s.startsWith('./src/'), s);
   for (const f of copies) for (const m of read(f).matchAll(/from\s+'(\.[^']+)'/g)) {
     const target = new URL(m[1], new URL(f, dir)).pathname;
     assert.ok(target.includes('/site/editor/src/') && existsSync(target), `${f} imports ${m[1]}`);

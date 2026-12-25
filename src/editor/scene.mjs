@@ -17,6 +17,8 @@ import { validateFace, makeFace, headPlacement, headBoxCentre, headGlbParts } fr
 import { materialFor } from '../materials.mjs';
 import { SPLAT_KIND } from '../splatlayer.mjs';
 import { isMapItem, checkMapItem, mapItemMesh, DEFAULT_COLOURS } from '../mapitems.mjs';
+import { isActionRow } from '../actions.mjs';
+import { isModelItem } from '../glbimport.mjs';
 
 // Used only for items whose kind is not a parametric kind (for example the terrain grid or an unknown name).
 function fallbackShape(item) {
@@ -53,6 +55,8 @@ export function buildScene(world, selected = null) {
       if (layerName === 'ground' && item.kind === SPLAT_KIND) continue; // a captured splat is drawn by the Captured panel (Spark), not as a shape
       if (layerName === 'events' && (item.kind === ROUTE_POINT || item.kind === ROUTE_SPEED)) continue; // route data, not a shape (Shoot panel draws it)
       if (layerName === 'events' && typeof item.kind === 'string' && item.kind.startsWith('sound_')) continue; // a text cue (Sound panel), not a shape
+      if (layerName === 'events' && isActionRow(item)) continue; // a written action (people rows), not a shape
+      if (isModelItem(item)) continue; // an imported model is drawn by the GLB import panel
       const isSel = !!selected && selected.layer === layerName && selected.id === item.id;
       const label = item.label ?? layer.label;
       const base = Array.isArray(item.position) && item.position.length === 3 && item.position.every(Number.isFinite) ? item.position : [0, 0, 0];
