@@ -80,7 +80,7 @@ export function mountDirectorPanel({ app, nlCtl, walking = null }) {
   // a new sentence in the words box drops an unanswered question (before the words box handles it)
   document.getElementById('nl-form').addEventListener('submit', close, true);
 
-  const context = () => ({ last, selected: app.selectedItem()?.id ?? null, at: app.viewCentre?.(), viewFrom: app.viewFrom?.(), ...(walking ? { walk: (world, [a, b]) => walking.leg(world, a, b) } : {}) });
+  const context = () => ({ last, selected: app.selectedItem()?.id ?? null, centre: app.viewCentre?.() ?? null, viewFrom: app.viewFrom?.(), ...(walking ? { walk: (world, [a, b]) => walking.leg(world, a, b) } : {}) });
   // compile once; when a path needs the walking map and it is not loaded yet, load it and compile again
   async function compile(intents) {
     const r = compileIntents(app.nlStore().getWorld(), intents, context());

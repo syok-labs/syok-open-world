@@ -316,6 +316,11 @@ Three.js 0.188.0 addon TransformControls (MIT, three.js authors, site/vendor/thr
 Three.js 0.188.0 addons (MIT, three.js authors, site/vendor/three/LICENSE), unmodified from the npm package: GLTFLoader, BufferGeometryUtils, SkeletonUtils,
 RectAreaLightUniformsLib and RectAreaLightTexturesLib (site/vendor/three/addons/). Used by the Lighting page.
 
+Effekseer for WebGL 1.80.8, MIT, Copyright (c) 2011 Effekseer Project (site/vendor/effekseer/LICENSE). effekseer.min.js, effekseer.wasm and three sample effects with their pictures
+(site/vendor/effekseer/samples/), unchanged from the official release archive EffekseerForWebGL1.80.8.zip; the sample sounds are not included. Loaded only when a world has a sample effect
+or a person's own Effekseer file. The WebAssembly was compiled with Emscripten, so it also holds parts of the Emscripten runtime (MIT or University of Illinois/NCSA), musl (MIT) and
+libc++ (Apache-2.0 with LLVM exception); those three are stated from the toolchain, not read from the archive.
+
 recast-navigation-js 0.44.0 by Isaac Mason, MIT (site/vendor/recast/LICENSE), https://github.com/isaac-mason/recast-navigation-js.
 It holds Recast and Detour, Copyright (c) 2009 Mikko Mononen memon@inside.org, zlib licence (site/vendor/recast/LICENSE-RECAST),
 https://github.com/recastnavigation/recastnavigation, compiled to WebAssembly. The build also holds the FastLZ compressor used by Detour's

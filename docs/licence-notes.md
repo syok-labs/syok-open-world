@@ -92,6 +92,37 @@ No change was made. The four licences are permissive, but none is named in `poli
 7. For the exact library versions in the shipped binary (not identified for Leptonica, libtiff, libwebp, giflib, openlibm; the IJG line says 2014 only), is anything else required, and may the unchanged npm file be served under its Apache-2.0 wrapper when the C libraries inside carry their own notice duties?
 8. Does the Apache-2.0 `NOTICE` convention allow long third-party licence texts in the same file, or should they sit in a separate file shipped with the vendor folder?
 
+## Effekseer: the runtime and its sample effects (26 December 2026)
+
+Read from two shallow clones: `effekseer/Effekseer` at `b5700082b49bc5f919610880dafddc90211a9a4e` and `effekseer/EffekseerForWebGL` at
+`accb827e32e60d3986fe9924237ebe81d98b55f0` (the 1.80.8 release metadata; its Effekseer submodule points at the first commit). This is a reading of
+the files, not legal advice.
+
+**Where the runtime comes from.** `npm view` found no official package (`effekseer`, `effekseer-webgl`, `effekseerforwebgl`, `@effekseer/effekseer-webgl`: all E404).
+So it is taken from the official release archive `EffekseerForWebGL1.80.8.zip` (github.com/effekseer/Effekseer, release 1808), sha256
+`cf52e634f7db0c46d925561341170b0c44cfb33b3299c852ee72018e18fce57e`. The archive holds no licence file for the runtime, so `site/vendor/effekseer/LICENSE` is the
+WebGL repository's `LICENSE` at the commit above.
+
+**Runtime files (`effekseer.min.js`, `effekseer.wasm`): MIT.**
+- `LICENSE` (WebGL repository): "The MIT License (MIT) Copyright (c) 2011 Effekseer Project".
+- `effekseer.min.js` banner and `src/js/license.js`: "This software is licensed under the MIT License."
+- The WebAssembly also holds Emscripten's runtime, musl and libc++. Their licences are stated in `NOTICE` from knowledge of the toolchain; they were not read from these files.
+
+**Sample files under `Release/Resources/` (effects, textures): covered by the repository's MIT licence.** No readme or licence file in that folder says otherwise, and a
+search of the repository found no "do not redistribute" or "for testing only" note. Each file in the release archive that we ship is byte-identical to the repository's copy.
+
+**What is not clear, so it is not shipped.**
+- No file states where each texture came from. PNG metadata names only drawing tools.
+- `stonewallnormal_mini.png` looks like a photograph and has no stated origin, so it, `block.efk` and `block.efkmodel` are left out.
+- The sounds (`Laser.wav` and others) are left out: they are not needed, and their origin is not stated.
+- `Simple_Ring_Shape2.efk` did not load in this runtime and `Simple_Sprite_FixedYAxis.efk` filled the whole view, so neither is shipped.
+
+**Other statements seen, for files we do not ship.** `Effekseer/docs/readme_sample.txt`: "All the licenses of these effects are CC-0." It applies to the editor's own
+sample projects (`.efkproj`, which the runtime cannot play). `readme_tool_win.txt`: "As long as you use the sample effect with Effekseer, you can use it freely".
+The `ResourceData` and `TestData` submodules were not read.
+
+**Shipped:** `Laser01.efk`, `Laser02.efk`, `Simple_Ring_Shape1.efk` and the six textures they name (`site/vendor/effekseer/samples/`, pinned in `policy/vendor.json`).
+
 ## Recast Navigation (walking routes), read 26 Dec 2026. This is not legal advice.
 
 - Packages, pinned from the npm registry (integrity as the registry gives it):

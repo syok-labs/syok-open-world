@@ -21,6 +21,7 @@
 // Version stays 1: every addition (agent, slope, several boxes per object, ids like col-build/h1#0) is a new field or a finer list, so a version-1 reader that ignores unknown fields still works.
 // Several boxes per object: arch, stairs, bridge, pier, gazebo, bus_stop, swing_set and house (src/colliderkinds.mjs). A box with approximate: true is a rough stand-in (house roof peak, loaded buildings).
 // Stated caps: see CAPS. When a cap is hit the list is cut at the cap, `truncated` names it and a warning says so.
+import { isEffectItem, validateEffectItem } from './effects.mjs';
 import { buildKind } from './kinds.mjs';
 import { TERRAIN_KIND, validateTerrain, heightRange } from './terrain.mjs';
 import { isCastKind } from './cast.mjs';
@@ -236,6 +237,7 @@ export function levelManifest(world) {
       if (vec3(ev.position)) e.position = ev.position.map(r4);
       if (isActionRow(ev) && !validateActionRow(ev)) Object.assign(e, { cast: ev.cast, start: ev.start, end: ev.end, text: ev.text });   // what a person does, and when
       if (ev.params && typeof ev.params === 'object' && !Array.isArray(ev.params)) { const p = {}; for (const [k, v] of Object.entries(ev.params).slice(0, 20)) if (isNum(v) || typeof v === 'string' || typeof v === 'boolean') p[k] = typeof v === 'string' ? v.slice(0, 200) : v; e.params = p; }
+      if (isEffectItem(ev) && !validateEffectItem(ev)) Object.assign(e, { effect: ev.effect, size: ev.size, start: ev.start, length: ev.length, loop: ev.loop });   // a game plays its own fire or blast here
       events.push(e);
     }
     events = capList(events, CAPS.events, 'events', truncated, warnings);

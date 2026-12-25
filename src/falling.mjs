@@ -140,7 +140,7 @@ export function compileFall(world, it, context, find) {
   const sc = scene(world), ops = [];
   const ids = new Set(Object.values(world.layers).flatMap((l) => l.items.map((i) => i.id)));
   const newId = (kind) => { let n = 1; while (ids.has(`${kind}-${n}`)) n++; ids.add(`${kind}-${n}`); return `${kind}-${n}`; };
-  const at = context.at ?? { x: 0, z: 0 };
+  const at = context.centre ?? { x: 0, z: 0 };
   const firstCamera = world.layers.shoot?.items.find((c) => c.keyframes?.length)?.keyframes[0].position;
   const awayFrom = (x, z) => { const v = firstCamera ?? context.viewFrom ?? [x, 0, z + 10]; return unit(x - v[0], z - v[2]); };
   const add = (kind, position, extra = {}) => { const id = newId(kind); ops.push({ op: 'add_item', layer: 'build', id, kind, position: position.map(r2), ...extra }); return id; };
