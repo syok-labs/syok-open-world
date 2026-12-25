@@ -111,7 +111,8 @@ const INTERNAL_OPS = { set_captured: checkSetCapturedFull, load_map: checkLoadMa
 const PACKAGE_APPLY = { set_actions: applySetActions, set_rig: applySetRig, place_model: applyPlaceModel };
 // A removed cast member takes their spoken lines and action rows with them, however they were removed (one undo step). Otherwise a new
 // member that gets the same id would inherit the old one's words.
-const dropCastText = (w, id) => { const ev = w.layers.events; ev.items = ev.items.filter((x) => !((x.kind === 'sound_dialogue' || x.kind === ACTION_ROW) && x.cast === id)); };
+const dropCastText = (w, id) => { const ev = w.layers.events; ev.items = ev.items.filter((x) => !((x.kind === 'sound_dialogue' || x.kind === ACTION_ROW) && x.cast === id));
+  for (const x of w.layers.build.items) if (x.stand === id) delete x.stand; };   // an imported stand-in model goes back to its own place
 // Cast and shoot operations (cast.mjs, shoot.mjs). Fields are whitelisted; values are validated by those modules when applied.
 const CAST_FIELDS = ['kind', 'label', 'position', 'heading', 'scale', 'name', 'role', 'count'];
 const CAMERA_FIELDS = ['name', 'focalLength', 'sensorWidth', 'aspect', 'aperture', 'near', 'far', 'interpolation'];

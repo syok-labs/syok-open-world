@@ -52,7 +52,7 @@ import { mountCamrigPanel } from './camrig-panel.js';
 // seam P4 end
 
 // seam P5 begin
-import { mountGlbimportPanel } from './glbimport-panel.js';
+import { mountGlbimportPanel, withModels } from './glbimport-panel.js';
 // seam P5 end
 
 const $ = (id) => document.getElementById(id);
@@ -93,7 +93,7 @@ faces.on((st) => {
 });
 const downloadGlb = async (godot) => {
   if (app.needsHeads()) await faces.ensure();
-  const r = app.exportGlb({ headPieces: (f) => faces.pieces(f), godot }); say(r);
+  const r = await withModels(app, app.exportGlb({ headPieces: (f) => faces.pieces(f), godot })); say(r); // withModels: imported models go in with their textures
   appFrame.api.log({ task: godot ? 'Export for Godot' : 'Export GLB', status: r.ok ? 'Succeeded' : 'Failed', detail: r.message });
   if (!r.ok) return;
   const url = URL.createObjectURL(new Blob([r.bytes], { type: 'model/gltf-binary' }));

@@ -4,16 +4,17 @@
 // downloaded and deleted here. The recorder's colour and depth clips are kept by themselves as soon as they are finished.
 // Mounts into <div id="library-panel">. No network. Records the world itself holds in its events layer are listed too (read only).
 import { createLibrary, addItem, saveVersion, restoreVersion, removeItem, setStars, combinedItems, loadLibrary, saveLibrary, ITEM_TYPES, TYPE_LABELS, SORTS, MAX_TITLE, MAX_NOTE } from './src/library.mjs';
-import { ageText, libraryTab, inTab, isPicture, LIBRARY_TABS, SORT_LABELS } from './src/workspace.mjs';
+import { ageText, tabFor, inTab, isPicture, LIBRARY_TABS, SORT_LABELS } from './src/workspace.mjs';
 import { logRow } from './log-row.js';
 import { ACCEPT, mediaType, kindOf, checkClipFile, titleFrom, fileNameFor, lengthText, sizeText } from './src/clips.mjs';
-import { listClips, getClipFile, removeClip } from './clipstore.js';
+import { listClips, listModels, getClipFile, removeClip } from './clipstore.js';
+import { modelItems, modelClipId } from './src/glbimport.mjs';
 import { keepClip } from './clip-keeper.js';
 import { FILM_KEY } from './src/timeline.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
-const ADDABLE = ITEM_TYPES.filter((t) => t !== 'version');
+const ADDABLE = ITEM_TYPES.filter((t) => t !== 'version' && t !== 'model');   // a model is added in the Scene Builder, where its file is checked
 /* Our own 24 by 24 line icons, one per kind, for a tile that has no picture of its own. */
 const ICONS = {
   take: 'M4 4h16v16H4z M8 4v16 M16 4v16 M4 9h4 M4 15h4 M16 9h4 M16 15h4',
@@ -21,6 +22,7 @@ const ICONS = {
   reference: 'M4 5h16v14H4z M9 9.5a1.5 1.5 0 100 .01 M5 17l5-5 4 4 2-2 3 3',
   sound: 'M5 9h3l5-4v14l-5-4H5z M16 9a4 4 0 010 6',
   version: 'M12 4l8 4-8 4-8-4z M4 12l8 4 8-4 M4 16l8 4 8-4',
+  model: 'M12 3l8 4.5v9L12 21l-8-4.5v-9z M4 7.5l8 4.5 8-4.5 M12 12v9 M8 5.3l8 4.5',
 };
 const icon = (type) => { const w = document.createElement('span'); w.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${ICONS[type]}"/></svg>`; return w.firstChild; };
 
@@ -79,7 +81,7 @@ export function mountLibraryPanel({ app, say, adapter }) {
   const posters = new Map();             // clip id -> address of that picture on this page
   let armed = null;                      // the record whose Delete was pressed once
   async function readFiles() {
-    try { files = new Map((await listClips()).map((c) => [c.id, c])); } catch { files = new Map(); }
+    try { files = new Map([...await listClips(), ...await listModels()].map((c) => [c.id, c])); } catch { files = new Map(); }
     for (const [id, url] of posters) if (!files.has(id)) { URL.revokeObjectURL(url); posters.delete(id); }
     const bytes = [...files.values()].reduce((n, c) => n + c.size, 0);
     room.hidden = files.size === 0;
@@ -104,7 +106,7 @@ export function mountLibraryPanel({ app, say, adapter }) {
   playerClose.addEventListener('click', () => player.close());
   async function download(r) {
     const blob = await fileOf(r.clip), url = URL.createObjectURL(blob);
-    const a = el('a', { href: url, download: fileNameFor(r.title, blob.type) }); document.body.append(a); a.click(); a.remove();
+    const a = el('a', { href: url, download: blob.type === 'model/gltf-binary' ? `${fileNameFor(r.title, '')}.glb` : fileNameFor(r.title, blob.type) }); document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 20000);
   }
 
@@ -123,7 +125,8 @@ export function mountLibraryPanel({ app, say, adapter }) {
       }
       if (r.from === 'library' && r.type === 'version') { const rb = el('button', { type: 'button', textContent: 'Restore' }); rb.dataset.act = 'restore'; rb.dataset.id = r.id; rb.id = `library-restore-${r.id}`; rb.setAttribute('aria-label', `Restore ${r.title}`); acts.append(rb); }
       const kept = files.get(r.clip);
-      if (kept) for (const [act, label] of [['play', kept.kind === 'image' ? 'View' : 'Play'], ['download', 'Download'], ['film', 'Put in film']]) { const b = el('button', { type: 'button', textContent: label }); b.dataset.act = act; b.dataset.id = r.id; b.id = `library-${act}-${r.id}`; b.setAttribute('aria-label', `${label} ${r.title}`); acts.append(b); }
+      const offered = !kept ? [] : kept.kind === 'model' ? [['place', 'Add to scene'], ['download', 'Download']] : [['play', kept.kind === 'image' ? 'View' : 'Play'], ['download', 'Download'], ['film', 'Put in film']];
+      for (const [act, label] of offered) { const b = el('button', { type: 'button', textContent: label }); b.dataset.act = act; b.dataset.id = r.id; b.id = `library-${act}-${r.id}`; b.setAttribute('aria-label', `${label} ${r.title}`); acts.append(b); }
       if (r.from === 'library') { const d = el('button', { type: 'button', textContent: armed === r.id ? 'Press again to delete' : 'Delete' }); d.dataset.act = 'delete'; d.dataset.id = r.id; d.id = `library-delete-${r.id}`; d.setAttribute('aria-label', `Delete ${r.title}`); acts.append(d); }
       const facts = kept ? factsOf(kept) : r.clip ? 'The file is not in this browser' : '';
       li.append(el('div', { className: 'lib-thumb' }, picture(r), acts), name, el('div', { className: 'lib-age', textContent: [ageText(r.createdAt), facts].filter(Boolean).join(', ') }), ...(r.note ? [el('div', { className: 'lib-note', textContent: r.note })] : []));
@@ -148,10 +151,10 @@ export function mountLibraryPanel({ app, say, adapter }) {
       if (f) {
         add.disabled = true; tell(true, `Keeping ${f.name}...`);
         const r = await keepClip(adapter, { blob: f, name: f.name, type, title: title.value || f.name, ...words });
-        showTab(libraryTab(type)); filterType.value = ''; await reload(); tell(true, `Added ${r.id} to the library, with its file.`);
+        showTab(tabFor(type)); filterType.value = ''; await reload(); tell(true, `Added ${r.id} to the library, with its file.`);
       } else {
         const r = addItem(lib, { type, title: title.value, ...words });
-        showTab(libraryTab(type)); filterType.value = ''; await change(r.library, `Added ${r.id} to the library.`);
+        showTab(tabFor(type)); filterType.value = ''; await change(r.library, `Added ${r.id} to the library.`);
       }
       title.value = ''; note.value = ''; file.value = '';
     } catch (e) { tell(false, e.message); }
@@ -191,13 +194,15 @@ export function mountLibraryPanel({ app, say, adapter }) {
       }
       if (b.dataset.act === 'star') { const cur = lib.items.find((i) => i.id === b.dataset.id)?.stars; const n = Number(b.dataset.n); await change(setStars(lib, b.dataset.id, cur === n ? 0 : n), `Set ${b.dataset.id} to ${cur === n ? 0 : n} star${cur === n ? 's' : n > 1 ? 's' : ''}.`); }
       else if (b.dataset.act === 'film') { const { clip } = lib.items.find((i) => i.id === b.dataset.id); document.dispatchEvent(new CustomEvent('syok:navigate', { detail: 'film-editor' })); document.dispatchEvent(new CustomEvent('syok:film-add', { detail: clip })); }
+      else if (b.dataset.act === 'place') { const { clip } = lib.items.find((i) => i.id === b.dataset.id); document.dispatchEvent(new CustomEvent('syok:navigate', { detail: 'scene-builder' })); document.dispatchEvent(new CustomEvent('syok:model-add', { detail: clip })); }
       else if (b.dataset.act === 'play' || b.dataset.act === 'download') { const r = lib.items.find((i) => i.id === b.dataset.id); await (b.dataset.act === 'play' ? play(r) : download(r)); }
       else {
         const { id } = b.dataset, clip = lib.items.find((i) => i.id === id)?.clip;
         if (files.has(clip) && armed !== id) { // a real file goes for good, so it takes a second press
           armed = id; render(); document.getElementById(b.id)?.focus(); 
           const inFilm = String((await adapter.get(FILM_KEY)) ?? '').includes(clip);
-          tell(true, `${inFilm ? 'This file is used in your film, which will miss it. ' : ''}This deletes the file from this browser for good. Press again to delete.`); return;
+          const inWorld = modelItems(app.nlStore().getWorld()).some((i) => modelClipId(i.model.hash) === clip);
+          tell(true, `${inFilm ? 'This file is used in your film, which will miss it. ' : ''}${inWorld ? 'This model is in your world, which will show a plain box until you pick the file again. ' : ''}This deletes the file from this browser for good. Press again to delete.`); return;
         }
         armed = null; await change(removeItem(lib, id), `Deleted ${id}.`);
         if (clip && !lib.items.some((i) => i.id === id || i.clip === clip)) { await removeClip(clip); document.dispatchEvent(new CustomEvent('syok:library')); }
@@ -205,7 +210,7 @@ export function mountLibraryPanel({ app, say, adapter }) {
     } catch (err) { tell(false, err.message); }
   });
   filterType.addEventListener('change', () => { // stay on this tab when it has that kind (pictures made here are stored as references); otherwise go to the kind's own tab
-    if (filterType.value && !inTab(combinedItems(lib, app.nlStore().getWorld(), { type: filterType.value }), tab).length) showTab(libraryTab(filterType.value));
+    if (filterType.value && !inTab(combinedItems(lib, app.nlStore().getWorld(), { type: filterType.value }), tab).length) showTab(tabFor(filterType.value));
     render();
   });
   for (const c of [filterStars, sortSel]) c.addEventListener('change', render);

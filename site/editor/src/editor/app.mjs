@@ -146,6 +146,12 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       emit(true);
       return { ok: true, message: `Loaded ${n} buildings and ${r} road pieces${op.terrain ? ' with terrain' : ' on flat ground'}. Undo takes it back.` };
     },
+    // ---- imported models (src/glbimport.mjs; site/editor/glbimport-panel.js). Several copies changed together are ONE undo step. ----
+    placeModels(ops) {
+      if (!Array.isArray(ops) || !ops.length || ops.some((o) => o?.op !== 'place_model')) return { ok: false, message: 'Could not do that: this is not a model change.' };
+      try { store.apply(ops, { internal: true }); } catch (e) { return { ok: false, message: e.message.replace(/^operation \d+: /, '') }; }
+      return { ok: true, message: 'Saved. Undo takes it back.' };
+    },
     // ---- sound cues (src/soundshots.mjs builds the operation; site/editor/sound-panel.js edits). ONE undo step. Text cues only: no audio is made. ----
     setSound(op) {
       if (!op || op.op !== 'set_sound') return { ok: false, message: 'Could not do that: this is not a sound change.' };

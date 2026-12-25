@@ -28,8 +28,11 @@ export function hasMapData(world) {
 // (and the collision proxy grid if one was made). The splat file itself is never in a link, a saved file or a version, so the person who opens the link must have the same file.
 export const CAPTURED_NOTICE = 'This world has a captured place: the link carries its label, file name, scale, levelling and credit only, NOT the splat file. To see it, whoever opens the link needs the same file';
 export const hasCaptured = (world) => (world?.layers?.ground?.items ?? []).some((it) => it && it.kind === 'splat');
-// The one notice text for a world (map reminder and/or captured note), or null when neither applies. Map-only worlds get exactly MAP_NOTICE, as before.
-export const noticeFor = (world) => [hasMapData(world) ? MAP_NOTICE : null, hasCaptured(world) ? CAPTURED_NOTICE : null].filter(Boolean).join('. ') || null;
+// Imported models (src/glbimport.mjs): a link carries each model's id, name, size and place, never the file. Without the file the person sees a labelled box.
+export const MODEL_NOTICE = 'This world has imported 3D models: the link carries their names, ids and places only, NOT the model files. Whoever opens the link sees a labelled box until they pick the same file';
+export const hasModels = (world) => (world?.layers?.build?.items ?? []).some((it) => it && it.kind === 'model' && !!it.model);
+// The one notice text for a world (map reminder, captured note, models note), or null when none applies. Map-only worlds get exactly MAP_NOTICE, as before.
+export const noticeFor = (world) => [hasMapData(world) ? MAP_NOTICE : null, hasCaptured(world) ? CAPTURED_NOTICE : null, hasModels(world) ? MODEL_NOTICE : null].filter(Boolean).join('. ') || null;
 
 export class ShareError extends Error { constructor(code, message) { super(message); this.name = 'ShareError'; this.code = code; } }
 
