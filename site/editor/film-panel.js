@@ -110,7 +110,6 @@ export function mountFilmPanel({ app, say }) {
   for (const box of [clipLink, refImage]) box.style.maxWidth = '100%';   // a 50 character box must not push the page sideways on a phone
   const upload = btn('film-upload', 'Upload clip', { disabled: true }); upload.setAttribute('aria-describedby', 'film-upload-note');
   const uploadNote = el('p', { id: 'film-upload-note', className: 'note', role: 'status' }); uploadNote.setAttribute('aria-live', 'polite');
-  const review = btn('film-review', 'Review before sending', { disabled: true });
   const confirmText = el('p', { id: 'film-confirm-text', className: 'note' });
   const confirmCheck = el('input', { id: 'film-confirm-check', type: 'checkbox' });
   const confirmBox = el('div', { id: 'film-confirm', hidden: true }, confirmText, el('label', {}, confirmCheck, ' I have read this and want to send it.'));
@@ -121,11 +120,11 @@ export function mountFilmPanel({ app, say }) {
   const resultVideo = el('video', { id: 'film-result-video', controls: true, preload: 'none', hidden: true }); resultVideo.setAttribute('aria-label', 'Finished clip from the engine'); resultVideo.style.maxWidth = '100%';
   const lengthNote = el('p', { id: 'film-length-note', className: 'note' });
   const sendBox = el('div', { id: 'film-send-box', hidden: true },
-    el('p', { className: 'note', textContent: 'Alibaba downloads the clip itself, so it needs a link it can reach. Press Upload clip to save the clip you just recorded in Alibaba\'s temporary storage (kept for 48 hours, under your own Alibaba key) and fill in the link below. No job is started until you review and confirm. You can also save a clip yourself and paste a public https link here (anyone with such a link can see the clip). The file chosen below is only checked for its name and size; it is not read or sent. The clip must hold only this shot (this page cannot read its real length); the length limit is shown under Send route.' }),
+    el('p', { className: 'note', textContent: 'Alibaba downloads the clip itself, so it needs a link it can reach. Press Upload clip to save the clip you just recorded in Alibaba\'s temporary storage (kept for 48 hours, under your own Alibaba key) and fill in the link below. No job is started until you press Make it real, read the estimate and tick the box. You can also save a clip yourself and paste a public https link here (anyone with such a link can see the clip). The file chosen below is only checked for its name and size; it is not read or sent. The clip must hold only this shot (this page cannot read its real length); the length limit is shown under Send route.' }),
     el('div', { className: 'bar' }, el('label', { textContent: 'Send route ' }, sendEngine), el('label', { textContent: 'Control ' }, controlPick), controlWhy, resolutionLabel), el('div', { className: 'bar' }, refLabel), lengthNote,
     el('div', { className: 'bar' }, el('label', { textContent: 'Clip file ' }, clipFile)),
     el('div', { className: 'bar' }, upload), uploadNote,
-    el('div', { className: 'bar' }, el('label', { textContent: 'Public link to the clip ' }, clipLink), review));
+    el('div', { className: 'bar' }, el('label', { textContent: 'Public link to the clip ' }, clipLink)));
   // Shared by every engine that can send: the estimate and tick, the job line, and the finished clip.
   const saveResult = btn('film-result-save', 'Save clip', { hidden: true });
   const runBox = el('div', { id: 'film-run-box', hidden: true }, el('div', { className: 'bar' }, stopBtn), taskNote, resultNote, el('div', { className: 'bar' }, playBtn, saveResult), resultVideo);
@@ -415,11 +414,11 @@ export function mountFilmPanel({ app, say }) {
     root.dataset.sends = String(gate.state().used);
     const running = sending || active();
     if (staged && staged.shotId !== s.id) unstage();
-    let off = '';
+    let off = '', reviewable = false;
     if (!sendable) { off = `Missing: ${buildJobPackage(s).send.missing.join(' ')}`; unstage(); }
     else {
       const problems = problemsFor(s);
-      review.disabled = problems.length > 0 || running;
+      reviewable = problems.length === 0 && !running;   // nothing but the estimate and the tick is missing
       if (problems.length) { off = `Missing: ${problems.join(' ')}`; unstage(); }
       else if (running) off = 'A send is running. Wait for it to finish or press Stop waiting.';
       else if (!gate.state().confirmed) off = staged ? 'Missing: tick the confirm box, then press "Make it real" again to send.' : 'Missing: press "Make it real", read the estimate and tick the confirm box.';
@@ -439,6 +438,7 @@ export function mountFilmPanel({ app, say }) {
     real.setAttribute('aria-disabled', String(real.disabled));
     missing.textContent = ready ? 'Ready: this exact request was confirmed. Pressing Make it real sends it once.' : `Nothing is sent yet. ${off}`;
     root.dataset.sendReady = String(ready);
+    root.dataset.reviewable = String(reviewable);
     const t = task && task.shotId === s.id ? task : null;
     stopBtn.hidden = !active();
     taskNote.textContent = taskLine(t);
@@ -494,7 +494,7 @@ export function mountFilmPanel({ app, say }) {
       const staged = parseStage(await b.api(call.path, call.init));
       clipLink.value = staged.url; unstage();
       done = true;
-      tell(true, `Clip saved in Alibaba's temporary storage for ${staged.expiresHours} hours under your own Alibaba key, and the link is filled in below. Nothing was sent to an engine; review and confirm when ready.`);
+      tell(true, `Clip saved in Alibaba's temporary storage for ${staged.expiresHours} hours under your own Alibaba key, and the link is filled in below. Nothing was sent to an engine; press Make it real when ready.`);
     } catch (e) { tell(false, stageErrorMessage(e)); }
     finally { uploading = false; draw(); }
     return done;
@@ -536,7 +536,7 @@ export function mountFilmPanel({ app, say }) {
   const announce = (status, detail) => document.dispatchEvent(new CustomEvent('syok:log-row', { detail: { task: 'Film: send to engine', status, detail, route: 'scene-builder' } }));
   let shownEstimate = '';
   async function doSend() {
-    const s = cur(); if (!s || !staged) { tell(false, 'Review the send first.'); return draw(); }
+    const s = cur(); if (!s || !staged) { tell(false, 'Press Make it real first, to see the estimate.'); return draw(); }
     const b = bridge();
     if (!b || typeof b.api !== 'function') { tell(false, 'The Syok connection is not available on this page.'); return draw(); }
     if (typeof b.signedIn === 'function' && !b.signedIn()) { tell(false, 'Please sign in to Syok AI to send a shot.'); return draw(); }
@@ -638,7 +638,6 @@ export function mountFilmPanel({ app, say }) {
   for (const c of [sendEngine, controlPick, resolutionPick]) c.addEventListener('change', () => { unstage(); draw(); });   // any change to what would be sent takes the confirmation back
   clipFile.addEventListener('change', () => { const f = clipFile.files && clipFile.files[0]; clip = f ? { name: f.name, type: f.type, bytes: f.size } : null; unstage(); draw(); });
   clipLink.addEventListener('input', () => { unstage(); draw(); });
-  review.addEventListener('click', reviewNow);
   confirmCheck.addEventListener('change', () => { try { if (confirmCheck.checked) gate.confirm(); else gate.unconfirm(); } catch (e) { confirmCheck.checked = false; tell(false, e.message); } draw(); });
   stopBtn.addEventListener('click', () => { if (task) { task = cancelTask(task); clearTimeout(timer); tell(true, STOPPED_NOTE); draw(); } });
 

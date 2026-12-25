@@ -60,6 +60,7 @@ const beforeGoto = async (page, srv) => {
 };
 
 const text = (page, sel) => page.locator(sel).innerText();
+const reviewable = (page) => page.getAttribute("#film-panel", "data-reviewable").then((v) => v === "true");
 const sends = () => log.filter((l) => l.method === "POST");
 const FILE = { name: "Whitebox clip.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(2048) };
 
@@ -76,7 +77,8 @@ const steps = [
     await page.click("#film-make-draft");
     assert.equal(await cannotSend(page), true);
     assert.match(await text(page, "#film-send-missing"), /Missing: Choose the clip file.*The clip link is empty/);
-    assert.equal(await page.isDisabled("#film-review"), true);
+    assert.equal(await reviewable(page), false);   // updated: there is no second "Review before sending" button any more
+    assert.equal(await page.locator("#film-review").count(), 0);
     assert.equal(log.length, 0);
   } },
   { name: "bad clip or link keeps Review and Send off, with the reason in plain words", async run({ page, assert }) {
@@ -87,15 +89,17 @@ const steps = [
     assert.match(await text(page, "#film-send-missing"), /public https link/);
     await page.fill("#film-clip-link", "https://files.example.com/m/clip1.png");
     assert.match(await text(page, "#film-send-missing"), /\.mp4/);
-    assert.equal(await page.isDisabled("#film-review"), true); assert.equal(await cannotSend(page), true);
+    assert.equal(await reviewable(page), false); assert.equal(await cannotSend(page), true);
+    await page.click("#film-real");                                                  // updated: the first press of the one button shows no estimate either
+    assert.equal(await page.isHidden("#film-confirm"), true); assert.match(await text(page, "#film-status"), /Not ready yet:.*\.mp4/);
     await page.fill("#film-clip-link", LINK);
-    assert.equal(await page.isEnabled("#film-review"), true);
+    assert.equal(await reviewable(page), true);
     assert.equal(await cannotSend(page), true);                                      // a good link alone is not enough: no confirm yet
     assert.match(await text(page, "#film-send-missing"), /press "Make it real"/);
     assert.equal(log.length, 0);
   } },
   { name: "Review shows the labelled estimate; Send stays off and a forced click sends nothing until the box is ticked", async run({ page, assert }) {
-    await page.click("#film-review");
+    await page.click("#film-real");                                                  // updated: first press = the estimate (was "Review before sending")
     const t = await text(page, "#film-confirm-text");
     assert.match(t, /estimate, not measured/); assert.ok(t.includes(LINK)); assert.match(t, /Every send needs its own estimate, your tick/); assert.match(t, /did not fail: 0\./); assert.match(t, /your own Alibaba key/); // updated: was "send 1 of 2"
     assert.equal(await page.isVisible("#film-confirm"), true);
@@ -114,7 +118,7 @@ const steps = [
   } },
   { name: "send 1 (fixture says failed): one request goes out, the poll reaches failed, and the reason is shown", async run({ page, assert }) {
     state.mode = "failed";
-    await page.click("#film-review"); await page.check("#film-confirm-check");
+    await page.click("#film-real"); await page.check("#film-confirm-check");
     await page.click("#film-real");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "failed");
     assert.equal(sends().length, 1);
@@ -133,7 +137,7 @@ const steps = [
   } },
   { name: "send 2 (fixture says done): poll reaches done and the returned clip link is shown, once", async run({ page, assert }) {
     state.mode = "done";
-    await page.click("#film-review");
+    await page.click("#film-real");
     assert.match(await text(page, "#film-confirm-text"), /did not fail: 0\./); // updated: the failed one is not counted (was "send 2 of 2")
     await page.check("#film-confirm-check");
     await page.click("#film-real");
@@ -146,13 +150,13 @@ const steps = [
   } },
   // updated: this step was "a third send is refused" (2 per tab). Now: a take with a result is still not sent again, and a new draft can be sent with a new confirm.
   { name: "no cap: a take with its result is not sent again; a new draft needs its own confirm and then sends once; the tab keeps a count only", async run({ page, assert }) {
-    assert.equal(await page.isDisabled("#film-review"), true);
+    assert.equal(await reviewable(page), false);
     assert.match(await text(page, "#film-send-missing"), /This take already has its result/);
     let before = log.length;
-    await page.evaluate(() => { for (const id of ["film-review", "film-real"]) { const b = document.getElementById(id); b.disabled = false; b.click(); } });   // forced past the disabled buttons
+    await page.evaluate(() => { const b = document.getElementById("film-real"); b.disabled = false; b.click(); });   // forced: at most a new draft and its estimate, never a send
     assert.equal(log.length, before);
     await page.click("#film-retake"); await page.click("#film-make-draft");
-    await page.click("#film-review");
+    await page.click("#film-real");
     assert.match(await text(page, "#film-confirm-text"), /did not fail: 1\./);
     before = log.length;
     await page.evaluate(() => { const b = document.getElementById("film-real"); b.disabled = false; b.click(); });   // no tick: nothing goes out
