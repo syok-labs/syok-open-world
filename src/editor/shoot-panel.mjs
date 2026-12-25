@@ -7,6 +7,8 @@
 // They are ordinary world items, so Save, Load, Undo and Redo handle them with no change to the world format.
 // A route needs 2 or more waypoints to move the member (sampleRoute in routes.mjs); with fewer it only shows markers.
 import { generateCrowd, MAX_CROWD } from '../cast.mjs';
+import { castLooks, FIGURE_HEIGHT } from '../look.mjs';
+import { faceScale, faceWithSkin } from '../face.mjs';
 import { sampleRoute, checkRoute, MAX_POINTS, MAX_COORD, MAX_SPEED } from '../routes.mjs';
 import { sampleCamera, validateCutList, createShoot, MAX_DURATION, MAX_FPS } from '../shoot.mjs';
 
@@ -117,12 +119,21 @@ export function crowdLayout(member) {
   const people = generateCrowd({ count: member.count, area: { rect: { minX: px - half, maxX: px + half, minZ: pz - half, maxZ: pz + half } }, seed: hash(member.id), idPrefix: member.id, scale: member.scale });
   return people.map((p) => ({ dx: p.position[0] - px, dz: p.position[2] - pz, heading: p.heading }));
 }
+// The full look of a person (what the figure is drawn from), and the face when there is one. The two share one skin colour.
+export function personLook(m, look) {
+  if (!m.face) return { look };
+  const face = faceWithSkin(m);
+  return { face, look: { ...look, skin: face.skin, height: FIGURE_HEIGHT * faceScale(m) } };
+}
+// Panel fields -> one operation. `value` null for `clear`: back to the look the id gives.
+export const setLookOps = (id, field, value) => [field === 'clear' ? { op: 'set_look', id, clear: true } : { op: 'set_look', id, [field]: value }];
 // One entry per cast member with everything needed to place it at any time. Build once per world change.
 export function buildCastPlan(world) {
+  const looks = castLooks(castList(world));
   return castList(world).map((m) => {
     const r = routeOf(world, m.id);
     const route = r && !checkRoute(r.points) && !checkSpeed(r.speed) && r.points.some((p, i) => i && (p[0] !== r.points[i - 1][0] || p[1] !== r.points[i - 1][1])) ? r : null;
-    return { id: m.id, kind: m.kind, name: m.name ?? m.id, scale: m.scale, base: { position: [...m.position], heading: m.heading }, route, people: m.kind === 'crowd' ? crowdLayout(m) : null, ...(m.kind === 'person' && m.face ? { face: m.face } : {}) };
+    return { id: m.id, kind: m.kind, name: m.name ?? m.id, scale: m.scale, base: { position: [...m.position], heading: m.heading }, route, people: m.kind === 'crowd' ? crowdLayout(m) : null, ...(m.kind === 'person' ? personLook(m, looks.get(m.id)) : {}) };
   });
 }
 // { position: [x,y,z], heading } of one plan entry at t seconds. A member with a route walks it at its speed and stops at the end.
