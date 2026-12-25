@@ -49,9 +49,9 @@ const inspect = async ([bytes, frames, halves]) => {
   const input = new mb.Input({ source: new mb.BlobSource(new Blob([new Uint8Array(bytes)])), formats: mb.ALL_FORMATS });
   const v = await input.getPrimaryVideoTrack(), sink = new mb.CanvasSink(v), a = await input.getPrimaryAudioTrack(), stats = await v.computePacketStats(), colours = {};
   for (const [n, x, y] of frames) { const { canvas } = await sink.getCanvas((n + 0.5) / 24); const w = new OffscreenCanvas(canvas.width, canvas.height).getContext("2d"); w.drawImage(canvas, 0, 0); colours[`${n}@${x},${y}`] = [...w.getImageData(Math.floor(canvas.width * x), Math.floor(canvas.height * y), 1, 1).data].slice(0, 3); }
-  const sound = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(new Uint8Array(bytes).buffer), d = sound.getChannelData(0);
+  const sound = a && await new OfflineAudioContext(1, 1, 48000).decodeAudioData(new Uint8Array(bytes).buffer), d = sound?.getChannelData(0);
   const level = (hz, t) => { let s = 0, c = 0; const from = Math.round((t + 0.05) * 48000), n = 9600; for (let i = 0; i < n; i++) { const p = 2 * Math.PI * hz * i / 48000, x = d[from + i] ?? 0; s += x * Math.sin(p); c += x * Math.cos(p); } return Math.round(2000 * Math.hypot(s, c) / n) / 1000; };
-  return { packets: stats.packetCount, seconds: await input.computeDuration(), width: await v.getDisplayWidth(), sound: await a.getCodec(), colours, levels: halves.map((t) => [300, 1000, 3000].map((hz) => level(hz, t))) };
+  return { packets: stats.packetCount, seconds: await input.computeDuration(), width: await v.getDisplayWidth(), sound: await a?.getCodec(), colours, levels: halves.map((t) => [300, 1000, 3000].map((hz) => level(hz, t))) };
 };
 let exported = null;
 
@@ -117,6 +117,13 @@ const steps = [
     await page.fill("#fe-volume", "900"); await page.locator("#fe-volume").dispatchEvent("change");
     assert.match(await status(page), /volume must be 0 to 200/); assert.equal(await page.inputValue("#fe-volume"), "50");
   } },
+  { name: "a value typed but not entered goes to its own item, not to the one pressed next; the keyboard keeps its place", async run({ page, assert }) {
+    await page.click("#fe-item-1"); await page.fill("#fe-volume", "30"); await page.locator("#fe-item-3").click({ position: { x: 30, y: 10 } });
+    const v = async () => Object.fromEntries((await items(page)).map((i) => [i.id, i.volume]));
+    assert.deepEqual([(await v())["item-1"], (await v())["item-3"]], [0.3, 1]); assert.equal(await page.getAttribute("#fe-item-3", "aria-pressed"), "true");
+    await page.keyboard.press("Control+z"); assert.equal((await v())["item-1"], 1);
+    await page.click("#fe-mute-voice"); assert.equal(await page.evaluate(() => document.activeElement.id), "fe-mute-voice"); await page.click("#fe-mute-voice");
+  } },
   { name: "the film and its clips are still there after the page is opened again", async run({ page, assert }) {
     const before = await items(page);
     await page.reload(); await page.waitForSelector("#route-film-editor[data-ready]");
@@ -161,6 +168,23 @@ const steps = [
     await page.click("#library-delete-sound-1"); await page.waitForFunction(() => document.getElementById("library-panel").dataset.files === "6");
     await goRoute(page, "film-editor"); await page.click("#fe-export");
     await page.waitForFunction(() => /file of "(Voice|Music)" is not in this browser/.test(document.getElementById("fe-export-text").textContent));
+  } },
+  { name: "a file deleted in the Library leaves the clips here at once, and what used it is marked", async run({ page, assert }) {
+    assert.equal(await page.locator("#fe-bin button").count(), 6); assert.ok(await page.locator('.fe-item[data-lost="true"]').count() >= 1);
+  } },
+  { name: "one clip on three layers at once: each keeps its own frame in the export", async run({ page, assert }) {
+    await page.evaluate(() => document.getElementById("fe-new").click()); await page.click("#fe-add-picture-layer");
+    for (const [layer, drop, x] of [["main", 0, 17], ["over", 10, 50], ["titles", 20, 83]]) {   // a third of the width each, from frame 0, 10 and 20 of the clip
+      await seek(page, 0); if (await page.getAttribute(`#fe-target-${layer}`, "aria-pressed") !== "true") await page.click(`#fe-target-${layer}`);
+      await pick(page, "Shot 3");
+      if (drop) { await seek(page, drop); await page.keyboard.press("s"); await page.keyboard.press("ArrowLeft"); }
+      if (drop) { const cut = (await items(page)).filter((i) => i.track === layer).sort((a, b) => a.start - b.start); await page.click(`#fe-${cut[0].id}`, { position: { x: 3, y: 10 } }); await page.click("#fe-delete-close"); await page.click(`#fe-${cut[1].id}`); }
+      for (const [id, n] of [["#fe-scale", 30], ["#fe-x", x]]) { await page.fill(id, String(n)); await page.locator(id).press("Enter"); }
+    }
+    const [d] = await Promise.all([page.waitForEvent("download"), page.click("#fe-export")]);
+    const frames = [[5, 0.17, 0.5], [5, 0.5, 0.5], [5, 0.83, 0.5]], bytes = [...fs.readFileSync(await d.path())];
+    const { colours } = await page.evaluate(inspect, [bytes, frames, []]);
+    [5, 15, 25].forEach((n, i) => { const k = frames[i], got = colours[`${k[0]}@${k[1]},${k[2]}`]; assert.ok(near(got, colour(2, n), 8), `${got}, expected ${colour(2, n)}`); });
   } },
   { name: "a stopped export saves nothing", async run({ page, assert }) {
     await page.evaluate(() => { document.getElementById("fe-new").click(); }); await pick(page, "Shot 1");

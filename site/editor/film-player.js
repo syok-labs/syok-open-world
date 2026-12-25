@@ -1,13 +1,13 @@
 // Film player (browser layer): the preview of the Film Editor. Videos play in hidden elements kept in step with the sound clock; each frame is drawn by film-draw.js.
-import { filmLength, endOf } from './src/timeline.mjs';
+import { filmLength, endOf, usesAsset } from './src/timeline.mjs';
 import { drawFrame, loadFonts } from './film-draw.js';
-import { decodeSound, scheduleMix, RATE } from './film-sound.js';
+import { readSounds, scheduleMix, RATE } from './film-sound.js';
 
 const AHEAD = 2;          // seconds: a video this close to its cut is opened and waiting on its first frame
 const SLIP = 0.12;        // seconds a playing video may be off before it is put right
 
-// file(clipId) gives the kept Blob or undefined. onFrame(frame, playing) is called whenever the shown frame changes.
-export function createPlayer({ canvas, file, onFrame }) {
+// file(clipId) gives the kept Blob or undefined. onFrame(frame, playing) is called whenever the shown frame changes, onLoading(on) around getting the sound ready.
+export function createPlayer({ canvas, file, onFrame, onLoading }) {
   const g = canvas.getContext('2d');
   let film = null, frame = 0, playing = false, ctx = null, nodes = [], startedAt = 0, startedFrame = 0, raf = 0, turn = 0;
   const addresses = new Map();        // clip id -> promise of an address on this page, or null
@@ -70,8 +70,8 @@ export function createPlayer({ canvas, file, onFrame }) {
     ctx ??= new AudioContext({ sampleRate: RATE });
     if (frame >= filmLength(film) - 1) frame = 0;
     playing = true; onFrame(frame, true);
-    const wanted = new Set(film.items.filter((i) => i.kind === 'video' || i.kind === 'audio').map((i) => i.asset));
-    await Promise.all([ctx.resume(), loadFonts(film), ...[...wanted].filter((a) => !sounds.has(a)).map(async (a) => { const b = await file(a).catch(() => null); sounds.set(a, b ? await decodeSound(ctx, b) : null); })]);
+    onLoading(true);
+    try { await Promise.all([ctx.resume(), loadFonts(film), readSounds(ctx, film, file, sounds)]); } finally { onLoading(false); }
     if (mine !== turn || !playing) return;
     startedAt = ctx.currentTime + 0.05; startedFrame = frame;
     nodes = scheduleMix(ctx, film, sounds, frame / film.fps, Infinity, startedAt);
@@ -83,11 +83,12 @@ export function createPlayer({ canvas, file, onFrame }) {
   }
   return {
     play, pause, redraw,
-    playing: () => playing, frame: () => frame,
+    playing: () => playing, frame: () => frame, sounds,
     seek(to) { const was = playing; pause(); show(Math.max(0, Math.min(Math.round(to), Math.max(0, filmLength(film) - 1)))); if (was) play(); },
     // The film changed. The preview stops, because the sound that is already playing belongs to the film as it was.
     setFilm(next) {
       pause(); film = next;
+      for (const a of sounds.keys()) if (!usesAsset(film, a)) sounds.delete(a);   // decoded sound is large
       if (canvas.width !== film.width || canvas.height !== film.height) { canvas.width = film.width; canvas.height = film.height; }
       loadFonts(film).then(() => { if (!playing) redraw(); });
       show(Math.min(frame, Math.max(0, filmLength(film) - 1)));

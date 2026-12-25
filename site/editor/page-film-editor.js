@@ -55,7 +55,7 @@ export function mountPage({ root, frame }) {
 
   const ruler = el('div', { id: 'fe-ruler', className: 'fe-ruler' }), rows = el('div', { className: 'fe-rows' }), head = el('div', { id: 'fe-playhead', className: 'fe-playhead' });
   const lanes = el('div', { id: 'fe-lanes', className: 'fe-lanes' }, ruler, rows, head);
-  const time = attrs(el('section', { id: 'fe-time', className: 'fe-box fe-time' }, lanes), { 'aria-label': 'Layers of the film' });
+  const time = attrs(el('section', { id: 'fe-time', className: 'fe-box fe-time', tabIndex: -1 }, lanes), { 'aria-label': 'Layers of the film' });
   const layerBar = el('div', { className: 'fe-row' }, btn('fe-add-picture-layer', 'Add picture layer', () => addLayer('picture')), btn('fe-add-sound-layer', 'Add sound layer', () => addLayer('sound')),
     el('span', { className: 'fe-hint', textContent: 'Higher layers cover lower ones. Drag an item to move it, drag its ends to trim it. Keys: Space plays, S splits, Delete removes, arrows step one frame.' }));
   root.replaceChildren(el('h1', { className: 'fe-hidden', textContent: 'Film Editor' }), el('div', { className: 'fe-top' }, binBox, view, inspector), bar, status, exportBox, time, layerBar);
@@ -64,7 +64,7 @@ export function mountPage({ root, frame }) {
     playBtn.textContent = playing ? 'Pause' : 'Play';
     drawHead(); clock.textContent = `${T.timecode(n, film().fps)} of ${T.timecode(T.filmLength(film()), film().fps)}`;
     if (playing) follow();
-  } });
+  }, onLoading: (on) => { if (on) clock.textContent = 'Getting the sound ready...'; } });
 
   // ---- changing the film ----
   function save() { try { Promise.resolve(adapter.put(T.FILM_KEY, T.toJson(film()))).catch(notSaved); } catch { notSaved(); } }
@@ -148,6 +148,7 @@ export function mountPage({ root, frame }) {
     if (x < time.scrollLeft || x > time.scrollLeft + room - 30) time.scrollLeft = Math.max(0, x - room * 0.2);
   }
   function drawTime() {
+    const focus = rows.contains(document.activeElement) ? document.activeElement.id : null;
     const f = film(), k = pxPerFrame(), seconds = Math.ceil(T.filmLength(f) / f.fps) + 10, every = [1, 2, 5, 10, 30, 60].find((s) => s * ZOOMS[zoom] >= 60) ?? 60;
     lanes.style.width = `${HEAD_PX + Math.max(seconds * ZOOMS[zoom], time.clientWidth - HEAD_PX - 4)}px`;
     ruler.replaceChildren(...Array.from({ length: Math.floor(seconds / every) + 1 }, (_, i) => { const n = el('span', { textContent: `${Math.floor(i * every / 60)}:${String(i * every % 60).padStart(2, '0')}` }); n.style.left = `${HEAD_PX + i * every * ZOOMS[zoom]}px`; return n; }));
@@ -162,6 +163,7 @@ export function mountPage({ root, frame }) {
       row.dataset.track = t.id; row.dataset.kind = t.kind; row.dataset.off = String(t.kind === 'picture' ? t.hidden : t.muted);
       return row;
     }));
+    if (focus !== null) (document.getElementById(focus.startsWith('fe-item-') ? `fe-${selected}` : focus) ?? time).focus({ preventScroll: true });   // the keyboard stays where it was, or goes with the selected item
   }
   function drawItem(it, k) {
     const m = media.get(it.asset), lost = it.asset && ready && !m;
@@ -185,7 +187,9 @@ export function mountPage({ root, frame }) {
     return Math.round(best);
   }
   rows.addEventListener('pointerdown', (e) => {
-    const n = e.target.closest('.fe-item'); if (!n || e.button !== 0) return;
+    const pressed = e.target.closest('.fe-item'); if (!pressed || e.button !== 0) return;
+    if (inspector.contains(document.activeElement)) document.activeElement.blur();   // takes a value that was typed but not entered; the layers are then drawn again
+    const n = document.getElementById(pressed.id); if (!n) return;
     const it = T.findItem(film(), n.dataset.item), side = e.target.dataset.side ?? null, from = e.clientX, k = pxPerFrame();
     select(it.id); n.focus({ preventScroll: true }); n.setPointerCapture(e.pointerId);
     let work = null, moved = false;
@@ -227,7 +231,8 @@ export function mountPage({ root, frame }) {
 
   // ---- the selected item ----
   function field(label, input, apply) {
-    input.addEventListener('change', () => { const id = selected; change(() => T.setItem(film(), id, apply(input))); });
+    const id = selected;   // the item this field was drawn for: a press on another item selects that one before this value is taken
+    input.addEventListener('change', () => { change(() => T.setItem(film(), id, apply(input))); });
     return el('label', { className: 'fe-field' }, el('span', { textContent: label }), input);
   }
   const number = (id, value, min, max, step = 1) => el('input', { type: 'number', id, value: String(value), min: String(min), max: String(max), step: String(step) });
@@ -276,7 +281,7 @@ export function mountPage({ root, frame }) {
     player.pause(); exporting = new AbortController(); drawButtons();
     exportBox.hidden = false; saveBtn.hidden = keepBtn.hidden = true; stopBtn.hidden = progress.hidden = false; progress.value = 0; exportText.textContent = 'Opening the clips...';
     try {
-      const r = await exportFilm({ film: film(), file: getClipFile, signal: exporting.signal, progress: (n, all) => { progress.value = n / all; exportText.textContent = `Frame ${n} of ${all}`; } });
+      const r = await exportFilm({ film: film(), file: getClipFile, sounds: player.sounds, signal: exporting.signal, progress: (n, all) => { progress.value = n / all; exportText.textContent = `Frame ${n} of ${all}`; } });
       result = r.blob; saveResult(); saveBtn.hidden = keepBtn.hidden = false;
       exportText.textContent = `Film saved as an MP4: ${r.picture} picture, ${r.sound ? `${r.sound} sound` : 'no sound'}, ${lengthText(T.filmLength(film()) / film().fps)}. ${r.notes.join(' ')}`;
       root.dataset.exported = JSON.stringify({ picture: r.picture, sound: r.sound, bytes: r.blob.size });

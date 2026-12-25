@@ -3,7 +3,7 @@
 import { filmLength, soundPlan, endOf } from './src/timeline.mjs';
 import { CODEC_LADDER } from './src/recorder-ui.mjs';
 import { drawFrame, loadFonts } from './film-draw.js';
-import { decodeSound, renderMix, RATE } from './film-sound.js';
+import { readSounds, renderMix, RATE } from './film-sound.js';
 
 const MEDIABUNNY = '../vendor/mediabunny/mediabunny.min.mjs';
 const SOUND_LADDER = ['aac', 'mp3', 'opus'];
@@ -11,8 +11,9 @@ const SOUND_NAMES = { aac: 'AAC', mp3: 'MP3', opus: 'Opus' }, PICTURE_NAMES = { 
 const PIECE = 10;   // seconds of sound mixed at a time
 
 // file(clipId) gives the kept Blob or undefined. progress(done, total) counts frames. signal stops the work (it then throws an AbortError).
+// sounds holds the sound the preview has already decoded, and gets the rest.
 // Returns { blob, picture, sound, notes }: the MP4, the codecs used (sound null when the film is silent) and plain remarks for the person.
-export async function exportFilm({ film, file, progress = () => {}, signal }) {
+export async function exportFilm({ film, file, sounds, progress = () => {}, signal }) {
   const total = filmLength(film), fps = film.fps, notes = [];
   if (!total) throw new Error('The film is empty. Add a clip first.');
   const mb = await import(MEDIABUNNY);
@@ -20,7 +21,7 @@ export async function exportFilm({ film, file, progress = () => {}, signal }) {
   if (!picture) throw new Error('This browser cannot write video at this size. Try a smaller picture size, or use the newest Chrome or Edge.');
 
   // ---- open every file the film uses ----
-  const files = new Map(), stills = new Map(), readers = new Map(), sounds = new Map(), open = [];
+  const files = new Map(), stills = new Map(), readers = new Map(), loud = new Set(), open = [];
   let output = null;
   try {
     for (const it of film.items) {
@@ -33,16 +34,14 @@ export async function exportFilm({ film, file, progress = () => {}, signal }) {
       if (it.kind === 'video') {
         const track = await input.getPrimaryVideoTrack();
         if (!track || !(await track.canDecode())) throw new Error(`This browser cannot read the picture of "${it.name}" for export.`);
-        readers.set(it.asset, { sink: new mb.CanvasSink(track, { poolSize: 2 }), first: await track.getFirstTimestamp() });
+        readers.set(it.asset, { track, first: await track.getFirstTimestamp() });
       }
-      if (await input.getPrimaryAudioTrack()) sounds.set(it.asset, null);
+      if (await input.getPrimaryAudioTrack()) loud.add(it.asset);
     }
-    const plan = soundPlan(film).filter((s) => sounds.has(s.asset)), decoder = new OfflineAudioContext(2, 1, RATE);
+    const plan = soundPlan(film).filter((s) => loud.has(s.asset));
+    await readSounds(new OfflineAudioContext(2, 1, RATE), film, async (a) => files.get(a), sounds);
     for (const s of plan) {
-      if (sounds.get(s.asset)) continue;
-      const buffer = await decodeSound(decoder, files.get(s.asset));
-      if (!buffer) throw new Error(`This browser cannot read the sound of "${s.name}". Set its volume to 0 to export without it.`);
-      sounds.set(s.asset, buffer);
+      if (!sounds.get(s.asset)) throw new Error(`This browser cannot read the sound of "${s.name}". Set its volume to 0 to export without it.`);
     }
     await loadFonts(film);
 
@@ -61,13 +60,13 @@ export async function exportFilm({ film, file, progress = () => {}, signal }) {
     }
     await output.start();
 
-    // One reader per item, asked for exactly the times its frames need, in order.
+    // One reader per item, each with canvases of its own (one clip can be on several layers at once), asked for exactly the times its frames need, in order.
     const running = new Map();
     const read = async (it) => {
       if (!running.has(it.id)) {
-        const { sink, first } = readers.get(it.asset);
+        const { track, first } = readers.get(it.asset);
         const times = Array.from({ length: it.length }, (_, k) => Math.max(first, (it.offset + k + 0.5) / fps));
-        running.set(it.id, { frames: sink.canvasesAtTimestamps(times), last: null });
+        running.set(it.id, { frames: new mb.CanvasSink(track, { poolSize: 2 }).canvasesAtTimestamps(times), last: null });
       }
       const r = running.get(it.id), next = await r.frames.next();
       if (next.value) r.last = next.value.canvas;   // a gap in the source holds the picture before it

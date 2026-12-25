@@ -7,6 +7,10 @@ export const RATE = 48000;
 export async function decodeSound(ctx, file) {
   try { return await ctx.decodeAudioData(await file.arrayBuffer()); } catch { return null; }
 }
+// Decodes what the film plays and `sounds` (clip id -> AudioBuffer or null) does not hold yet, one file at a time so big files do not pile up in memory.
+export async function readSounds(ctx, film, file, sounds) {
+  for (const { asset } of soundPlan(film)) if (!sounds.has(asset)) { const blob = await file(asset).catch(() => null); sounds.set(asset, blob ? await decodeSound(ctx, blob) : null); }
+}
 // Starts every planned sound that is heard between `from` and `until` (film seconds) on ctx, so that film second `from` is heard at ctx second `at`.
 // buffers: clip id -> AudioBuffer or null. Returns the started nodes.
 export function scheduleMix(ctx, film, buffers, from, until, at = 0) {
