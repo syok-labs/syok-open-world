@@ -7,8 +7,10 @@ on:
 permissions:
   contents: read
 jobs:
-# Two jobs side by side so each stays well inside its limit: e2e-editor holds the files that draw the 3D view for a long time,
-# e2e-pages holds everything else, including the tests of the app frame and of each tool page.
+# Jobs run side by side so each stays well inside its limit (aim for 6 to 8 minutes; over 10, move steps or add a job).
+# e2e-editor: the long Captured panel file and the export files. e2e-film: the other editor files (record, shoot, film, sound, map).
+# e2e-pages: the app frame and the page tests; new page steps go here. e2e-tools: Bible text reading, clip and sound checks, 3D tool pages.
+# test/e2eworkflow.test.mjs fails when an e2e file is run by no job or by two, or a job lacks its 20 minute limit.
   e2e-editor:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -19,6 +21,54 @@ jobs:
           node-version: 22
       - name: Install e2e deps (pinned)
         working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run Captured panel e2e (synthetic splat, .ply and .splat load, point count, captured label, scale from two clicks and a typed distance, levelling from clicked points and from a typed up direction that survives a scale change, coarse collision proxy that shows in Export level as a captured heightfield and goes stale and away correctly, share link and Versions say the splat file is not kept, Undo steps, Save and reload keeps label and scale but not the splat, zero outside requests, software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node captured.mjs
+      - name: Run Check shots e2e (camera inside a building is flagged; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node shotcheck.mjs
+      - name: Run Export level e2e (button downloads a .level.json; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node level.mjs
+      - name: Run Export for Godot e2e (button downloads a .godot.glb with -col and -navmesh names and the level manifest; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node godot.mjs
+      - name: Run Edit export e2e (EDL, OTIO and Final Cut XML downloads, dropped shot left out, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node editexport.mjs
+      - name: Run Materials and animated cast e2e (material picker, Undo, GLB values, pose numbers equal the pure function; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node materials.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-editor-screenshots
+          path: test/e2e/out/*.png
+  e2e-film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
         run: npm ci
       - name: Run recorder e2e (Starter shoot, Record, MP4 checks with ffprobe; software GL, no network)
         working-directory: test/e2e
@@ -100,36 +150,6 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node clipupload.mjs
-      - name: Run Check shots e2e (camera inside a building is flagged; software GL, no network)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node shotcheck.mjs
-      - name: Run Export level e2e (button downloads a .level.json; software GL, no network)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node level.mjs
-      - name: Run Export for Godot e2e (button downloads a .godot.glb with -col and -navmesh names and the level manifest; software GL, no network)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node godot.mjs
-      - name: Run Edit export e2e (EDL, OTIO and Final Cut XML downloads, dropped shot left out, zero outside requests; software GL)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node editexport.mjs
-      - name: Run Materials and animated cast e2e (material picker, Undo, GLB values, pose numbers equal the pure function; software GL)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node materials.mjs
-      - name: Run Captured panel e2e (synthetic splat, .ply and .splat load, point count, captured label, scale from two clicks and a typed distance, levelling from clicked points and from a typed up direction that survives a scale change, coarse collision proxy that shows in Export level as a captured heightfield and goes stale and away correctly, share link and Versions say the splat file is not kept, Undo steps, Save and reload keeps label and scale but not the splat, zero outside requests, software GL)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node captured.mjs
       # seam P3 begin
       - name: Run Multicam e2e (software GL, no network)
         working-directory: test/e2e
@@ -173,11 +193,10 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: node picture.mjs
       # package P9a end
-
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e2e-editor-screenshots
+          name: e2e-film-screenshots
           path: test/e2e/out/*.png
   e2e-pages:
     runs-on: ubuntu-latest
@@ -189,6 +208,7 @@ jobs:
           node-version: 22
       - name: Install e2e deps (pinned)
         working-directory: test/e2e
+        timeout-minutes: 5
         run: npm ci
       - name: Run page e2e (headless system Chrome; fails on any missing file, console error or failed request)
         working-directory: test/e2e
@@ -295,11 +315,6 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node settings-nogl.mjs
-      - name: Run Bible e2e (characters, locations, style, screenplay import, one undo step, reload; software GL, no network)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node bible.mjs
       - name: Run Entry gate e2e (light gate, ENTER ring, start card, reload skips it, gate off flag, 1280x800 and 390x844, no network)
         working-directory: test/e2e
         env:
@@ -310,6 +325,50 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node tour.mjs
+      - name: Run Jump to a city e2e (no city list request until the box is focused, keyboard pick, zero outside requests)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node cities.mjs
+      - name: Run Templates page e2e (search and filters, the Use chooser, every landing and its undo, no outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node templates.mjs
+      # tool book begin
+      - name: Run tool book e2e (a description on every control of every page, hover, focus, long press and Escape at a wide and a phone size; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node tips.mjs
+      - name: Run tool picker e2e (a sentence opens the right tool and says so, a build sentence still builds, Talk says it; fake bridge, software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node toolpick.mjs
+      # tool book end
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-pages-screenshots
+          path: test/e2e/out/*.png
+  e2e-tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run Bible e2e (characters, locations, style, screenplay import, one undo step, reload; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node bible.mjs
       - name: Run Bible reference files e2e (attach text and image, refuse PDF SVG and fakes, one undo step, reload, no network)
         working-directory: test/e2e
         env:
@@ -326,7 +385,8 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: node bible-ocr.mjs
       - name: Install a Chinese font (the Chinese OCR e2e draws its test pictures with it)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
+        timeout-minutes: 5
+        run: sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update -qq && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y -qq fonts-noto-cjk
       - name: Run Bible OCR Simplified Chinese e2e (Chinese file fetched only when picked, Chinese and mixed text read with accuracy floors, English regression, zero outside requests)
         working-directory: test/e2e
         env:
@@ -338,7 +398,8 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: node clipcheck.mjs
       - name: Install ffmpeg (the silent sound track and Make sound e2e make their test files with it)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+        timeout-minutes: 5
+        run: sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update -qq && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y -qq ffmpeg
       - name: Run silent sound track e2e (real MP4 files from ffmpeg decoded by the page, a silent track warns, a normal one passes, advice only, zero outside requests; software GL)
         working-directory: test/e2e
         env:
@@ -375,6 +436,7 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: node splatviewer.mjs
       - name: Install the repository dev deps for the glTF validator (pinned)
+        timeout-minutes: 5
         run: npm ci
       - name: Run Mesh Maker e2e (synthetic cube splat, Create mesh makes the expected faces, Download GLB passes gltf-validator, settings, box, refusals, 390x844, zero outside requests, software GL)
         working-directory: test/e2e
@@ -419,26 +481,8 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node later.mjs
-      - name: Run Templates page e2e (search and filters, the Use chooser, every landing and its undo, no outside requests; software GL)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node templates.mjs
-      # tool book begin
-      - name: Run tool book e2e (a description on every control of every page, hover, focus, long press and Escape at a wide and a phone size; software GL)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node tips.mjs
-      - name: Run tool picker e2e (a sentence opens the right tool and says so, a build sentence still builds, Talk says it; fake bridge, software GL)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node toolpick.mjs
-      # tool book end
-
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e2e-pages-screenshots
+          name: e2e-tools-screenshots
           path: test/e2e/out/*.png
