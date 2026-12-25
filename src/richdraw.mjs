@@ -26,6 +26,13 @@ export function registerRich(kindOrKinds, drawer) {
 
 export const richFor = (kind) => drawers.get(kind) ?? null;
 
+// Takes every registration away and returns a function that puts them all back. For tests that need to say exactly what is plugged in.
+export function resetRich() {
+  const was = new Map(drawers);
+  drawers.clear();
+  return () => { drawers.clear(); for (const [kind, drawer] of was) drawers.set(kind, drawer); };
+}
+
 // A 32-bit number from a text, the same everywhere (FNV-1a).
 export function seedOf(id) {
   let h = 0x811c9dc5;
