@@ -116,6 +116,12 @@ export function stoneShape({ radius, height, seed = 1, detail = 1, colour = '#99
     const yy = Math.max(-1 + sink, y * r);
     return [x * r * radius, ((yy + 1 - sink) / (2 - sink)) * height, z * r * radius];
   });
+  // stretched to fill the kind's own box exactly (x, z: -radius..radius, y: 0..height): the view frames what it draws, so a stone that
+  // were smaller than the plain ball would move the camera when the look changes
+  [[-radius, radius], [0, height], [-radius, radius]].forEach(([to0, to1], axis) => {
+    const lo = Math.min(...pts.map((p) => p[axis])), hi = Math.max(...pts.map((p) => p[axis]));
+    for (const p of pts) p[axis] = to0 + ((p[axis] - lo) / (hi - lo)) * (to1 - to0);
+  });
   const positions = new Float32Array(faces.length * 9), normals = new Float32Array(faces.length * 9), colors = new Float32Array(faces.length * 9), indices = new Uint32Array(faces.length * 3);
   faces.forEach((f, n) => {
     const [a, b, c] = f.map((i) => pts[i]);

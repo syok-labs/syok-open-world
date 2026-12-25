@@ -128,7 +128,8 @@ test('a rock is irregular and stays inside its kind size; the mound too', () => 
     assert.deepEqual(stoneShape({ radius: 2, height: 2.8, seed, detail, sink: 0.25 }), r);
     const [x, y, z] = bounds(r.positions);
     assert.ok(x[0] >= -2 && x[1] <= 2 && z[0] >= -2 && z[1] <= 2 && y[0] >= -1e-6 && y[1] <= 2.8 + 1e-6, JSON.stringify([x, y, z]));
-    assert.ok(x[1] - x[0] > 2.4 && y[1] - y[0] > 1.5);
+    // it fills the kind's box, so the view frames the same as with the plain ball
+    for (const [got, want] of [[x, [-2, 2]], [y, [0, 2.8]], [z, [-2, 2]]]) assert.ok(Math.abs(got[0] - want[0]) < 1e-5 && Math.abs(got[1] - want[1]) < 1e-5, `${got} ${want}`);
     const radii = new Set(); for (let i = 0; i < r.positions.length; i += 3) radii.add(Math.hypot(r.positions[i], r.positions[i + 2]).toFixed(1));
     assert.ok(radii.size > 8);
     assert.equal(r.indices.length / 3, detail === 2 ? 320 : 1280);
