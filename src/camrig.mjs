@@ -90,16 +90,16 @@ const SIDE_DEGREES = { front: 0, left: 90, behind: 180, right: -90 };   // added
 const TURN_SECONDS = 0.75;   // the camera takes this long, either side of a corner, to swing round with the person
 
 function routeFor(world, id) {
-  const p = `route~${id}~`, pts = []; let speed = 1.4;
+  const p = `route~${id}~`, pts = []; let speed = 1.4, start = 0;
   for (const i of world?.layers?.events?.items ?? []) {
     if (typeof i.id !== 'string' || !i.id.startsWith(p)) continue;
     const n = i.id.slice(p.length);
     if (i.kind === 'route_point' && /^\d+$/.test(n)) pts.push([Number(n), [i.position[0], i.position[2]]]);
-    else if (i.kind === 'route_speed' && n === 'speed') speed = i.position[0];
+    else if (i.kind === 'route_speed' && n === 'speed') { speed = i.position[0]; start = i.position[1] > 0 ? i.position[1] : 0; }
   }
   const points = pts.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   if (checkRoute(points) || !(speed > 0 && speed <= MAX_SPEED)) return null;
-  return points.some((q, i) => i && (q[0] !== points[i - 1][0] || q[1] !== points[i - 1][1])) ? { points, speed } : null;
+  return points.some((q, i) => i && (q[0] !== points[i - 1][0] || q[1] !== points[i - 1][1])) ? { points, speed, start } : null;
 }
 
 // The way the person faces, averaged over a window of time, so a corner turns the camera gradually and never jumps.
@@ -127,8 +127,8 @@ export function followed(world, id) {
   const route = routeFor(world, id);
   const tall = m.face ? FIGURE_HEIGHT * faceScale(m) : castLooks(cast).get(id).height;
   return { id, height: tall * (m.scale ?? 1),
-    position: (t) => { if (!route) return [...m.position]; const s = sampleRoute(route.points, route.speed, t); return [s.position[0], m.position[1], s.position[1]]; },
-    heading: (t, half = TURN_SECONDS) => (route ? headingAround(route, t, half) : (m.heading ?? 0)) };
+    position: (t) => { if (!route) return [...m.position]; const s = sampleRoute(route.points, route.speed, t - route.start); return [s.position[0], m.position[1], s.position[1]]; },
+    heading: (t, half = TURN_SECONDS) => (route ? headingAround(route, t - route.start, half) : (m.heading ?? 0)) };
 }
 
 // ---- handheld: a few sine waves whose phases and speeds come from the seed ----

@@ -21,6 +21,7 @@ export function mountShell({ app, menus }) {
   for (const g of RAIL) {
     const box = el('div', { className: 'rail-group', role: 'group' });
     box.setAttribute('aria-label', g.label);
+    box.setAttribute('aria-label', g.label); // the written label is hidden in a low window
     box.append(el('span', { className: 'rail-glabel', textContent: g.label }));
     for (const it of g.items) {
       const b = el('button', { type: 'button', className: 'rail-btn', title: it.name });

@@ -17,7 +17,14 @@ button{padding:7px 14px;border-radius:10px;border:1px solid var(--line-2);backgr
 button:hover:not(:disabled){background:var(--hover)}
 button:disabled{opacity:.5;cursor:not-allowed}
 select,input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),textarea{font-size:16px;padding:7px 10px;border-radius:10px;border:1px solid var(--line-2);background:var(--surface)}
-input[type="checkbox"],input[type="radio"],input[type="range"],progress{accent-color:var(--accent)}
+input[type="checkbox"],input[type="radio"],progress{accent-color:var(--accent)}
+/* every slider in the app: one light look (the browser's own track can come out dark) */
+input[type="range"]{-webkit-appearance:none;appearance:none;background:transparent;height:20px;padding:0;margin:4px 0;border:0;cursor:pointer}
+input[type="range"]:disabled{opacity:.5;cursor:not-allowed}
+input[type="range"]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}
+input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;margin-top:-5px;border:2px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+input[type="range"]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+input[type="range"]::-moz-range-thumb{width:12px;height:12px;border:2px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .note{color:var(--muted);font-size:12px;margin:8px 0 0}
 a{color:var(--accent-text)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -162,6 +169,8 @@ fieldset.irow{min-width:0}
 .irow legend{float:left;padding:0}
 .irow label{display:flex;align-items:center;gap:3px;margin:0;font-weight:400}
 .irow input{width:56px;padding:2px 4px !important;font-size:14px !important;border-color:transparent !important;background:transparent !important}
+#insp-name-row[hidden]{display:none}
+.irow #insp-name{width:auto;flex:1;min-width:0;text-align:right}
 .irow input:hover,.irow input:focus{border-color:var(--line-2) !important;background:var(--surface) !important}
 .inspector .bar{margin:12px 0 0}
 
@@ -325,6 +334,30 @@ html[data-reduce-motion="true"] *,html[data-reduce-motion="true"] *::before,html
 html[data-door-open="true"] .route[data-sheet="true"] .view-menu,html[data-door-open="true"] .route[data-sheet="true"] .pair,html[data-door-open="true"] .route[data-sheet="true"] .histbar,html[data-door-open="true"] .route[data-sheet="true"] .export-btn{display:none}
 @media (max-height:760px){.rail-btn{padding:5px 0}.start-wrap{padding-top:64px}.door-way .door-pic{height:56px;margin-bottom:2px}.door-way .door-pic .ic{width:30px;height:30px}.door-walk .door-pic{height:36px;width:60px}}
 
+/* ===== low windows: the sidebar and the tool rail get compact so neither needs its own scrollbar ===== */
+#acct-key{display:none}
+@media (min-width:701px) and (max-height:759px){
+  .sidebar{gap:2px;padding-top:8px;padding-bottom:6px}
+  .logo{padding-top:0;padding-bottom:2px}
+  .mode-seg{margin-bottom:0}
+  .mode-seg button{padding:2px}
+  .side-list,.side-list nav{gap:0}
+  .side-list h2{margin:4px 10px 1px}
+  .nav-it{min-height:28px;padding:3px 10px}
+  .side-space{min-height:0}
+  .side-key{display:none}            /* the account row already says who is signed in; the rest of the card is in its menu */
+  .side-account{padding-top:3px;padding-bottom:3px}
+  #acct-key{display:block}
+  html[data-sidebar="collapsed"] .side-list nav{padding-top:3px;margin-top:2px}
+}
+@media (min-width:701px) and (max-height:639px){
+  .rail{padding:3px;top:8px;max-height:calc(100% - 16px)}
+  .rail-group{gap:0;border-bottom:1px solid var(--line);padding-bottom:1px;margin-bottom:1px}
+  .rail-group:last-child{border-bottom:0;padding:0;margin:0}
+  .rail-glabel{display:none}
+  .rail-btn{padding:2px 0;gap:0;font-size:11px}
+}
+
 /* ===== narrower windows ===== */
 @media (max-width:1100px){
   .crumb-saved{display:none}
@@ -443,9 +476,7 @@ html[data-gate="open"]{overflow:hidden}
 #multicam-view .mc-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 #multicam-view h2{margin:0 8px 0 0;font:500 21px var(--font-head)}
 #multicam-view h3{margin:14px 0 6px;font-size:14px}
-#multicam-view #multicam-scrub{flex:1 1 140px;min-width:100px;height:6px;padding:0;border:0;border-radius:3px;background:var(--line);appearance:none;-webkit-appearance:none}
-#multicam-scrub::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border:0;border-radius:50%;background:var(--accent)}
-#multicam-scrub::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:var(--accent)}
+#multicam-view #multicam-scrub{flex:1 1 140px;min-width:100px}
 #multicam-view #multicam-time{margin:0;min-width:56px}
 #multicam-view .primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 #multicam-view .primary:hover:not(:disabled){background:var(--accent-text)}

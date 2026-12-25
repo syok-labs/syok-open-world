@@ -7,7 +7,8 @@
 // bad shots (docs/threshold-measurements.md, pinned by test/threshold-measurements.test.mjs): every number was kept; only HOW the subject is tested for being in frame changed (see BODY_POINTS).
 import { rigPose } from './camrig.mjs';
 import { ENGINES, DEFAULT_ENGINE, engineInfo } from './film.mjs';
-import { buildingsOf, pointInBuilding, segmentCrossesWall, project, SUBJECT_HEIGHT, BODY_POINTS } from './shotcheck.mjs';
+import { buildingsOf, pointInBuilding, segmentCrossesWall, bodySeen, SUBJECT_HEIGHT } from './shotcheck.mjs';
+import { modelBoxes } from './glbimport.mjs';
 import { buildKind } from './kinds.mjs';
 import { FURNITURE_KINDS } from './interiors.mjs';
 import { buildCastPlan, poseAt } from './editor/shoot-panel.mjs';
@@ -42,7 +43,7 @@ const res = (rule, ok, message, severity = 'warn') => ({ ok, rule, message, seve
 // Boxes a camera must not sit in: buildings (as the existing check sees them) plus the compact solid objects in SOLID_KINDS, as the box around its parts.
 // Flat parts and anything under 0.3 m tall are not solid.
 export function solidsOf(world) {
-  const out = buildingsOf(world).map((b) => ({ ...b, name: b.id }));
+  const out = buildingsOf(world).map((b) => ({ ...b, name: b.model ? `your model ${b.model}` : b.id }));
   const have = new Set(out.map((b) => b.id));
   for (const layer of Object.keys(world?.layers ?? {})) for (const it of world.layers[layer]?.items ?? []) {
     if (!it || have.has(it.id) || typeof it.kind !== 'string' || !Array.isArray(it.position) || !SOLID_KINDS.includes(it.kind)) continue;
@@ -102,18 +103,24 @@ export function runShotChecks({ world, shot, engine, limits = {}, maxClipSeconds
   const plan = buildCastPlan(world);
   if (!plan.length) out.push(res('subject_in_frame', true, 'There are no people or vehicles in the world, so there is nothing to keep in frame.'));
   else {
-    let best = null;
+    let best = null, cover = null;
+    const models = modelBoxes(world);
     for (const m of plan) {
       const h = (SUBJECT_HEIGHT[m.kind] ?? 1.7) * (m.scale ?? 1);
       let n = 0;
       // MEASURED (docs/threshold-measurements.md): testing only the middle of the body called the starter shoot's own close-up (85 mm at 3.4 m, aimed at the head) "nobody in frame" and blocked it,
       // on every template. A subject is in frame when its head, middle or knees (0.9, 0.5 and 0.25 of its height) is.
-      for (const s of S) { const p = poseAt(m, s.t).position; if (BODY_POINTS.some((f) => { const pr = project(s, [p[0], p[1] + h * f, p[2]]); return pr && Math.abs(pr.x) <= 1 && Math.abs(pr.y) <= 1; })) n++; }
+      // A point behind an imported model does not count (shotcheck.mjs bodySeen).
+      let hidden = 0, wall = null;
+      for (const s of S) { const r = bodySeen(s, poseAt(m, s.t).position, h, models); if (r.pr) n++; else if (r.hiddenBy) { hidden++; wall = r.hiddenBy; } }
+      // the person who would be in frame for long enough if no model were in the way
+      if (wall && (n + hidden) / S.length >= L.minInFrameFraction && (!cover || n + hidden > cover.would)) cover = { m, wall, would: n + hidden };
       const frac = n / S.length;
       if (!best || frac > best.frac) best = { frac, m };
     }
     const pct = Math.round(best.frac * 100);
-    if (best.frac === 0) out.push(res('subject_in_frame', false, `Nobody is ever in frame in this shot (best: ${best.m.name}). Aim the camera at the action, or this shot will show an empty scene.`, 'block'));
+    if (cover && best.frac < L.minInFrameFraction) out.push(res('subject_in_frame', false, `${cover.m.name} is hidden behind your model ${cover.wall.name} for most of this shot. Move the camera, the person or the model.`, best.frac === 0 ? 'block' : 'warn'));
+    else if (best.frac === 0) out.push(res('subject_in_frame', false, `Nobody is ever in frame in this shot (best: ${best.m.name}). Aim the camera at the action, or this shot will show an empty scene.`, 'block'));
     else if (best.frac < L.minInFrameFraction) out.push(res('subject_in_frame', false, `The best-framed subject (${best.m.name}) is in frame for only ${pct}% of this shot. Aim the camera at them for longer.`, 'warn'));
     else out.push(res('subject_in_frame', true, `${best.m.name} is in frame for ${pct}% of the shot.`));
   }

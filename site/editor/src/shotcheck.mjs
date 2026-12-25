@@ -10,6 +10,7 @@ import { rigPose } from './camrig.mjs';
 import { buildKind } from './kinds.mjs';
 import { EXTRUSION_KIND, checkExtrusion } from './mapitems.mjs';
 import { buildCastPlan, poseAt } from './editor/shoot-panel.mjs';
+import { modelBoxes } from './glbimport.mjs';
 
 export const BUILDING_KINDS = ['house', 'shop', 'warehouse', 'tower', 'lighthouse'];
 export const MIN_SUBJECT_FRACTION = 0.05;   // a subject shorter than 5% of the frame height is "too small"
@@ -42,8 +43,41 @@ export function buildingsOf(world) {
       out.push({ id: it.id, ring, y0: it.position[1] + y0, y1: it.position[1] + y1 });
     }
   }
+  // imported models, as the box around them (src/glbimport.mjs); `model` is the file name, for the messages
+  for (const m of modelBoxes(world)) out.push({ id: m.id, ring: m.ring, y0: m.y0, y1: m.y1, model: m.name });
   return out;
 }
+
+// True when the straight line a->b passes through an imported model's box (src/glbimport.mjs modelBox).
+export function segmentHitsBox(a, b, box) {
+  const r = (box.rotationY * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  const local = (p) => { const x = p[0] - box.center[0], z = p[2] - box.center[2]; return [x * c - z * s, p[1] - box.center[1], x * s + z * c]; };
+  const p = local(a), q = local(b);
+  let lo = 0, hi = 1;
+  for (let k = 0; k < 3; k++) {
+    const h = box.size[k] / 2, d = q[k] - p[k];
+    if (Math.abs(d) < EPS) { if (Math.abs(p[k]) >= h) return false; continue; }
+    const t0 = (-h - p[k]) / d, t1 = (h - p[k]) / d;
+    lo = Math.max(lo, Math.min(t0, t1)); hi = Math.min(hi, Math.max(t0, t1));
+    if (!(hi > lo)) return false;
+  }
+  return true;
+}
+// Like bodyInFrame, but a point behind an imported model does not count. { pr: the first head/middle/knees point that is really seen (or null),
+// hiddenBy: the model that covers every point in frame (or null) }. A model the camera is inside is left to the "camera is inside" check.
+export function bodySeen(s, base, h, models) {
+  const covers = models.filter((m) => !(pointInBuilding(s.position, m)));
+  let hiddenBy = null;
+  for (const f of BODY_POINTS) {
+    const at = [base[0], base[1] + h * f, base[2]], pr = project(s, at);
+    if (!inFrame(pr)) continue;
+    const wall = covers.find((m) => segmentHitsBox(s.position, at, m));
+    if (!wall) return { pr, hiddenBy: null };
+    hiddenBy = wall;
+  }
+  return { pr: null, hiddenBy };
+}
+export const MIN_HIDDEN_SECONDS = 0.5;   // behind a model for less than this is just passing by
 
 const EPS = 1e-9;
 function pointInRing(x, z, ring) {
@@ -139,26 +173,33 @@ export function checkShots(world) {
       const s = S[i], key = `${s.cam.id}|${b.id}`;
       if (!seenInside.has(key) && pointInBuilding(s.position, b)) {
         seenInside.add(key);
-        results.push({ code: 'camera_inside_building', level: 'block', ids: [s.cam.id, b.id], message: `${s.cam.name} is inside the building ${b.id} at ${r1(s.t)} s, so the shot would show the inside of a wall. Move the camera outside, or move the building.` });
+        results.push(b.model
+          ? { code: 'camera_inside_model', level: 'block', ids: [s.cam.id, b.id], message: `${s.cam.name} is inside the box around your model ${b.model} at ${r1(s.t)} s, so the shot would show the inside of it. Move the camera outside, or move the model.` }
+          : { code: 'camera_inside_building', level: 'block', ids: [s.cam.id, b.id], message: `${s.cam.name} is inside the building ${b.id} at ${r1(s.t)} s, so the shot would show the inside of a wall. Move the camera outside, or move the building.` });
       }
       const n = S[i + 1];
       if (n && !s.last && n.cut === s.cut && !seenInside.has(key) && !seenWall.has(key) && segmentCrossesWall(s.position, n.position, b)) {
         seenWall.add(key);
-        results.push({ code: 'camera_through_wall', level: 'block', ids: [s.cam.id, b.id], message: `${s.cam.name} flies through a wall of ${b.id} around ${r1(s.t)} s. Add a keyframe to steer it round the building, or lift it over the roof.` });
+        results.push(b.model
+          ? { code: 'camera_through_model', level: 'block', ids: [s.cam.id, b.id], message: `${s.cam.name} flies through the box around your model ${b.model} around ${r1(s.t)} s. Add a keyframe to steer it round, or lift it over the top.` }
+          : { code: 'camera_through_wall', level: 'block', ids: [s.cam.id, b.id], message: `${s.cam.name} flies through a wall of ${b.id} around ${r1(s.t)} s. Add a keyframe to steer it round the building, or lift it over the roof.` });
       }
     }
   }
 
-  // 2 + 3: cast members, too small / not covered
+  // 2 + 3: cast members, too small / not covered / hidden behind an imported model
+  const models = modelBoxes(world);
   for (const m of plan) {
     const h = (SUBJECT_HEIGHT[m.kind] ?? 1.7) * (m.scale ?? 1);
     const moving = !!m.route;
     let seen = 0, best = 0, bestT = 0;
     const gaps = []; let gap = null;
+    let hidden = 0, hiddenAt = 0, hiddenBy = null;
     for (const s of S) {
       if (s.last) continue;
-      const pr = bodyInFrame(s, poseAt(m, s.t).position, h);
+      const { pr, hiddenBy: wall } = bodySeen(s, poseAt(m, s.t).position, h, models);
       const visible = !!pr;
+      if (wall) { if (!hiddenBy) { hiddenBy = wall; hiddenAt = s.t; } hidden += Math.max(1 / shoot.fps, (s.cut.end - s.cut.start) / MAX_SAMPLES_PER_CUT); }
       if (visible) {
         seen++;
         const frac = (h * s.focalLength) / (pr.depth * s.sensorHeight);
@@ -168,13 +209,14 @@ export function checkShots(world) {
       else if (gap) { gaps.push(gap); gap = null; }
     }
     if (gap) gaps.push(gap);
+    if (hidden >= MIN_HIDDEN_SECONDS - 1e-9) results.push({ code: 'subject_hidden', level: 'warn', ids: [m.id, hiddenBy.id], message: `${m.name} is hidden behind your model ${hiddenBy.name} for ${r1(hidden)} s (from ${r1(hiddenAt)} s), so the camera cannot see them. Move the camera, the person or the model.` });
     if (seen && best < MIN_SUBJECT_FRACTION) {
       results.push({ code: 'subject_too_small', level: 'warn', ids: [m.id], message: `${m.name} is never more than ${Math.round(best * 1000) / 10}% of the frame height (at best at ${r1(bestT)} s), so a video model will not see it clearly. Move a camera closer or use a longer lens.` });
     }
     if (moving) {
       // a gap is only worth a message if it is at least a tenth of a second
       const real = gaps.filter(([a, b]) => b - a + 1 / shoot.fps >= 0.1);
-      if (!seen) results.push({ code: 'action_not_covered', level: 'warn', ids: [m.id], message: `${m.name} moves but no camera ever sees it. Aim a camera at its route.` });
+      if (!seen && !hiddenBy) results.push({ code: 'action_not_covered', level: 'warn', ids: [m.id], message: `${m.name} moves but no camera ever sees it. Aim a camera at its route.` });
       else if (real.length) results.push({ code: 'action_not_covered', level: 'warn', ids: [m.id], message: `${m.name} is moving but off camera at ${real.slice(0, 3).map(([a, b]) => secs(a, b + 1 / shoot.fps)).join(' and ')}${real.length > 3 ? ' and later' : ''}. Add a keyframe or a cut to a camera that sees it.` });
     }
   }

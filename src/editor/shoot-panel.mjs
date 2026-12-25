@@ -3,7 +3,7 @@
 //
 // Where a route lives: cast.mjs and ops.mjs have no route field, so a route is stored in the world's `events` layer as plain items:
 //   route~<castId>~<n>   kind "route_point", position [x, 0, z]  (waypoint n, in order, ground metres)
-//   route~<castId>~speed kind "route_speed", position [metres per second, 0, 0]
+//   route~<castId>~speed kind "route_speed", position [metres per second, seconds to wait before setting off (0 in older worlds), 0]
 // They are ordinary world items, so Save, Load, Undo and Redo handle them with no change to the world format.
 // A route needs 2 or more waypoints to move the member (sampleRoute in routes.mjs); with fewer it only shows markers.
 import { generateCrowd, MAX_CROWD } from '../cast.mjs';
@@ -65,14 +65,16 @@ function routeItems(world, castId) {
   const p = prefix(castId);
   return world.layers.events.items.filter((i) => i.id.startsWith(p) && /^(\d+|speed)$/.test(i.id.slice(p.length)));
 }
-// { points: [[x,z],...], speed } or null when the member has no waypoint at all.
+// { points: [[x,z],...], speed, start? (seconds, only when the member waits first) } or null when the member has no waypoint at all.
 export function routeOf(world, castId) {
   const items = routeItems(world, castId);
   const pts = items.filter((i) => i.kind === ROUTE_POINT).sort((a, b) => Number(a.id.slice(prefix(castId).length)) - Number(b.id.slice(prefix(castId).length)));
   if (!pts.length) return null;
   const sp = items.find((i) => i.kind === ROUTE_SPEED);
-  return { points: pts.map((i) => [i.position[0], i.position[2]]), speed: sp ? sp.position[0] : DEFAULT_SPEED };
+  const start = startOf(sp);
+  return { points: pts.map((i) => [i.position[0], i.position[2]]), speed: sp ? sp.position[0] : DEFAULT_SPEED, ...(start ? { start } : {}) };
 }
+const startOf = (speedItem) => (speedItem && isNum(speedItem.position[1]) && speedItem.position[1] > 0 ? speedItem.position[1] : 0);
 export function checkSpeed(speed) {
   return isNum(speed) && speed > 0 && speed <= MAX_SPEED ? null : `Speed must be above 0 and at most ${MAX_SPEED} metres per second.`;
 }
@@ -105,11 +107,14 @@ export function clearRouteOps(world, castId) {
   if (!items.length) throw new Error('This route has no waypoints.');
   return items.map((i) => ({ op: 'remove_item', layer: 'events', id: i.id }));
 }
-export function setSpeedOps(world, castId, speed) {
+// start: seconds before the member sets off; left out, the path keeps the one it has.
+export function setSpeedOps(world, castId, speed, start) {
   memberOf(world, castId);
   const e = checkSpeed(speed); if (e) throw new Error(e);
   const sp = routeItems(world, castId).find((i) => i.kind === ROUTE_SPEED);
-  return [sp ? { op: 'move_item', layer: 'events', id: sp.id, position: [speed, 0, 0] } : { op: 'add_item', layer: 'events', id: `${prefix(castId)}speed`, kind: ROUTE_SPEED, position: [speed, 0, 0] }];
+  const at = start ?? startOf(sp);
+  if (!isNum(at) || at < 0 || at > MAX_DURATION) throw new Error(`The start time must be from 0 to ${MAX_DURATION} seconds.`);
+  return [sp ? { op: 'move_item', layer: 'events', id: sp.id, position: [speed, at, 0] } : { op: 'add_item', layer: 'events', id: `${prefix(castId)}speed`, kind: ROUTE_SPEED, position: [speed, at, 0] }];
 }
 
 // ---- where the cast is at time t (used by the Preview and by the recorder, so both agree) ----
@@ -137,11 +142,11 @@ export function buildCastPlan(world) {
     return { id: m.id, kind: m.kind, name: m.name ?? m.id, scale: m.scale, base: { position: [...m.position], heading: m.heading }, route, people: m.kind === 'crowd' ? crowdLayout(m) : null, ...(m.kind === 'person' ? personLook(m, looks.get(m.id)) : {}) };
   });
 }
-// { position: [x,y,z], heading } of one plan entry at t seconds. A member with a route walks it at its speed and stops at the end.
+// { position: [x,y,z], heading } of one plan entry at t seconds. A member with a route waits for its start time, walks it at its speed and stops at the end.
 export function poseAt(entry, t) {
   if (!isNum(t)) throw new Error('t must be a number');
   if (!entry.route) return { position: [...entry.base.position], heading: entry.base.heading };
-  const s = sampleRoute(entry.route.points, entry.route.speed, t);
+  const s = sampleRoute(entry.route.points, entry.route.speed, t - (entry.route.start ?? 0));   // before the start time: at the first point
   return { position: [s.position[0], entry.base.position[1], s.position[1]], heading: s.heading };
 }
 // For the recorder: cast positions for every frame state (each has t). poses[id] = [x,y,z].

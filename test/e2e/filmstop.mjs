@@ -73,7 +73,7 @@ const steps = [
   { name: "Review: the confirm text says it is an estimate, not a price, and that nothing is spent until the box is ticked and Send is pressed", async run({ page, assert }) {
     await page.setInputFiles("#film-clip-file", { name: "Whitebox clip.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(2048) });
     await page.fill("#film-clip-link", LINK);
-    await page.click("#film-review");
+    await page.click("#film-real");
     const t = await text(page, "#film-confirm-text");
     assert.match(t, /This is an estimate, not a price\. Alibaba measures the real usage and charges your own Alibaba account for that\. Nothing is spent until you tick the box and press Make it real again\./);
     assert.equal(log.length, 0);

@@ -18,6 +18,7 @@ import { safeName } from './src/splatlayer.mjs';
 import { rotationOf } from './src/splatlevel.mjs';
 import * as L from './src/layoutbuilder.mjs';
 import { createFaces } from './faces.js';
+import { withModels } from './glbimport-panel.js';
 
 const SELECTED = '#ff2d55';
 
@@ -989,7 +990,7 @@ export async function mountPage({ root, frame }) {
   mGlb.addEventListener('click', async () => {
     show(null, 'menu');
     if (app.needsHeads()) { faces ??= createFaces(); tell(true, 'Loading the human head model (about 32 MB, once)...'); await faces.ensure(); }
-    const r = app.exportGlb({ headPieces: faces ? (f) => faces.pieces(f) : null });
+    const r = await withModels(app, app.exportGlb({ headPieces: faces ? (f) => faces.pieces(f) : null })); // imported models go in with their textures (a box when a file is missing)
     if (r.ok) download(r.bytes, 'model/gltf-binary', r.filename);
     log('Export GLB', r.ok ? 'Succeeded' : 'Failed', r.ok ? r.filename : r.message);
     tell(r.ok, r.message);

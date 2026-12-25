@@ -96,7 +96,7 @@ const steps = [
   { name: "no engine job is started: Send stays off until Review and the confirm box, and the only /v1/qwen request is the stage upload", async run({ page, assert }) {
     await page.click("#film-make-draft");
     await page.setInputFiles("#film-clip-file", { name: "Whitebox clip.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(2048) });
-    assert.equal(await page.isEnabled("#film-review"), true);
+    assert.equal(await page.getAttribute("#film-panel", "data-reviewable"), "true");
     assert.equal(await cannotSend(page), true);
     assert.match(await text(page, "#film-send-missing"), /press "Make it real"/);
     assert.equal(log.filter((l) => l.url.startsWith("/v1/qwen") && l.url !== "/v1/qwen/stage").length, 0);
@@ -115,7 +115,7 @@ const steps = [
     await page.waitForFunction(() => /did not return a usable oss/.test(document.getElementById("film-status").textContent));
     assert.equal(await page.inputValue("#film-clip-link"), "");
     await page.fill("#film-clip-link", "https://files.example.com/m/pasted.mp4");
-    assert.equal(await page.isEnabled("#film-review"), true);
+    assert.equal(await page.getAttribute("#film-panel", "data-reviewable"), "true");
   } },
   { name: "no key or token in any request address, nothing stored, no real host, no Alibaba request", async run({ page, assert }) {
     for (const l of log) assert.ok(!l.url.includes(TOKEN) && !/token|key|secret/i.test(l.url), l.url);

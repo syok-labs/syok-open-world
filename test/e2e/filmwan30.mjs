@@ -106,7 +106,7 @@ const steps = [
   { name: "first send: estimate and confirm come first, a change drops the confirmation, the body is engine wan30 plus 480P plus seconds and nothing else", async run({ page, assert }) {
     await page.setInputFiles("#film-clip-file", { name: "clip.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(2048) });
     const before = sends().length;
-    await page.click("#film-review");
+    await page.click("#film-real");
     const t = await text(page, "#film-confirm-text");
     assert.match(t, /wan3\.0-video, 480P, no depth or pose control, a test route that has never been run/); assert.match(t, /US\$\d+\.\d\d for \d+ billed s at 480P/); assert.match(t, /estimate, not measured/); assert.match(t, /spent/i);
     assert.equal(await cannotSend(page), true);
@@ -115,7 +115,7 @@ const steps = [
     await page.selectOption("#film-resolution", "720P");
     assert.equal(await cannotSend(page), true, "a change drops the confirmation");
     await page.selectOption("#film-resolution", "480P");
-    await page.click("#film-review"); await page.check("#film-confirm-check");
+    await page.click("#film-real"); await page.check("#film-confirm-check");
     assert.equal(sends().length, before, "nothing sent before the second press");
     await page.click("#film-real");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "done");
@@ -132,7 +132,7 @@ const steps = [
     await page.selectOption("#film-resolution", "720P");
     await page.fill("#film-ref-image", REFPIC);
     await page.fill("#film-clip-link", LINK);
-    await page.click("#film-review"); await page.check("#film-confirm-check");
+    await page.click("#film-real"); await page.check("#film-confirm-check");
     await page.click("#film-real");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.sends === "2");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.task === "done");
@@ -143,7 +143,7 @@ const steps = [
     // updated: the 2-sends cap is gone; a third send is possible, and only after its own estimate and tick
     assert.doesNotMatch(await text(page, "#film-send-missing"), /Limit reached/);
     const count = sends().length;
-    await page.click("#film-review");
+    await page.click("#film-real");
     assert.match(await text(page, "#film-confirm-text"), /Every send needs its own estimate.*did not fail: 2\./);
     assert.equal(await cannotSend(page), true);
     await page.evaluate(() => { const b = document.getElementById("film-real"); b.disabled = false; b.click(); });   // no tick: nothing goes out
