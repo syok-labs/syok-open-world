@@ -59,13 +59,14 @@ export function videoeditClipProblem(clip, maxBytes) {
   return '';
 }
 
+// Billing rule read on Alibaba's page (help/en/model-studio/wan2-7-videoedit, 25 Dec 2026): input and output videos are both billed by the second, at the price of the output size.
 // The $ per second note, always with both prices, so the estimate line says what drives the number.
-export const RATE_NOTE = 'wan2.7-videoedit costs about US$0.10 per second at 720P and US$0.15 per second at 1080P, with no free part counted here.';
+export const RATE_NOTE = 'wan2.7-videoedit costs about US$0.10 per second at 720P and US$0.15 per second at 1080P, counting both the clip you send and the video you get back, with no free part counted here.';
 export function videoeditEstimate({ seconds, resolution = VIDEOEDIT.defaultResolution, retakes = 0 } = {}) {
   checkResolution(resolution);
   const bad = videoeditSecondsProblem(seconds); if (bad) throw new Error(bad);
   if (!Number.isInteger(retakes) || retakes < 0 || retakes > 20) throw new Error('retakes must be a whole number from 0 to 20');
-  const perSecond = VIDEOEDIT.usdPerSecond[resolution], billedSeconds = seconds * (1 + retakes);
+  const perSecond = VIDEOEDIT.usdPerSecond[resolution], billedSeconds = seconds * 2 * (1 + retakes);   // the clip sent in is billed as well as the video that comes out
   const usd = Math.round(billedSeconds * perSecond * 10000) / 10000;
   return { label: 'estimate, not measured', engine: SEND_ENGINE_VIDEOEDIT, resolution, perSecond, seconds, retakes, billedSeconds, lowUsd: usd, highUsd: usd, note: RATE_NOTE };
 }

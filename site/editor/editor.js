@@ -36,6 +36,25 @@ import { mountSharePanel } from './share-panel.js';
 import { mountShell } from './shell.js';
 import { mountFrame } from './frame.js';
 import { mountViewTools } from './viewtools.js';
+// seam P1 begin
+import { mountActionsPanel } from './actions-panel.js';
+// seam P1 end
+
+// seam P2 begin
+import { mountDirectorPanel } from './director-panel.js';
+// seam P2 end
+
+// seam P3 begin
+import { mountMulticamPanel } from './multicam-panel.js';
+// seam P3 end
+
+// seam P4 begin
+import { mountCamrigPanel } from './camrig-panel.js';
+// seam P4 end
+
+// seam P5 begin
+import { mountGlbimportPanel } from './glbimport-panel.js';
+// seam P5 end
 
 const $ = (id) => document.getElementById(id);
 const status = $('status');
@@ -108,10 +127,13 @@ mountInteriorsPanel({ app, say });
 mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
 
 // ---- words and voice (the model call goes only through window.SyokOpenWorldBridge) ----
-const nlCtl = createNlController({
+const wordsCtl = createNlController({
   nl: createNl({ store: app.nlStore(), complete: createBridgeComplete(window.SyokOpenWorldBridge) }),
   voice: createVoice({ root: window }),
 });
+// seam P2 begin
+const nlCtl = mountDirectorPanel({ app, say, nlCtl: wordsCtl });
+// seam P2 end
 const nlInput = $('nl-input'), nlBuild = $('nl-build'), nlMic = $('nl-mic'), nlStatus = $('nl-status');
 nlMic.hidden = !nlCtl.voiceSupported;
 nlCtl.subscribe((st) => {
@@ -245,6 +267,10 @@ if (!renderer) {
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hit = ray.intersectObjects(group.children, false)[0];
+    // seam P5 begin
+    const model = glbimport.pick(ray);
+    if (model && (!hit || model.distance < hit.distance)) { app.select('build', model.id); return; }
+    // seam P5 end
     if (hit) app.select(hit.object.userData.layer, hit.object.userData.id); else app.clearSelection();
   });
   mountPanels({ app, scene, camera, controls, renderer, host, hemi, sun: dl, say });
@@ -259,6 +285,21 @@ if (!renderer) {
   mountSettingsPanel({ say });
   mountAgentPanel({ app, say });
   mountRecorder({ app, scene });
+  // seam P1 begin
+  mountActionsPanel({ app, say });
+  // seam P1 end
+
+  // seam P3 begin
+  const multicam = mountMulticamPanel({ app, scene, camera, renderer, host, say, invalidate });
+  // seam P3 end
+
+  // seam P4 begin
+  mountCamrigPanel({ app, say });
+  // seam P4 end
+
+  // seam P5 begin
+  const glbimport = mountGlbimportPanel({ app, scene, camera, renderer, host, say, invalidate });
+  // seam P5 end
   views?.attach({ scene, camera, controls, renderer, invalidate, groups: () => group });
   controls.addEventListener('change', invalidate);
   app.subscribe(invalidate);
@@ -277,7 +318,9 @@ if (!renderer) {
     if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < 500) return;
     if (stale) stale--;
     drawnAt = now;
-    views?.render(() => renderer.render(scene, camera));
+    // seam P3 begin
+    views?.render(() => (multicam.active() ? multicam.draw() : renderer.render(scene, camera)));
+    // seam P3 end
   })();
 }
 say({ ok: true, message: 'Ready. Pick a template, click an object to move or delete it, then Save or Export.' + storageNote });
