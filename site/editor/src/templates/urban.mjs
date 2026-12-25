@@ -453,7 +453,7 @@ export const ENTRIES = Object.freeze([
   place('open_air_cinema', 'Open-air cinema', 'Events', ['cinema', 'film', 'lawn'], 'A large screen on a lawn facing rows of chairs, with snack stalls at the sides.', openAirCinema),
   place('sports_field', 'Sports field', 'Events', ['football', 'stands', 'pitch'], 'A marked pitch with two goals, a running track, stands and players.', sportsField),
   place('parade_route', 'Parade route', 'Events', ['parade', 'crowd', 'floats'], 'A street with barriers, floats, marchers and crowds watching from both sides.', parade),
-  place('fairground', 'Fairground', 'Events', ['fair', 'wheel', 'tents'], 'A big wheel, a roundabout ride, striped-roof stalls, tents and visitors.', fairground),
+  place('fairground', 'Fairground', 'Events', ['fair', 'wheel', 'tents'], 'A big wheel, a roundabout ride, red-roofed stalls, tents and visitors.', fairground),
   place('wedding_lawn', 'Wedding lawn', 'Events', ['wedding', 'garden', 'chairs'], 'An arch at the end of an aisle of chairs on a lawn, with a marquee for guests.', weddingLawn),
   place('protest_square', 'Protest square', 'Events', ['protest', 'crowd', 'square'], 'A city square with a crowd holding placards in front of a small stage.', protestSquare),
 ]);
