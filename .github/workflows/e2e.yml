@@ -377,6 +377,13 @@ jobs:
         run: node director.mjs
       # seam P2 end
 
+      # seam P8 begin
+      - name: Run Sound for this film e2e (voices through a fake bridge after estimate and tick, ambience and footsteps made in the page, temp track, exported MP4 has the sound at those times, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node soundmake.mjs
+      # seam P8 end
       - name: Run later-list fixes e2e (light sliders, no scrollbars in a low window, Sound draft keeps a card edit, Film Editor frame; software GL, no network)
         working-directory: test/e2e
         env:

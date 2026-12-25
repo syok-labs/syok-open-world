@@ -2,7 +2,7 @@
 /* the rounded canvas frame of every tool page: white with a faint grid, groups floating on it. The preview and the layers share the
    height, so the page itself does not scroll on a desktop screen; the layers scroll inside their own box. */
 #route-film-editor{padding:12px;background-color:var(--surface);background-image:linear-gradient(var(--tile-2) 1px,transparent 1px),linear-gradient(90deg,var(--tile-2) 1px,transparent 1px);background-size:48px 48px}
-#route-film-editor:not([hidden]){display:flex;flex-direction:column;gap:8px}
+#route-film-editor:not([hidden]){display:flex;flex-direction:column;gap:6px}
 #route-film-editor [hidden]{display:none!important}
 #route-film-editor .fe-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #route-film-editor h2{font:600 14px/1.4 var(--font-ui);margin:0;color:var(--fg);overflow-wrap:anywhere}
@@ -41,7 +41,7 @@
 #route-film-editor .fe-field [type="checkbox"]{align-self:flex-start}
 #route-film-editor .fe-status{margin:0;font-size:13px;color:var(--muted);min-height:1.4em;flex:none}
 #route-film-editor .fe-status[data-ok="false"]{color:var(--bad)}
-#route-film-editor .fe-time{padding:0;overflow:auto;flex:0 1 auto;min-height:150px;position:relative}
+#route-film-editor .fe-time{padding:0;overflow:auto;flex:0 1 auto;min-height:130px;position:relative}
 #route-film-editor .fe-lanes{position:relative}
 #route-film-editor .fe-ruler{height:24px;position:sticky;top:0;z-index:4;background:var(--surface);cursor:ew-resize;border-bottom:1px solid var(--line);touch-action:none;user-select:none}
 #route-film-editor .fe-ruler span{position:absolute;top:4px;font-size:11px;color:var(--muted);border-left:1px solid var(--line-2);padding-left:4px;pointer-events:none}
@@ -70,3 +70,21 @@
   #route-film-editor .fe-left{max-height:240px}
   #route-film-editor .fe-time{flex:none;max-height:60vh}
 }
+/* Sound for this film (filmsound-panel.js). */
+#route-film-editor .sf-panel{flex:none;padding:6px 10px}
+#route-film-editor .sf-panel[open]{padding:10px}
+#route-film-editor .sf-panel>summary{cursor:pointer;font-weight:600;font-size:14px}
+#route-film-editor .sf-panel[open]>summary{margin-bottom:8px}
+#route-film-editor .sf-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px;align-items:start}
+#route-film-editor .sf-group{display:flex;flex-direction:column;gap:8px;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg)}
+#route-film-editor .sf-field{display:flex;flex-direction:column;gap:3px;margin:0;font-size:12px;font-weight:400;color:var(--muted);min-width:0;max-width:100%}
+#route-film-editor .sf-field :is(input,select){max-width:100%}
+#route-film-editor .sf-check{display:inline;margin:0;font-size:13px;font-weight:400}
+#route-film-editor .sf-check input{width:auto;min-height:0;margin:0;vertical-align:middle;padding:0}
+#route-film-editor .sf-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px;overflow-wrap:anywhere}
+#route-film-editor #sf-engines .fe-hint{display:block}
+#route-film-editor .sf-free{margin:0;font-size:13px;color:var(--ok)}
+#route-film-editor .sf-bad{margin:0;color:var(--bad);font-size:12px}
+#route-film-editor .sf-estimate{border:1px solid var(--accent);border-radius:10px;background:var(--accent-soft);padding:10px;font-size:13px;display:flex;flex-direction:column;gap:6px}
+#route-film-editor .sf-estimate p{margin:0}
+@media (max-width:1000px){#route-film-editor .sf-grid{grid-template-columns:1fr}}

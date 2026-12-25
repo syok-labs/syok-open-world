@@ -163,3 +163,10 @@ Each package edits only its own block below. "Not started" means only the empty 
 
 Taking a model from Syok 3D Studio: the hand-off is a file. 3D Studio saves a .glb, and it is brought in here with "Import my model (GLB)". Nothing is built across the two apps.
 <!-- seam P5 end -->
+
+<!-- seam P8 begin -->
+| Item | Status | Evidence |
+|---|---|---|
+| Voices, ambience, effects and temp music made inside the page, on the Film Editor's sound layers ("Sound for this film") | built. Voices not tried on a real route; how the made sounds sound has not been judged by ear | src/scenesound.mjs, src/soundmake.mjs, src/soundfilm.mjs, site/editor/filmsound-panel.js, soundmake-render.js; test/soundmake.test.mjs, test/e2e/soundmake.mjs (fake bridge, real Web Audio) |
+| A real music engine | NOT built: none is free and cleared for commercial use; the slot lists what each would need | src/musicengines.mjs |
+<!-- seam P8 end -->

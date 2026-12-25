@@ -8,6 +8,7 @@ import { listClips, getClipFile } from './clipstore.js';
 import { keepClip } from './clip-keeper.js';
 import { createPlayer } from './film-player.js';
 import { exportFilm } from './film-export.js';
+import { mountFilmSound } from './filmsound-panel.js';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const attrs = (n, list) => { for (const [k, v] of Object.entries(list)) n.setAttribute(k, v); return n; };
@@ -45,7 +46,7 @@ export function mountPage({ root, frame }) {
   const splitBtn = btn('fe-split', 'Split', split), copyBtn = btn('fe-copy', 'Duplicate', copy), delBtn = btn('fe-delete', 'Delete', () => remove(false)), closeBtn = btn('fe-delete-close', 'Delete and close gap', () => remove(true));
   const exportBtn = btn('fe-export', 'Export MP4', startExport, { className: 'fe-primary' });
   const bar = attrs(el('div', { className: 'fe-row fe-tools fe-group' }, btn('fe-title', 'Add title', addTitle), splitBtn, copyBtn, delBtn, closeBtn, undoBtn, redoBtn, el('span', { className: 'fe-space' }),
-    btn('fe-zoom-out', '−', () => setZoom(zoom - 1), { title: 'Show more time' }), btn('fe-zoom-in', '+', () => setZoom(zoom + 1), { title: 'Show less time' }), sizeSel, btn('fe-new', 'New film', newFilm), exportBtn), { role: 'toolbar', 'aria-label': 'Film tools' });
+    btn('fe-zoom-out', '−', () => setZoom(zoom - 1), { title: 'Show more time' }), btn('fe-zoom-in', '+', () => setZoom(zoom + 1), { title: 'Show less time' }), sizeSel, btn('fe-new', 'New film', newFilm), btn('fe-sound', 'Sound for this film', () => soundBox.open()), exportBtn), { role: 'toolbar', 'aria-label': 'Film tools' });
   bar.querySelector('#fe-zoom-out').setAttribute('aria-label', 'Show more time'); bar.querySelector('#fe-zoom-in').setAttribute('aria-label', 'Show less time');
 
   const progress = attrs(el('progress', { id: 'fe-progress', max: 1, value: 0 }), { 'aria-label': 'Export progress' }), exportText = el('span', { id: 'fe-export-text' });
@@ -59,6 +60,7 @@ export function mountPage({ root, frame }) {
   const layerBar = el('div', { className: 'fe-row fe-group' }, btn('fe-add-picture-layer', 'Add picture layer', () => addLayer('picture')), btn('fe-add-sound-layer', 'Add sound layer', () => addLayer('sound')),
     el('span', { className: 'fe-hint', textContent: 'Higher layers cover lower ones. Drag an item to move it, drag its ends to trim it. Keys: Space plays, S splits, Delete removes, arrows step one frame.' }));
   root.replaceChildren(el('h1', { className: 'fe-hidden', textContent: 'Film Editor' }), el('div', { className: 'fe-top' }, binBox, view, inspector), bar, status, exportBox, time, layerBar);
+  const soundBox = mountFilmSound({ host: root, frame, adapter, film, apply: change, refresh: () => readMedia() });
 
   const player = createPlayer({ canvas, file: getClipFile, onFrame: (n, playing) => {
     playBtn.textContent = playing ? 'Pause' : 'Play';
@@ -259,7 +261,7 @@ export function mountPage({ root, frame }) {
     const none = !item(); for (const b of [splitBtn, copyBtn, delBtn, closeBtn]) b.disabled = none;
     undoBtn.disabled = !history.past.length; redoBtn.disabled = !history.future.length; exportBtn.disabled = !film().items.length || !!exporting; sizeSel.value = T.sizeOf(film());
   }
-  function draw() { drawTime(); drawHead(); drawInspector(); drawButtons(); root.dataset.items = String(film().items.length); }
+  function draw() { drawTime(); drawHead(); drawInspector(); drawButtons(); root.dataset.items = String(film().items.length); soundBox?.draw(); }
 
   // ---- keys ----
   window.addEventListener('keydown', (e) => {
