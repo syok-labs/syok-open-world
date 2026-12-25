@@ -10,6 +10,7 @@ import { parseIntents, compileIntents, wants, places } from '../src/director.mjs
 import { levelManifest } from '../src/levelexport.mjs';
 import { createNavmesh, planRoute, walkWorld } from '../src/navmesh.mjs';
 import { bakeMotion } from '../src/physics.mjs';
+import { createWalk, freeStart } from '../src/play.mjs';
 import { runShotChecks } from '../src/shotchecks.mjs';
 import { checkShots } from '../src/shotcheck.mjs';
 import { buildScene, sceneToGlbParts } from '../src/editor/scene.mjs';
@@ -313,4 +314,32 @@ test('shot checks: a camera in the rock is flagged, one in the hollow is not', (
   assert.ok(!inside.codes.some((c) => c.endsWith('_rock')), inside.codes.join());
   const through = check([], 12, -12);
   assert.equal(through.rules.path_through_geometry, false);
+});
+
+test('play: a walker is stopped by the rock and walks right through a tunnel and into a cave', async () => {
+  const J = await (await import('../site/vendor/jolt/jolt-physics.wasm.js')).default();
+  // from the front (+z), walking towards -z for `seconds`
+  const walk = (strokes, seconds, x = 0) => {
+    const w = worldWith(block({ strokes }));
+    const walker = createWalk(J, w, { x, z: 10, yaw: 0 });
+    let feet = walker.feet(), inRock = 0;
+    for (let i = 0; i < seconds * 10; i++) {
+      feet = walker.advance({ forward: 1, yaw: 0 }, 0.1);
+      if (rockAt(w, feet[0], feet[1] + 1, feet[2])) inRock++;
+    }
+    walker.dispose();
+    return { feet, inRock };
+  };
+  const solid = walk([], 6);
+  assert.ok(solid.feet[2] > 4, `stopped at the face of the rock: ${solid.feet}`);
+  assert.equal(solid.inRock, 0);
+  const tunnel = walk(shapeStrokes('tunnel', DEFAULT_SIZE), 7);
+  assert.ok(tunnel.feet[2] < -8, `out of the far end: ${tunnel.feet}`);
+  assert.equal(tunnel.inRock, 0);
+  assert.ok(tunnel.feet[1] < 1, 'on the floor, not over the top');
+  const cave = walk(shapeStrokes('cave', DEFAULT_SIZE), 7);
+  assert.ok(cave.feet[2] > -5 && cave.feet[2] < 1, `deep in the cave, stopped by its back: ${cave.feet}`);
+  assert.equal(cave.inRock, 0);
+  const free = freeStart(worldWith(block()), 0, 0, 0);
+  assert.equal(rockAt(worldWith(block()), free.x, 1, free.z), null, 'play never starts inside the rock');
 });

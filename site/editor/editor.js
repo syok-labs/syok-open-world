@@ -52,6 +52,7 @@ import { mountActionsPanel } from './actions-panel.js';
 // seam P2 begin
 import { mountDirectorPanel } from './director-panel.js';
 import { mountPhysics } from './physics-panel.js';
+import { mountPlay } from './play-panel.js';
 // seam P2 end
 
 // seam P3 begin
@@ -305,6 +306,7 @@ if (!renderer) {
   mountLivePanel({ app, say, camera, renderer, host });
   // seam P9b end
   views?.attach({ scene, camera, controls, renderer, invalidate, groups: () => group });
+  mountPlay({ app, scene, camera, controls, renderer, invalidate, say }); // walk the scene at eye height
   walking.attachView({ scene, invalidate });
   controls.addEventListener('change', invalidate);
   app.subscribe(invalidate);

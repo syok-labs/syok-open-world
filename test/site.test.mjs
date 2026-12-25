@@ -67,6 +67,7 @@ const SEAM_FILES = [
 
   // falling and colliding
   'physics-panel.js',
+  'play-panel.js',
 
   // tool book begin: hover descriptions and the tool opener
   'tip.js', 'toolopen.js',
