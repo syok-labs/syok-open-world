@@ -86,6 +86,40 @@ function createMenus() {
   return { show, close, isOpen: () => !!open, current: () => open?.menu.id ?? null };
 }
 
+// ---- a very short window (under 600 px tall): the view and panel switches fold behind one button, and the message line opens on a press ----
+// The looks are all in site.css; this only says when the folded row is open, and lets the message be reached by keyboard and touch while it is one line.
+const FOLDED = '#view-menu, .pair';
+
+function mountShortView() {
+  const editor = $('editor'), more = $('short-more-btn'), card = $('status-card');
+  if (!editor || !more || !card) return;
+  const short = window.matchMedia('(max-height:599px)');
+  const isOpen = () => editor.dataset.more === 'open';
+  const set = (on) => {
+    if (on) editor.dataset.more = 'open'; else delete editor.dataset.more;
+    more.setAttribute('aria-expanded', String(on));
+  };
+  more.addEventListener('click', () => set(!isOpen()));
+  // A switch that was pressed has done its work, so the row goes away. One that opens a menu stays: the menu hangs from it.
+  editor.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b && b.closest(FOLDED) && !b.hasAttribute('data-menu')) setTimeout(() => set(false), 0);
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (isOpen() && !e.target.closest?.(`${FOLDED}, #short-more, .shell-menu`)) set(false);
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || !isOpen()) return;
+    e.preventDefault(); set(false); more.focus();
+  });
+  const sync = () => {
+    if (short.matches) { card.tabIndex = 0; card.dataset.tip = 'Shows the whole of the latest message.'; }
+    else { set(false); card.removeAttribute('tabindex'); delete card.dataset.tip; }
+  };
+  short.addEventListener('change', sync);
+  sync();
+}
+
 export function mountFrame({ adapter, bridge = null }) {
   const root = document.documentElement;
   const menus = createMenus();
@@ -318,5 +352,6 @@ export function mountFrame({ adapter, bridge = null }) {
   takeSignInReturn(); // back from an app's sign-in (Connectors): the address is cleaned and opens that page
   apply(parseRoute(location.hash) ? location.hash : '');
   keepStartCardsClear($('app-main'));
+  mountShortView();
   return { api, menus, setApp, navigate };
 }

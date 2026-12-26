@@ -628,3 +628,100 @@ html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wra
 /* The Look box (site/editor/panels.js): three equal choices, the one in use marked */
 #look-styles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}
 #look-styles button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);outline:1px solid var(--accent)}
+
+/* ===== a very short window (under 600 px tall: a phone held sideways, a small pane). The bars fold so the world stays in sight; 600 px and taller is untouched.
+   One row on top (undo and redo, one button for the view and panel switches, the steps, Export), the message and the words box in one row below. ===== */
+.short-more{display:none}
+@media (max-height:599px){
+  #editor .fl{padding:3px}
+  #editor .fb{width:32px;height:32px}
+  #editor .histbar{top:6px}
+  #editor .short-more{display:flex;top:6px}
+  #editor .steps{top:6px;padding:3px}
+  #editor .step{min-height:32px;padding-top:3px;padding-bottom:3px}
+  #editor .export-btn{top:6px;height:40px}
+  /* the view switches and the panel switches wait behind the one button, then show as two short rows under it (editor/frame.js) */
+  #editor:not([data-more="open"]) .view-menu,#editor:not([data-more="open"]) .pair{display:none}
+  #editor .view-menu{top:50px;right:auto;flex-direction:row;z-index:21}
+  #editor .view-menu .vm{height:32px;min-width:32px;margin:0 3px 0 0}
+  #editor .view-menu .vm:last-child{margin:0}
+  #editor .view-menu .vm:not(.vm-play){padding:0 7px}
+  #editor .view-menu .vm:not(.vm-play) span{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap} /* in a row, a label opening on hover would move the other buttons */
+  #editor#editor .pair{top:94px;right:auto;z-index:21;flex-direction:row}
+  /* the message is one line beside the words box; pressing it opens the whole message above the row */
+  #editor#editor .prompt-dock{flex-direction:row;flex-wrap:wrap;align-items:flex-end;gap:6px;container-type:inline-size}
+  /* where the row is tight, the message steps aside while words are being typed (it stays readable for screen readers, and comes back on leaving the box) */
+  @container (max-width:520px){
+    #editor .prompt-dock:has(#nl-input:focus:not(:placeholder-shown)) .status-card:not(:has(#nl-clarify:not([hidden]))){position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0)}
+  }
+  #editor .status-card{flex:0 1 26%;min-width:0;height:40px;max-height:none;padding:9px 10px;overflow:hidden;cursor:pointer}
+  #editor .status-card .note{line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #editor .status-card:focus,#editor .status-card:focus-within,#editor .status-card:has(#nl-clarify:not([hidden])){position:absolute;left:0;right:0;bottom:calc(100% + 4px);height:auto;max-height:calc(100dvh - 200px);overflow:auto;cursor:auto}
+  #editor .status-card:focus .note,#editor .status-card:focus-within .note,#editor .status-card:has(#nl-clarify:not([hidden])) .note{white-space:normal;overflow:visible}
+  #editor #nl-form{flex:1 1 0;min-width:0;flex-wrap:nowrap;gap:4px;padding:3px 4px 3px 8px}
+  #editor #nl-form #nl-input{flex:1 1 0;width:0;min-width:0}
+  #editor #nl-form button{min-height:32px;padding:4px 12px}
+  /* a tight row (a small phone, a narrow desktop window) puts the one-line message above the words box, so there is still room to type */
+  @container (max-width:420px){
+    #editor .status-card{flex:1 0 100%}
+    #editor #nl-form{flex:1 0 100%}
+  }
+  /* where the steps had to move to a second row (a narrow desktop window), everything that opens under the top row starts below them */
+  .route[data-pill-row="2"] #editor .view-menu,.route[data-pill-row="2"] #editor .outline,.route[data-pill-row="2"] #editor .inspector{top:var(--under-pill)}
+  .route[data-pill-row="2"] #editor#editor .pair{top:calc(var(--under-pill) + 44px)}
+  /* an opened panel scrolls as a whole, so that its title and chips do not take all of its height */
+  #editor .side-panel,#editor .outline,#editor .inspector{overflow:auto}
+  #editor .side-panel > *,#editor .outline > *{flex:none}
+  #editor .side-body{overflow:visible}
+  #editor .outline ul{overflow:visible}
+}
+@media (max-height:599px) and (min-width:701px){
+  #editor .rail{top:6px;left:6px;max-height:calc(100% - 12px)}
+  #editor .histbar{left:82px}
+  #editor .short-more{left:163px}
+  #editor .view-menu{left:82px}
+  #editor#editor .pair-left{left:82px}
+  #editor#editor .pair-right{left:163px}
+  #editor[data-rail="off"] .histbar,#editor[data-rail="off"] .view-menu,#editor#editor[data-rail="off"] .pair-left,#editor[data-rail="off"] .outline{left:6px}
+  #editor[data-rail="off"] .short-more,#editor#editor[data-rail="off"] .pair-right{left:87px}
+  #editor .export-btn{right:6px}
+  #editor#editor .prompt-dock{left:82px;right:6px;bottom:6px;max-width:760px}
+  #editor#editor[data-rail="off"] .prompt-dock{left:6px}
+  /* the panels stop above the words box */
+  #editor .side-panel,#editor .outline,#editor .inspector{top:50px;max-height:calc(100% - 100px)}
+  .route[data-pill-row="2"] #editor .side-panel,.route[data-pill-row="2"] #editor .outline,.route[data-pill-row="2"] #editor .inspector{top:var(--under-pill);max-height:calc(100% - var(--under-pill) - 50px)}
+  #editor .side-panel{right:6px;width:280px}
+  #editor .inspector{right:6px;width:260px}
+  #editor[data-panel="open"] .inspector{right:292px}
+}
+@media (max-height:599px) and (max-width:700px){
+  :root{--rail-h:43px}
+  #editor .rail{padding:2px 8px}
+  #editor .rail-btn{padding:2px 0;gap:0}
+  #editor .histbar,#editor[data-rail="off"] .histbar{left:4px;top:4px}
+  #editor .short-more{left:85px;top:4px}
+  #editor .steps{left:131px;right:112px;top:4px;gap:2px}
+  #editor .export-btn{right:4px;top:4px}
+  #editor .view-menu,#editor[data-rail="off"] .view-menu{left:4px;top:50px}
+  #editor#editor .pair-left{left:4px}
+  #editor#editor .pair-right{left:85px}
+  #editor#editor .prompt-dock{left:4px;right:4px;bottom:calc(var(--rail-h) + 4px)}
+  /* a bottom sheet takes the room between the top row and the rail; the words box waits under it until it is closed */
+  #editor .side-panel,#editor .outline,#editor .inspector,#editor[data-rail="off"] .outline{top:50px;bottom:calc(var(--rail-h) + 4px);left:4px;right:4px;max-height:none}
+  #editor[data-panel="open"] #nl-form,#editor[data-inspector="open"] #nl-form,#editor[data-outline="open"] #nl-form{visibility:hidden}
+  #editor[data-panel="open"] .status-card,#editor[data-inspector="open"] .status-card,#editor[data-outline="open"] .status-card{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0)}
+  html[data-door-open="true"] #editor .short-more{display:none}
+}
+@media (max-height:599px) and (max-width:600px){
+  /* short and also narrow: the steps keep the current one in words and the others as numbers */
+  #editor .step:not([aria-current]){font-size:0;gap:0;min-width:32px;justify-content:center}
+  #editor .step:not([aria-current]) .step-n{font-size:14px}
+}
+@media (max-height:599px) and (max-width:480px){
+  #editor .export-btn{width:40px;justify-content:center;padding:0;gap:0}
+  #editor .export-btn span{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  #editor .steps{left:129px;right:48px}
+  #editor .step[aria-current]{flex:none;padding-left:8px;padding-right:8px}
+  #editor .step[aria-current] .step-n{display:none}
+}
+html[data-door-open="true"] .route[data-sheet="true"] #editor .short-more{display:none}
