@@ -155,3 +155,11 @@ export function parseFinish(sentence) {
 
 // Who throws a shadow: glass and anything else seen through lets the sun pass (it still catches the shadows of other things).
 export const castsShadow = (material) => !(material?.transparent || material?.transmission > 0);
+
+// Wet or snowy ground, added to a ground material's shader after all its colouring. `uniforms` is { uWet, uSnow }, each { value: 0..1 };
+// at zero it changes nothing. The height grid (weather-view.js) and the endless ground (finish-scene.js) use the same.
+export function wetSnowShader(shader, uniforms) {
+  Object.assign(shader.uniforms, uniforms);
+  shader.fragmentShader = `uniform float uWet, uSnow;\n${shader.fragmentShader}`.replace('#include <alphamap_fragment>',
+    'diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.45 * uWet), vec3(0.85, 0.88, 0.93), 0.75 * uSnow);\n#include <alphamap_fragment>');
+}
