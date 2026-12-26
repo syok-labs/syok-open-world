@@ -160,3 +160,25 @@ test('the height grid carries what stands on the ground: small footprints and ro
   w = applyOperations(w, [{ op: 'move_item', layer: 'build', id: 'house-1', position: [40, 0, 20] }]);
   assert.notDeepEqual(keep(), first);
 });
+
+test('the drawing code works the grass out again when a thing moves, and keeps it while nothing changes', async () => {
+  const THREE = await import('../site/vendor/three/three.module.js');
+  const { createWorldDraw } = await import('../src/worlddraw.mjs');
+  const draw = createWorldDraw(THREE), finish = { style: 'film', level: 'good' };
+  let w = applyOperations(createWorld('k'), [{ op: 'terrain_create', size: 33, cell: 2, amplitude: 0 }, { op: 'add_item', layer: 'build', kind: 'house', id: 'house-1', position: [20, 0, 20] }]);
+  const grass = () => {
+    const extras = draw.terrainExtras(buildScene(w).meshes.find((m) => m.type === 'terrain'), { finish });
+    const tufts = extras.children.reduce((a, b) => (b.count > a.count ? b : a));   // the largest set of copies: the grass tufts
+    return { geometry: tufts.geometry, places: Array.from(tufts.instanceMatrix.array) };
+  };
+  const first = grass(), again = grass();
+  assert.equal(again.geometry, first.geometry, 'nothing changed: what was made is kept');
+  assert.deepEqual(again.places, first.places);
+  w = applyOperations(w, [{ op: 'move_item', layer: 'build', id: 'house-1', position: [44, 0, 44] }]);
+  const moved = grass();
+  assert.notDeepEqual(moved.places, first.places, 'the grass under the old and the new place of the house is worked out again');
+  const under = (places, x, z) => { let n = 0; for (let o = 0; o < places.length; o += 16) if (Math.abs(places[o + 12] - x) < 2 && Math.abs(places[o + 14] - z) < 2) n++; return n; };
+  assert.equal(under(moved.places, 44, 44), 0, 'no grass through the house where it stands now');
+  assert.ok(under(moved.places, 20, 20) > 0, 'grass is back where the house stood');
+  assert.equal(under(first.places, 20, 20), 0);
+});

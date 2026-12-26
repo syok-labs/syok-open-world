@@ -2,6 +2,7 @@
 // editor.js calls mountPanels() once the 3D view exists. Everything is drawn into <div id="panels">.
 import * as THREE from 'three';
 import { TOOLS, MATERIALS, WEATHER, TERRAIN_SIZES, TERRAIN_CELL, RADIUS_RANGE, STRENGTH_RANGE, createStroke, hourLabel, terrainSummary } from './src/editor/panels.mjs';
+import { finishOf } from './src/finish.mjs';
 import { createWorldDraw } from './src/worlddraw.mjs';
 import { groundOps, groundOf, originOf, heightPng, heightRaw, heightInfoText, heightFileName, rockStayed, ROCK_STAYED } from './src/ground.mjs';
 import { MATERIAL_NAMES, MATERIAL_LAYERS } from './src/materials.mjs';
@@ -45,7 +46,33 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
   // ---- Material picker for the selected object (src/materials.mjs: colour + roughness + metalness presets, saved in the world, written to the GLB) ----
   const mat = el('select', { id: 'object-material', disabled: true, title: 'Click an object first', tip: 'Choose a surface colour for the object you click.' }, option('', 'Own colours'), ...MATERIAL_NAMES.map((n) => option(n)));
   const matBox = el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Material of the selected object' }), el('div', { className: 'bar' }, field('Material', mat)));
-  root.append(terrainBox, skyBox, matBox);
+  // ---- the Look: how the world is drawn (./finish.js). Saved in the world; one press is one Undo step. ----
+  const LOOKS = [
+    ['film', 'Film', 'Warm light and soft shadows', 'Draws the world like a scene from a film.'],
+    ['natural', 'Natural', 'True colours and soft shadows', 'Keeps colours as they are, with shadows and sky.'],
+    ['plain', 'Plain', 'Flat colours, quickest', 'Draws flat shapes only, the quickest way.'],
+  ];
+  const lookButtons = LOOKS.map(([id, label, words, tip]) => {
+    const b = el('button', { type: 'button', id: `look-${id}`, tip }, el('strong', { textContent: label }), el('br', {}), el('small', { textContent: words }));
+    b.addEventListener('click', () => {
+      const r = app.applyInternal([{ op: 'set_finish', style: id }]);
+      say(r && !r.ok ? r : { ok: true, message: `Look: ${label.toLowerCase()}. Undo takes it back.` });
+    });
+    return b;
+  });
+  const lookNote = el('p', { id: 'look-note', className: 'note' });
+  const lookBox = el('fieldset', { className: 'panel', id: 'look-box' }, el('legend', { textContent: 'Look' }),
+    el('div', { className: 'bar', id: 'look-styles' }, ...lookButtons), lookNote);
+  function refreshLook() {
+    const { style } = finishOf(app.nlStore().getWorld());
+    lookButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(LOOKS[i][0] === style)));
+    lookNote.textContent = style !== 'plain' && scene.userData.finish?.now().level === 'plain'
+      ? 'This computer is drawing the quick way, so shadows and sky are off. To force them, set Picture quality to High in Settings.' : '';
+  }
+  app.subscribe(refreshLook);
+  document.addEventListener('syok:picture-quality', () => setTimeout(refreshLook)); // after the view has been drawn again
+  refreshLook();
+  root.append(lookBox, terrainBox, skyBox, matBox);
   mat.addEventListener('change', () => say(app.setMaterialSelected(mat.value === '' ? null : mat.value)));
   function refreshMaterial() {
     const sel = app.selectedItem();
@@ -64,6 +91,7 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
     if (extrasObj) { scene.remove(extrasObj); extrasObj.traverse((o) => o.material?.dispose()); extrasObj = null; }
     const m = sceneDesc.meshes.find((x) => x.type === 'terrain'), finish = scene.userData.finish?.now(); // the Look (editor.js)
     const extras = draw.terrainExtras(m, { finish }); // also lets go of what it made before when there is no ground now
+    scene.userData.finish?.changed();
     if (!m) return;
     terrainObj = draw.terrainObject(m, { finish });
     scene.add(terrainObj);
