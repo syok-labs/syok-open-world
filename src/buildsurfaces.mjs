@@ -17,9 +17,11 @@ export const tiles = (colour = COL.roof) => surf(colour, 'tiles', { roughness: 0
 export const metal = (colour = COL.metal) => surf(colour, 'metal', { roughness: 0.45, metalness: 0.3 });   // little metalness: with no surroundings to mirror, a full metal draws black
 export const paint = (colour) => surf(colour, 'plaster', { roughness: 0.6 });
 export const fabric = (colour) => surf(colour, 'fabric', { roughness: 0.9, doubleSide: true });
-// Clear glass you can see through, and a lamp that shines.
+// Clear glass you can see through (only where there is open air or a shop display behind it), a lamp that shines, and
+// pane(): a shiny dark window with a solid wall behind it, lit after dark when `lit`.
 export const glass = (colour = COL.glass) => ({ colour, texture: 'glass', kind: 'glass', roughness: 0.05, metalness: 0, opacity: 0.4 });
-export const glow = (colour = '#ffe2a0') => ({ colour, texture: 'glow', kind: 'glow', emissive: colour, glow: 2, roughness: 0.4, metalness: 0 });
+export const glow = (colour = '#ffe2a0') => ({ colour, texture: 'glow', kind: 'glow', emissive: colour, glow: 2.6, lamp: true, roughness: 0.4, metalness: 0 });
+export const pane = (lit, colour = '#5d7f93') => ({ colour, texture: 'glow', kind: 'glow', emissive: '#ffc977', glow: lit ? 1.1 : 0, when: 'dark', roughness: 0.08, metalness: 0 });
 
 // The main body's surface: the item's material preset when it has one, else `fallback`.
 export function body(item, fallback) {

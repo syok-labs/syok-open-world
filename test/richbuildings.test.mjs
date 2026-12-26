@@ -160,5 +160,14 @@ test('an item\'s material changes its main body only', () => {
 
 test('lamps shine, and windows are see-through', () => {
   for (const kind of ['lamp_post', 'lighthouse']) assert.ok(buildRich(item(kind, {}), { level: 'good', seed: 1 }).meshes.some((m) => m.surface.kind === 'glow'), kind);
-  for (const kind of ['house', 'shop', 'window_frame', 'lighthouse', 'lamp_post']) assert.ok(buildRich(item(kind, {}), { level: 'good', seed: 1 }).meshes.some((m) => m.surface.kind === 'glass'), kind);
+  for (const kind of ['shop', 'window_frame', 'lighthouse', 'lamp_post']) assert.ok(buildRich(item(kind, {}), { level: 'good', seed: 1 }).meshes.some((m) => m.surface.kind === 'glass'), kind);
+});
+
+test('a window with a wall behind it is a dark pane lit after dark, never see-through', () => {
+  for (const kind of ['house', 'tower_block', 'warehouse']) for (const level of LEVELS) {
+    const { meshes } = buildRich(item(kind, {}), { level, seed: 3 });
+    assert.ok(!meshes.some((m) => m.surface.kind === 'glass' || m.surface.texture === 'glass'), `${kind} has see-through glass`);
+    const panes = meshes.filter((m) => m.surface.kind === 'glow');
+    assert.ok(panes.length && panes.every((m) => m.surface.when === 'dark'), kind);
+  }
 });

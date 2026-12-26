@@ -2,7 +2,7 @@
 // Each builder(K, p, o): K = Kit (src/buildkit.mjs), p = clamped params, o = { item, best, rand }. Everything stays inside the
 // plain parts of the same params (src/kinds.mjs); only a roof edge may reach out, sideways, by at most 0.3 m.
 import { place, tiledSlope, clamp, shade } from './buildkit.mjs';
-import { COL, surf, wood, stone, plaster, brick, tiles, metal, paint, fabric, glass, body } from './buildsurfaces.mjs';
+import { COL, surf, wood, stone, plaster, brick, tiles, metal, paint, fabric, glass, pane, body } from './buildsurfaces.mjs';
 import { BLOCK_TONES } from './kinds-urban.mjs';
 
 const ROOM = surf(COL.room, 'plaster', { roughness: 0.6 });
@@ -21,10 +21,9 @@ function onFace(face, hw, hd, u, y) {
 }
 
 // One window unit: its bottom middle is the origin, the wall is the plane z = 0 and it looks toward +z (at most 0.07 proud).
-function windowUnit(K, ww, wh, { frame, jamb = 0.07, sill = true, bars = true }) {
+function windowUnit(K, ww, wh, { frame, jamb = 0.07, sill = true, bars = true, lit = true }) {
   const x = ww / 2;
-  K.on(ROOM, { castShadow: false }).quad([-x, 0, 0.004], [x, 0, 0.004], [x, wh, 0.004], [-x, wh, 0.004]);
-  K.on(glass(), { castShadow: false }).quad([-x, 0, 0.022], [x, 0, 0.022], [x, wh, 0.022], [-x, wh, 0.022]);
+  K.on(pane(lit), { castShadow: false }).quad([-x, 0, 0.022], [x, 0, 0.022], [x, wh, 0.022], [-x, wh, 0.022]);
   const f = K.on(frame);
   f.box(-x - jamb, -x, 0, wh, 0, 0.06, 'z').box(x, x + jamb, 0, wh, 0, 0.06, 'z').box(-x - jamb, x + jamb, wh, wh + 0.07, 0, 0.065, 'z');
   if (bars) f.box(-0.02, 0.02, 0, wh, 0.022, 0.042, 'zyY').box(-x, x, wh * 0.56, wh * 0.56 + 0.035, 0.022, 0.04, 'zxX');
@@ -157,7 +156,7 @@ function house(K, p, { item, best, rand }) {
     // a small round-headed air vent high in each gable
     const s = Math.min(0.34, rh * 0.18), vy = h + rh * 0.22;
     const vents = form === 'gableZ' ? [onFace('front', hw, hd, 0, vy), onFace('back', hw, hd, 0, vy)] : [onFace('right', hw, hd, 0, vy), onFace('left', hw, hd, 0, vy)];
-    K.copies(vents, (k) => windowUnit(k, s * 1.4, s * 1.6, { frame: trim, jamb: 0.05, sill: true, bars: false }));
+    K.copies(vents, (k) => windowUnit(k, s * 1.4, s * 1.6, { frame: trim, jamb: 0.05, sill: true, bars: false, lit: false }));
   }
   // chimney up to the plain roof's height
   const cs = clamp(Math.min(w, d) * 0.11, 0.3, 0.6), cx = form === 'gableZ' ? w * 0.22 : w * 0.25, cz = form === 'gableZ' ? -d * 0.25 : -d * 0.21;
@@ -210,8 +209,7 @@ function shop(K, p, { item, best, rand }) {
     K.on(frame).box(x - dw / 2 - 0.07, x - dw / 2, 0, dh, zf, hd, 'zy').box(x + dw / 2, x + dw / 2 + 0.07, 0, dh, zf, hd, 'zy').box(x - dw / 2 - 0.07, x + dw / 2 + 0.07, dh, dh + 0.08, zf, hd, 'z')
       .box(x - dw / 2, x + dw / 2, 0, dh * 0.38, zf, zf + 0.04, 'zy').box(x - dw / 2, x + dw / 2, dh * 0.92, dh, zf, zf + 0.04, 'z')
       .box(x - dw / 2, x - dw / 2 + 0.09, dh * 0.38, dh * 0.92, zf, zf + 0.04, 'z').box(x + dw / 2 - 0.09, x + dw / 2, dh * 0.38, dh * 0.92, zf, zf + 0.04, 'z');
-    K.on(ROOM, { castShadow: false }).quad([x - dw / 2, 0, zf + 0.003], [x + dw / 2, 0, zf + 0.003], [x + dw / 2, dh, zf + 0.003], [x - dw / 2, dh, zf + 0.003]);
-    K.on(glass(), { castShadow: false }).quad([x - dw / 2 + 0.09, dh * 0.38, zf + 0.02], [x + dw / 2 - 0.09, dh * 0.38, zf + 0.02], [x + dw / 2 - 0.09, dh * 0.92, zf + 0.02], [x - dw / 2 + 0.09, dh * 0.92, zf + 0.02]);
+    K.on(pane(true), { castShadow: false }).quad([x - dw / 2 + 0.09, dh * 0.38, zf + 0.02], [x + dw / 2 - 0.09, dh * 0.38, zf + 0.02], [x + dw / 2 - 0.09, dh * 0.92, zf + 0.02], [x - dw / 2 + 0.09, dh * 0.92, zf + 0.02]);
     K.on(metal('#d8b45a')).box(x - dw / 2 + 0.11, x - dw / 2 + 0.15, dh * 0.45, dh * 0.55, zf + 0.04, hd, 'z');
   }
   // striped awning, sloping from the wall out to where the plain shop's awning ends
@@ -281,7 +279,7 @@ function warehouse(K, p, { item, best, rand }) {
   if (wy > dh + 0.35) {
     const wins = [];
     for (const [face, len] of [['front', w], ['back', w], ['right', d], ['left', d]]) for (const u of spread(clamp(Math.floor(len / 3.6), 1, best ? 10 : 5), len - 1)) wins.push(onFace(face, hw, hd, u, wy));
-    K.copies(wins, (k) => windowUnit(k, 1.6, 0.7, { frame: dark, sill: false }));
+    K.copies(wins, (k) => windowUnit(k, 1.6, 0.7, { frame: dark, sill: false, lit: false }));
   }
   // a low pitched sheet roof with standing ribs and vents
   const alongX = w >= d, len = alongX ? w : d, span = alongX ? d : w, T = alongX ? (q) => q : ([a, y, b]) => [b, y, -a];
@@ -302,20 +300,21 @@ function towerBlock(K, p, { item, best, rand }) {
   const { width: w, depth: d } = p, n = Math.round(p.floors), h = n * 3.2, hw = w / 2, hd = d / 2;
   const tone = BLOCK_TONES[clamp(Math.round(p.tone), 0, BLOCK_TONES.length - 1)];
   const wall = body(item, plaster(tone)), slab = surf(shade(tone, 0.72), 'concrete'), frame = paint(COL.white);
-  const pane = surf(Math.round(p.tone) === 2 ? '#cfeaf5' : '#5d7f93', 'glass', { roughness: 0.08, metalness: 0.3 }), blind = paint('#d8d2c2');
+  const tint = Math.round(p.tone) === 2 ? '#cfeaf5' : '#5d7f93', blind = paint('#d8d2c2');
   K.on(wall).box(-hw, hw, 0, h, -hd, hd, 'yY');
   for (let i = 1; i <= n; i++) K.on(slab).box(-hw - 0.055, hw + 0.055, i * 3.2 - 0.3, i * 3.2 - 0.02, -hd - 0.055, hd + 0.055, i === n ? 'Y' : '');
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) K.on(slab).box(Math.min(sx * (hw - 0.3), sx * (hw + 0.058)), Math.max(sx * (hw - 0.3), sx * (hw + 0.058)), 0, h,
     Math.min(sz * (hd - 0.3), sz * (hd + 0.058)), Math.max(sz * (hd - 0.3), sz * (hd + 0.058)), 'yY');
   const dw = Math.min(2.4, w / 2), most = best ? 10 : 6;
-  const lit = [], shut = [];
+  const lit = [], unlit = [], shut = [];   // after dark about half the windows are lit
   let cell = 2;
   const cols = (len) => clamp(Math.floor((len - 0.6) / 2.3), 1, most);
   for (const [face, len] of [['front', w], ['back', w], ['right', d], ['left', d]]) cell = Math.min(cell, ((len - 0.6) / cols(len)) * 0.7);
   const ww = Math.min(1.5, cell), wh = 1.55;
   for (let i = 0; i < n; i++) for (const [face, len] of [['front', w], ['back', w], ['right', d], ['left', d]]) for (const u of spread(cols(len), len - 0.6)) {
     if (i === 0 && face === 'front' && Math.abs(u) < dw / 2 + ww / 2 + 0.15) continue;
-    (rand() < 0.16 ? shut : lit).push(onFace(face, hw, hd, u, i * 3.2 + 0.95));
+    const r = rand();
+    (r < 0.16 ? shut : r < 0.6 ? lit : unlit).push(onFace(face, hw, hd, u, i * 3.2 + 0.95));
   }
   const unit = (glassSurface) => (k) => {
     const x = ww / 2;
@@ -323,9 +322,9 @@ function towerBlock(K, p, { item, best, rand }) {
     k.on(frame, { castShadow: false }).quad([-0.03, 0, 0.035], [0.03, 0, 0.035], [0.03, wh, 0.035], [-0.03, wh, 0.035]);
     if (best) k.on(frame).box(-x - 0.06, x + 0.06, -0.09, 0, 0, 0.058, 'zxX').quad([-x, wh - 0.07, 0.035], [x, wh - 0.07, 0.035], [x, wh, 0.035], [-x, wh, 0.035]);
   };
-  K.copies(lit, unit(pane)); K.copies(shut, unit(blind));
+  K.copies(lit, unit(pane(true, tint))); K.copies(unlit, unit(pane(false, tint))); K.copies(shut, unit(blind));
   // entrance and canopy
-  K.on(surf('#222428', 'glass', { roughness: 0.1, metalness: 0.3 })).box(-dw / 2, dw / 2, 0, 2.6, hd, hd + 0.08, 'zy');
+  K.on(pane(false, '#222428')).box(-dw / 2, dw / 2, 0, 2.6, hd, hd + 0.08, 'zy');
   const f = K.on(metal('#c9cdd2'));
   for (const x of [-dw / 2, 0, dw / 2]) f.box(x - 0.04, x + 0.04, 0, 2.6, hd + 0.08, hd + 0.14, 'z');
   f.box(-dw / 2, dw / 2, 2.52, 2.62, hd + 0.08, hd + 0.14, 'z');
