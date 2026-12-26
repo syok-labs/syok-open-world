@@ -262,6 +262,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node film-look.mjs
+      - name: Run Look light e2e (soft corner shadows, sun rays and lens blur at a forced level, proved with pixels; the free view never blurs; the same shot recorded twice the same; sun-ray sentences with one Undo; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node light.mjs
       - name: Run Look ground e2e (forced level on a tiny ground, grass and natural colour, painting and one Undo, the rock picked, the same frames twice, snow, 390 px wide; software GL)
         working-directory: test/e2e
         env:

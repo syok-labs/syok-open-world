@@ -73,7 +73,7 @@ export const TOOLS_BOOK = Object.freeze([
     { auto: 'A sentence such as “make a hill behind the house” shapes the ground by itself.', ops: ['terrain_create', 'terrain_brush', 'move_item', 'set_sky'] }),
   tool('look', 'Look', scene('look-box'), 'Choose film, natural or plain for how the world is drawn.',
     ['change the look', 'open the look box', 'turn on shadows', 'soft shadows', 'make it prettier', 'film look settings', 'make it look like a film'],
-    'Draws the world with soft shadows, sky and film colours, or plainly.', { auto: 'The film look is on by itself; sentences such as “natural look” change it.' }),
+    'Draws the world with soft shadows, sun rays, sky and film colours, or plainly.', { auto: 'The film look and sun rays are on by themselves; “natural look” or “no sun rays” change them.' }),
   tool('weather', 'Weather', scene('sky-weather'), 'Choose rain, snow, fog or clear sky.',
     ['change the weather', 'pick the weather', 'weather settings', 'weather options'],
     'Sets the weather of your world.', { ops: ['set_sky'] }),

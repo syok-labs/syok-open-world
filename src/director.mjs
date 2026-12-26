@@ -29,7 +29,7 @@ import { parseFall, compileFall } from './falling.mjs';
 import { parseSway, compileSway } from './swaywords.mjs';
 import { effectIntent, effectDef, addEffectOp } from './effects.mjs';
 import { parseGround, compileGround } from './ground.mjs';
-import { parseFinish, finishOf } from './finish.mjs';
+import { parseFinish, finishOf, raysOf } from './finish.mjs';
 import { digIntent, compileDig, isDigItem, shapesIn } from './dig.mjs';
 import { parseTrees, compileTrees } from './treewords.mjs';
 import { sampleHeight, TERRAIN_ID, TERRAIN_KIND, validateTerrain } from './terrain.mjs';
@@ -845,6 +845,12 @@ export function compileIntents(world, intents, context = {}) {
         notes.push(r.message);
       }
       else if (it.do === 'effect') effect(it);
+      else if (it.do === 'look' && (it.rays !== undefined || it.raysAtLeast !== undefined || it.raysStep !== undefined)) {
+        const was = raysOf(w), rays = it.rays ?? (it.raysAtLeast === undefined ? Math.round(Math.min(1, Math.max(0, was + it.raysStep)) * 100) / 100 : Math.max(was, it.raysAtLeast));
+        later([{ op: 'set_finish', rays }], 'Look settings');
+        const plain = finishOf(w).style === 'plain' ? ' They do not show with the plain look.' : '';
+        notes.push((rays === 0 ? 'Look: sun rays off. Undo takes it back.' : `Look: sun rays ${rays > was ? 'stronger' : rays < was ? 'softer' : 'on'}. They show when you face a low sun. Undo takes it back.`) + plain);
+      }
       else if (it.do === 'look') {
         const wear = it.wear ?? (it.wearStep === undefined ? undefined : Math.round(Math.min(1, Math.max(0, finishOf(w).wear + it.wearStep)) * 100) / 100);
         later([{ op: 'set_finish', ...(it.style ? { style: it.style } : {}), ...(wear === undefined ? {} : { wear }) }], 'Look settings');

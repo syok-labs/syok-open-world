@@ -67,7 +67,8 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
     const { style } = finishOf(app.nlStore().getWorld());
     lookButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(LOOKS[i][0] === style)));
     lookNote.textContent = style !== 'plain' && scene.userData.finish?.now().level === 'plain'
-      ? 'This computer is drawing the quick way, so shadows and sky are off. To force them, set Picture quality to High in Settings.' : '';
+      ? 'This computer is drawing the quick way, so shadows and sky are off. To force them, set Picture quality to High in Settings.'
+      : style === 'plain' ? '' : 'Sun rays show when you face a low sun; say “no sun rays” to turn them off. Recorded shots can also get soft corner shadows and lens blur.';
   }
   app.subscribe(refreshLook);
   document.addEventListener('syok:picture-quality', () => setTimeout(refreshLook)); // after the view has been drawn again

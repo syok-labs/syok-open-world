@@ -1,6 +1,6 @@
 // The Look of a world, called `finish` in code (look.mjs is already the look of people): how things are DRAWN and nothing else. It never changes where
 // anything is, walking routes, falling, shot checks or any export. Pure: no DOM, no clock, no random.
-// Saved in the world as one optional field, world.finish = { style, wear? }; a world without it has the film look.
+// Saved in the world as one optional field, world.finish = { style, wear?, rays? }; a world without it has the film look.
 export const LOOK_STYLES = ['film', 'natural', 'plain'];
 export const DEFAULT_STYLE = 'film';
 export const LEVELS = ['plain', 'good', 'best'];          // how much is drawn; 'plain' is exactly the drawing of before the Look
@@ -16,13 +16,14 @@ const isWear = (v) => Number.isFinite(v) && v >= 0 && v <= 1;
 export function validateFinish(finish) {
   if (finish === undefined) return null;
   if (!finish || typeof finish !== 'object' || Array.isArray(finish)) return 'finish must be an object';
-  for (const k of Object.keys(finish)) if (k !== 'style' && k !== 'wear') return `finish has unknown field "${k}"`;
+  for (const k of Object.keys(finish)) if (k !== 'style' && k !== 'wear' && k !== 'rays') return `finish has unknown field "${k}"`;
   if (!LOOK_STYLES.includes(finish.style)) return `finish.style must be one of ${LOOK_STYLES.join(', ')}`;
   if (finish.wear !== undefined && !isWear(finish.wear)) return 'finish.wear must be a number from 0 to 1';
+  if (finish.rays !== undefined && !isWear(finish.rays)) return 'finish.rays must be a number from 0 to 1';
   return null;
 }
 
-// { style, wear } of a world, with the usual values filled in.
+// { style, wear } of a world, with the usual values filled in (raysOf for the sun rays).
 export function finishOf(world) {
   const f = world?.finish;
   return { style: LOOK_STYLES.includes(f?.style) ? f.style : DEFAULT_STYLE, wear: isWear(f?.wear) ? f.wear : DEFAULT_WEAR };
@@ -48,19 +49,20 @@ export function envFor(sky, level = 'plain') {
   return { wind: sky?.wind ?? 0, sunDir: [...(sky?.direction ?? [0, 1, 0])], sunColour: [...(sky?.sunColor ?? [1, 1, 1])], level, ...weather };
 }
 
-// ---- the one operation: { op: 'set_finish', style?, wear? }. Internal like set_sway: never offered to a model. One op = one Undo step. ----
+// ---- the one operation: { op: 'set_finish', style?, wear?, rays? }. Internal like set_sway: never offered to a model. One op = one Undo step. ----
 export function checkSetFinish(o) {
-  const unknown = Object.keys(o).find((k) => !['op', 'style', 'wear'].includes(k));
-  if (unknown) return `set_finish takes only style and wear, not "${unknown}"`;
-  if (o.style === undefined && o.wear === undefined) return 'set_finish needs style and/or wear';
+  const unknown = Object.keys(o).find((k) => !['op', 'style', 'wear', 'rays'].includes(k));
+  if (unknown) return `set_finish takes only style, wear and rays, not "${unknown}"`;
+  if (o.style === undefined && o.wear === undefined && o.rays === undefined) return 'set_finish needs style, wear and/or rays';
   if (o.style !== undefined && !LOOK_STYLES.includes(o.style)) return `style must be one of ${LOOK_STYLES.join(', ')}`;
   if (o.wear !== undefined && !isWear(o.wear)) return 'wear must be a number from 0 to 1';
+  if (o.rays !== undefined && !isWear(o.rays)) return 'rays must be a number from 0 to 1';
   return null;
 }
 export function applySetFinish(w, o) {
-  const now = finishOf(w), style = o.style ?? now.style, wear = o.wear ?? now.wear;
-  if (style === DEFAULT_STYLE && wear === DEFAULT_WEAR) delete w.finish;   // the usual look is not stored, so older worlds stay as they were
-  else w.finish = { style, ...(wear === DEFAULT_WEAR ? {} : { wear }) };
+  const now = finishOf(w), style = o.style ?? now.style, wear = o.wear ?? now.wear, rays = o.rays ?? raysOf(w);
+  if (style === DEFAULT_STYLE && wear === DEFAULT_WEAR && rays === DEFAULT_RAYS) delete w.finish;   // the usual look is not stored, so older worlds stay as they were
+  else w.finish = { style, ...(wear === DEFAULT_WEAR ? {} : { wear }), ...(rays === DEFAULT_RAYS ? {} : { rays }) };
 }
 
 // ---- numbers of the picture. Pure, so they are tested without a graphics chip. ----
@@ -102,7 +104,7 @@ export function createPace() {
   };
 }
 
-// ---- sentences, read with no model. Returns { style }, { wearStep }, { wear } or null (the sentence is somebody else's). ----
+// ---- sentences, read with no model. Returns { style }, { wearStep }, { wear }, { rays }, { raysAtLeast }, { raysStep } or null (somebody else's). ----
 const IT = '(?:it|this|everything|(?:the )?(?:scene|world|picture))';
 const SENTENCES = [
   ['film', [`make ${IT} look (?:like (?:a )?(?:film|movie)|cinematic|real|realistic|more real)`, '(?:use (?:the )?)?film look', 'turn (?:on (?:the )?film look|(?:the )?film look (?:back )?on)']],
@@ -113,6 +115,8 @@ export function parseFinish(sentence) {
   const s = String(sentence ?? '').toLowerCase().replace(/[.!?,]+/g, ' ').replace(/\bplease\b/g, ' ').replace(/\s+/g, ' ').trim();
   const found = SENTENCES.find(([, re]) => re.test(s));
   if (found) return { style: found[0] };
+  const sun = parseSunRays(s);
+  if (sun) return sun;
   if (new RegExp(`^make ${IT} look (?:older|more worn|more weathered)$`).test(s)) return { wearStep: WEAR_STEP };
   if (new RegExp(`^make ${IT} look (?:newer|less worn|less weathered)$`).test(s)) return { wearStep: -WEAR_STEP };
   if (new RegExp(`^make ${IT} look (?:brand )?new$`).test(s)) return { wear: 0 };
@@ -121,3 +125,22 @@ export function parseFinish(sentence) {
 
 // Who throws a shadow: glass and anything else seen through lets the sun pass (it still catches the shadows of other things).
 export const castsShadow = (material) => !(material?.transparent || material?.transmission > 0);
+
+// ---- the light passes: soft corner shadows, sun rays and lens blur (their numbers are in lightmath.mjs) ----
+export const DEFAULT_RAYS = 0.4;                          // how strong the sun rays are, 0..1 (0 = none)
+export const ADDED_RAYS = 0.7;                            // "add sun rays"
+export const RAYS_STEP = 0.3;                             // one "more" or "less" sentence
+// Which level draws which light pass (site/editor/finish-light.js). `good` is what a small graphics chip draws all the time, so it has the cheap one
+// only. To give `good` soft corner shadows too, add 'good' to `corners`: the pass then works at a quarter of the size with fewer looks.
+export const LIGHT_LEVELS = Object.freeze({ corners: Object.freeze(['best']), rays: Object.freeze(['good', 'best']), blur: Object.freeze(['best']) });
+// How strong the sun rays of a world are, 0..1.
+export const raysOf = (world) => (isWear(world?.finish?.rays) ? world.finish.rays : DEFAULT_RAYS);
+const SUN_RAYS = '(?:sun ?rays|sun ?beams)';
+function parseSunRays(s) {
+  const said = (p) => new RegExp(`^(?:${p})$`).test(s);
+  if (said(`(?:add|give me|put in|show|turn on|switch on) (?:some |the )?${SUN_RAYS}|(?:turn|switch) (?:the )?${SUN_RAYS} (?:back )?on|${SUN_RAYS}(?: on)?`)) return { raysAtLeast: ADDED_RAYS };
+  if (said(`(?:(?:add|show|i want) )?(?:more|stronger|brighter) ${SUN_RAYS}|make (?:the )?${SUN_RAYS} (?:stronger|brighter)`)) return { raysStep: RAYS_STEP };
+  if (said(`(?:(?:show|i want) )?(?:less|fewer|weaker|softer|fainter) ${SUN_RAYS}|make (?:the )?${SUN_RAYS} (?:weaker|softer|fainter)`)) return { raysStep: -RAYS_STEP };
+  if (said(`no (?:more )?${SUN_RAYS}|(?:turn|switch) off (?:the )?${SUN_RAYS}|(?:turn|switch) (?:the )?${SUN_RAYS} off|(?:remove|hide|stop) (?:the )?${SUN_RAYS}|${SUN_RAYS} off`)) return { rays: 0 };
+  return null;
+}

@@ -153,7 +153,8 @@ export function buildScene(world, selected = null) {
       });
     }
   }
-  return { name: world.name, sky: skyView(world.sky), meshes };
+  const rays = world.finish?.rays;   // the Look's sun rays, only when the world sets their strength
+  return { name: world.name, sky: { ...skyView(world.sky), ...(rays === undefined ? {} : { rays }) }, meshes };
 }
 
 // Scene -> parts for src/glb.mjs sceneToGlb. Round shapes use a unit shape (radius 0.5, height 1) stretched by size,
