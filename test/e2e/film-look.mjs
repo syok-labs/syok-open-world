@@ -42,7 +42,7 @@ for (const hour of [12, 21]) {
 }
 // a point of the ground in that view, as parts of the frame
 const spot = (x, z) => [0.5 + (x - 7) / 41.4, 0.5 + z / 23.3];
-hashes.mound = worldToFragment(applyOperations(createWorld("Mound"), [{ op: "add_item", layer: "build", id: "hill-1", kind: "hill_marker", position: [0, 0, 0] }, at(12), ...above]));
+hashes.mound = worldToFragment(applyOperations(createWorld("Mound"), [{ op: "add_item", layer: "build", id: "hill-1", kind: "hill_marker", position: [7, 0, 0], params: { radius: 4, height: 2 } }, at(12), ...above]));
 // the mean red, green and blue of small squares round each point of the ground
 const colour = (page, data, points) => page.evaluate(async ([data, points]) => {
   const img = new Image(); img.src = data; await img.decode();
@@ -104,6 +104,8 @@ async function depthFrames(page) {
     document.getElementById("record").click();
   });
   await page.waitForFunction(() => !!document.documentElement.dataset.recorded, null, { timeout: 180000 });
+  // the finished clip's own preview loads a moment later from a blob: address; leaving the page then would cancel it and count as a failed request
+  await page.waitForTimeout(1500);
   return page.evaluate(() => { const n = JSON.parse(document.documentElement.dataset.recorded).frames; return { n, all: window.__frames.length, depth: window.__frames.slice(-n) }; });
 }
 const save = (name, data) => fs.writeFileSync(path.join(OUT, name), Buffer.from(data.split(",")[1], "base64"));
@@ -216,8 +218,9 @@ const steps = [
     assert.deepEqual(await attrs(page), ["good", "film", "endless"]);
     const data = await frame(page);
     save("film-look-mound.png", data);
-    const round = (r) => Array.from({ length: 8 }, (_, i) => spot(r * Math.cos((i * Math.PI) / 4), r * Math.sin((i * Math.PI) / 4)));
-    const top = await colour(page, data, [spot(0, 0), ...round(1.5)]), beside = await colour(page, data, [-12.5, -11.5, 12, 15].flatMap((x) => [-6, -2, 2, 6].map((z) => spot(x, z))));
+    // the mound stands in the middle of the view; the ground is read all round it, close by, where the picture's soft dark edge has not set in
+    const round = (r) => Array.from({ length: 8 }, (_, i) => spot(7 + r * Math.cos((i * Math.PI) / 4), r * Math.sin((i * Math.PI) / 4)));
+    const top = await colour(page, data, [spot(7, 0), ...round(1.2)]), beside = await colour(page, data, round(7));
     const said = `mound ${top.map((v) => v.toFixed(0))}, ground ${beside.map((v) => v.toFixed(0))}`;
     console.log(`     ${said}`);
     assert.ok(top.every((v, k) => Math.abs(v - beside[k]) <= SAME_GROUND), said);
