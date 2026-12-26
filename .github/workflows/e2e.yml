@@ -392,6 +392,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node frame.mjs
+      - name: Run shared Syok header e2e (a stand-in header, the pane hides completely, the path, menus, pop-ups, search, phone drawer, welcome screen, and the own bar without it; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node header.mjs
       - name: Run Picture Maker page e2e (estimate and tick before any send, one call per picture, references, results, Send to Library, signed out, 390x844, fake bridge and local router, zero outside requests; software GL)
         working-directory: test/e2e
         env:

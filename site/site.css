@@ -42,9 +42,6 @@ noscript .note{padding:16px}
 .app{flex:1;min-height:0;display:flex;width:100%}
 .sidebar{width:260px;flex:none;display:flex;flex-direction:column;gap:4px;padding:14px 10px 10px;overflow:hidden auto}
 .maincol{flex:1;min-width:0;display:flex;flex-direction:column;padding:0 12px 12px 0}
-html[data-sidebar="collapsed"] .maincol{padding-left:0}
-.logo{display:flex;align-items:center;gap:10px;padding:2px 6px 8px;font:600 18px var(--font-head);color:var(--fg);text-decoration:none;white-space:nowrap}
-.logo i{width:24px;height:24px;flex:none;border-radius:7px;background:var(--accent)}
 .mode-seg{display:flex;flex:none;background:var(--hover);border-radius:10px;padding:3px;margin-bottom:4px}
 .mode-seg button{flex:1;display:flex;gap:7px;align-items:center;justify-content:center;padding:5px;border:0;border-radius:8px;background:transparent;color:var(--muted)}
 .mode-seg button[aria-pressed="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(20,20,19,.14)}
@@ -64,18 +61,10 @@ html[data-sidebar="collapsed"] .maincol{padding-left:0}
 .side-account b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .avatar{width:30px;height:30px;flex:none;border-radius:50%;background:var(--line-2);display:grid;place-items:center;font-weight:600}
 .side-scrim{display:none}
+/* a hidden sidebar is gone completely: the page takes its room. Phones use the drawer instead. */
 @media (min-width:701px){
-  html[data-sidebar="collapsed"] .sidebar{width:64px;padding:14px 0 12px;align-items:center}
-  html[data-sidebar="collapsed"] .sidebar .lbl,html[data-sidebar="collapsed"] .sidebar h2,html[data-sidebar="collapsed"] .nav-it .ic + .lbl + .ic,html[data-sidebar="collapsed"] .side-account .ic{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  html[data-sidebar="collapsed"] .logo{padding:2px 0 8px}
-  html[data-sidebar="collapsed"] .mode-seg{background:transparent;padding:0;margin:0}
-  html[data-sidebar="collapsed"] .mode-seg button{width:40px;height:36px;flex:none;box-shadow:none;background:transparent}
-  html[data-sidebar="collapsed"] .mode-seg button[aria-pressed="false"]{display:none}
-  html[data-sidebar="collapsed"] .side-list{align-items:center}
-  html[data-sidebar="collapsed"] .side-list nav{border-top:1px solid var(--line-2);padding-top:8px;margin-top:4px}
-  html[data-sidebar="collapsed"] .nav-it{width:40px;min-height:36px;justify-content:center;padding:0;gap:0}
-  html[data-sidebar="collapsed"] .side-key{border:0;background:transparent;padding:8px;gap:0}
-  html[data-sidebar="collapsed"] .side-account{width:40px;padding:4px;justify-content:center;gap:0}
+  html[data-sidebar="collapsed"] .sidebar{display:none}
+  html[data-sidebar="collapsed"] .maincol{padding-left:12px}
 }
 
 header.top{height:54px;flex:none;display:flex;align-items:center;gap:10px;padding-left:2px;min-width:0}
@@ -142,7 +131,11 @@ html[data-tour-open="true"] .start-wrap{display:none}
 .steps[data-compact] .step:not([aria-current]){font-size:0;gap:0}
 .steps[data-compact] .step:not([aria-current]) .step-n{font-size:14px}
 .route[data-pill-row="2"] .side-panel{top:var(--under-pill);max-height:calc(100% - var(--under-pill) - 14px)}
-.export-btn{position:absolute;z-index:10;right:14px;top:14px;display:inline-flex;gap:8px;align-items:center;height:36px;padding:0 16px;border:0;background:var(--accent);color:var(--accent-ink);font-weight:600}
+/* Share and Export, together at the top right of the canvas */
+.corner{position:absolute;z-index:10;right:14px;top:14px;display:flex;gap:8px;align-items:flex-start}
+.share-btn{display:inline-flex;gap:8px;align-items:center;height:36px;padding:0 14px;border-color:var(--line);box-shadow:var(--shadow);white-space:nowrap}
+.share-btn[aria-expanded="true"]{background:var(--hover)}
+.export-btn{display:inline-flex;gap:8px;align-items:center;height:36px;padding:0 16px;border:0;background:var(--accent);color:var(--accent-ink);font-weight:600}
 .export-btn:hover:not(:disabled){background:var(--accent-text)}
 html[data-door-open="true"] .export-btn{opacity:.5}
 .pair{top:54%;flex-direction:column}
@@ -246,7 +239,7 @@ label.check{display:flex;gap:8px;align-items:center;margin:0 0 4px;font-weight:5
 #menu-help #tour-help{display:block;width:100%;text-align:left;border:0;background:transparent;font-weight:400;padding:7px 12px}
 #menu-help button:hover{background:var(--hover)}
 #menu-more{top:auto;left:348px;bottom:28px;width:max-content;max-width:calc(100vw - 16px)}
-html[data-sidebar="collapsed"] #menu-more{left:152px}
+html[data-sidebar="collapsed"] #menu-more{left:100px}
 #menu-more .mi{white-space:nowrap}
 #menu-share .panel{border:0;margin:0;padding:4px}
 
@@ -341,14 +334,13 @@ html[data-reduce-motion="true"] *,html[data-reduce-motion="true"] *::before,html
 /* narrow desktop (editor/keepclear.js sets data-sheet): the start card takes the canvas beside the rail, as it does on a phone */
 .route[data-sheet="true"] .start-wrap{padding:68px 6px 14px 92px}
 .route[data-sheet="true"]:has(#editor[data-rail="off"]) .start-wrap{padding-left:6px}
-html[data-door-open="true"] .route[data-sheet="true"] .view-menu,html[data-door-open="true"] .route[data-sheet="true"] .pair,html[data-door-open="true"] .route[data-sheet="true"] .histbar,html[data-door-open="true"] .route[data-sheet="true"] .export-btn{display:none}
+html[data-door-open="true"] .route[data-sheet="true"] .view-menu,html[data-door-open="true"] .route[data-sheet="true"] .pair,html[data-door-open="true"] .route[data-sheet="true"] .histbar,html[data-door-open="true"] .route[data-sheet="true"] .corner{display:none}
 @media (max-height:760px){.rail-btn{padding:5px 0}.start-wrap{padding-top:64px}.door-way .door-pic{height:56px;margin-bottom:2px}.door-way .door-pic .ic{width:30px;height:30px}.door-walk .door-pic{height:36px;width:60px}}
 
 /* ===== low windows: the sidebar and the tool rail get compact so neither needs its own scrollbar ===== */
 #acct-key{display:none}
 @media (min-width:701px) and (max-height:759px){
   .sidebar{gap:2px;padding-top:8px;padding-bottom:6px}
-  .logo{padding-top:0;padding-bottom:2px}
   .mode-seg{margin-bottom:0}
   .mode-seg button{padding:2px}
   .side-list,.side-list nav{gap:0}
@@ -359,12 +351,10 @@ html[data-door-open="true"] .route[data-sheet="true"] .view-menu,html[data-door-
   .side-account{padding-top:3px;padding-bottom:3px}
   #acct-key{display:block}
   .view-menu .vm{height:30px;margin:0}   /* the view menu has six entries: closer together, it stays clear of the panel switches below it */
-  html[data-sidebar="collapsed"] .side-list nav{padding-top:3px;margin-top:2px}
-  html[data-sidebar="collapsed"] .nav-it{min-height:28px}
 }
 /* the lowest windows (800x500): a little less air between the entries, so all of them still show without a scrollbar */
 @media (min-width:701px) and (max-height:559px){
-  .nav-it,html[data-sidebar="collapsed"] .nav-it{min-height:26px;padding-top:2px;padding-bottom:2px}
+  .nav-it{min-height:26px;padding-top:2px;padding-bottom:2px}
   .side-list h2{margin:2px 10px 0}
 }
 @media (min-width:701px) and (max-height:639px){
@@ -401,7 +391,7 @@ html[data-door-open="true"] .route[data-sheet="true"] .view-menu,html[data-door-
   .steps{left:8px;right:8px;top:8px;transform:none;justify-content:stretch}
   .step{flex:1 1 0;min-width:0;justify-content:center;gap:4px;padding:6px 2px;font-size:12px;white-space:normal;line-height:1.15;text-align:center}
   .histbar,#editor[data-rail="off"] .histbar{left:8px;top:62px}
-  .export-btn{right:8px;top:62px}
+  .corner{right:8px;top:62px}
   .view-menu,#editor[data-rail="off"] .view-menu{left:8px;top:112px}
   .pair,#editor .pair{top:112px}
   .pair-left,#editor[data-outline="open"] .pair-left,#editor[data-rail="off"] .pair-left{left:58px}
@@ -418,7 +408,7 @@ html[data-door-open="true"] .route[data-sheet="true"] .view-menu,html[data-door-
   #menu-more,html[data-sidebar="collapsed"] #menu-more{left:14px;bottom:calc(var(--rail-h) + 16px)}
   .about{top:58px;right:8px;width:calc(100vw - 16px)}
   .start-wrap{padding:60px 6px calc(var(--rail-h) + 6px)}
-  html[data-door-open="true"] .view-menu,html[data-door-open="true"] .pair,html[data-door-open="true"] .histbar,html[data-door-open="true"] .export-btn{display:none}
+  html[data-door-open="true"] .view-menu,html[data-door-open="true"] .pair,html[data-door-open="true"] .histbar,html[data-door-open="true"] .corner{display:none}
   .front-door{padding:14px 12px}
   .front-door button{min-height:40px}
   .front-door .icon-btn{width:40px;height:40px}
@@ -639,7 +629,8 @@ html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wra
   #editor .short-more{display:flex;top:6px}
   #editor .steps{top:6px;padding:3px}
   #editor .step{min-height:32px;padding-top:3px;padding-bottom:3px}
-  #editor .export-btn{top:6px;height:40px}
+  #editor .corner{top:6px}
+  #editor .export-btn,#editor .share-btn{height:40px}
   /* the view switches and the panel switches wait behind the one button, then show as two short rows under it (editor/frame.js) */
   #editor:not([data-more="open"]) .view-menu,#editor:not([data-more="open"]) .pair{display:none}
   #editor .view-menu{top:50px;right:auto;flex-direction:row;z-index:21}
@@ -684,7 +675,7 @@ html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wra
   #editor#editor .pair-right{left:163px}
   #editor[data-rail="off"] .histbar,#editor[data-rail="off"] .view-menu,#editor#editor[data-rail="off"] .pair-left,#editor[data-rail="off"] .outline{left:6px}
   #editor[data-rail="off"] .short-more,#editor#editor[data-rail="off"] .pair-right{left:87px}
-  #editor .export-btn{right:6px}
+  #editor .corner{right:6px}
   #editor#editor .prompt-dock{left:82px;right:6px;bottom:6px;max-width:760px}
   #editor#editor[data-rail="off"] .prompt-dock{left:6px}
   /* the panels stop above the words box */
@@ -701,7 +692,9 @@ html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wra
   #editor .histbar,#editor[data-rail="off"] .histbar{left:4px;top:4px}
   #editor .short-more{left:85px;top:4px}
   #editor .steps{left:131px;right:112px;top:4px;gap:2px}
-  #editor .export-btn{right:4px;top:4px}
+  #editor .corner{right:4px;top:4px;flex-direction:column-reverse;align-items:flex-end;gap:6px}
+  /* no room for it in the top row of a low phone: Share waits behind the same button as the view switches */
+  #editor:not([data-more="open"]) .share-btn{display:none}
   #editor .view-menu,#editor[data-rail="off"] .view-menu{left:4px;top:50px}
   #editor#editor .pair-left{left:4px}
   #editor#editor .pair-right{left:85px}
@@ -718,10 +711,34 @@ html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wra
   #editor .step:not([aria-current]) .step-n{font-size:14px}
 }
 @media (max-height:599px) and (max-width:480px){
-  #editor .export-btn{width:40px;justify-content:center;padding:0;gap:0}
-  #editor .export-btn span{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  #editor .export-btn,#editor .share-btn{width:40px;justify-content:center;padding:0;gap:0}
+  #editor .export-btn span,#editor .share-btn span{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   #editor .steps{left:129px;right:48px}
   #editor .step[aria-current]{flex:none;padding-left:8px;padding-right:8px}
   #editor .step[aria-current] .step-n{display:none}
 }
 html[data-door-open="true"] .route[data-sheet="true"] #editor .short-more{display:none}
+
+/* ===== under the shared Syok header (syok-header-adapter.js, on syok-ai.com only). A copy that runs elsewhere keeps the bar above. ===== */
+html.syh-wait body,html.syh-on body{padding-top:52px}
+html.syh-wait header.top,html.syh-on header.top{display:none}
+html.syh-wait .maincol,html.syh-on .maincol{padding-top:10px}
+html.syh-on .sidebar{padding-top:10px}
+/* the bar takes 52px of the height: the account row alone says who is signed in, the rest of that card is in its menu */
+html.syh-on .side-key{display:none}
+html.syh-on #acct-key{display:block}
+html[data-gate="open"] #syh{visibility:hidden} /* the welcome screen covers everything until it is entered */
+html.syh-on .tour-spot{z-index:950}
+html.syh-on .tour-box{z-index:951}
+html.syh-on #route-templates .tp-scrim{top:52px}
+html.syh-on .live-card{max-height:calc(100dvh - 116px)}
+@media (max-width:700px){
+  html.syh-wait .maincol,html.syh-on .maincol{padding-top:6px}
+  html.syh-on .sidebar,html.syh-on .side-scrim{top:52px}
+  html[data-sidebar-open="true"] .shell-menu{z-index:70} /* a menu opened from the drawer lies over the drawer */
+}
+/* the lowest windows again: under the header every entry of the pane still shows without a scrollbar */
+@media (min-width:701px) and (max-height:559px){
+  html.syh-on .sidebar{gap:0;padding-top:2px;padding-bottom:2px}
+  html.syh-on .nav-it{min-height:24px;padding-top:1px;padding-bottom:1px}
+}

@@ -34,7 +34,9 @@ async function checkSize(page, assert, size, tag) {
   assert.equal(await page.locator("footer.foot").isVisible(), false, `${tag}: footer hidden`);
   const h1 = await rect(page, "main.door h1"); assert.ok(h1.w <= 1 && h1.h <= 1, `${tag}: old heading not shown`);
   // top bar: world name, four steps, labelled buttons
-  if (!phone) assert.equal(await page.locator("#sidebar .logo").innerText(), "Syok Open World");
+  assert.equal(await page.locator("#sidebar .logo").count(), 0, `${tag}: no logo in the left pane`);
+  const sh = await rect(page, "#act-share"), ex = await rect(page, "#act-export");
+  assert.ok(sh.y >= ed.y && sh.r <= ex.x + 0.5 && Math.abs(sh.y - ex.y) <= 2 && ex.x - sh.r <= 16, `${tag}: Share sits next to Export ${JSON.stringify([sh, ex])}`);
   assert.match(await page.locator("#world-name").innerText(), /\S/);
   assert.deepEqual(await page.$$eval("#steps .step", (n) => n.map((b) => b.textContent.replace(/\s+/g, " ").trim())), STEPS.map((s) => `${s.number} ${s.label}`), `${tag}: four steps in order`);
   for (const id of ["crumb-tool", "crumb-session", "side-toggle", "top-tutorial", "act-share", "act-help"]) assert.equal(await page.locator("#" + id).isVisible(), true, `${tag}: #${id}`);

@@ -29,7 +29,7 @@ const DEV = [["quickstart", "Quickstart"], ["docs", "Docs"], ["api-keys", "API k
 const cardAndFloats = (page, id) => page.evaluate((r) => {
   const root = document.getElementById("route-" + r), card = root.querySelector(".front-door, .vm-card:not([hidden]), .lt-card");
   const box = (n) => { const q = n.getBoundingClientRect(); return { id: n.id || n.getAttribute("class"), left: q.left, top: q.top, right: q.right, bottom: q.bottom, width: q.width, height: q.height }; };
-  const floats = [...root.querySelectorAll(".fl, .lt-fl, .export-btn, .vm-float, .lt-export")].filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden" && !card.contains(n)).map(box);
+  const floats = [...root.querySelectorAll(".fl, .lt-fl, .export-btn, .share-btn, .vm-float, .lt-export")].filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden" && !card.contains(n)).map(box);
   return { card: box(card), floats, canvas: box(root), set: card.getAttribute("style") || "" };
 }, id);
 const CARD_ROUTES = [["scene-builder", ".front-door"], ["view-maker", ".vm-card"], ["lighting", ".lt-card"]];
@@ -71,7 +71,7 @@ const steps = [
       const root = document.getElementById("route-" + r), own = root.querySelector(sel), canvas = root.getBoundingClientRect();
       const box = (n) => { const q = n.getBoundingClientRect(); return { id: n.id || n.getAttribute("class"), left: q.left, top: q.top, right: q.right, bottom: q.bottom, width: q.width }; };
       const seen = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== "hidden";
-      const all = root.querySelectorAll(".fl, .export-btn, .side-panel, .front-door, .lb-fl, .lb-topright, .sv-left, .sv-right, .sv-float");
+      const all = root.querySelectorAll(".fl, .export-btn, .share-btn, .side-panel, .front-door, .lb-fl, .lb-topright, .sv-left, .sv-right, .sv-float");
       return { pill: box(own), canvas: box(root), set: own.getAttribute("style") || "", short: own.hasAttribute("data-compact"), others: [...all].filter((n) => n !== own && !own.contains(n) && seen(n)).map(box) };
     }, [id, pill]);
     const clear = async (id, pill, at) => {
@@ -128,7 +128,7 @@ const steps = [
       assert.equal(await page.locator("#sidebar a.nav-it[aria-current=page]").count(), 1);
       const tool = TOOL_PAGES.some((t) => t[0] === id);
       assert.equal(await shown(page, "#top-tutorial"), tool, `${id}: Tutorial only on tool pages`);
-      assert.equal(await shown(page, "#act-share"), tool, `${id}: Share only on tool pages`);
+      assert.equal(await shown(page, "#act-share"), id === "scene-builder", `${id}: Share sits beside Export, where there is a world open`);
       assert.equal(await shown(page, "#act-help"), true, `${id}: Help everywhere`);
       assert.equal(await shown(page, "#topbar-agent"), id === "layout-builder", `${id}: Connect your agent only on Layout Builder`);
       if (id === "layout-builder") assert.equal(await text(page, "#crumb-session-text"), "Unsaved scene");
@@ -178,20 +178,29 @@ const steps = [
     await page.waitForFunction(() => document.documentElement.dataset.route === "lighting");
     assert.equal(await shown(page, "#side-developer"), false);
   } },
-  { name: "the sidebar collapses to icons and stays that way after a reload", async run({ page, assert }) {
+  { name: "hiding the left pane removes it completely, the page takes its width, and the choice stays after a reload", async run({ page, assert }) {
     await page.evaluate(() => { location.hash = "#/scene-builder"; });
+    await page.waitForFunction(() => document.documentElement.dataset.route === "scene-builder");
     const width = () => page.$eval("#sidebar", (n) => Math.round(n.getBoundingClientRect().width));
+    const room = () => page.$eval("#editor", (n) => { const r = n.getBoundingClientRect(); return [Math.round(r.left), Math.round(innerWidth - r.right)]; });
     assert.equal(await width(), 260);
+    assert.equal(await page.locator("#sidebar .logo").count(), 0, "no logo in the left pane");
+    assert.deepEqual(await room(), [260, 12]);
     await page.locator("#side-toggle").click();
-    await page.waitForFunction(() => Math.round(document.getElementById("sidebar").getBoundingClientRect().width) === 64);
+    await page.waitForSelector("#sidebar", { state: "hidden" });
+    assert.equal(await width(), 0, "no strip of icons is left");
+    assert.deepEqual(await room(), [12, 12], "the page takes the full width");
     assert.equal(await attr(page, "#side-toggle", "aria-expanded"), "false");
     await page.reload({ waitUntil: "load" });
     await page.waitForSelector('html[data-sidebar="collapsed"]');
-    await page.waitForFunction(() => Math.round(document.getElementById("sidebar").getBoundingClientRect().width) === 64);
+    await page.waitForSelector("html[data-door-ready=true]");
+    assert.equal(await shown(page, "#sidebar"), false, "still hidden after a reload");
+    assert.equal(await width(), 0);
     assert.equal(await noSideScroll(page), true);
     await page.screenshot({ path: path.join(OUT, "frame-collapsed.png") });
     await page.locator("#side-toggle").click();
     await page.waitForFunction(() => Math.round(document.getElementById("sidebar").getBoundingClientRect().width) === 260);
+    assert.equal(await attr(page, "#side-toggle", "aria-expanded"), "true");
   } },
   // Seen on the owner's computer: after the window was made wide and short the picture kept its old shape, taller than its frame, and was cut off.
   { name: "the 3D view fills its frame whatever shape the window takes, and when the sidebar collapses", async run({ page, assert }) {
@@ -215,8 +224,8 @@ const steps = [
       await check(what);
     }
     await page.locator("#side-toggle").click();
-    await page.waitForFunction(() => Math.round(document.getElementById("sidebar").getBoundingClientRect().width) === 64);
-    await check("sidebar collapsed");
+    await page.waitForSelector("#sidebar", { state: "hidden" });
+    await check("sidebar hidden");
     await page.locator("#side-toggle").click();
     await page.waitForFunction(() => Math.round(document.getElementById("sidebar").getBoundingClientRect().width) === 260);
     await check("sidebar open again");
@@ -228,7 +237,7 @@ const steps = [
     const measure = () => page.evaluate(() => {
       const seen = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== "hidden";
       const box = (n) => { const r = n.getBoundingClientRect(); return { id: n.id || n.getAttribute("class"), left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
-      return { view: box(document.getElementById("viewport")), bars: [...document.querySelectorAll("#editor .fl, #act-export, #status-card, #nl-form, #editor .float-panel")].filter(seen).map(box) };
+      return { view: box(document.getElementById("viewport")), bars: [...document.querySelectorAll("#editor .fl, #act-export, #act-share, #status-card, #nl-form, #editor .float-panel")].filter(seen).map(box) };
     });
     const overlaps = (bars) => bars.flatMap((a, i) => bars.slice(i + 1).filter((b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5).map((b) => `${a.id} over ${b.id}`));
     // the largest rectangle of the view that holds its middle and that no bar touches, as a share of the view (its sides lie on the sides of bars or of the view)
@@ -243,7 +252,7 @@ const steps = [
       }
       return best / ((view.right - view.left) * (view.bottom - view.top));
     };
-    const FOLDED = ["#view-settings", "#view-nav", "#view-gizmo", "#view-original", "#view-icons", "#view-walkmap", "#view-play", "#toggle-rail", "#toggle-outline", "#toggle-side", "#toggle-inspector"];
+    const FOLDED = ["#act-share", "#view-settings", "#view-nav", "#view-gizmo", "#view-original", "#view-icons", "#view-walkmap", "#view-play", "#toggle-rail", "#toggle-outline", "#toggle-side", "#toggle-inspector"];
     try { for (const [width, height, least] of [[664, 283, 0.3], [667, 375, 0.4], [844, 390, 0.4], [1000, 420, 0.4], [1280, 500, 0.4]]) {
       const at = `${width}x${height}`;
       await fresh(page, { width, height });
@@ -428,6 +437,16 @@ const steps = [
     assert.equal(await tab.evaluate(() => document.documentElement.dataset.route), "scene-builder");
     assert.deepEqual(errors, []);
     await other.close();
+    // Share is no longer in the top bar; from another tool page the world menu still leads to it, beside Export
+    await page.evaluate(() => { location.hash = "#/view-maker"; });
+    await page.waitForFunction(() => document.documentElement.dataset.route === "view-maker");
+    assert.equal(await shown(page, "#act-share"), false);
+    await page.locator("#side-worlds").click();
+    await page.locator("#menu-world-share").click();
+    await page.waitForSelector('#menu-share[data-open="true"]');
+    assert.equal(await route(page), "scene-builder");
+    const at = await page.evaluate(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(); const m = b("menu-share"), s = b("act-share"); return { gap: m.top - s.bottom, side: Math.abs(m.right - s.right) }; });
+    assert.ok(at.gap >= 0 && at.gap <= 16 && at.side <= 16, "the share menu opens under its button: " + JSON.stringify(at));
   } },
   { name: "a very long session or file name is cut with an ellipsis and never runs into the top-bar links, at 390x844 and 1536x864", async run({ page, assert }) {
     const LONG = "a-very-long-reference-photograph-file-name-from-my-camera-roll-2026-12-25-final-version-three.jpeg";

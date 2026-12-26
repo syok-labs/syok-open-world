@@ -128,6 +128,9 @@ async function handle(route) {
   const rq = route.request(), u = new URL(rq.url());
   if (rq.url().startsWith(local) || /^(data|blob):/.test(rq.url())) return route.continue();
   const json = (o, status = 200) => route.fulfill({ status, headers: cors, contentType: "application/json", body: JSON.stringify(o) });
+  if (rq.url() === "https://syok-ai.com/syok-header.js") {   // the published site has the shared header; here a stand-in for it
+    return route.fulfill({ status: 200, contentType: "text/javascript", body: fs.readFileSync(path.resolve(import.meta.dirname, "../fixtures/syok-header.standin.js")) });
+  }
   if (rq.url().startsWith(APP)) {   // the published address, served from this folder: only for the sign-in return
     const f = path.join(SITE, u.pathname.slice("/syok-open-world/".length) || "index.html");
     return fs.existsSync(f) ? route.fulfill({ status: 200, contentType: TYPES[path.extname(f)] || "application/octet-stream", body: fs.readFileSync(f) }) : route.fulfill({ status: 404, body: "" });
@@ -414,6 +417,7 @@ const steps = [
     await tab.click("#cx-tab-mcp");
     await tab.waitForFunction(() => !document.querySelector("#cx-panel-mcp fieldset").disabled);
     assert.equal(await tab.isDisabled("#cx-mcp-oauth"), false);
+    await tab.waitForSelector("html.syh-on #syh");   // the published address shows the shared Syok header, and the sign-in still works with it
     await tab.fill("#cx-mcp-name", "Signed app"); await tab.fill("#cx-mcp-url", "https://mcp.acme.example/mcp");
     await tab.click("#cx-mcp-oauth");
     await tab.waitForSelector("#cx-mcp-link a");

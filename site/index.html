@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="editor/page-templates.css">
 <link rel="stylesheet" href="editor/page-settings.css">
 <link rel="stylesheet" href="editor/page-developer.css">
+<script src="syok-header-adapter.js"></script>
 <noscript><style>#gate{display:none}body>*{visibility:visible!important}</style></noscript>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head>
@@ -51,7 +52,6 @@
   <div class="top-links" id="shell-actions">
     <a id="topbar-agent" class="top-btn agent-pill" href="#/settings/advanced" data-lead="code" hidden data-tip="Lets your coding agent read and change your world.">Connect your agent</a>
     <button id="top-tutorial" type="button" class="top-btn" data-lead="play" aria-haspopup="dialog" data-tip="Walks you through the editor one step at a time.">Tutorial</button>
-    <button id="act-share" type="button" class="top-btn" data-lead="share" data-menu="menu-share" aria-haspopup="true" aria-expanded="false" aria-controls="menu-share" data-tip="Makes a link that gives someone a copy of this world.">Share</button>
     <button id="act-help" type="button" class="top-btn" data-lead="help" data-menu="menu-help" aria-haspopup="true" aria-expanded="false" aria-controls="menu-help" data-tip="Opens help, the tour and facts about this page.">Help</button>
   </div>
 </header>
@@ -95,7 +95,10 @@
     <button type="button" data-tip="Opens people, cameras and recording." class="step" data-step="shoot" aria-controls="side-panel" aria-expanded="false"><span class="step-n" aria-hidden="true">3</span> Shoot</button>
     <button type="button" data-tip="Opens the tools that turn shots into video." class="step" data-step="film" aria-controls="side-panel" aria-expanded="false"><span class="step-n" aria-hidden="true">4</span> Film</button>
   </nav>
-      <button id="act-export" class="export-btn" type="button" data-menu="menu-export" aria-haspopup="true" aria-expanded="false" aria-controls="menu-export" data-tip="Opens the ways to download your world."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><span>Export</span></button>
+      <div class="corner">
+        <button id="act-share" type="button" class="share-btn" data-menu="menu-share" aria-haspopup="true" aria-expanded="false" aria-controls="menu-share" data-tip="Makes a link that gives someone a copy of this world."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M15.5 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M15.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M8 11l8-4M8 13l8 4"/></svg><span>Share</span></button>
+        <button id="act-export" class="export-btn" type="button" data-menu="menu-export" aria-haspopup="true" aria-expanded="false" aria-controls="menu-export" data-tip="Opens the ways to download your world."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><span>Export</span></button>
+      </div>
       <div class="pair pair-left fl" role="group" aria-label="Left panels">
         <button id="toggle-rail" class="fb" type="button" aria-pressed="true" aria-label="Show the tool rail" data-tip="Shows or hides the column of tool buttons."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3zM9 5v14"/></svg></button>
         <button id="toggle-outline" class="fb" type="button" aria-pressed="false" aria-controls="outline" aria-label="Outline" data-tip="Lists every item in the world so you can pick one."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5h14M9 12h10M13 19h6"/></svg></button>

@@ -6,7 +6,7 @@ import { GAP, SHEET_GAP, freeAcross, placeAcross, placeBelowTop, placePill } fro
 const CARDS = '.front-door, .vm-card, .lt-card, .sv-card, .lb-empty';
 // The groups that are always on the canvas. Pop-up menus and panels that a person opens lie over the card on purpose, so they are not listed.
 const FLOATS = [
-  '.fl', '.export-btn', '.vm-float',
+  '.fl', '.export-btn', '.share-btn', '.vm-float',
   '.lt-topleft .lt-row', '.lt-canvas:not(.lt-menu-open) .lt-menu', '.lt-lf', '.lt-rf', '.lt-export',
   '.lb-topleft .lb-fl', '.lb-topright .lb-fl', '.lb-pill', '.lb-viewmenu', '.lb-leftpair', '.lb-rightpair', '.lb-modecard',
   '.sv-left', '.sv-right', '.sv-pill',

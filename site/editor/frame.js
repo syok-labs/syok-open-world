@@ -6,6 +6,7 @@ import { ROUTES, TOOLS, WORKSPACE, DEV_MAIN, DEV_RESOURCES, ICONS, SIDEBAR_NAME,
 import { ACTIVITY_KEY, parseLog, addEntry, serializeLog } from './src/activity.mjs';
 import { SAVE_NAME } from './src/editor/app.mjs';
 import { worldTitle } from './src/editor/shell.mjs';
+import { catalogue } from './src/templatecatalog.mjs';
 import './tip.js';
 import { toolForRoute } from './src/toolbook.mjs';
 import { keepStartCardsClear } from './keepclear.js';
@@ -37,13 +38,16 @@ function createMenus() {
   function place(menu, trigger) {
     if (menu.id === 'menu-more' || !trigger) return; // placed by the style sheet, beside the rail
     const t = trigger.getBoundingClientRect(), w = menu.offsetWidth, W = document.documentElement.clientWidth, H = window.innerHeight;
-    let left = t.left;
-    if (left + w > W - 8) left = t.right - w;
+    // with the shared Syok header above the page (syok-header-adapter.js) no menu may start under it
+    const floor = document.documentElement.classList.contains('syh-on') ? 58 : 0;
+    const seen = trigger.getClientRects().length > 0;   // a button that is not showing: the menu takes the top right corner
+    let left = seen ? t.left : W;
+    if (left + w > W - 8) left = (seen ? t.right : W - 8) - w;
     Object.assign(menu.style, { left: `${Math.max(8, Math.min(left, W - w - 8))}px`, top: '', bottom: '', maxHeight: '' });
     // the style sheet gives every menu a top: the side that is not used must say "auto", or an upward menu would stretch down the whole window
     const up = t.bottom > H * 0.66;
     if (up) Object.assign(menu.style, { top: 'auto', bottom: `${Math.max(8, H - t.top + 6)}px`, maxHeight: `${Math.max(160, t.top - 16)}px` });
-    else Object.assign(menu.style, { top: `${t.bottom + 6}px`, maxHeight: `${Math.max(160, H - t.bottom - 16)}px` });
+    else { const top = Math.max(floor, t.bottom + 6); Object.assign(menu.style, { top: `${top}px`, maxHeight: `${Math.max(160, H - top - 10)}px` }); }
   }
   function close(refocus) {
     if (!open) return;
@@ -76,7 +80,11 @@ function createMenus() {
     if (!open || open.menu.contains(e.target) || e.target.closest?.(`[data-menu="${open.menu.id}"]`) || e.target.closest?.('#tour-box')) return;
     close(false);
   }, true);
-  window.addEventListener('resize', () => { if (open) place(open.menu, open.trigger); });
+  window.addEventListener('resize', () => {
+    if (!open) return;
+    if (!open.trigger?.isConnected) open.trigger = triggerFor(open.menu.id);   // the header draws its buttons again
+    place(open.menu, open.trigger);
+  });
   // something (the tour, the focus patch) needs a control that sits in a menu: open the menu that holds it, or close the open one
   document.addEventListener('syok:reveal', (e) => {
     const n = e.detail; if (!n) return;
@@ -88,7 +96,7 @@ function createMenus() {
 
 // ---- a very short window (under 600 px tall): the view and panel switches fold behind one button, and the message line opens on a press ----
 // The looks are all in site.css; this only says when the folded row is open, and lets the message be reached by keyboard and touch while it is one line.
-const FOLDED = '#view-menu, .pair';
+const FOLDED = '#view-menu, .pair, #act-share';
 
 function mountShortView() {
   const editor = $('editor'), more = $('short-more-btn'), card = $('status-card');
@@ -163,7 +171,6 @@ export function mountFrame({ adapter, bridge = null }) {
   const avatar = attrs(el('span', { className: 'avatar' }), { 'aria-hidden': 'true' });
   const account = attrs(el('button', { type: 'button', id: 'side-account', className: 'side-account' }, avatar, el('span', { className: 'lbl' }, accName, el('small', { textContent: 'Personal workspace' })), icon('chev')), { 'data-menu': 'menu-account', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-label': 'Account', 'data-tip': 'Shows your account, usage and motion choice.' });
   side.replaceChildren(
-    attrs(el('a', { className: 'logo', href: routeHash('scene-builder'), title: 'Syok Open World' }, el('i'), el('span', { className: 'lbl', textContent: 'Syok Open World' })), { 'data-tip': 'Goes back to building your world.' }),
     attrs(el('div', { className: 'mode-seg' }, studioBtn, devBtn), { role: 'group', 'aria-label': 'Mode' }),
     studio, developerList, el('div', { className: 'side-space' }), keyBox, account);
 
@@ -210,11 +217,11 @@ export function mountFrame({ adapter, bridge = null }) {
   });
   scrim.addEventListener('click', () => slide(false));
   side.addEventListener('click', (e) => { if (e.target.closest('a')) slide(false); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && root.dataset.sidebarOpen === 'true') { e.preventDefault(); slide(false); toggle.focus(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && root.dataset.sidebarOpen === 'true') { e.preventDefault(); slide(false); (document.getElementById('syhPane') ?? toggle).focus(); } });
   matchMedia('(max-width:700px)').addEventListener('change', () => slide(false));
 
   // ---- routes ----
-  let current = null, lastStudio = 'scene-builder', appNow = null, appResolve, savedText = null;
+  let current = null, lastStudio = 'scene-builder', appNow = null, appResolve, savedText = null, savedName = '', unsaved = () => false;
   const appReady = new Promise((r) => { appResolve = r; });
   const mounted = new Set(), crumbOf = new Map();
   const toolCrumb = $('crumb-tool'), sessionCrumb = $('crumb-session'), sessionText = $('crumb-session-text'), parentCrumb = $('crumb-parent'), savedNote = $('crumb-saved');
@@ -234,7 +241,7 @@ export function mountFrame({ adapter, bridge = null }) {
     sessionText.textContent = own.session ?? c.session ?? '';
     const note = scene ? (savedText ?? 'Not saved yet') : own.saved ?? null;
     savedNote.hidden = !note || !tool; savedNote.textContent = note ?? '';
-    $('top-tutorial').hidden = !tool; $('act-share').hidden = !tool;
+    $('top-tutorial').hidden = !tool;
     $('topbar-agent').hidden = route !== 'layout-builder';
   }
   function apply(hash) {
@@ -291,8 +298,8 @@ export function mountFrame({ adapter, bridge = null }) {
     })(),
   });
 
-  studioBtn.addEventListener('click', () => { if (current.route === 'developer') navigate(lastStudio); else if (collapsed && !narrow()) navigate('developer'); });
-  devBtn.addEventListener('click', () => { if (current.route !== 'developer') navigate('developer'); else if (collapsed && !narrow()) navigate(lastStudio); });
+  studioBtn.addEventListener('click', () => { if (current.route === 'developer') navigate(lastStudio); });
+  devBtn.addEventListener('click', () => { if (current.route !== 'developer') navigate('developer'); });
 
   // the two menus of the breadcrumb
   $('menu-tools').addEventListener('syok:menu-open', () => {
@@ -308,18 +315,22 @@ export function mountFrame({ adapter, bridge = null }) {
   document.addEventListener('syok:navigate', (e) => { if (ROUTES.includes(e.detail)) navigate(e.detail); });
 
   // ---- the Scene Builder's part: the world menu and the honest "saved" note ----
+  const nameIn = (text) => { try { return worldTitle(JSON.parse(JSON.parse(text).world).name); } catch { return ''; } };
   function setApp(app) {
     appNow = app; appResolve(app);
     const nameEl = $('menu-world-name'), noteEl = $('menu-world-note'), recent = $('menu-recent');
     let savedWorld = null;
     const snapshot = () => JSON.stringify(app.nlStore().getWorld());
+    const first = snapshot();   // nothing is lost by leaving a world nobody has changed
+    unsaved = () => snapshot() !== (savedWorld ?? first);
+    read(SAVE_NAME).then((text) => { savedName ||= nameIn(text); });
     const drawSaved = () => {
       savedText = savedWorld !== null && savedWorld === snapshot() ? 'Saved in this browser' : 'Not saved yet';
       if (current) drawCrumb();
     };
     for (const name of ['save', 'load']) {
       const orig = app[name];
-      app[name] = async function (...a) { const r = await orig.apply(app, a); if (r?.ok) { savedWorld = snapshot(); drawSaved(); } return r; };
+      app[name] = async function (...a) { const r = await orig.apply(app, a); if (r?.ok) { savedWorld = snapshot(); savedName = worldTitle(app.worldName()); drawSaved(); } return r; };
     }
     app.subscribe(() => { if (savedWorld !== null) drawSaved(); });
     drawSaved();
@@ -327,9 +338,7 @@ export function mountFrame({ adapter, bridge = null }) {
       nameEl.textContent = worldTitle(app.worldName());
       noteEl.textContent = savedText === 'Saved in this browser' ? 'Saved in this browser' : 'Not saved yet. Press Save world to keep it in this browser.';
       $('world-template').hidden = true; $('world-template-toggle').setAttribute('aria-expanded', 'false');
-      const text = await read(SAVE_NAME);
-      let name = '';
-      try { name = worldTitle(JSON.parse(JSON.parse(text).world).name); } catch { name = ''; }
+      const name = nameIn(await read(SAVE_NAME));
       recent.replaceChildren(name ? attrs(el('button', { type: 'button', className: 'mi', textContent: name }), { 'data-recent': 'saved', 'data-tip': 'Opens the world you last saved here.' }) : el('p', { className: 'note', textContent: 'No saved world in this browser yet.' }));
     });
     recent.addEventListener('click', (e) => { if (e.target.closest('[data-recent]')) $('load').click(); });
@@ -353,5 +362,34 @@ export function mountFrame({ adapter, bridge = null }) {
   apply(parseRoute(location.hash) ? location.hash : '');
   keepStartCardsClear($('app-main'));
   mountShortView();
+  // ---- what the shared Syok header asks this frame (syok-header-adapter.js). A copy that runs elsewhere has no such header. ----
+  const press = (id) => { navigate('scene-builder'); $(id).click(); };
+  function places() {
+    const page = (label, group, words, route, sub = '') => ({ t: label, s: group, k: words ?? '', run: () => navigate(route, sub) });
+    const openMenu = (id) => () => { navigate('scene-builder'); menus.show(id); };
+    return [
+      { t: 'Save world', s: 'Action', k: 'keep project', run: () => press('save') },
+      { t: 'Export', s: 'Action', k: 'download glb godot level file', run: openMenu('menu-export') },
+      { t: 'Share', s: 'Action', k: 'link send copy', run: openMenu('menu-share') },
+      { t: 'New world', s: 'Action', k: 'start again', run: () => $('menu-world-new').click() },
+      { t: 'Open saved world', s: 'Action', k: 'load', run: () => press('load') },
+      ...(savedName ? [{ t: savedName, s: 'Saved world', k: 'open load', run: () => press('load') }] : []),
+      ...[...TOOLS, ...WORKSPACE].map((t) => page(t.label, 'Page', tipOf(t), t.route)),
+      page('Settings', 'Page', 'account usage billing keys', 'settings'),
+      page('Connect your agent', 'Page', 'coding agent advanced settings', 'settings', 'advanced'),
+      ...[...DEV_MAIN, ...DEV_RESOURCES].map((t) => page(t.label, 'Developer', tipOf(t), t.route, t.sub)),
+      // a template opens its own chooser on the Templates page, the same as pressing Use there
+      ...catalogue().entries.map((e) => ({ t: e.name, s: 'Template', k: `${e.category} ${e.type}`, run: () => { navigate('templates'); document.querySelector(`#route-templates .tp-card[data-id="${e.id}"] .tp-use`)?.click(); } })),
+    ];
+  }
+  window.SyokOpenWorldFrame = Object.freeze({
+    paneOpen: () => (narrow() ? root.dataset.sidebarOpen === 'true' : !collapsed),
+    togglePane: () => toggle.click(),
+    paneWidth: () => (narrow() || collapsed ? 0 : side.getBoundingClientRect().width),
+    navigate, places,
+    busy: () => unsaved() || !($('record-progress')?.hidden ?? true),
+  });
+  document.dispatchEvent(new CustomEvent('syok:frame-ready'));
+
   return { api, menus, setApp, navigate };
 }
