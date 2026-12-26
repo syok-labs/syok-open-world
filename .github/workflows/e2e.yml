@@ -638,3 +638,26 @@ jobs:
         with:
           name: e2e-tools-screenshots
           path: test/e2e/out/*.png
+  # Free assets from Poly Haven, section B (things): a stand-in answers for all three hosts, no network.
+  e2e-assets-b:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run free things e2e (a sentence places a thing once, one Undo, save and load, a new browser downloads it again, service unreachable; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node assets-things.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-assets-b-screenshots
+          path: test/e2e/out/*.png
