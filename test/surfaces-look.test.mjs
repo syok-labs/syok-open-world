@@ -256,3 +256,17 @@ test('drawing: a detailed shape of another helper can name a pattern or ask for 
   for (const piece of ['uOffset', 'vSurfPos = sp']) assert.ok(shader.vertexShader.includes(piece), piece);
   for (const piece of ['textureGrad(uColourMap', 'sData.g + sRough', 'metalnessFactor *= 1.0 - sMetalLoss', 'sData.r * uBump', 'uLit > 0.5']) assert.ok(shader.fragmentShader.includes(piece), 'three.js still has the place for: ' + piece);
 });
+
+test('the contract names: tiles is the roof-tile pattern, and a texture named glass or glow is the special surface of that kind', () => {
+  const ctx = { level: 'good', style: 'film', wear: 0.3, seed: 1 };
+  const pattern = (texture) => surfaceMaterial(THREE, { colour: '#aa5533', texture }, ctx).material.userData.surface?.pattern;
+  assert.equal(pattern('tiles'), 'rooftile');
+  assert.equal(pattern('tiles'), pattern('rooftile'));
+  const glass = surfaceMaterial(THREE, { colour: '#9fd3e6', texture: 'glass' }, ctx).material;
+  assert.ok(glass.transparent && glass.opacity < 1, 'see-through');
+  const glow = surfaceMaterial(THREE, { colour: '#ffcc66', texture: 'glow', glow: 3, when: 'always' }, ctx).material;
+  assert.equal(glow.emissiveIntensity, 3);
+  // at plain nothing of this runs: the old material
+  const plain = surfaceMaterial(THREE, { colour: '#9fd3e6', texture: 'glass' }, { level: 'plain' }).material;
+  assert.ok(!plain.transparent && plain.userData.surface === undefined);
+});

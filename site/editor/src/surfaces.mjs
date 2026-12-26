@@ -29,7 +29,16 @@ export function resetSurfaces() {
   return () => { factories.clear(); for (const [kind, factory] of was) factories.set(kind, factory); };
 }
 
-export function surfaceMaterial(THREE, spec, ctx = {}) {
+// The names the build contract gave detailed shapes, whatever they are called here: 'tiles' is the roof-tile pattern, and a texture named
+// 'glass' or 'glow' means the special surface of that kind.
+const TEXTURE_ALIAS = { tiles: 'rooftile' }, KIND_OF_TEXTURE = { glass: 'glass', glow: 'glow' };
+function named(spec) {
+  const kind = spec.kind ?? KIND_OF_TEXTURE[spec.texture], texture = TEXTURE_ALIAS[spec.texture] ?? spec.texture;
+  return kind === spec.kind && texture === spec.texture ? spec : { ...spec, ...(kind ? { kind } : {}), ...(texture ? { texture } : {}) };
+}
+
+export function surfaceMaterial(THREE, given, ctx = {}) {
+  const spec = named(given);
   const special = ctx.level && ctx.level !== 'plain' && spec.kind ? factories.get(spec.kind) : null;
   const made = special?.(THREE, spec, ctx);
   if (made) return made;
