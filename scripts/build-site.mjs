@@ -82,6 +82,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'templates/indoor.mjs',
   // Free assets from Poly Haven (the service code; the saved names are in polyhaven-refs.mjs)
   'polyhaven.mjs',
+  // sentences that ask for a real thing from Poly Haven
+  'thingwords.mjs',
 ];
 const root = new URL('../', import.meta.url);
 

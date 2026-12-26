@@ -44,6 +44,7 @@ test('every control named in the book is in the page markup or made by an editor
 
 // [sentence, tool id]
 const REACH = [
+  ['give me a real sky', 'free-assets'], ['find a wooden table', 'free-assets'], ['make the road cobblestone', 'free-assets'], ['free assets', 'free-assets'], ['poly haven', 'free-assets'],
   ['change the look', 'look'], ['turn on shadows', 'look'], ['make it prettier', 'look'],
   ['open the scene builder', 'scene-builder'], ['go back to my world', 'scene-builder'], ['build a world', 'scene-builder'],
   ['turn photos into a 3D place', 'view-maker'], ['turn my photos into 3d', 'view-maker'], ['open the view maker', 'view-maker'],
@@ -91,6 +92,7 @@ const REACH = [
   ['share my world', 'share'], ['make a share link', 'share'],
   ['export to godot', 'export'], ['download a glb', 'export'],
   ['check the look', 'look-check'], ['what looks fake', 'look-check'], ['why does it look fake', 'look-check'], ['fix what looks fake', 'look-check'], ['make it less fake', 'look-check'],
+  ['add a real object', 'real-thing'], ['bring in a real object', 'real-thing'],
   ['what can you do', 'what-can-i-do'], ['what tools are there', 'what-can-i-do'], ['help', 'what-can-i-do'], ['What can I do here?', 'what-can-i-do'],
 ];
 

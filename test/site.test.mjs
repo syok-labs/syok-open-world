@@ -79,6 +79,9 @@ const SEAM_FILES = [
   // the Look check box
   'lookcheck-panel.js',
 
+  // the free assets from Poly Haven: the shelf and things
+  'assets-service.js', 'assets-actions.js', 'assets-panel.js', 'assets-panel.css', 'assets-things.js',
+
   // tool book begin: hover descriptions and the tool opener
   'tip.js', 'toolopen.js',
   // tool book end
@@ -95,7 +98,7 @@ test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
   assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
   // updated: the Atlas-frame build adds frame.js, viewtools.js and one page-<route>.js/.css pair per route.
-  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['frame.js', 'viewtools.js', 'clip-keeper.js', 'clipstore.js', 'media-probe.js', 'film-draw.js', 'film-sound.js', 'film-player.js', 'film-export.js', ...['view-maker', 'layout-builder', 'picture-maker', 'lighting', 'mesh-maker', 'splat-viewer', 'film-editor', 'library', 'templates', 'activity', 'connectors', 'settings', 'developer'].flatMap((r) => [`page-${r}.js`, `page-${r}.css`]), 'agent-panel.js', 'keepclear.js', 'area-panel.js', 'audio-length.js', 'bible-panel.js', 'captured-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'docread.js', 'edit-export.js', 'editor.js', 'entrygate.js', 'faces.js', 'film-depth.js', 'film-frames.js', 'film-library.js', 'film-panel.js', 'front-door.js', 'guide.js', 'assets-actions.js', 'assets-service.js', 'sky-photo.js', 'interiors-panel.js', 'library-panel.js', 'log-row.js', 'mapload.js', 'ocr.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shell.js', 'shoot-panel.js', 'sound-panel.js', 'splat-stage.js', 'src', 'tour.js', 'versions-panel.js', ...SEAM_FILES, ...(THUMB_IDS.length ? ['template-thumbs'] : [])].sort());
+  assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['frame.js', 'viewtools.js', 'clip-keeper.js', 'clipstore.js', 'media-probe.js', 'film-draw.js', 'film-sound.js', 'film-player.js', 'film-export.js', ...['view-maker', 'layout-builder', 'picture-maker', 'lighting', 'mesh-maker', 'splat-viewer', 'film-editor', 'library', 'templates', 'activity', 'connectors', 'settings', 'developer'].flatMap((r) => [`page-${r}.js`, `page-${r}.css`]), 'agent-panel.js', 'keepclear.js', 'area-panel.js', 'audio-length.js', 'bible-panel.js', 'captured-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'docread.js', 'edit-export.js', 'editor.js', 'entrygate.js', 'faces.js', 'film-depth.js', 'film-frames.js', 'film-library.js', 'film-panel.js', 'front-door.js', 'guide.js', 'sky-photo.js', 'interiors-panel.js', 'library-panel.js', 'log-row.js', 'mapload.js', 'ocr.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shell.js', 'shoot-panel.js', 'sound-panel.js', 'splat-stage.js', 'src', 'tour.js', 'versions-panel.js', ...SEAM_FILES, ...(THUMB_IDS.length ? ['template-thumbs'] : [])].sort());
   // the Templates pictures: exactly the listed ones, each a real WebP picture
   for (const id of THUMB_IDS) { const b = readFileSync(new URL(`editor/template-thumbs/${id}.webp`, dir)); assert.equal(b.toString('latin1', 0, 4) + b.toString('latin1', 8, 12), 'RIFFWEBP', id); }
   assert.deepEqual(vendorFiles, ['vendor/effekseer/LICENSE', 'vendor/effekseer/effekseer.min.js', 'vendor/effekseer/effekseer.wasm', 'vendor/effekseer/samples/Laser01.efk', 'vendor/effekseer/samples/Laser02.efk', 'vendor/effekseer/samples/Simple_Ring_Shape1.efk', 'vendor/effekseer/samples/Texture/Burst01.png', 'vendor/effekseer/samples/Texture/LaserMain01.png', 'vendor/effekseer/samples/Texture/LaserMain02.png', 'vendor/effekseer/samples/Texture/Particle01.png', 'vendor/effekseer/samples/Texture/Particle02.png', 'vendor/effekseer/samples/Texture/Thunder01.png', 'vendor/fonts/LICENSE-INTER', 'vendor/fonts/LICENSE-LORA', 'vendor/fonts/inter-latin-400-normal.woff2', 'vendor/fonts/inter-latin-500-normal.woff2', 'vendor/fonts/inter-latin-600-normal.woff2', 'vendor/fonts/lora-latin-400-normal.woff2', 'vendor/fonts/lora-latin-500-normal.woff2', 'vendor/fonts/lora-latin-600-normal.woff2', 'vendor/gnm/LICENSE-GNM', 'vendor/gnm/data/gnm-head-core.bin', 'vendor/gnm/data/gnm-head-expression.bin', 'vendor/gnm/data/gnm-head-identity.bin', 'vendor/gnm/data/gnm-head-pose.bin', 'vendor/gnm/data/gnm-head-sampler.bin', 'vendor/gnm/data/gnm-head.json', 'vendor/gnm/gnm.mjs', 'vendor/jolt/LICENSE', 'vendor/jolt/jolt-physics.wasm.js', 'vendor/jolt/jolt-physics.wasm.wasm', 'vendor/mammoth/LICENSE', 'vendor/mammoth/mammoth.browser.min.js', 'vendor/mediabunny/LICENSE', 'vendor/mediabunny/mediabunny.min.mjs', 'vendor/pdfjs/LICENSE', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/recast/LICENSE', 'vendor/recast/LICENSE-RECAST', 'vendor/recast/recast-core.mjs', 'vendor/recast/recast-navigation.wasm-compat.js', 'vendor/spark/LICENSE', 'vendor/spark/spark.module.min.js', 'vendor/tesseract/LICENSE', 'vendor/tesseract/LICENSE-CORE', 'vendor/tesseract/LICENSE-TESSDATA', 'vendor/tesseract/chi_sim.traineddata', 'vendor/tesseract/eng.traineddata', 'vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js', 'vendor/three/LICENSE', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/addons/controls/TransformControls.js', 'vendor/three/addons/lights/RectAreaLightTexturesLib.js', 'vendor/three/addons/lights/RectAreaLightUniformsLib.js', 'vendor/three/addons/loaders/GLTFLoader.js', 'vendor/three/addons/loaders/HDRLoader.js', 'vendor/three/addons/objects/GroundedSkybox.js', 'vendor/three/addons/postprocessing/EffectComposer.js', 'vendor/three/addons/postprocessing/MaskPass.js', 'vendor/three/addons/postprocessing/OutputPass.js', 'vendor/three/addons/postprocessing/Pass.js', 'vendor/three/addons/postprocessing/RenderPass.js', 'vendor/three/addons/postprocessing/ShaderPass.js', 'vendor/three/addons/postprocessing/UnrealBloomPass.js', 'vendor/three/addons/shaders/CopyShader.js', 'vendor/three/addons/shaders/LuminosityHighPassShader.js', 'vendor/three/addons/shaders/OutputShader.js', 'vendor/three/addons/utils/BufferGeometryUtils.js', 'vendor/three/addons/utils/SkeletonUtils.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js']);
@@ -184,7 +187,7 @@ test('the editor code makes no network calls of its own', () => {
     }
     // updated: src/polyhaven.mjs takes the request function as an argument named fetch, so it says the word; 'the free-asset service code...' below holds it to more.
     if (f === 'editor/src/polyhaven.mjs') continue;
-    if (f === 'editor/assets-service.js') continue; // the one place the page hands its request function to that code
+    if (f === 'editor/assets-service.js') continue; // updated: hands window.fetch to that service; held to more below
     assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/.test(text), f);
   }
 });
@@ -398,7 +401,7 @@ test('mapload.js is the only file that fetches map data, and it follows the fetc
   for (const f of ours) {
     if (f === 'editor/mapload.js' || f === 'bridge.js' || f === 'editor/recorder.js' || f === 'editor/film-export.js') continue; // bridge.js calls the router; recorder.js and film-export.js have their own exact tests
     if (f === 'editor/src/polyhaven.mjs') continue; // updated: has its own exact test just below
-    if (f === 'editor/assets-service.js') { assert.equal(read(f).match(/window\.fetch\(/g).length, 1, f); continue; } // updated: hands the request function to src/polyhaven.mjs and nothing else
+    if (f === 'editor/assets-service.js') continue; // updated: has its own exact test just below
     // faces.js has one pinned same-origin dynamic import of the head model (checked by its own tests); it still may not use any network API
     const re = f === 'editor/faces.js' ? /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b/ : FORBIDDEN_API;
     // docread.js has exactly two pinned same-origin dynamic imports (pdf.js, mammoth; checked by 'the editor code makes no network calls of its own'); the rest of it is held to the full rule
@@ -429,6 +432,12 @@ test('the free-asset service code makes no request of its own: it only uses the 
   assert.match(uses[0], /createPolyhaven\(\{ fetch: get, /);
   assert.equal((t.match(/\bget\(url,/g) || []).length, 2, 'one call (and the comment that says its shape)');
   assert.match(t, /if \(!allowedUrl\(url\)\) throw[^\n]*\n\s*let answer;\n\s*try \{ answer = await get\(url, \{ method: 'GET', credentials: 'omit'/);
+});
+test('the free-asset service is made in one file, which only hands window.fetch to it', () => {
+  const t = read('editor/assets-service.js').replace(/^\/\/.*$/gm, '');
+  assert.equal((t.match(/\bfetch\b/g) || []).length, 2, 'the option, and the one handed-in function');
+  assert.ok(t.includes('createPolyhaven({ fetch: (url, init) => window.fetch(url, init), keepGet: getAsset, keepPut: putAsset })'));
+  assert.ok(!/XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|import\s*\(|https?:/.test(t));
 });
 test('the page carries a connect-src policy that names exactly the hosts of HOSTS, the free-asset hosts, the router, workers.dev and itself', () => {
   const m = CSP_META.exec(read('index.html'));
