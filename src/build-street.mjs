@@ -1,73 +1,61 @@
 // Detailed bridges, piers, fences, walls, street lamps, benches, stairs, signs and flags. Pure. Same rules as src/build-houses.mjs.
 import { place, clamp, shade } from './buildkit.mjs';
-import { COL, surf, wood, stone, metal, paint, glass, glow, fabric, body } from './buildsurfaces.mjs';
+import { COL, surf, wood, stone, metal, paint, glass, glow, body, flagCloth } from './buildsurfaces.mjs';
 
 const spread = (n, len) => Array.from({ length: n }, (_, i) => -len / 2 + ((i + 0.5) * len) / n);
-// A copy moved to (x, y, z) and tipped up by `a` radians along x (for planks on a curve).
-const tip = (x, y, z, a, sx = 1, sz = 1) => [Math.cos(a) * sx, Math.sin(a) * sx, 0, 0, -Math.sin(a), Math.cos(a), 0, 0, 0, 0, sz, 0, x, y, z, 1];
 
-// ---- bridge: an arched deck along x, rails each side, stone ends ----
+// ---- bridge: a level deck (the plain walked height) on a shallow arch, rails each side, stone ends ----
 function bridge(K, p, { item, best, rand }) {
   const { length: L, width: w, height: h } = p, half = L / 2;
-  const rise = Math.min(0.8, h * 0.35, L * 0.045);                 // the middle of the deck is where the plain deck is; the ends come down a little
-  const top = (x) => h + 0.4 - rise * (x / half) ** 2, slope = (x) => Math.atan((-2 * rise * x) / (half * half));
-  const under = (x) => top(x) - 0.25;
+  const T = h + 0.4, inner = half - 1;                               // the walked surface is the plain deck top, the whole length
+  // the underside: never below the plain underside (h); over the opening it curves up inside the deck's own thickness, as a shallow arch
+  const under = (x) => (Math.abs(x) < inner ? h + 0.26 * (1 - (x / inner) ** 2) : h);
   const masonry = body(item, stone()), ring = body(item, stone('#b9b6ad')), timber = body(item, wood()), rail = wood(shade(COL.wood, 0.82));
-  const segs = clamp(Math.round(L / (best ? 0.8 : 1.8)), 6, best ? 56 : 24);
-  const xs = Array.from({ length: segs + 1 }, (_, i) => -half + (i * L) / segs);
-  // planks across the deck, each a little different
+  // planks across the deck, each a little different, and just under them a dark sheet so the slits between them are no holes
   const count = clamp(Math.round(L / (best ? 0.26 : 0.42)), 8, best ? 240 : 100), step = L / count;
   const light = [], darker = [];
-  spread(count, L).forEach((x) => (rand() < 0.5 ? light : darker).push(tip(x, top(x), 0, slope(x), step / Math.cos(slope(x)) * 0.9)));
-  const plank = (surface) => (k) => k.on(surface).box(-0.5, 0.5, -0.09, -0.002, -w / 2 + 0.03, w / 2 - 0.03, 'y');
+  spread(count, L).forEach((x) => (rand() < 0.5 ? light : darker).push(place(x, T, 0, 0, step * 0.9)));
+  const plank = (surface) => (k) => k.on(surface).box(-0.5, 0.5, -0.06, 0, -w / 2 + 0.03, w / 2 - 0.03, 'y');
   K.copies(light, plank(timber)); K.copies(darker, plank({ ...timber, colour: shade(timber.colour, 0.86) }));
-  // the deck under the planks
-  for (let i = 0; i < segs; i++) {
-    const a = xs[i], b = xs[i + 1], za = w / 2 - 0.02;
-    K.on(masonry).quad([a, under(a), za], [b, under(b), za], [b, top(b) - 0.09, za], [a, top(a) - 0.09, za])
-      .quad([b, under(b), -za], [a, under(a), -za], [a, top(a) - 0.09, -za], [b, top(b) - 0.09, -za])
-      .quad([a, under(a), -za], [b, under(b), -za], [b, under(b), za], [a, under(a), za]);
+  K.on(wood(shade(COL.wood, 0.45))).quad([-half, T - 0.015, w / 2 - 0.03], [half, T - 0.015, w / 2 - 0.03], [half, T - 0.015, -w / 2 + 0.03], [-half, T - 0.015, -w / 2 + 0.03]);
+  // the arch and the deck it carries
+  const n = clamp(Math.round((2 * inner) / (best ? 0.6 : 1.4)), 6, best ? 64 : 24);
+  const xs = [-half, ...Array.from({ length: n + 1 }, (_, i) => -inner + (2 * inner * i) / n), half];
+  const bed = T - 0.06, za = w / 2 - 0.03;
+  for (let i = 0; i + 1 < xs.length; i++) {
+    const a = xs[i], b = xs[i + 1], ya = under(a), yb = under(b), ra = ya + 0.07, rb = yb + 0.07;
+    K.on(masonry).quad([a, ya, -za], [b, yb, -za], [b, yb, za], [a, ya, za])
+      .quad([a, ra, za], [b, rb, za], [b, bed, za], [a, bed, za]).quad([b, rb, -za], [a, ra, -za], [a, bed, -za], [b, bed, -za]);
+    const stoneOf = i % 2 ? ring : { ...ring, colour: shade(ring.colour, 0.84) };
+    for (const s of [-1, 1]) {   // the ring stones along both edges
+      const z = s * (w / 2), z1 = s * za, front = [[a, ya, z], [b, yb, z], [b, rb, z], [a, ra, z]];
+      K.on(stoneOf).quad(...(s > 0 ? front : [front[1], front[0], front[3], front[2]]))
+        .quad([a, ya, Math.min(z, z1)], [b, yb, Math.min(z, z1)], [b, yb, Math.max(z, z1)], [a, ya, Math.max(z, z1)])
+        .quad([a, ra, Math.max(z, z1)], [b, rb, Math.max(z, z1)], [b, rb, Math.min(z, z1)], [a, ra, Math.min(z, z1)]);
+    }
+  }
+  for (const s of [-1, 1]) {   // the two end faces of the deck
+    const end = [[s * half, h, -w / 2], [s * half, h, w / 2], [s * half, bed, w / 2], [s * half, bed, -w / 2]];
+    K.on(masonry).quad(...(s < 0 ? end : [end[1], end[0], end[3], end[2]]));
   }
   // abutments where the plain piers are
   for (const s of [-1, 1]) {
     const a = s < 0 ? -half : half - 1, b = a + 1;
-    K.on(masonry).quad([a, 0, w / 2], [b, 0, w / 2], [b, under(b), w / 2], [a, under(a), w / 2]).quad([b, 0, -w / 2], [a, 0, -w / 2], [a, under(a), -w / 2], [b, under(b), -w / 2])
-      .quad([a, 0, -w / 2], [a, 0, w / 2], [a, under(a), w / 2], [a, under(a), -w / 2]).quad([b, 0, w / 2], [b, 0, -w / 2], [b, under(b), -w / 2], [b, under(b), w / 2])
-      .quad([a, under(a), w / 2], [b, under(b), w / 2], [b, under(b), -w / 2], [a, under(a), -w / 2]);
-    const rows = clamp(Math.floor(under(a) / 0.45), 1, 8);
-    for (let i = 1; i < rows; i++) K.on(ring).box(a + 0.001, b - 0.001, (i * under(s < 0 ? a : b)) / rows - 0.03, (i * under(s < 0 ? a : b)) / rows + 0.03, -w / 2, w / 2, 'xX');
-  }
-  // the arch under the deck, along both edges
-  const inner = half - 1, spring = h * 0.2;
-  const curve = (x) => spring + (under(0) - 0.16 - spring) * (1 - (x / inner) ** 2);
-  const n = clamp(Math.round((2 * inner) / (best ? 0.6 : 1.4)), 6, best ? 64 : 24);
-  for (const s of [-1, 1]) {
-    const z0 = s * (w / 2 - 0.3), z1 = s * (w / 2), zf = Math.max(z0, z1), zb = Math.min(z0, z1);
-    for (let i = 0; i < n; i++) {
-      const a = -inner + (2 * inner * i) / n, b = -inner + (2 * inner * (i + 1)) / n;
-      const ya = curve(a), yb = curve(b), ha = Math.min(ya + 0.22, under(a)), hb = Math.min(yb + 0.22, under(b));
-      const stoneOf = i % 2 ? ring : { ...ring, colour: shade(ring.colour, 0.84) };
-      K.on(stoneOf).quad([a, ya, zf], [b, yb, zf], [b, hb, zf], [a, ha, zf]).quad([b, yb, zb], [a, ya, zb], [a, ha, zb], [b, hb, zb])
-        .quad([a, ya, zb], [b, yb, zb], [b, yb, zf], [a, ya, zf]);
-      // the wall between the arch and the deck
-      const zm = s * (w / 2 - 0.08), zn = s * (w / 2 - 0.18);
-      K.on(masonry).quad([a, ha, Math.max(zm, zn)], [b, hb, Math.max(zm, zn)], [b, under(b), Math.max(zm, zn)], [a, under(a), Math.max(zm, zn)])
-        .quad([b, hb, Math.min(zm, zn)], [a, ha, Math.min(zm, zn)], [a, under(a), Math.min(zm, zn)], [b, under(b), Math.min(zm, zn)]);
-    }
+    K.on(masonry).quad([a, 0, w / 2], [b, 0, w / 2], [b, h, w / 2], [a, h, w / 2]).quad([b, 0, -w / 2], [a, 0, -w / 2], [a, h, -w / 2], [b, h, -w / 2])
+      .quad([a, 0, -w / 2], [a, 0, w / 2], [a, h, w / 2], [a, h, -w / 2]).quad([b, 0, w / 2], [b, 0, -w / 2], [b, h, -w / 2], [b, h, w / 2]);
+    const rows = clamp(Math.floor(h / 0.45), 1, 8);
+    for (let i = 1; i < rows; i++) K.on(ring).box(a + 0.001, b - 0.001, (i * h) / rows - 0.03, (i * h) / rows + 0.03, -w / 2, w / 2, 'xX');
   }
   // posts, handrails and upright bars on both sides
   const bays = clamp(Math.round(L / 1.9), 2, best ? 34 : 14);
   const ends = half - 0.08, postAt = Array.from({ length: bays + 1 }, (_, i) => -ends + (2 * ends * i) / bays);
   for (const s of [-1, 1]) {
     const z = s * (w / 2 - 0.1);
-    for (const x of postAt) K.on(rail).box(x - 0.07, x + 0.07, top(x) - 0.2, top(x) + 0.55, z - 0.07, z + 0.07, 'y').box(x - 0.08, x + 0.08, top(x) + 0.55, top(x) + 0.598, z - 0.08, z + 0.08);
-    for (let i = 0; i < segs; i++) {
-      const a = clamp(xs[i], -ends, ends), b = clamp(xs[i + 1], -ends, ends);
-      K.on(rail).beam([a, top(a) + 0.5, z], [b, top(b) + 0.5, z], 0.11, 0.08, false).beam([a, top(a) + 0.14, z], [b, top(b) + 0.14, z], 0.07, 0.05, false);
-    }
+    for (const x of postAt) K.on(rail).box(x - 0.07, x + 0.07, T - 0.1, T + 0.55, z - 0.07, z + 0.07, 'y').box(x - 0.08, x + 0.08, T + 0.55, T + 0.598, z - 0.08, z + 0.08);
+    K.on(rail).beam([-ends, T + 0.5, z], [ends, T + 0.5, z], 0.11, 0.08, false).beam([-ends, T + 0.14, z], [ends, T + 0.14, z], 0.07, 0.05, false);
   }
   const bars = clamp(Math.round(L / (best ? 0.22 : 0.45)), 6, best ? 220 : 60), list = [];
-  for (const s of [-1, 1]) for (const x of spread(bars, 2 * ends)) if (!postAt.some((q) => Math.abs(q - x) < 0.11)) list.push(place(x, top(x) + 0.14, s * (w / 2 - 0.1)));
+  for (const s of [-1, 1]) for (const x of spread(bars, 2 * ends)) if (!postAt.some((q) => Math.abs(q - x) < 0.11)) list.push(place(x, T + 0.14, s * (w / 2 - 0.1)));
   K.copies(list, (k) => k.on(rail).box(-0.024, 0.024, 0, 0.34, -0.024, 0.024, 'yY'));
 }
 
@@ -80,6 +68,8 @@ function pier(K, p, { item, best, rand }) {
   for (const x of spread(count, L)) (rand() < 0.5 ? a : b).push(place(x, h + 0.3, 0, 0, step * 0.9, 1, 1 - rand() * 0.035));
   const plank = (s) => (k) => k.on(s).box(-0.5, 0.5, -0.08, 0, -hw, hw);
   K.copies(a, plank(deck)); K.copies(b, plank({ ...deck, colour: shade(deck.colour, 0.84) }));
+  // a dark sheet just under the plank tops, so the slits between planks are no holes for feet
+  K.on(wood(shade(COL.wood, 0.45))).quad([-hl, h + 0.285, hw - 0.05], [hl, h + 0.285, hw - 0.05], [hl, h + 0.285, -hw + 0.05], [-hl, h + 0.285, -hw + 0.05]);
   for (const z of [-hw + 0.2, hw - 0.2]) K.on(brace).box(-hl, hl, h + 0.04, h + 0.22, z - 0.07, z + 0.07);
   for (const z of [-hw + 0.03, hw - 0.03]) K.on(pile).box(-hl, hl, h + 0.1, h + 0.215, z - 0.03, z + 0.03);
   // the piles of the plain pier (five pairs), with collars, cross braces and a rail to tie boats to
@@ -198,21 +188,34 @@ function stairs(K, p, { item }) {
   const n = Math.round(p.steps), sh = p.stepHeight, sd = p.stepDepth, w = p.width, hw = w / 2;
   const mass = body(item, stone()), tread = body(item, stone('#b9b6ad'));
   const tt = Math.min(0.06, sh * 0.4), nose = Math.min(0.035, sd * 0.12);
+  const strings = { ...mass, colour: shade(mass.colour, 0.75) };
+  const drop = sh + 0.07, lowAt = (z) => Math.max(0, (sh * (z + sd / 2)) / sd - drop);   // the slanted lower edge of the side boards
   for (let i = 0; i < n; i++) {
-    const z0 = i * sd - sd / 2, y = sh * (i + 1);
-    K.on(mass).box(-hw + 0.02, hw - 0.02, 0, y - tt, z0 + nose, z0 + sd + (i < n - 1 ? nose : 0), i < n - 1 ? 'yZ' : 'y');
-    K.on(tread).box(-hw, hw, y - tt, y, z0, z0 + sd, i < n - 1 ? 'Z' : '');
+    const z0 = i * sd - sd / 2, z1 = z0 + sd, y = sh * (i + 1), under = y - tt;
+    // the tread, exactly the plain step top, and a closed riser under its front edge; open underneath
+    K.on(tread).box(-hw, hw, under, y, z0, z1);
+    K.on(mass).box(-hw + 0.09, hw - 0.09, Math.max(0, sh * i - tt), under, z0 + nose, z0 + nose + Math.min(0.045, sd * 0.2), 'Y');
+    // a side board (stringer) under each end of the tread: its top follows the steps, its bottom one slant
+    const zc = -sd / 2 + (drop * sd) / sh;   // where the slant leaves the ground
+    const cut = zc > z0 + 1e-6 && zc < z1 - 1e-6 ? [z0, zc, z1] : [z0, z1];
+    for (const [x0, x1] of [[-hw + 0.01, -hw + 0.09], [hw - 0.09, hw - 0.01]]) {
+      for (let k = 0; k + 1 < cut.length; k++) {
+        const a = cut[k], b = cut[k + 1], la = lowAt(a), lb = lowAt(b);
+        K.on(strings).quad([x1, lb, b], [x1, la, a], [x1, under, a], [x1, under, b]).quad([x0, la, a], [x0, lb, b], [x0, under, b], [x0, under, a])
+          .quad([x0, la, a], [x1, la, a], [x1, lb, b], [x0, lb, b]);
+      }
+      K.on(strings).quad([x1, lowAt(z0), z0], [x0, lowAt(z0), z0], [x0, under, z0], [x1, under, z0]);
+      if (i === n - 1) K.on(strings).quad([x0, lowAt(z1), z1], [x1, lowAt(z1), z1], [x1, under, z1], [x0, under, z1]);
+    }
   }
-  const total = n * sh, rail = clamp(total * 0.4, 0.45, 0.9);
-  const last = Math.min(n - 1, Math.floor((total - rail) / sh + 1e-9) - 1);
-  if (last < 1) return;
-  const iron = metal(COL.dark);
-  const topOf = (i) => sh * (i + 1) + rail - 0.03;
-  for (const x of [-hw + 0.07, hw - 0.07]) {
-    const every = Math.max(1, Math.ceil(last / 8));
-    for (let i = 0; i <= last; i += every) K.on(iron).box(x - 0.022, x + 0.022, sh * (i + 1), topOf(i), i * sd - 0.022, i * sd + 0.022, 'y');
-    K.on(iron).box(x - 0.022, x + 0.022, sh * (last + 1), topOf(last), last * sd - 0.022, last * sd + 0.022, 'y');
-    K.on(wood()).beam([x, topOf(0), 0], [x, topOf(last), last * sd], 0.065, 0.05);
+  // two legs under the top of a flight that stands clear of the ground
+  const back = (n - 1) * sd, legTop = lowAt(back);
+  if (legTop > 0.15) for (const x of [-hw + 0.05, hw - 0.05]) K.on(strings).box(x - 0.05, x + 0.05, 0, legTop + 0.03, back - 0.05, back + 0.05, 'y');
+  // A handrail over the whole flight would stand higher than the plain stairs, so there are posts only, on the steps where one fits.
+  const total = n * sh, tall = clamp(total * 0.4, 0.45, 0.9), iron = metal(COL.dark);
+  for (let i = 0; i < n && sh * (i + 1) + tall <= total + 1e-9; i++) {
+    const y = sh * (i + 1), z = i * sd;
+    for (const x of [-hw + 0.05, hw - 0.05]) K.on(iron).box(x - 0.022, x + 0.022, y, y + tall - 0.035, z - 0.022, z + 0.022, 'y').box(x - 0.033, x + 0.033, y + tall - 0.035, y + tall, z - 0.033, z + 0.033);
   }
 }
 
@@ -245,7 +248,7 @@ function flag(K, p, { item, best, rand }) {
   // a red cloth with one narrow band beside the pole (chosen so it is no country's flag)
   const at = 0.14;
   for (const [u0, u1, colour, n] of [[0, at, band, Math.max(2, Math.round(nx * at))], [at, 1, COL.red, Math.round(nx * (1 - at))]]) {
-    const part = K.on(fabric(colour), { sway: true });
+    const part = K.on(flagCloth(colour), { sway: true, castShadow: false });
     const first = part.pos.length / 3;
     for (let i = 0; i <= n; i++) {
       const u = u0 + ((u1 - u0) * i) / n, x = 0.035 + u * (fw + 0.015);

@@ -2,6 +2,7 @@
 // at "good" the house, the lamp and the bridge are drawn piece by piece; a click still selects, a move is one Undo step, a recording
 // draws the same moment the same way twice, "plain" brings the old picture back, a phone has no sideways scroll, nothing leaves the site.
 import path from "node:path";
+import { writeFileSync } from "node:fs";
 import { runPage, OUT } from "./page.mjs";
 import { createWorld } from "../../src/world.mjs";
 import { applyOperations } from "../../src/ops.mjs";
@@ -97,6 +98,27 @@ const steps = [
     await open(page, url, "finish=good&again=3");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 390));
     await page.screenshot({ path: path.join(OUT, "buildings-390.png") });
+  } },
+  { name: "a flag flies in the wind: two moments of a recording differ, a second recording is the same, and with no wind it stands still", async run({ page, assert, url }) {
+    await page.setViewportSize(size);
+    const flagWorld = (wind) => worldToFragment(applyOperations(createWorld("Flag"), [
+      { op: "add_item", layer: "build", id: "flag-1", kind: "flag", position: [0, 0, 0], params: { poleHeight: 6, flagWidth: 2.4 } },
+      { op: "add_camera", id: "cam-1", name: "Camera 1", focalLength: 35 },
+      { op: "add_keyframe", camera: "cam-1", t: 0, position: [1.2, 4.8, 7], target: [1.2, 4.8, 0] },
+      { op: "set_cut_list", cuts: [{ camera: "cam-1", start: 0, end: 1 }], duration: 1 },
+      { op: "set_sky", wind },
+    ]));
+    await page.goto(`${url}?finish=good&finish-test=1&again=wind${flagWorld(0.8)}`, { waitUntil: "load" });
+    await ready(page);
+    const one = await record(page), two = await record(page);
+    const shown = (r) => r.pictures.slice(0, r.made.frames);   // the recorder hands over the film first, then the depth clip
+    assert.ok(new Set(shown(one)).size > one.made.frames / 2, "the flag did not move from frame to frame");
+    assert.deepEqual(two.pictures, one.pictures);
+    for (const [name, frame] of [["a", 0], ["b", Math.floor(one.made.frames / 3)]]) writeFileSync(path.join(OUT, `buildings-flag-${name}.png`), Buffer.from(one.pictures[frame].split(",")[1], "base64"));
+    await page.goto(`${url}?finish=good&finish-test=1&again=calm${flagWorld(0)}`, { waitUntil: "load" });
+    await ready(page);
+    const calm = await record(page);
+    assert.equal(new Set(shown(calm)).size, 1, "with no wind every frame is the same");
   } },
   { name: "nothing left this site", async run({ assert }) { assert.deepEqual(outside, []); } },
 ];
