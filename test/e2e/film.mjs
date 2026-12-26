@@ -19,8 +19,9 @@ const steps = [
     assert.equal(await page.locator("#film-list button").count(), 3);
     assert.match(await text(page, "#film-list li:first-child button"), /draft/);
     // updated: a new shot gets an engine that can send (was "wan21-vace-modal", which cannot); seven engines plus one disabled, not built entry (was 3)
-    assert.equal(await page.inputValue("#film-engine"), "modal-ltx-frames");
-    assert.equal(await page.locator("#film-engine option").count(), 11); // updated: three MiniMax H3 engines (the Modal app one added)
+    assert.equal(await page.inputValue("#film-engine"), "h3-modal"); // updated: a new shot gets MiniMax H3 on the person's own Modal
+    assert.equal(await page.locator("#film-engine option").count(), 13); // updated: two Wan 2.2 engines added
+    await page.selectOption("#film-engine", "modal-ltx-frames"); // updated: the checks below are about the LTX engine, which is no longer the default
     assert.deepEqual(await page.locator("#film-engine option:disabled").allInnerTexts(), ["Modal depth-guided (not built)"]);
     assert.match(await text(page, "#film-estimate"), /estimate, not measured/);
     assert.match(await text(page, "#film-sizes"), /960 by 544.*1920 by 1088.*544, not 540/);
@@ -46,7 +47,7 @@ const steps = [
     assert.equal(pkg.sent, false); assert.equal(pkg.send.enabled, false);
     assert.deepEqual(pkg.size, { width: 768, height: 448 }); // updated: the Modal engine's draft size (was 960 by 544)
     assert.equal(pkg.files.whiteboxClip, "Whitebox clip.mp4"); assert.equal(pkg.files.depthPass, "Depth pass.mp4"); assert.equal(pkg.files.cameraPath, "Camera path.json");
-    assert.equal(pkg.engine, "modal-ltx-frames"); assert.ok(pkg.prompt.length > 0); // updated: the default engine
+    assert.equal(pkg.engine, "modal-ltx-frames"); assert.ok(pkg.prompt.length > 0); // updated: the engine picked above
     assert.equal(pkg.estimate.label, "estimate, not measured");
     assert.match(await text(page, "#film-list li:first-child button"), /1 take/);
     assert.equal(await page.isEnabled("#film-approve"), true);
@@ -104,7 +105,7 @@ const steps = [
     await page.click("#film-drop");
     const stored = await page.evaluate((k) => window.localStorage.getItem(k), KEY);
     assert.ok(stored && !/https?:|oss:|token|key|signature/i.test(stored.replace(/syok-open-world-film-shots/, "")), "stored text holds no link, key or token");
-    assert.deepEqual(Object.keys(JSON.parse(stored).shots[0]).sort(), ["cameraId", "engine", "prompt", "status", "takes"]);
+    assert.deepEqual(Object.keys(JSON.parse(stored).shots[0]).sort(), ["auto", "cameraId", "engine", "prompt", "status", "takes"]);   // updated: a kept shot also says whether the page chose its engine
     await page.reload({ waitUntil: "load" });
     await page.click("#starter-shoot");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.shots === "3");

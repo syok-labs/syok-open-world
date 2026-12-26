@@ -61,7 +61,7 @@ test('engine can change only while draft or retaken; unknown engine refused', ()
   assert.equal(setPrompt(s, '  a dog  ').prompt, 'a dog');
 });
 test('engine registry: four routes, Modal is the default, and every unverified fact is flagged', () => {
-  assert.deepEqual(ENGINE_IDS, ['wan21-vace-modal', 'hosted-own-key', 'alibaba-wan21-vace-plus', 'modal-ltx-frames', 'depth-fal-ltx2', 'depth-ws-ltx2', 'depth-ws-vace', 'h3-fal', 'h3-magichour', 'h3-modal']); // updated: the Modal app MiniMax H3 engine; before that, the two MiniMax H3 engines; the Modal first/last frame engine and the three depth-guided engines are built in
+  assert.deepEqual(ENGINE_IDS, ['wan21-vace-modal', 'hosted-own-key', 'alibaba-wan21-vace-plus', 'modal-ltx-frames', 'wan-modal', 'wanhd-modal', 'depth-fal-ltx2', 'depth-ws-ltx2', 'depth-ws-vace', 'h3-fal', 'h3-magichour', 'h3-modal']); // updated: the two Wan 2.2 engines on the person's own Modal; before that the Modal app MiniMax H3 engine; before that, the two MiniMax H3 engines; the Modal first/last frame engine and the three depth-guided engines are built in
   assert.equal(DEFAULT_ENGINE, 'wan21-vace-modal');
   assert.deepEqual(ENGINE_IDS.filter((i) => ENGINES[i].isDefault), ['wan21-vace-modal']);
   for (const e of Object.values(ENGINES)) {

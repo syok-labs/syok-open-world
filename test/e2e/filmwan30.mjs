@@ -18,6 +18,8 @@ const log = [];                  // every request the mock router received
 const state = { mode: "done", polls: 0 };
 const mock = http.createServer((req, res) => {
   let body = ""; req.on("data", (c) => (body += c)); req.on("end", () => {
+    // updated: the default engine is now MiniMax H3 on the own Modal, so a first press on it reads two things (is it offered here, is the app connected); neither sends anything
+    if (req.method === "GET" && (req.url === "/v1/effects/modal/h3/mask/where" || req.url === "/v1/effects/keys")) { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify({ services: [] })); }
     log.push({ method: req.method, url: req.url, auth: req.headers.authorization || "", body });
     const send = (o, code = 200) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
     if (req.method === "POST" && req.url === "/v1/qwen/stage?engine=wan30") return send({ url: "oss://fake-bucket/upload/clip-w30.mp4", expiresHours: 48 });

@@ -51,7 +51,7 @@ export const DEFAULT_UPSCALE_METHOD = 'realesrgan-ncnn';
 export const QUALITY_NOTE = 'realesr-animevideov3 is made for anime video and realesrgan-x4plus for general pictures (project documents). How either looks on your repainted shots was not tested: judge a short test by eye before running a whole shoot.';
 
 // Frame rates the engines document (Alibaba: 30 fps by default for wan3.0-video; the VACE page lists 30 fps; LTX: 24). Anything else is a guess: the owner must check.
-const ENGINE_FPS = Object.freeze({ 'alibaba-wan21-vace-plus': 30, 'alibaba-wan30-video': 30, ltx: 24 });
+const ENGINE_FPS = Object.freeze({ 'alibaba-wan21-vace-plus': 30, 'alibaba-wan30-video': 30, 'wan-modal': 24, 'wanhd-modal': 16, ltx: 24 });
 export const defaultFpsFor = (engineId) => (Object.hasOwn(ENGINE_FPS, engineId) ? { fps: ENGINE_FPS[engineId], known: true } : { fps: 24, known: false });
 
 const isInt = (v) => Number.isInteger(v);

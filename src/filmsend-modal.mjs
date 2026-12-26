@@ -6,6 +6,8 @@
 // first and last whitebox frames) and one sentence, and it invents the movement between them. The camera move is NOT guaranteed.
 // NEVER RUN from this page: no real request was made, no GPU was started, nothing was paid. The shapes below were read in the router's and the
 // Modal app's code on 24 and 25 Dec 2026.
+import { GPU_USD_PER_SECOND } from './ltx.mjs';
+
 export const MODAL_ID = 'modal-ltx-frames';
 export const DEPTH_GUIDED_ID = 'modal-ltx-depth';
 export const DEPTH_GUIDED_LABEL = 'Modal depth-guided (not built)';
@@ -106,6 +108,69 @@ export function parseModalStart(resp) {
 }
 // True when an error from a poll means the job itself is over (asking again cannot help). "Could not reach Modal" is not one of these.
 export function modalFinalError(err) { return /couldn.t make this one|refused this one|finished but sent no|job code/i.test(String(err?.message ?? '')); }
+
+// ---------- Wan 2.2 on the same Modal app, through the same router route: a START picture only ----------
+// Router (src/genhub.ts, read 27 Dec 2026): models wan-i2v (room "wan", Wan 2.2 TI2V 5B) and wanhd-i2v (room "wanhd", Wan 2.2 A14B), the picture in
+// images[0], aspect 16:9 / 9:16 / 1:1, duration 3 or 5, resolution 480p or 720p. Neither room takes an end picture. Neither was run from this page.
+export const WAN_ID = 'wan-modal';
+export const WANHD_ID = 'wanhd-modal';
+export const WAN_SECONDS = 5;                                  // the length always asked for
+const sizes = (a, b) => Object.freeze({ '480p': Object.freeze({ '16:9': [832, 480], '9:16': [480, 832], '1:1': [640, 640] }), '720p': Object.freeze({ '16:9': [1280, a], '9:16': [a, 1280], '1:1': [b, b] }) });
+export const WAN_ENGINES = Object.freeze([
+  Object.freeze({
+    id: WAN_ID, model: 'wan-i2v', says: 'Wan 2.2', fps: 24, sizes: sizes(704, 960), pollForMs: 35 * 60000,   // the app gives a run up after 30 minutes
+    label: 'Wan 2.2 on your own Modal account: start picture',
+    note: 'Wan 2.2 on your own Modal account makes a 5 s clip from your start picture and your sentence. No end picture is used, and the picture is cropped to the shape of your camera. What happens is invented: your camera move is not guaranteed. It was never run from this page.',
+  }),
+  Object.freeze({
+    id: WANHD_ID, model: 'wanhd-i2v', says: 'Wan 2.2 A14B', fps: 16, sizes: sizes(720, 960), pollForMs: 65 * 60000,   // the app gives a run up after 60 minutes
+    label: 'Wan 2.2 A14B on your own Modal account: start picture, best quality, slow',
+    note: 'Wan 2.2 A14B on your own Modal account: the best looking Wan, from your start picture and your sentence. It is slow, about 8 to 15 minutes, and costs the most of the Modal engines. No end picture is used. Fetch its model files once first (the Modal Studio page says how), or the first run downloads them on the costly card. It was never run from this page.',
+  }),
+]);
+export const WAN_IDS = Object.freeze(WAN_ENGINES.map((e) => e.id));
+export const wanEngine = (id) => WAN_ENGINES.find((e) => e.id === id) ?? null;
+const knownWan = (id) => { const e = wanEngine(id); if (!e) throw new Error(`unknown Wan engine "${id}"`); return e; };
+
+// Every number here is either a price read in this repository or a time the Modal Studio README / the router's model list states.
+export const WAN_TIMES = Object.freeze({ warm3s: 48, coldLoadMax: 300, idle: 180, hdLow: 480, hdHigh: 900 });
+export function wanEstimate({ engine, retakes = 0 } = {}) {
+  const e = knownWan(engine);
+  if (!Number.isInteger(retakes) || retakes < 0 || retakes > 20) throw new Error('retakes must be a whole number from 0 to 20');
+  const n = 1 + retakes, usd = (seconds, rate) => Math.round(seconds * rate * n * 100) / 100, $ = (v) => `US$${v.toFixed(2)}`;
+  const { L40S, A100_80GB, H100 } = GPU_USD_PER_SECOND, T = WAN_TIMES, runs = n > 1 ? `${n} runs: ` : '';
+  const end = 'Modal bills your own account, and its monthly free credit may cover it.';
+  if (e.id === WAN_ID) {
+    const lowUsd = usd(T.warm3s, L40S), highUsd = usd(T.coldLoadMax + T.warm3s + T.idle, L40S);
+    return { label: MODAL_ESTIMATE_LABEL, engine: e.id, lowUsd, highUsd, text: `${runs}${$(lowUsd)} to ${$(highUsd)} as a rough guide (${MODAL_ESTIMATE_LABEL}). Only one time is known: a 3 s 480p clip took about ${T.warm3s} s on an L40S in the Modal Studio test. A 5 s or 720p clip was not timed and takes longer. After a sleep the card first loads for 2 to 5 minutes, and it stays up 3 idle minutes after; Modal bills that too. The very first run also downloads about 25 GB. L40S US$${L40S} a second (modal.com/pricing, read 23 Dec 2026); the price of the backup A100 40 GB card is not known to this page. ${end}` };
+  }
+  const lowUsd = usd(T.hdLow, A100_80GB), highA100 = usd(T.hdHigh + T.idle, A100_80GB), highUsd = usd(T.hdHigh + T.idle, H100);
+  return { label: MODAL_ESTIMATE_LABEL, engine: e.id, lowUsd, highUsd, text: `${runs}${$(lowUsd)} to ${$(highA100)} on an A100 80 GB, up to ${$(highUsd)} if Modal gives an H100 instead (${MODAL_ESTIMATE_LABEL}). Based on about 8 to 15 minutes a run, plus the 3 idle minutes the card stays up after. A100 80 GB US$${A100_80GB} a second, H100 US$${H100} a second (modal.com/pricing, read 23 Dec 2026). A first run that still has to download the model files costs more. ${end}` };
+}
+
+export function wanProblems({ engine, shot, startPicture } = {}) {
+  const e = knownWan(engine);
+  if (!shot) return ['There is no shot selected.'];
+  const p = [];
+  if (shot.engine !== e.id) p.push(`Pick ${e.label} under Engine.`);
+  if (shot.status !== 'draft' || !shot.takes?.length) p.push('Make a draft first: the package is what gets sent.');
+  if (!(shot.seconds > 0) || shot.seconds > MODAL_MAX_SECONDS) p.push(`This shot is ${shot.seconds} s; the engine makes ${MODAL_MAX_SECONDS} s or less. Cut it shorter.`);
+  const a = pictureProblem(startPicture, 'start'); if (a) p.push(a);
+  return p;
+}
+
+export function buildWanRequest({ engine, shot, prompt, startPicture, aspect, resolution = DEFAULT_MODAL_RESOLUTION } = {}) {
+  const bad = wanProblems({ engine, shot, startPicture });
+  if (bad.length) throw new Error(bad[0]);
+  const text = String(prompt ?? '').trim();
+  if (text.length < MODAL_PROMPT_MIN) throw new Error('Write one sentence about what should happen.');
+  if (text.length > MODAL_PROMPT_MAX) throw new Error(`The prompt is ${text.length} characters; the limit for sending is ${MODAL_PROMPT_MAX}.`);
+  if (!MODAL_RESOLUTIONS.includes(resolution)) throw new Error(`resolution must be one of ${MODAL_RESOLUTIONS.join(', ')}`);
+  return { engine, shotId: shot.id, take: shot.takes.length, prompt: text, startPicture, aspect: ratioFor(aspect), duration: WAN_SECONDS, resolution, seconds: shot.seconds };
+}
+export function buildWanStart(req) {
+  return { path: GEN_RUN_PATH, init: { method: 'POST', body: JSON.stringify({ provider: 'modal', model: knownWan(req.engine).model, raw: true, prompt: req.prompt, images: [req.startPicture], aspect: req.aspect, duration: req.duration, resolution: req.resolution }) } };
+}
 
 // The engine entry for src/film.mjs (same shape as the entries there).
 const U = (value, source) => ({ value, unverified: true, source });
