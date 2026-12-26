@@ -111,29 +111,37 @@ export function modalFinalError(err) { return /couldn.t make this one|refused th
 
 // ---------- Wan 2.2 on the same Modal app, through the same router route: a START picture only ----------
 // Router (src/genhub.ts, read 27 Dec 2026): models wan-i2v (room "wan", Wan 2.2 TI2V 5B) and wanhd-i2v (room "wanhd", Wan 2.2 A14B), the picture in
-// images[0], aspect 16:9 / 9:16 / 1:1, duration 3 or 5, resolution 480p or 720p. Neither room takes an end picture. Neither was run from this page.
+// images[0], aspect 16:9 / 9:16 / 1:1, duration 3 or 5, resolution 480p or 720p. Neither room takes an end picture. Each was run once, by the owner on
+// the live page, on 27 Dec 2026 (WAN_MODAL_RUN, WANHD_MODAL_RUN).
 export const WAN_ID = 'wan-modal';
 export const WANHD_ID = 'wanhd-modal';
 export const WAN_SECONDS = 5;                                  // the length always asked for
+// The one real run of each engine. took: seconds from the press to the clip. usd: the change on the owner's Modal usage page, so it is an estimate, not a
+// bill (it takes in the card's idle minutes up to the reading).
+export const WAN_MODAL_RUN = Object.freeze({ date: '27 Dec 2026', seconds: 5, resolution: '480p', took: 134, usd: 0.20 });
+export const WANHD_MODAL_RUN = Object.freeze({ date: '27 Dec 2026', seconds: 5, resolution: '480p', took: 443, usd: 1.03 });
+const ran = (r) => `${r.seconds} s at ${r.resolution} took ${r.took} seconds and cost about US$${r.usd.toFixed(2)} on the owner's account`;
+const ranNote = (r) => `It was run once from this page, on ${r.date}: ${ran(r)}. One run, so it is a guide, not a price.`;
 const sizes = (a, b) => Object.freeze({ '480p': Object.freeze({ '16:9': [832, 480], '9:16': [480, 832], '1:1': [640, 640] }), '720p': Object.freeze({ '16:9': [1280, a], '9:16': [a, 1280], '1:1': [b, b] }) });
 export const WAN_ENGINES = Object.freeze([
   Object.freeze({
     id: WAN_ID, model: 'wan-i2v', says: 'Wan 2.2', fps: 24, sizes: sizes(704, 960), pollForMs: 35 * 60000,   // the app gives a run up after 30 minutes
     label: 'Wan 2.2 on your own Modal account: start picture',
-    note: 'Wan 2.2 on your own Modal account makes a 5 s clip from your start picture and your sentence. No end picture is used, and the picture is cropped to the shape of your camera. What happens is invented: your camera move is not guaranteed. It was never run from this page.',
+    note: 'Wan 2.2 on your own Modal account makes a 5 s clip from your start picture and your sentence. No end picture is used, and the picture is cropped to the shape of your camera. What happens is invented: your camera move is not guaranteed. ' + ranNote(WAN_MODAL_RUN) + ' In the one test run, people came out smeared.',
   }),
   Object.freeze({
     id: WANHD_ID, model: 'wanhd-i2v', says: 'Wan 2.2 A14B', fps: 16, sizes: sizes(720, 960), pollForMs: 65 * 60000,   // the app gives a run up after 60 minutes
     label: 'Wan 2.2 A14B on your own Modal account: start picture, best quality, slow',
-    note: 'Wan 2.2 A14B on your own Modal account: the best looking Wan, from your start picture and your sentence. It is slow, about 8 to 15 minutes, and costs the most of the Modal engines. No end picture is used. Fetch its model files once first (the Modal Studio page says how), or the first run downloads them on the costly card. It was never run from this page.',
+    note: 'Wan 2.2 A14B on your own Modal account: the best looking Wan, from your start picture and your sentence. It is slow, about 7 to 15 minutes, and costs the most of the Modal engines. No end picture is used. Fetch its model files once first (the Modal Studio page says how), or the first run downloads them on the costly card. ' + ranNote(WANHD_MODAL_RUN) + ' In the one test run the picture stayed clean and sharp, but the camera turned the other way from the words.',
   }),
 ]);
 export const WAN_IDS = Object.freeze(WAN_ENGINES.map((e) => e.id));
 export const wanEngine = (id) => WAN_ENGINES.find((e) => e.id === id) ?? null;
 const knownWan = (id) => { const e = wanEngine(id); if (!e) throw new Error(`unknown Wan engine "${id}"`); return e; };
 
-// Every number here is either a price read in this repository or a time the Modal Studio README / the router's model list states.
-export const WAN_TIMES = Object.freeze({ warm3s: 48, coldLoadMax: 300, idle: 180, hdLow: 480, hdHigh: 900 });
+// Every number here is a price read in this repository, a time the Modal Studio README / the router's model list states, or the one measured run.
+// hdLow is the measured A14B run: it came in under the 8 minutes the router's list states.
+export const WAN_TIMES = Object.freeze({ warm3s: 48, coldLoadMax: 300, idle: 180, hdLow: WANHD_MODAL_RUN.took, hdHigh: 900 });
 export function wanEstimate({ engine, retakes = 0 } = {}) {
   const e = knownWan(engine);
   if (!Number.isInteger(retakes) || retakes < 0 || retakes > 20) throw new Error('retakes must be a whole number from 0 to 20');
@@ -142,10 +150,10 @@ export function wanEstimate({ engine, retakes = 0 } = {}) {
   const end = 'Modal bills your own account, and its monthly free credit may cover it.';
   if (e.id === WAN_ID) {
     const lowUsd = usd(T.warm3s, L40S), highUsd = usd(T.coldLoadMax + T.warm3s + T.idle, L40S);
-    return { label: MODAL_ESTIMATE_LABEL, engine: e.id, lowUsd, highUsd, text: `${runs}${$(lowUsd)} to ${$(highUsd)} as a rough guide (${MODAL_ESTIMATE_LABEL}). Only one time is known: a 3 s 480p clip took about ${T.warm3s} s on an L40S in the Modal Studio test. A 5 s or 720p clip was not timed and takes longer. After a sleep the card first loads for 2 to 5 minutes, and it stays up 3 idle minutes after; Modal bills that too. The very first run also downloads about 25 GB. L40S US$${L40S} a second (modal.com/pricing, read 23 Dec 2026); the price of the backup A100 40 GB card is not known to this page. ${end}` };
+    return { label: MODAL_ESTIMATE_LABEL, engine: e.id, lowUsd, highUsd, text: `${runs}${$(lowUsd)} to ${$(highUsd)} as a rough guide (${MODAL_ESTIMATE_LABEL}). On ${WAN_MODAL_RUN.date}, ${ran(WAN_MODAL_RUN)}: one run is the only guide (estimate, not a bill). The low figure is from a 3 s 480p clip that took about ${T.warm3s} s on an L40S in the Modal Studio test. A 720p clip was not timed and takes longer. After a sleep the card first loads for 2 to 5 minutes, and it stays up 3 idle minutes after; Modal bills that too. The very first run also downloads about 25 GB. L40S US$${L40S} a second (modal.com/pricing, read 23 Dec 2026); the price of the backup A100 40 GB card is not known to this page. ${end}` };
   }
   const lowUsd = usd(T.hdLow, A100_80GB), highA100 = usd(T.hdHigh + T.idle, A100_80GB), highUsd = usd(T.hdHigh + T.idle, H100);
-  return { label: MODAL_ESTIMATE_LABEL, engine: e.id, lowUsd, highUsd, text: `${runs}${$(lowUsd)} to ${$(highA100)} on an A100 80 GB, up to ${$(highUsd)} if Modal gives an H100 instead (${MODAL_ESTIMATE_LABEL}). Based on about 8 to 15 minutes a run, plus the 3 idle minutes the card stays up after. A100 80 GB US$${A100_80GB} a second, H100 US$${H100} a second (modal.com/pricing, read 23 Dec 2026). A first run that still has to download the model files costs more. ${end}` };
+  return { label: MODAL_ESTIMATE_LABEL, engine: e.id, lowUsd, highUsd, text: `${runs}${$(lowUsd)} to ${$(highA100)} on an A100 80 GB, up to ${$(highUsd)} if Modal gives an H100 instead (${MODAL_ESTIMATE_LABEL}). Based on about 7 to 15 minutes a run, plus the 3 idle minutes the card stays up after. A100 80 GB US$${A100_80GB} a second, H100 US$${H100} a second (modal.com/pricing, read 23 Dec 2026). On ${WANHD_MODAL_RUN.date}, ${ran(WANHD_MODAL_RUN)}: one run is the only guide (estimate, not a bill). A first run that still has to download the model files costs more. ${end}` };
 }
 
 export function wanProblems({ engine, shot, startPicture } = {}) {
