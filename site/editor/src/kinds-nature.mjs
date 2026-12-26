@@ -1,7 +1,8 @@
-// Hidden kinds for the nature templates (src/templates/nature.mjs). Same shapes and definition format as src/kinds.mjs, which registers them.
+// Hidden kinds for the nature templates (src/templates/nature.mjs) and for jungle and camp scenes. Same shapes and definition format as src/kinds.mjs, which registers them.
 // Hidden: valid in add_item, templates, the scene and the GLB, but NOT in KINDS, so the words prompt does not grow. Every part is above the ground and inside BOUND.
 const P = (name, min, def, max) => ({ name, min, default: def, max });
-const C = { wood: '#8a5a33', stone: '#8d9096', dark: '#3b3f45', leaf: '#3f7d3a', water: '#3a78b5', white: '#f2f2f2', red: '#c0392b', yellow: '#e8c547', metal: '#6c7a89', blue: '#2e5fa8', cane: '#7fa348', cactus: '#4f8a4a' };
+const C = { wood: '#8a5a33', stone: '#8d9096', dark: '#3b3f45', leaf: '#3f7d3a', water: '#3a78b5', white: '#f2f2f2', red: '#c0392b', yellow: '#e8c547', metal: '#6c7a89', blue: '#2e5fa8', cane: '#7fa348', cactus: '#4f8a4a', bark: '#5a4330', deep: '#2f6030', moss: '#7fa348', cut: '#c49a6c', char: '#23262b', flame: '#c0392b' };
+const clampN = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const part = (shape, size, offset, colour) => ({ shape, size, offset, colour });
 const box = (w, h, d, x, y, z, c) => part('box', [w, h, d], [x, y + h / 2, z], c);          // y = bottom
 const cyl = (dia, h, x, y, z, c) => part('cylinder', [dia, h, dia], [x, y + h / 2, z], c);
@@ -41,7 +42,30 @@ export const NATURE_KINDS = Object.freeze([
       for (let i = 0; i < n; i++) parts.push(box(0.25, 0.08, 1.6, -p.length / 2 + ((i + 0.5) * p.length) / n, 0, 0, C.wood));
       parts.push(box(p.length, 0.1, 0.1, 0, 0.08, 0.5, C.metal), box(p.length, 0.1, 0.1, 0, 0.08, -0.5, C.metal));
       return parts; } },
+  // ---------- the forest floor and a camp, for jungle scenes ----------
+  { name: 'jungle_tree', description: 'Tall rainforest tree: a long bare trunk on buttress roots, with the crown high up.', params: [P('height', 10, 30, 50), P('crownRadius', 2, 6, 14)],
+    build: (p) => { const h = p.height, r = p.crownRadius, k = Math.min(r, h * 0.35), t = clampN(h * 0.035, 0.4, 1.6), top = h - k * 1.3, parts = [cyl(t, top + k * 0.3, 0, 0, 0, C.bark)];   // k: how deep the crown is
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) parts.push(box(dx ? t * 1.6 : t * 0.3, t * 1.8, dz ? t * 1.6 : t * 0.3, dx * t * 0.9, 0, dz * t * 0.9, C.bark));
+      const crown = [oval(r * 2, k * 1.1, r * 2, 0, top, 0, C.leaf), oval(r * 1.3, k * 0.8, r * 1.3, r * 0.3, top + k * 0.5, -r * 0.2, C.deep), oval(r * 1.2, k * 0.7, r * 1.2, -r * 0.3, top - k * 0.2, r * 0.25, C.deep)];
+      return [...parts, ...crown.map((c) => ({ ...c, loose: 'top', hinge: [0, top, 0] }))]; } },
+  { name: 'log', description: 'Fallen log lying along x. moss 1 gives it a green top.', params: [P('length', 0.6, 3, 20), P('diameter', 0.15, 0.4, 2), P('moss', 0, 0, 1)],
+    build: (p) => { const l = p.length, d = p.diameter, parts = [box(l, d, d * 0.8, 0, 0, 0, C.bark), box(l * 0.98, d * 0.8, d, 0, d * 0.1, 0, C.bark)];
+      if (Math.round(p.moss)) parts.push(box(l * 0.9, d * 0.12, d * 0.7, 0, d, 0, C.moss));
+      return parts; } },
+  { name: 'tree_stump', description: 'Cut tree stump with a flat top and root flares.', params: [P('radius', 0.15, 0.5, 2), P('height', 0.2, 1, 3)],
+    build: (p) => { const r = p.radius, h = p.height;
+      return [cyl(r * 2, h, 0, 0, 0, C.bark), cyl(r * 1.7, 0.04, 0, h, 0, C.cut), box(r * 3, h * 0.25, r * 0.5, 0, 0, 0, C.bark), box(r * 0.5, h * 0.25, r * 3, 0, 0, 0, C.bark)]; } },
+  { name: 'campfire', description: 'Camp fire: a ring of stones around crossed sticks. lit 1 adds the flame.', params: [P('radius', 0.3, 0.6, 1.5), P('lit', 0, 1, 1)],
+    build: (p) => { const r = p.radius, s = r * 0.42, parts = [];
+      for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; parts.push(oval(s, s * 0.7, s, Math.cos(a) * r, 0, Math.sin(a) * r, i % 2 ? C.stone : C.dark)); }
+      parts.push(box(r * 1.3, r * 0.14, r * 0.14, 0, 0.02, 0, C.char), box(r * 0.14, r * 0.14, r * 1.3, 0, 0.06, 0, C.char));
+      if (Math.round(p.lit)) parts.push(cone(r * 0.7, r * 1.1, 0, 0.1, 0, C.flame), cone(r * 0.4, r * 0.7, r * 0.12, 0.1, r * 0.1, C.yellow));
+      return parts; } },
+  { name: 'fern', description: 'Low fern or ground plant: a tuft of broad fronds.', params: [P('radius', 0.2, 0.6, 2)],
+    build: (p) => { const r = p.radius, parts = [oval(r * 0.7, r * 0.7, r * 0.7, 0, 0, 0, C.deep)];
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) parts.push(oval(dx ? r : r * 0.35, r * 0.3, dz ? r : r * 0.35, dx * r * 0.5, r * 0.35, dz * r * 0.5, C.leaf));
+      return parts.map((c, i) => (i ? { ...c, loose: 'top', hinge: [0, r * 0.3, 0] } : c)); } },
 ].map((k) => Object.freeze(k)));
 export const NATURE_KIND_NAMES = Object.freeze(NATURE_KINDS.map((k) => k.name));
 // For the shot checks (src/shotchecks.mjs): a camera inside these is a mistake; the others are flat or open and may be passed over or under.
-export const NATURE_SOLID_KINDS = Object.freeze(['palm_tree', 'cactus', 'stalagmite', 'bamboo_clump']);
+export const NATURE_SOLID_KINDS = Object.freeze(['palm_tree', 'cactus', 'stalagmite', 'bamboo_clump', 'jungle_tree', 'log', 'tree_stump']);
