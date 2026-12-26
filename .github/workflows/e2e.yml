@@ -253,6 +253,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node surfaces.mjs
+      - name: Run Real trees e2e (branches and leaves at a forced level, plain unchanged, a click selects, sentences with one Undo, the recorder repeats and the wind moves the crown, narrow phone, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node looktrees.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
