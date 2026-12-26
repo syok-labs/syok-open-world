@@ -311,6 +311,29 @@ jobs:
         with:
           name: e2e-programs-screenshots
           path: test/e2e/out/*.png
+  # Free materials on surfaces (site/editor/assets-material.js): a job of its own, with a stand-in for Poly Haven.
+  e2e-assets-d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run free materials e2e (plain colour first then the material, no shader program built again, one download for two surfaces, Undo, Save and Open; stand-in service, software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node assets-d.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-assets-d-screenshots
+          path: test/e2e/out/*.png
   # The picture pipeline of the Look (shadows, sky, film colours, light passes) and the Look check: a job of their own, because these tests draw
   # the full film look on a software renderer and take minutes. A new test of the pipeline, a picture pass or the Look check goes here.
   e2e-picture:
@@ -682,4 +705,26 @@ jobs:
         if: always()
         with:
           name: e2e-assets-a-screenshots
+          path: test/e2e/out/*.png
+  e2e-scan-world:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run Scan in a world e2e (a made-up tilted scan arrives upright on the ground, one Undo gives the file's own way back, an old saved world is not re-levelled; zero outside requests, software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node scanworld.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-scan-world-screenshots
           path: test/e2e/out/*.png

@@ -3,7 +3,7 @@
    WHAT THIS IS: a guess for scans of places, which are wide and flat (a floor with things on it). It is not camera tracking: a scan file
    holds no camera positions. A tall flat thing (a single wall) would be read as lying down, and a floor that holds less than the things
    above it could be taken for the ceiling; the page's "Upside down" box is the way out of that. */
-import { rotationFromTo } from './splatlevel.mjs';
+import { rotationFromTo, levelFromUp } from './splatlevel.mjs';
 
 export const KEEP = 0.95;        // the far 5% of points are ignored
 export const FLAT_MAX = 0.55;    // least spread / next spread above this: not wide and flat, so no guess
@@ -120,4 +120,17 @@ export function standingView(centres) {
     if (s > score) { score = s; position = [ex, ey, ez]; }
   }
   return { position, target: [tx, ty, tz], ground };
+}
+
+/* A scan newly put into a world: what stands it upright, with its own ground at height 0 (the fields src/splatlevel.mjs checks).
+   flipped: the person said "Upside down" in the Splat Viewer, so up is the other way.
+   Returns { flat: false } when the points do not tell (not wide and flat, or no usable height): the scan stays the way the file has it.
+   { flat: true, patch: null } when it already stands like that; else { flat: true, patch }. */
+export function arriveUpright({ item, centres, flipped = false }) {
+  const found = findUp(centres);
+  if (!found.flat) return { flat: false };
+  const r = levelFromUp({ item, up: found.up.map((v) => (flipped ? -v || 0 : v)), centres });
+  if (!r.ok) return { flat: false };
+  const same = r.patch.rotation.every((d) => Math.abs(d) < 0.5) && Math.abs(r.patch.position[1] - item.position[1]) < 1e-3;
+  return { flat: true, patch: same ? null : { ...r.patch, levelMethod: 'auto' } };
 }

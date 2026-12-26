@@ -251,6 +251,7 @@ export function mountPage({ root, frame }) {
     if (!box) return tell('The Scene Builder is not ready for this file.');
     const dt = new DataTransfer(); dt.items.add(picked);
     box.files = dt.files;
+    box.dataset.flip = String(!!stage?.flipped);   // what is seen here is what arrives there
     box.dispatchEvent(new Event('change', { bubbles: true }));
     frame.log({ task: 'Open splat in Scene Builder', status: 'Started', detail: picked.name });
     frame.navigate('scene-builder');

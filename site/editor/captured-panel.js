@@ -5,8 +5,10 @@
 // What the world file keeps (src/splatlayer.mjs): label, file name, point count, scale, credit. NOT the splat: after a reload the same file must be picked again.
 import * as THREE from 'three';
 import { inspectSplat, HEADER_BYTES, makeSplatItem, setCapturedOp, scaleFromDistance, distance, describeItem, DEFAULT_CREDIT } from './src/splatlayer.mjs';
-import { levelFromPoints, levelFromUp, withScale, rotationOf, MIN_CLICKS, MAX_CLICKS, TILT_MAX } from './src/splatlevel.mjs';
+import { levelFromPoints, levelFromUp, withScale, rotationOf, matrixFromEuler, MIN_CLICKS, MAX_CLICKS, TILT_MAX } from './src/splatlevel.mjs';
 import { readCentres, buildProxy, proxyIsCurrent, CELL_CHOICES, MODES, MAX_PROXY_SIZE, MAX_READ } from './src/splatproxy.mjs';
+import { arriveUpright, standingView } from './src/scanview.mjs';
+import { readSplatCentres } from './src/meshmaker.mjs';
 import { getSplatRuntime, buildSplatJob, describeJob, splatMissing, laplacianVariance, fitLongSide, MAX_PHOTOS, MIN_PHOTOS, ITERATIONS, LONG_SIDE, MATCHERS, DEFAULT_MATCHER, SPLAT_ENDPOINT_NAME } from './src/splatjob.mjs';
 
 const SPARK = '../vendor/spark/spark.module.min.js';
@@ -78,6 +80,28 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
     scene.add(spark);
   }
 
+  // A scan newly put into the world is stood upright as a second Undo step, so one Undo gives the file's own way back.
+  // Returns the sentence to add to the loading message. A scan already in the saved world never comes here.
+  async function standUp({ item, bytes, flipped }) {
+    let points = centres;
+    if (!points && item.format === 'spz') { const r = await readSplatCentres({ fileName: item.fileName, bytes, format: 'spz' }); points = r.ok ? r.centres : null; }
+    const r = arriveUpright({ item, centres: points, flipped });
+    root.dataset.upright = String(r.flat);
+    if (!r.flat) return ' It was left the way the file has it, so it may need turning: see "Level the ground" below.';
+    if (!r.patch || !app.setCaptured(setCapturedOp({ ...item, ...r.patch })).ok) return '';
+    viewFromInside(points);
+    return ' It was stood upright on the ground by the page. If that looks wrong, press Undo once to have it the way the file has it.';
+  }
+  // The camera goes where the Splat Viewer would stand a person: worked out from the points turned as the scan now is, then sized and moved like it.
+  function viewFromInside(points) {
+    const item = app.captured(), R = matrixFromEuler(rotationOf(item)), turned = new Float32Array(points.length);
+    for (let i = 0; i < points.length; i += 3) for (let k = 0; k < 3; k++) turned[i + k] = R[k * 3] * points[i] + R[k * 3 + 1] * points[i + 1] + R[k * 3 + 2] * points[i + 2];
+    const v = standingView(turned);
+    if (!v) return frameSplat();
+    const out = (p) => p.map((x, k) => x * item.scale + item.position[k]);
+    camera.position.set(...out(v.position)); controls.target.set(...out(v.target)); controls.update(); root.dataset.framed = 'true';
+  }
+
   // Follows the world file: item gone -> hidden; item there and the picked file matches -> scale and visibility from the item.
   function reconcile() {
     const item = app.captured(), proxy = app.capturedProxy();
@@ -129,14 +153,16 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
       mesh.visible = false; scene.add(mesh);
       frameSplat();
       clearPicks();
+      const flipped = file.dataset.flip === 'true'; delete file.dataset.flip;   // set by the Splat Viewer's "Open in my world"
       const old = app.captured();
       const same = old && old.fileName === r.fileName && old.format === r.format && old.count === r.count;
       const item = same ? { ...old, credit: { source: source.value, licence: licence.value } } : makeSplatItem({ fileName: r.fileName, format: r.format, count: r.count, credit: { source: source.value, licence: licence.value } });
       if (JSON.stringify(item) !== JSON.stringify(old)) { const done = app.setCaptured(!same && app.capturedProxy() ? setCapturedOp(item, null) : setCapturedOp(item)); if (!done.ok) { reconcile(); return tell(false, done.message); } }
+      const stood = same ? '' : await standUp({ item, bytes, flipped });
       reconcile();
       root.splatFile = f; // the picked file itself, so the Layout Builder page can draw the same splat in this visit (nothing is stored or sent)
       root.dataset.state = 'ready';
-      tell(true, same ? `Loaded ${r.fileName} again; your saved scale (${item.scale}) and credit are kept.` : `Loaded ${r.fileName}: ${r.count.toLocaleString('en-US')} points, labelled captured. The size is a guess until you set the real scale below. Undo takes it back.`);
+      tell(true, same ? `Loaded ${r.fileName} again; your saved scale (${item.scale}) and credit are kept.` : `Loaded ${r.fileName}: ${r.count.toLocaleString('en-US')} points, labelled captured. The size is a guess until you set the real scale below.${stood || ' Undo takes it back.'}`);
     } catch (e) { root.dataset.state = 'failed'; tell(false, `Could not load that file: ${e?.message ?? e}`); }
   });
 

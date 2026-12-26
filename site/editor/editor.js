@@ -36,6 +36,8 @@ import { registerRich, resetRich } from './src/richdraw.mjs';
 import { registerSurface, resetSurfaces } from './src/surfaces.mjs';
 import { mountRecorder } from './recorder.js';
 import { createFaces } from './faces.js';
+import { mountAssetMaterials } from './assets-material.js';
+import { picturesSettled } from './src/assetsurfaces.mjs';
 import { createNl } from './src/nl.mjs';
 import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { createVoice } from './src/voice.mjs';
@@ -282,6 +284,7 @@ if (!renderer) {
   }
   app.subscribe(rebuild);
   rebuild({ reframe: true });
+  mountAssetMaterials({ app, say, lookLevel: () => finishNow().level }); // the free-asset shelf's materials
 
   const redraw = () => { rebuild(); scene.userData.redrawTerrain?.(); invalidate(); };
   // what the panels and the recorder use (they import only three and src copies)
@@ -350,6 +353,7 @@ if (!renderer) {
   scene.userData.beforeRecord = async () => {
     await walking.crowdsReady(app.nlStore().getWorld(), scene.userData.refreshCast); // a moving crowd must be walking person by person first
     await physics.ensure(); physics.pose(group, 0); // loose things have their baked motion and stand where the shot starts
+    await picturesSettled(); // free materials must not change in the middle of a clip
     if (app.needsHeads()) await faces.ensure(); // heads must be real before frames are drawn
   };
   mountFilmPanel({ app, say });
