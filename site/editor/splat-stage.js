@@ -5,6 +5,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { inspectSplat, HEADER_BYTES } from './src/splatlayer.mjs';
 import { readSplatCentres, boundsOf, flipCentres } from './src/meshmaker.mjs';
 import { fitCamera } from './src/splatview.mjs';
+import { findUp, levelCentres, standingView } from './src/scanview.mjs';
+import { rotationFromTo } from './src/splatlevel.mjs';
 
 const SPARK = '../vendor/spark/spark.module.min.js';
 let sparkModule = null;
@@ -65,6 +67,7 @@ export function createStage(host) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.01, 5000), controls = new OrbitControls(camera, canvas);
   camera.position.set(3, 2, 4);
   let splat = null, spark = null, raw = null, flipped = false, edit = null, axes = null, run = 0, w = 0, h = 0;
+  let upright = null, turned = null;   /* set by level(): the found up direction, and the points turned to match */
   const size = () => {
     const W = host.clientWidth, H = host.clientHeight;
     if (!W || !H || (W === w && H === h)) return;
@@ -74,7 +77,7 @@ export function createStage(host) {
   const tick = () => { if (host.offsetParent !== null) render(); requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
 
-  const centresNow = () => (!raw?.centres ? null : flipped ? flipCentres(raw.centres) : raw.centres);
+  const centresNow = () => { const c = turned ?? raw?.centres; return !c ? null : flipped ? flipCentres(c) : c; };
   function bounds(trim = 0) {
     const c = centresNow();
     if (c) return boundsOf(c, trim);
@@ -89,9 +92,35 @@ export function createStage(host) {
     camera.near = Math.max(f.distance / 2000, 0.001); camera.far = f.distance * 200; camera.updateProjectionMatrix();
     camera.position.set(...f.position); controls.target.set(...f.target); controls.update();
   }
+  /* The turn that levels the scan first, then "Upside down" (half a turn about x). */
+  function turn() {
+    if (!splat) return;
+    splat.quaternion.identity();
+    if (upright) { const R = rotationFromTo(upright, [0, 1, 0]); splat.quaternion.setFromRotationMatrix(new THREE.Matrix4().set(R[0], R[1], R[2], 0, R[3], R[4], R[5], 0, R[6], R[7], R[8], 0, 0, 0, 0, 1)); }
+    if (flipped) splat.quaternion.premultiply(new THREE.Quaternion(1, 0, 0, 0));
+    splat.updateMatrixWorld(true);
+  }
+  /* Stands the scan up from its own points, when it is a wide and flat place. Returns true when it did. */
+  function level() {
+    const found = raw?.centres ? findUp(raw.centres) : null;
+    upright = found?.flat ? found.up : null;
+    turned = upright ? levelCentres(raw.centres, upright) : null;
+    turn();
+    return !!upright;
+  }
+  /* The direction in the file that is drawn pointing up. */
+  const up = () => (upright ?? [0, 1, 0]).map((v) => +((flipped ? -v : v) || 0).toFixed(5));
+  /* The first view: from inside a levelled place; anything else whole, as fit() shows it. */
+  function openView() {
+    fit();
+    const v = upright ? standingView(centresNow()) : null;
+    if (!v) return;
+    camera.position.set(...v.position); controls.target.set(...v.target); controls.update();
+    camera.near = Math.max(camera.position.distanceTo(controls.target) / 500, 0.001); camera.updateProjectionMatrix();
+  }
   function setFlip(on) {
     flipped = !!on;
-    if (splat) { splat.rotation.set(flipped ? Math.PI : 0, 0, 0); splat.updateMatrixWorld(true); }
+    turn();
     if (axes?.visible) setAxes(true);
   }
   function setAxes(on) {
@@ -134,7 +163,7 @@ export function createStage(host) {
     run++;
     if (splat) { scene.remove(splat); splat.dispose?.(); }
     setCrop(null); setAxes(false);
-    splat = null; raw = null; flipped = false;
+    splat = null; raw = null; flipped = false; upright = null; turned = null;
   }
-  return { THREE, renderer, scene, camera, controls, canvas, render, show, remove, fit, bounds, centres: centresNow, setFlip, setAxes, setCrop, get splat() { return splat; }, get flipped() { return flipped; } };
+  return { THREE, renderer, scene, camera, controls, canvas, render, show, remove, fit, level, openView, up, bounds, centres: centresNow, setFlip, setAxes, setCrop, get splat() { return splat; }, get flipped() { return flipped; } };
 }
