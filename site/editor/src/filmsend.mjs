@@ -226,7 +226,8 @@ export function taskLine(t) {
   const parts = [`Take ${t.take}: ${t.state}${t.error ? `. ${t.error}` : ''}`];
   if (t.state === 'cancelled' && t.reason === 'user') parts.push(STOPPED_NOTE);
   else if (!isTerminal(t)) parts.push(STOP_WARNING);
-  if (t.provider === 'Modal') parts.push('To see whether it finished or what it cost, look in your Modal dashboard.');
+  if (String(t.provider).startsWith('MiniMax H3')) parts.push(`To see whether it finished or what it cost, look in your ${t.provider.replace('MiniMax H3 on ', '')} account.`);
+  else if (t.provider === 'Modal') parts.push('To see whether it finished or what it cost, look in your Modal dashboard.');
   else if (typeof t.taskId === 'string' && t.taskId) parts.push(`Job id: ${t.taskId}. ${JOB_ID_NOTE}`);
   return parts.join('. ').replace(/\.\. /g, '. ');
 }

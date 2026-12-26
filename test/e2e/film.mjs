@@ -20,7 +20,7 @@ const steps = [
     assert.match(await text(page, "#film-list li:first-child button"), /draft/);
     // updated: a new shot gets an engine that can send (was "wan21-vace-modal", which cannot); seven engines plus one disabled, not built entry (was 3)
     assert.equal(await page.inputValue("#film-engine"), "modal-ltx-frames");
-    assert.equal(await page.locator("#film-engine option").count(), 8);
+    assert.equal(await page.locator("#film-engine option").count(), 10); // updated: the two MiniMax H3 engines
     assert.deepEqual(await page.locator("#film-engine option:disabled").allInnerTexts(), ["Modal depth-guided (not built)"]);
     assert.match(await text(page, "#film-estimate"), /estimate, not measured/);
     assert.match(await text(page, "#film-sizes"), /960 by 544.*1920 by 1088.*544, not 540/);

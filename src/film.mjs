@@ -12,6 +12,7 @@ import { castPieces, castPromptFor, fitCastPrompt } from './actions.mjs';
 import { LTX_ENGINE, LTX_ID, getLtxRuntime, ltxMissing, buildLtxJob, ltxEstimate } from './ltx.mjs';
 import { MODAL_ID, MODAL_ENGINE, MODAL_PROMPT_MAX, modalEstimate } from './filmsend-modal.mjs';
 import { DEPTH_ENGINES, DEPTH_IDS, DEPTH_PROMPT_MAX, depthEstimate, DEPTH_NOTE } from './filmsend-depth.mjs';
+import { H3_ENGINES, H3_IDS, H3_MAX_SECONDS, H3_PROMPT_MAX, h3Engine, h3Estimate } from './filmsend-h3.mjs';
 import { SUCCESSOR_ENGINE, SUCCESSOR_ID, SUCCESSOR_WARNING, getSuccessorRuntime, successorMissing, successorEstimate } from './successor.mjs';
 import { shotSegments } from './multicam.mjs';
 export { UPSCALE_TARGETS, UPSCALE_METHODS, UPSCALE_LABEL, DEFAULT_UPSCALE_TARGET, DEFAULT_UPSCALE_METHOD, planUpscale, upscaleNotes, upscaleDataText, upscaleFromData, defaultFpsFor } from './upscale.mjs';
@@ -91,6 +92,19 @@ export const ENGINES = Object.freeze({
     needs: [`Your own ${d.provider} key, saved in your Syok account`, 'A router that offers the depth-guided engines (router update #685)'],
     missing: ['Make draft sends nothing: press Make it real.', 'The estimate and your tick are needed before anything is sent.'],
   })])),
+  ...Object.fromEntries(H3_ENGINES.map((h) => [h.id, Object.freeze({
+    id: h.id,
+    name: h.label,
+    route: 'hosted-own-key-h3',
+    isDefault: false,
+    uiNote: h.note,
+    draftSize: { width: 854, height: 480, unverified: true, source: 'MiniMax H3 follows the shape of the start picture.' },
+    maxClipSeconds: U(H3_MAX_SECONDS, 'The router passes on 5 to 15 s for fal.ai; the same limit is used for Magic Hour.'),
+    freeAllowance: U('none', 'No free allowance is claimed.'),
+    usdPerClipSecond: U(null, `Priced by ${h.service}: see the estimate.`),
+    needs: [`Your own ${h.service} key, saved in your Syok account`, 'A realistic start picture for the shot'],
+    missing: ['Make draft sends nothing: press Make it real.', 'A start picture is needed, then the estimate and your tick.'],
+  })])),
 });
 export const ENGINE_IDS = Object.keys(ENGINES);
 // The optional LTX engine is kept out of ENGINES and ENGINE_IDS on purpose: it is off by default and is listed only while the owner has switched it on
@@ -128,6 +142,11 @@ export function estimateCost({ seconds, engine = DEFAULT_ENGINE, retakes = 0, fr
   if (e.id === MODAL_ID) {   // billed by GPU second, not by clip second: one run costs about the same for a 3 s or a 5 s shot
     const m = modalEstimate({ retakes });
     out.lowUsd = m.lowUsd; out.highUsd = m.highUsd; notes.push(m.text);
+    return out;
+  }
+  if (H3_IDS.includes(e.id)) {   // fal.ai: a price a second at the smallest size; Magic Hour: credits, not known here
+    const v = h3Estimate({ engine: e.id, seconds, resolution: h3Engine(e.id).resolutions[0], retakes });
+    out.billedSeconds = v.billedSeconds * (1 + retakes); out.lowUsd = out.highUsd = v.usd === null ? null : Math.round(v.usd * (1 + retakes) * 100) / 100; notes.push(v.text);
     return out;
   }
   if (DEPTH_IDS.includes(e.id)) {   // priced per job by the engine's own rule; the size here is the recorder's usual 1280 by 720, the send step uses the real clip's
@@ -247,7 +266,7 @@ export function shotsFromWorld(world, previous = [], engine = DEFAULT_ENGINE) {
 export function buildJobPackage(shot, { world } = {}) {
   const e = engineOf(shot.engine);
   const prompt = shot.prompt.trim() ? { text: shot.prompt.trim(), warnings: [] } : (() => { const r = buildPrompt({ subject: `Shot from ${shot.cameraName}`, durationSeconds: shot.seconds }, 'generic'); return { text: r.prompt, warnings: r.warnings }; })();
-  const limit = e.id === MODAL_ID ? MODAL_PROMPT_MAX : DEPTH_IDS.includes(e.id) ? DEPTH_PROMPT_MAX : PROMPT_LIMIT;
+  const limit = e.id === MODAL_ID ? MODAL_PROMPT_MAX : H3_IDS.includes(e.id) ? H3_PROMPT_MAX : DEPTH_IDS.includes(e.id) ? DEPTH_PROMPT_MAX : PROMPT_LIMIT;
   const cast = world ? castPromptFor(world, shot, limit, prompt.text) : fitCastPrompt(prompt.text, shot.castText, limit); prompt.text = cast.text;
   // the weather the clip shows, said in words too
   const sky = world ? fitCastPrompt(prompt.text, [weatherWords(world.sky)].filter(Boolean), limit) : null;
