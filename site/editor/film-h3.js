@@ -1,22 +1,28 @@
-// The Film panel's MiniMax H3 box (browser layer): the quality picker, whether the fal.ai or Magic Hour key is saved, the Magic Hour picture
-// upload through the person's router, and the download of a finished video from the service's file host. The router paths and request shapes
+// The Film panel's MiniMax H3 box (browser layer): the quality picker, whether the fal.ai or Magic Hour key or the person's own Modal app is
+// saved, the licence tick of the Modal engine, the Magic Hour picture upload through the person's router, the copy of a finished Modal video
+// into the person's storage, and the download of a finished video from its file host (or from that storage). The router paths and request shapes
 // are all in ./src/filmsend-h3.mjs. Nothing here starts a job: the panel makes the one start call after the estimate and the tick.
-import { H3_ENGINES, h3Engine, h3KeyCall, parseH3Key, mhPicture, mhUploadUrlCall, parseMhUpload, mhPutCall } from './src/filmsend-h3.mjs';
+import { H3_ENGINES, H3_TERRITORY_TICK, H3_TERRITORY_LICENCE, H3_TERRITORY_REFUSED, h3Engine, h3KeyCall, parseH3Key, mhPicture, mhUploadUrlCall, parseMhUpload, mhPutCall, h3ModalSaveCall, parseH3ModalSave } from './src/filmsend-h3.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
 export function createH3Box({ onChange }) {
   const keys = new Map(), picked = new Map();   // engine id -> true / false; engine id -> chosen quality
-  let shown = '';
+  let shown = '', blocked = false;   // blocked: a "not available where you are" answer was seen on this page
   const resolution = el('select', { tip: 'Choose a cheaper or a sharper video.', id: 'film-h3-resolution' }); resolution.setAttribute('aria-label', 'MiniMax H3 quality');
   const state = el('p', { id: 'film-h3-key', className: 'note', role: 'status' });
   const link = el('a', { tip: 'Opens the finished video in a new tab.', id: 'film-h3-link', textContent: 'Open the finished MiniMax H3 video', target: '_blank', rel: 'noopener noreferrer', hidden: true });
-  const node = el('div', { id: 'film-h3-box', hidden: true }, el('div', { className: 'bar' }, el('label', { textContent: 'MiniMax H3 quality ' }, resolution)), state);
+  // The person's declaration. It is never stored: it is unticked every time the page loads.
+  const outside = el('input', { tip: 'Tick this only if it is true for you.', id: 'film-h3-territory', type: 'checkbox', autocomplete: 'off' });
+  const terms = el('div', { id: 'film-h3-terms', hidden: true }, el('p', { className: 'note', textContent: H3_TERRITORY_LICENCE }), el('label', {}, outside, ` ${H3_TERRITORY_TICK}`));
+  const node = el('div', { id: 'film-h3-box', hidden: true }, el('div', { className: 'bar' }, el('label', { textContent: 'MiniMax H3 quality ' }, resolution)), state, terms);
+  outside.addEventListener('change', () => onChange());
   resolution.addEventListener('change', () => { picked.set(shown, resolution.value); onChange(); });
   function draw() {
     const e = h3Engine(shown); if (!e) return;
     const k = keys.get(shown);
-    state.textContent = k === true ? `Your ${e.service} key is saved. MiniMax H3 is charged to it only after your tick.` : k === false ? e.keyHelp : `Checking your ${e.service} key...`;
+    const what = e.territory ? 'Modal app' : `${e.service} key`;
+    state.textContent = blocked && e.territory ? H3_TERRITORY_REFUSED : k === true ? `Your ${what} is ${e.territory ? 'connected' : 'saved'}. MiniMax H3 is charged to ${e.territory ? 'your Modal account' : 'it'} only after your tick.` : k === false ? e.keyHelp : `Checking your ${what}...`;
   }
   return {
     node, link,
@@ -26,9 +32,14 @@ export function createH3Box({ onChange }) {
       const e = h3Engine(engine);
       resolution.replaceChildren(...e.resolutions.map((r, i) => el('option', { value: r, textContent: i ? r : `${r} (draft, cheapest)` })));
       resolution.value = picked.get(engine) ?? e.resolutions[0];
+      terms.hidden = !e.territory;
       draw();
     },
     resolution: () => resolution.value,
+    terms: () => ({ territory: outside.checked, blocked }),
+    block() { blocked = true; draw(); onChange(); },
+    // Modal only: copies the finished video into the person's own storage (no graphics card, no charge) and answers its link.
+    async save(bridge, job) { const c = h3ModalSaveCall(job); return parseH3ModalSave(await bridge.api(c.path, c.init)); },
     connected: (engine) => keys.get(engine) ?? null,
     // Asks the router whether the key is saved. It reads only, and starts nothing.
     async ask(bridge, engine) {

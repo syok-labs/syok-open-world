@@ -22,8 +22,8 @@ const beforeGoto = async (page, srv) => {
 };
 // updated: the list now holds the Modal engine too, puts the ones that can send first, and ends with the disabled "Modal depth-guided (not built)" entry; the three depth-guided engines are sendable too
 // updated: the two MiniMax H3 engines are built in
-const BUILT_IN = ["modal-ltx-frames", "alibaba-wan21-vace-plus", "depth-fal-ltx2", "depth-ws-ltx2", "depth-ws-vace", "h3-fal", "h3-magichour", "wan21-vace-modal", "hosted-own-key", "modal-ltx-depth"];
-const WITH_TEST = ["modal-ltx-frames", "alibaba-wan21-vace-plus", "depth-fal-ltx2", "depth-ws-ltx2", "depth-ws-vace", "h3-fal", "h3-magichour", "alibaba-wan30-video", "wan21-vace-modal", "hosted-own-key", "modal-ltx-depth"];
+const BUILT_IN = ["modal-ltx-frames", "alibaba-wan21-vace-plus", "depth-fal-ltx2", "depth-ws-ltx2", "depth-ws-vace", "h3-fal", "h3-magichour", "h3-modal", "wan21-vace-modal", "hosted-own-key", "modal-ltx-depth"];   // updated: the Modal app MiniMax H3 engine
+const WITH_TEST = ["modal-ltx-frames", "alibaba-wan21-vace-plus", "depth-fal-ltx2", "depth-ws-ltx2", "depth-ws-vace", "h3-fal", "h3-magichour", "h3-modal", "alibaba-wan30-video", "wan21-vace-modal", "hosted-own-key", "modal-ltx-depth"];
 const text = (page, sel) => page.locator(sel).innerText();
 const engines = (page) => page.$$eval("#film-engine option", (o) => o.map((x) => x.value));
 const calls = (page) => page.evaluate(() => window.__bridgeCalls);

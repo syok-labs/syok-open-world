@@ -44,7 +44,7 @@ test('registry: a new shot gets an engine that can send, and the list puts it fi
   const list = engineOptions(ENGINE_IDS);
   assert.equal(list[0].id, M.MODAL_ID);
   for (const o of list.filter((x) => !x.disabled)) if (!canEverSend(o.id)) assert.match(o.label, /not built yet/, o.id);
-  assert.deepEqual(list.map((o) => canEverSend(o.id)), [true, true, true, true, true, true, true, false, false, false]); // updated: the two MiniMax H3 engines can send
+  assert.deepEqual(list.map((o) => canEverSend(o.id)), [true, true, true, true, true, true, true, true, false, false, false]); // updated: the Modal app MiniMax H3 engine can send too; the two MiniMax H3 engines can send
   assert.equal(shotsFromWorld(worldWithShoot().getWorld(), [], firstSendable())[0].engine, M.MODAL_ID);
 });
 test('registry: the Alibaba routes map to their adapters and build the same requests as before', () => {

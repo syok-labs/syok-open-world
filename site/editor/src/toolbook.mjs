@@ -154,7 +154,7 @@ export const TOOLS_BOOK = Object.freeze([
     'Opens a live room where friends change the same world with you.'),
   tool('film-shots', 'Film shots and Make it real', scene('film-panel'), 'Turn your camera shots into real looking video, with a price first.',
     ['make it real', 'turn my shots into real video', 'render with ai video', 'make realistic footage', 'open film shots', 'use minimax h3', 'make it real with minimax h3'],
-    'Sends a shot to a video engine, such as MiniMax H3 on your fal.ai or Magic Hour key, only after your tick.', { spends: true }),
+    'Sends a shot to a video engine, such as MiniMax H3 on your fal.ai key, Magic Hour key or own Modal account, only after your tick.', { spends: true }),
   tool('sound-cues', 'Sound cues', scene('sound-panel'), 'Write lines, music and background sound for each shot.',
     ['add sound cues', 'plan the music and sound', 'write sound for a shot', 'open sound cues'],
     'Keeps spoken lines, music mood and ambience for each shot.', { spends: false }),
