@@ -118,3 +118,6 @@ export function parseFinish(sentence) {
   if (new RegExp(`^make ${IT} look (?:brand )?new$`).test(s)) return { wear: 0 };
   return null;
 }
+
+// Who throws a shadow: glass and anything else seen through lets the sun pass (it still catches the shadows of other things).
+export const castsShadow = (material) => !(material?.transparent || material?.transmission > 0);

@@ -222,7 +222,7 @@ test('seedOf is the same every time', () => {
 });
 
 // ---- the film pipeline's own numbers and sentences ----
-import { exposureFor, shadowRadiusFor, moonFor, pixelRatioFor, createPace, parseFinish as readLook, SKIP_FRAMES } from '../src/finish.mjs';
+import { exposureFor, shadowRadiusFor, moonFor, pixelRatioFor, createPace, parseFinish as readLook, SKIP_FRAMES, castsShadow } from '../src/finish.mjs';
 import { parseIntents, compileIntents } from '../src/director.mjs';
 import { pickTool } from '../src/toolpick.mjs';
 import { createWorld as newWorld } from '../src/world.mjs';
@@ -267,4 +267,29 @@ test('look sentences are read with no model, change only world.finish, and one U
   assert.equal(JSON.stringify(w.layers), layers);
   for (const s of ['add a house', 'make the man look older', 'make it look old fashioned', 'make it night']) assert.equal(readLook(s), null, s);
   assert.equal(pickTool('change the look').tool.id, 'look');
+});
+
+test('glass throws no shadow, at any level; solid parts and tree wood do; moving leaves take their shadow with them', () => {
+  assert.equal(castsShadow(new THREE.MeshStandardMaterial()), true);
+  assert.equal(castsShadow(new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.24 })), false);
+  assert.equal(castsShadow(new THREE.MeshPhysicalMaterial({ transmission: 0.96 })), false);
+  const draw = createWorldDraw(THREE);
+  const world = applyAll(newWorld('t'), [
+    { op: 'add_item', layer: 'build', id: 'g-1', kind: 'wall', position: [0, 0, 0] }, { op: 'set_material', layer: 'build', id: 'g-1', material: 'glass' },
+    { op: 'add_item', layer: 'build', id: 'w-1', kind: 'pond', position: [9, 0, 0] }, { op: 'add_item', layer: 'build', id: 't-1', kind: 'tree', position: [-9, 0, 0] },
+  ], { internal: true });
+  for (const level of ['good', 'best']) {
+    const group = new THREE.Group();
+    draw.itemsInto(group, buildScene(world).meshes, { finish: { style: 'film', level } });
+    const of = (id) => group.children.filter((o) => o.userData.id === id);
+    assert.ok(of('g-1').length && of('g-1').every((o) => !castsShadow(o.material) && !o.castShadow && o.receiveShadow), level);
+    assert.ok(of('w-1').some((o) => !o.castShadow), level);                              // the water sheet (the stone rim does cast)
+    const tree = of('t-1');
+    assert.ok(tree.length && tree.every((o) => o.castShadow === !o.userData.finishOnly), level);
+    assert.ok(tree.every((o) => o.customDepthMaterial?.isMeshDepthMaterial), level);
+    const leaf = tree.find((o) => o.isInstancedMesh), shader = { uniforms: {}, vertexShader: THREE.ShaderLib.depth.vertexShader };
+    leaf.customDepthMaterial.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.uTreeTime, leaf.material.userData.treeUniforms.uTreeTime, 'the same numbers move both');
+    assert.match(shader.vertexShader, /treeWorld\.x \+= treeLift/);
+  }
 });

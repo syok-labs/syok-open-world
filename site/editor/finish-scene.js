@@ -1,7 +1,7 @@
 // The Look's surroundings, added to a scene for ONE drawing and taken out again straight after: a sky dome, an endless ground when the world has none,
 // sky light (a stand-in for bounced light), haze, a weak moon at night and soft shadows fitted around what the camera looks at. Nothing stays behind, so
 // the plain view, the depth pass, picking, exports and Multicam never see any of it. No clock and no random numbers: the same sky gives the same picture.
-import { exposureFor, shadowRadiusFor, moonFor } from './src/finish.mjs';
+import { exposureFor, shadowRadiusFor, moonFor, castsShadow } from './src/finish.mjs';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -135,7 +135,7 @@ export function createSceneLook(THREE, renderer) {
     const s = sun.shadow, cam = s.camera;
     if (s.mapSize.x !== mapSize) { s.mapSize.set(mapSize, mapSize); s.map?.dispose(); s.map = null; }
     cam.left = -r; cam.right = r; cam.top = r; cam.bottom = -r; cam.near = 1; cam.far = r * 4 + 80; cam.updateProjectionMatrix();
-    s.bias = -0.0002; s.normalBias = Math.max(0.02, texel * 1.5); s.radius = 4; s.intensity = 0.85;
+    s.bias = -0.0002; s.normalBias = Math.max(0.02, texel * 1.5); s.radius = 4; s.intensity = 1;   // what still reaches a shaded spot is the sky light
   }
 
   // Meshes other modules add (imported models, carved rock) cast and catch shadows too.
@@ -143,7 +143,7 @@ export function createSceneLook(THREE, renderer) {
     scene.traverse((o) => {
       if (!o.isMesh || o.userData.rich || o.userData.finishOnly || o.userData.helper) return;
       const m = o.material;
-      if (m?.isMeshStandardMaterial && !m.transparent) o.castShadow = o.receiveShadow = true;
+      if (m?.isMeshStandardMaterial) { o.receiveShadow = true; o.castShadow = castsShadow(m); }
     });
   }
 

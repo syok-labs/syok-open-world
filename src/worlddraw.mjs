@@ -14,7 +14,7 @@ import { createSway, animalChains, personChains, scaleChains, phaseOf as windPha
 import { isAnimalKind } from './kinds-animals.mjs';
 import { richFor, seedOf } from './richdraw.mjs';
 import { surfaceMaterial, partGeometry, partSurface } from './surfaces.mjs';
-import { DEFAULT_STYLE, DEFAULT_WEAR } from './finish.mjs';
+import { DEFAULT_STYLE, DEFAULT_WEAR, castsShadow } from './finish.mjs';
 import { lampRig } from './surfacedraw.mjs';
 import './richkinds.mjs';
 
@@ -87,7 +87,8 @@ export function createWorldDraw(THREE) {
           obj.instanceMatrix.array.set(r.instances);
           copies.push(obj);
         } else obj = new THREE.Mesh(r.geometry, made.material);
-        obj.castShadow = r.castShadow !== false && !r.finishOnly; obj.receiveShadow = true; // no effect at 'plain'
+        obj.castShadow = r.castShadow !== false && !r.finishOnly && castsShadow(made.material); obj.receiveShadow = true; // no effect at 'plain'
+        if (made.depthMaterial) obj.customDepthMaterial = made.depthMaterial;   // a surface that moves its points: its shadow moves with them
         obj.userData = { ...userData, rich: true, ...(r.finishOnly ? { finishOnly: true } : {}), ...(made.tick ? { tick: made.tick } : {}) };
         return obj;
       },
@@ -150,7 +151,7 @@ export function createWorldDraw(THREE) {
       mesh.position.set(...m.position);
       mesh.rotation.set(m.rotation[0] * deg, m.rotation[1] * deg, m.rotation[2] * deg);
       mesh.scale.set(m.size[0] || 1, m.type === 'plane' ? 1 : m.size[1], m.size[2] || 1);
-      mesh.castShadow = mesh.receiveShadow = true; // only drawn with shadows above 'plain'
+      mesh.receiveShadow = true; mesh.castShadow = castsShadow(made.material); // only drawn with shadows above 'plain'
       mesh.userData = { layer: m.layer, id: m.id, ...(made.tick ? { tick: made.tick } : {}) };
       group.add(mesh);
     }

@@ -17,11 +17,16 @@ const shot = [
 const house = { op: "add_item", layer: "build", id: "house-1", kind: "house", position: [0, 0, 0] };
 const morning = { op: "set_sky", hour: 8, weather: "clear", amount: 1 };
 const bare = applyOperations(createWorld("Bare"), [house, morning, ...shot]);
-const field = applyOperations(createWorld("Field"), [
-  { op: "terrain_create", size: 33, cell: 2, amplitude: 0 }, { op: "move_item", layer: "ground", id: "terrain", position: [-32, 0, -32] }, house, morning, ...shot,
-]);
+const flat = [{ op: "terrain_create", size: 33, cell: 2, amplitude: 0 }, { op: "move_item", layer: "ground", id: "terrain", position: [-32, 0, -32] }];
+const field = applyOperations(createWorld("Field"), [...flat, house, morning, ...shot]);
+// For the depth proof: ground and a person, or a person alone (who then stands on the endless ground). No items, whose soft-edged shapes at
+// "good" are a change of shape on purpose.
+const person = { op: "add_cast", id: "p-1", kind: "person", position: [0, 0, 0] };
+const stood = applyOperations(createWorld("Stood"), [...flat, person, morning, ...shot]);
+const alone = applyOperations(createWorld("Alone"), [person, morning, ...shot]);
+const asPlain = (w) => applyOperations(w, [{ op: "set_finish", style: "plain" }], { internal: true });
 const plainField = applyOperations(field, [{ op: "set_finish", style: "plain" }], { internal: true });
-const hashes = { bare: worldToFragment(bare), field: worldToFragment(field), plainField: worldToFragment(plainField) };
+const hashes = { bare: worldToFragment(bare), field: worldToFragment(field), plainField: worldToFragment(plainField), stood: worldToFragment(stood), plainStood: worldToFragment(asPlain(stood)), alone: worldToFragment(alone), plainAlone: worldToFragment(asPlain(alone)) };
 const outside = [];
 const watch = async (page, srv) => { page.on("request", (r) => { if (!r.url().startsWith(new URL(srv.url).origin) && !/^(data|blob):/.test(r.url())) outside.push(r.url()); }); };
 
@@ -31,6 +36,8 @@ async function open(page, url, query, hash) {
   await page.waitForFunction(() => document.querySelector("#viewport")?.dataset.shapes > 0 && document.querySelector("#viewport canvas")?.dataset.draws > 2);
   await page.waitForTimeout(600);
 }
+// takes away every detailed shape and special surface (the test hook), so a step measures the pipeline alone whatever is plugged in
+const clear = async (page) => { await page.evaluate(() => { window.SyokOpenWorldFinishTest.clear(); window.SyokOpenWorldFinishTest.redraw(); }); await page.waitForTimeout(600); };
 const attrs = (page) => page.$eval("#viewport", (v) => [v.dataset.finishLevel, v.dataset.finishStyle, v.dataset.finishGround ?? null]);
 // the view alone, without the bars and messages that lie over it
 async function picture(page) {
@@ -70,7 +77,7 @@ async function depthFrames(page) {
 }
 const save = (name, data) => fs.writeFileSync(path.join(OUT, name), Buffer.from(data.split(",")[1], "base64"));
 // where the shadow of the morning sun falls (west of the house) and a lit spot the same distance east, as parts of the frame
-const SHADE = [0.40, 0.5], LIT = [0.66, 0.5];
+const SHADE = [0.28, 0.45], LIT = [0.72, 0.45];
 let plainFrame, plainView;
 
 const steps = [
@@ -89,7 +96,8 @@ const steps = [
     plainView = await picture(page);
   } },
   { name: "at good the same shot drawn twice is the same picture, and the shadow is darker than at plain", async run({ page, assert, url }) {
-    await open(page, url, "&finish=good", hashes.field);
+    await open(page, url, "&finish=good&finish-test=1", hashes.field);
+    await clear(page);
     assert.deepEqual(await attrs(page), ["good", "film", "own"]);
     const one = await frame(page), two = await frame(page);
     save("film-look-good.png", one); save("film-look-plain.png", plainFrame);
@@ -97,6 +105,12 @@ const steps = [
     const shade = await light(page, one, ...SHADE), lit = await light(page, one, ...LIT), before = await light(page, plainFrame, ...SHADE);
     assert.ok(shade < before - 10, `in shadow ${shade.toFixed(1)}, at plain ${before.toFixed(1)}`);
     assert.ok(shade < lit - 15, `in shadow ${shade.toFixed(1)}, in the sun ${lit.toFixed(1)}`);
+  } },
+  { name: "with everything that is plugged in, the same shot drawn twice is still the same picture", async run({ page, assert, url }) {
+    await open(page, url, "&finish=good", hashes.field);
+    const one = await frame(page), two = await frame(page);
+    save("film-look-all.png", one);
+    assert.equal(one, two);
   } },
   { name: "the words 'plain look' give back the plain picture pixel for pixel, and one Undo brings the film look back", async run({ page, assert }) {
     await page.fill("#nl-input", "plain look");
@@ -121,14 +135,18 @@ const steps = [
     assert.deepEqual(await attrs(page), ["good", "film", "endless"]);
     save("film-look-bare.png", await frame(page));
   } },
-  { name: "the depth pass of a world without detailed shapes is byte for byte what plain records", async run({ page, assert, url }) {
-    await open(page, url, "&finish=good", hashes.plainField);
-    const before = await depthFrames(page);
-    await open(page, url, "&finish=good", hashes.field);
-    const after = await depthFrames(page);
-    assert.equal(before.all, before.n * 2, "colour frames and then depth frames");
-    assert.ok(before.n > 0);
-    assert.deepEqual(after.depth, before.depth);
+  { name: "the depth pass is byte for byte what plain records: the sky, shadows and endless ground never reach it", async run({ page, assert, url }) {
+    for (const [name, plain, film, ground] of [["with ground", hashes.plainStood, hashes.stood, "own"], ["on the endless ground", hashes.plainAlone, hashes.alone, "endless"]]) {
+      await open(page, url, "&finish=good", plain);
+      const before = await depthFrames(page);
+      await open(page, url, "&finish=good&finish-test=1", film);
+      await clear(page);   // "a world without detailed shapes"
+      assert.deepEqual(await attrs(page), ["good", "film", ground]);
+      const after = await depthFrames(page);
+      assert.equal(before.all, before.n * 2, "colour frames and then depth frames");
+      assert.ok(before.n > 0);
+      assert.deepEqual(after.depth, before.depth, name);
+    }
   } },
   { name: "Picture quality in Settings: High draws the look here, Auto goes back to plain", async run({ page, assert, url }) {
     await open(page, url, "", hashes.bare);
