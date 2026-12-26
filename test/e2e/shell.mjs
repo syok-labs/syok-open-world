@@ -168,7 +168,11 @@ const steps = [
     await page.click("#door-again");
     await page.click("#about-start");
     assert.equal(await page.locator("#front-door").isVisible(), true);
-    assert.deepEqual(offSite, [], "no request left this site");
+    // updated (the rule changed): pressing More > Free assets asks Poly Haven for its list of skies (answered by the stand-in below). That one address, and only it.
+    assert.deepEqual(offSite.filter((u) => u !== "https://api.polyhaven.com/assets?t=hdris"), [], "no other request left this site");
   } },
 ];
-await main(steps, { screenshot: "shell.png", revealQueries: false });
+// the stand-in for Poly Haven: an empty answer, so nothing leaves this machine
+const beforeGoto = (page) => page.route(/^https:\/\/(api|cdn)\.polyhaven\.com\//, (route) => route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: "{}" }));
+
+await main(steps, { screenshot: "shell.png", revealQueries: false, beforeGoto });

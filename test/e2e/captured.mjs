@@ -197,7 +197,13 @@ const steps = [
   } },
   { name: "a file tilted 25 degrees: not levelled at first, so the proxy and typed-up buttons say what is missing", async run({ page, assert }) {
     await page.setInputFiles("#captured-file", file("tilted.ply", Buffer.from(ply(4000, 10, TILT))));
-    await page.waitForFunction(() => document.getElementById("captured-panel").dataset.file === "tilted.ply" && document.getElementById("captured-panel").dataset.drawn === "true", null, { timeout: 60000 });
+    await page.waitForFunction(() => document.getElementById("captured-panel").dataset.file === "tilted.ply" && document.getElementById("captured-panel").dataset.state === "ready", null, { timeout: 60000 });
+    // updated: a new scan is now stood upright by the page, as a second Undo step. One Undo gives the file's own way back; picking the same file again then frames the view as before.
+    assert.equal(await page.getAttribute("#captured-panel", "data-level-method"), "auto");
+    await page.click("#undo");
+    assert.equal(await page.getAttribute("#captured-panel", "data-rotation"), "[0,0,0]");
+    await page.setInputFiles("#captured-file", file("tilted.ply", Buffer.from(ply(4000, 10, TILT))));
+    await page.waitForFunction(() => document.getElementById("captured-status").textContent.startsWith("Loaded tilted.ply again"), null, { timeout: 60000 });
     assert.equal(await page.getAttribute("#captured-panel", "data-levelled"), "false");
     assert.match(await text(page, "#captured-info"), /not levelled \(the ground may be tilted\)/);
     assert.equal(await page.isDisabled("#captured-proxy"), true, "no proxy before levelling");

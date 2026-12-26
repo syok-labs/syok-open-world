@@ -1,8 +1,8 @@
 // src/scanview.mjs on MADE-UP point sets. It proves the rules, not anything about real captures (scripts/measure-scan-view.mjs judges a real one).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findUp, levelCentres, standingView } from '../src/scanview.mjs';
-import { matrixFromEuler } from '../src/splatlevel.mjs';
+import { findUp, levelCentres, standingView, arriveUpright } from '../src/scanview.mjs';
+import { matrixFromEuler, checkLevelFields } from '../src/splatlevel.mjs';
 import { tablePlace } from './helpers/table-scan.mjs';
 
 const flat = (pts) => Float32Array.from(pts.flat());
@@ -37,4 +37,23 @@ test('too few points: no guess and no view', () => {
   assert.equal(findUp(new Float32Array(30)).flat, false);
   assert.equal(findUp(null).flat, false);
   assert.equal(standingView(new Float32Array(30)), null);
+});
+
+const newItem = () => ({ scale: 1, position: [0, 0, 0] });
+const upNow = (patch, up) => { const R = matrixFromEuler(patch.rotation); return angle([0, 1, 2].map((k) => R[k * 3] * up[0] + R[k * 3 + 1] * up[1] + R[k * 3 + 2] * up[2]), [0, 1, 0]); };
+test('a scan arriving in a world: upright, its ground at height 0, marked as done by the page', () => {
+  const deg = [200, 30, 15], pts = turn(tablePlace(), deg), up = turn([[0, 1, 0]], deg)[0];
+  const r = arriveUpright({ item: newItem(), centres: flat(pts) });
+  assert.ok(upNow(r.patch, up) < 5);
+  assert.equal(r.patch.levelMethod, 'auto');
+  assert.equal(checkLevelFields({ ...newItem(), ...r.patch }), null);
+  const R = matrixFromEuler(r.patch.rotation), heights = pts.map((p) => R[3] * p[0] + R[4] * p[1] + R[5] * p[2] + r.patch.position[1]).sort((a, b) => a - b);
+  assert.ok(Math.abs(heights[Math.floor(heights.length / 10)]) < 0.2, 'the floor is at height 0');
+  const turned = arriveUpright({ item: newItem(), centres: flat(pts), flipped: true });
+  assert.ok(upNow(turned.patch, up) > 175, '"Upside down" is kept');
+});
+test('a scan arriving that already stands right, or is not wide and flat, is not moved', () => {
+  assert.deepEqual(arriveUpright({ item: newItem(), centres: flat(tablePlace()) }), { flat: true, patch: null });
+  assert.deepEqual(arriveUpright({ item: newItem(), centres: new Float32Array(30) }), { flat: false });
+  assert.deepEqual(arriveUpright({ item: newItem(), centres: null }), { flat: false });
 });
