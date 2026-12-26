@@ -14,6 +14,7 @@
 //   { do:'sway', set:'off'|'on'|'softer'|'stiffer', who?, part?, by? }   how loose parts sway (./swaywords.mjs; never asked of the model)
 //   { do:'effect', effect, place?, prep?, size?, start?, length? }   fire, smoke, an explosion ... (./effects.mjs; never asked of the model)
 //   { do:'dig', verb, shape, into?, place?, prep?, factor? }   caves, tunnels and rock arches (./dig.mjs; never asked of the model)
+//   { do:'trees', act:'add'|'turn'|'remove', ... }   blossom, autumn and bare trees (./treewords.mjs; never asked of the model)
 import { weatherIntent, weatherWords } from './weather.mjs';
 import { applyOperations } from './ops.mjs';
 import { castList, cameraList, addCastOps, addCameraOps, addWaypointOps, clearRouteOps, setSpeedOps, routeOf, buildCastPlan, poseAt, previewDuration } from './editor/shoot-panel.mjs';
@@ -29,6 +30,7 @@ import { parseSway, compileSway } from './swaywords.mjs';
 import { effectIntent, effectDef, addEffectOp } from './effects.mjs';
 import { parseGround, compileGround } from './ground.mjs';
 import { digIntent, compileDig, isDigItem, shapesIn } from './dig.mjs';
+import { parseTrees, compileTrees } from './treewords.mjs';
 import { sampleHeight, TERRAIN_ID, TERRAIN_KIND, validateTerrain } from './terrain.mjs';
 
 export const DIRECTOR_PROMPT_MAX = 2000;
@@ -301,6 +303,8 @@ export function parseIntents(sentence, world) {
   if (fall) return [fall];
   const dug = digIntent(sentence, world);   // rock blocks: caves, tunnels, arches and overhangs
   if (dug) return [{ do: 'dig', ...dug }];
+  const trees = parseTrees(sentence);   // blossom, autumn and bare trees
+  if (trees) return [trees];
   const fx = effectIntent(sentence);
   if (fx) return [{ do: 'effect', ...fx }];
   const out = [];
@@ -812,6 +816,13 @@ export function compileIntents(world, intents, context = {}) {
       notes.push(r.message);
     };
 
+    const trees = (it) => {
+      const r = compileTrees(w, it, { find: (word) => findPlaces(w, word).hits, all: places(w), selected: context.selected, centre: context.centre ? [context.centre.x, context.centre.z] : [0, 0], groundY });
+      if (!r.ok) throw new Refuse(r.message);
+      if (r.internal) later(r.ops, 'Trees'); else run(r.ops);
+      notes.push(r.message);
+    };
+
     intents.forEach((it, i) => {
       if (!it || typeof it !== 'object') throw new Refuse('The director could not read that request.');
       if (it.do === 'move') move(it, i);
@@ -839,6 +850,7 @@ export function compileIntents(world, intents, context = {}) {
         notes.push(r.message);
       }
       else if (it.do === 'dig') dig(it);
+      else if (it.do === 'trees') trees(it);
       else if (it.do === 'weather') {
         const { do: _, ...sky } = it;
         run([{ op: 'set_sky', ...sky }]);

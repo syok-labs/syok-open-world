@@ -181,7 +181,7 @@ export function personChains(parts) {
 export const scaleChains = (chains, k) => chains.map((c) => ({ ...c, segments: c.segments.map((s) => ({ ...s, pivot: mul(s.pivot, k), tip: mul(s.tip, k) })) }));
 
 // ---- flags and tree tops: moved by the weather's wind, worked out straight from the time ----
-export const WIND_KINDS = Object.freeze(['flag', 'tree', 'palm_tree']);
+export const WIND_KINDS = Object.freeze(['flag', 'tree', 'palm_tree', 'blossom_tree', 'autumn_tree']);
 // One part marked `loose` ('flag' or 'top') of a thing turned by rotationY degrees, at time t. Returns { hinge, turn } in the world's own
 // directions (hinge is seen from the item's position), or null when there is no wind: then everything stands as it was built.
 export function windPose(part, wind, rotationY, t, phase = 0) {
