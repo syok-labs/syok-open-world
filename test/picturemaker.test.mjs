@@ -54,3 +54,60 @@ test('library record: a valid reference with the prompt and link; a very long li
   const long = P.libraryAdd(createLibrary(), { url: `https://x.example/a.png?s=${'z'.repeat(600)}`, prompt: 'A quay', at: 'x' });
   assert.equal(long.library.items[0].source, 'Picture Maker, a-quay.png');
 });
+
+test('engines: the free one is the default and the only one that needs no tick', () => {
+  assert.equal(P.DEFAULT_ENGINE, 'free');
+  assert.deepEqual(Object.entries(P.ENGINES).map(([id, e]) => [id, e.spends]), [['free', false], ['providers', true], ['alibaba', true]]);
+  assert.equal(P.engineOf('nonsense'), 'free');
+  assert.equal(P.engineOf('__proto__'), 'free');
+  for (const id of ['providers', 'alibaba']) assert.ok(P.TICK_TEXT[id]);
+});
+test('body: free sends freeOnly and never pictures; connected providers never sends freeOnly', () => {
+  assert.deepEqual(P.buildBody({ prompt: 'x', engine: 'free', aspect: '9:16', improve: true }), { kind: 'image', prompt: 'x', aspect: '9:16', raw: false, freeOnly: true });
+  assert.deepEqual(P.buildBody({ prompt: 'x', engine: 'providers' }), { kind: 'image', prompt: 'x', aspect: '16:9', raw: true });
+  assert.throws(() => P.buildBody({ prompt: 'x', engine: 'free', refs: ['data:image/png;base64,AA'] }), /cannot use your own pictures/);
+  assert.equal(P.routeOf('free'), '/v1/media');
+  assert.equal(P.routeOf('providers'), '/v1/media');
+  assert.equal(P.routeOf('alibaba'), '/v1/qwen/image');
+});
+test('references with connected providers: at most two, picture files only, not too long', () => {
+  const pic = 'data:image/png;base64,AA';
+  assert.deepEqual(P.buildBody({ prompt: 'x', engine: 'providers', refs: [pic, pic] }), { kind: 'image', prompt: 'x', images: [pic, pic] });
+  assert.match(P.refProblem('providers', [pic, pic, pic]), /at most 2/);
+  assert.match(P.refProblem('providers', ['https://a.example/1.png']), /not a web link/);
+  assert.match(P.refProblem('providers', [`data:image/png;base64,${'A'.repeat(P.MAX_SEND_REF)}`]), /not a web link/);
+  assert.equal(P.refProblem('alibaba', ['https://a.example/1.png', pic, pic]), '');
+  assert.equal(P.refProblem('free', []), '');
+});
+test('the estimate for connected providers gives no price and names the saved picture keys in order', () => {
+  const keys = P.pictureKeys({ providers: [{ provider: 'fal', status: 'active' }, { provider: 'openai', status: 'active' }, { provider: 'gemini', status: 'active' }, { provider: 'vercel', status: 'active', off: true }, { provider: 'runware', status: 'expired' }] });
+  assert.deepEqual(keys, ['fal.ai', 'Gemini']);
+  assert.match(P.providersEstimateText(2, keys), /^2 pictures: price not known to this page\. .*saved order \(fal\.ai, Gemini\), then a free maker.*names who made it/);
+  assert.match(P.providersEstimateText(1, []), /No picture key is saved/);
+  assert.match(P.providersEstimateText(1, null), /saved order, then a free maker/);
+  assert.doesNotMatch(P.providersEstimateText(1, keys), /US\$/);
+});
+test('the answer: a web link or a data picture, with who made it', () => {
+  const data = 'data:image/jpeg;base64,AAAA';
+  assert.deepEqual(P.parseMedia({ url: data, provider: 'builtin', model: 'flux' }), { url: data, provider: 'builtin', model: 'flux' });
+  assert.equal(P.parseMedia({ url: 'https://a.example/1.png' }).url, 'https://a.example/1.png');
+  for (const bad of [{}, { url: 'data:text/html;base64,AA' }, { url: 'javascript:1' }]) assert.throws(() => P.parseMedia(bad), /did not return a picture/);
+  assert.equal(P.madeBy({ provider: 'builtin', model: 'flux' }), 'Built-in Cloudflare AI (flux)');
+  assert.equal(P.madeBy({}), 'Alibaba (qwen-image-2.0)');
+});
+test('how long a picture lasts is told truthfully, and the file name follows the picture type', () => {
+  assert.match(P.lifeNote({ url: 'https://a.example/1.png' }), /about 24 hours/);
+  assert.match(P.lifeNote({ url: 'https://a.example/1.png', provider: 'runware' }), /Runware and may stop working at any time/);
+  assert.match(P.lifeNote({ url: 'data:image/png;base64,AA', provider: 'gemini' }), /Kept in this browser/);
+  assert.equal(P.fileName({ url: 'data:image/jpeg;base64,AA', prompt: 'A quay' }), 'a-quay.jpg');
+});
+test('results: a picture that came as data is listed by its key, never as bytes, and does not run out after a day', () => {
+  const now = Date.parse('2026-12-25T12:00:00Z'), data = 'data:image/png;base64,AAAA';
+  const text = P.serializeResults([{ key: 'pm:1', url: data, prompt: 'p', at: '2026-12-01T00:00:00.000Z' }, { url: data, prompt: 'not kept', at: '2026-12-25T11:00:00.000Z' }]);
+  assert.doesNotMatch(text, /base64/);
+  assert.deepEqual(P.parseResults(text, now).map((r) => r.key), ['pm:1']);
+});
+test('library record for a linked picture from another provider says its link may stop', () => {
+  const r = P.libraryAdd(createLibrary(), { url: 'https://a.example/1.png', prompt: 'A quay', provider: 'runware', model: 'm', at: 'x' });
+  assert.match(r.library.items[0].note, /made by Runware \(m\).*may stop working/);
+});
