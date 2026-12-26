@@ -42,6 +42,21 @@ for (const hour of [12, 21]) {
 }
 // a point of the ground in that view, as parts of the frame
 const spot = (x, z) => [0.5 + (x - 7) / 41.4, 0.5 + z / 23.3];
+hashes.mound = worldToFragment(applyOperations(createWorld("Mound"), [{ op: "add_item", layer: "build", id: "hill-1", kind: "hill_marker", position: [7, 0, 0], params: { radius: 4, height: 2 } }, at(12), ...above]));
+// the mean red, green and blue of small squares round each point of the ground
+const colour = (page, data, points) => page.evaluate(async ([data, points]) => {
+  const img = new Image(); img.src = data; await img.decode();
+  const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }), g = c.getContext("2d");
+  g.drawImage(img, 0, 0);
+  const sum = [0, 0, 0];
+  let n = 0;
+  for (const [x, y] of points) {
+    const d = g.getImageData(Math.round(x * img.width) - 12, Math.round(y * img.height) - 12, 25, 25).data;
+    for (let i = 0; i < d.length; i += 4, n++) for (let k = 0; k < 3; k++) sum[k] += d[i + k];
+  }
+  return sum.map((v) => v / n);
+}, [data, points]);
+const SAME_GROUND = 18;   // how far apart (of 255, in each of red, green and blue) the mound's top and the ground beside it may be on average
 const NIGHT_FLOOR = 30, ROAD_FLOOR = 18;   // mean brightness (0 to 255) the moonlit ground, and dark road stone, must keep
 const outside = [];
 const watch = async (page, srv) => { page.on("request", (r) => { if (!r.url().startsWith(new URL(srv.url).origin) && !/^(data|blob):/.test(r.url())) outside.push(r.url()); }); };
@@ -89,6 +104,8 @@ async function depthFrames(page) {
     document.getElementById("record").click();
   });
   await page.waitForFunction(() => !!document.documentElement.dataset.recorded, null, { timeout: 180000 });
+  // the finished clip's own preview loads a moment later from a blob: address; leaving the page then would cancel it and count as a failed request
+  await page.waitForTimeout(1500);
   return page.evaluate(() => { const n = JSON.parse(document.documentElement.dataset.recorded).frames; return { n, all: window.__frames.length, depth: window.__frames.slice(-n) }; });
 }
 const save = (name, data) => fs.writeFileSync(path.join(OUT, name), Buffer.from(data.split(",")[1], "base64"));
@@ -195,6 +212,18 @@ const steps = [
       console.log(`     ${hour} h: on the grid ${inside.toFixed(1)}, beyond it ${beyond.toFixed(1)}`);
       assert.ok(Math.abs(inside - beyond) < inside * 0.2, `on the grid ${inside.toFixed(1)}, beyond it ${beyond.toFixed(1)}`);
     }
+  } },
+  { name: "at noon the endless ground is the same grass as a grassy mound standing on it", async run({ page, assert, url }) {
+    await open(page, url, "&finish=good", hashes.mound);
+    assert.deepEqual(await attrs(page), ["good", "film", "endless"]);
+    const data = await frame(page);
+    save("film-look-mound.png", data);
+    // the mound stands in the middle of the view; the ground is read all round it, close by, where the picture's soft dark edge has not set in
+    const round = (r) => Array.from({ length: 8 }, (_, i) => spot(7 + r * Math.cos((i * Math.PI) / 4), r * Math.sin((i * Math.PI) / 4)));
+    const top = await colour(page, data, [spot(7, 0), ...round(1.2)]), beside = await colour(page, data, round(7));
+    const said = `mound ${top.map((v) => v.toFixed(0))}, ground ${beside.map((v) => v.toFixed(0))}`;
+    console.log(`     ${said}`);
+    assert.ok(top.every((v, k) => Math.abs(v - beside[k]) <= SAME_GROUND), said);
   } },
   { name: "Picture quality in Settings: High draws the look here, Auto goes back to plain", async run({ page, assert, url }) {
     await open(page, url, "", hashes.bare);

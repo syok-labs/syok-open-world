@@ -3,6 +3,7 @@
 // The depth pass (scene.overrideMaterial) never shows the particles.
 import * as THREE from 'three';
 import { RAIN_MAX, SNOW_MAX, BOX, RAIN_SPEED, SNOW_SPEED, WIND_SPEED, seeds, particleCount, fallsFrom, amountOf, windOf, seeingDistance } from './src/weather.mjs';
+import { wetSnowShader } from './src/finish.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
@@ -76,10 +77,7 @@ export function mountWeatherView({ app, scene, invalidate, say }) {
     const own = material.onBeforeCompile, key = material.customProgramCacheKey.bind(material), ownKey = Object.hasOwn(material, 'customProgramCacheKey') ? key() : '';
     material.onBeforeCompile = (shader, renderer) => {
       own.call(material, shader, renderer);
-      Object.assign(shader.uniforms, ground);
-      // added after all the colouring (a film-look surface works out its own colour around color_fragment)
-      shader.fragmentShader = `uniform float uWet, uSnow;\n${shader.fragmentShader}`.replace('#include <alphamap_fragment>',
-        'diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.45 * uWet), vec3(0.85, 0.88, 0.93), 0.75 * uSnow);\n#include <alphamap_fragment>');
+      wetSnowShader(shader, ground);   // added after all the colouring (a film-look surface works out its own colour around color_fragment)
     };
     material.customProgramCacheKey = () => `weather-ground|${ownKey}`;
     material.needsUpdate = true;

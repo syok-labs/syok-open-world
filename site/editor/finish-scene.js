@@ -1,7 +1,10 @@
 // The Look's surroundings, added to a scene for ONE drawing and taken out again straight after: a sky dome, an endless ground when the world has none,
 // sky light (a stand-in for bounced light), haze, a weak moon at night and soft shadows fitted around what the camera looks at. Nothing stays behind, so
 // the plain view, the depth pass, picking, exports and Multicam never see any of it. No clock and no random numbers: the same sky gives the same picture.
-import { exposureFor, shadowRadiusFor, moonFor, castsShadow, surroundShape, nightShare } from './src/finish.mjs';
+import { exposureFor, shadowRadiusFor, moonFor, castsShadow, surroundShape, nightShare, wetSnowShader } from './src/finish.mjs';
+import { surfaceMaterial } from './src/surfaces.mjs';
+import { MATERIALS, MATERIAL_COLOURS } from './src/terrain.mjs';
+import { fallsFrom, amountOf } from './src/weather.mjs';
 
 // The moonlit night: a cool light from the whole sky, so ground, roofs and walls can be made out with the sun gone.
 const MOON_SKY = [0.42, 0.56, 1], MOON_GROUND = [0.2, 0.26, 0.42], MOON_FILL = 1.05;
@@ -47,11 +50,11 @@ export function skyColours(THREE, sky) {
   const zenith = mix([base[0] * 0.62, base[1] * 0.74, base[2] * 0.96], [0.025, 0.04, 0.11], night);
   const cover = { clear: 0.42, overcast: 0.82, rain: 0.9, snow: 0.86, fog: 0 }[sky.weather] ?? 0.4;
   const snowy = sky.weather === 'snow' ? clamp(sky.amount ?? 1, 0, 1) : 0;
-  const soil = mix([0.40, 0.46, 0.30], [0.86, 0.88, 0.92], snowy), land = soil.map((v) => v * (0.3 + 0.7 * bright));
+  const land = mix([0.40, 0.46, 0.30], [0.86, 0.88, 0.92], snowy).map((v) => v * (0.3 + 0.7 * bright));
   const cloud = mix([0.34, 0.36, 0.44], [0.97, 0.97, 0.98], day).map((v) => v * (sky.weather === 'clear' ? 1 : 0.55 + 0.3 * bright) * (0.1 + 0.9 * bright));
   const clearSky = sky.weather === 'clear' ? 1 : Math.max(0, 1 - (sky.amount ?? 1) * 1.2);
   return {
-    horizon: lin(horizon), zenith: lin(zenith), land: lin(land), soil: lin(soil), cloud: lin(cloud), sunColour: lin(sky.sunColor ?? [1, 0.97, 0.9]),
+    horizon: lin(horizon), zenith: lin(zenith), land: lin(land), cloud: lin(cloud), sunColour: lin(sky.sunColor ?? [1, 0.97, 0.9]),
     sun: sky.elevationDeg > -2 ? clearSky : 0, low: low * clearSky, cover, shift: Math.floor(sky.hour ?? 12) * 3.7,
   };
 }
@@ -62,8 +65,37 @@ export function createSceneLook(THREE, renderer) {
     vertexShader: DOME_VERTEX, fragmentShader: DOME_FRAGMENT, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
   }));
   dome.renderOrder = -1000; dome.frustumCulled = false; dome.raycast = () => {}; dome.userData.finishOnly = true; dome.name = 'finish-sky';
-  const land = new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ roughness: 0.97, metalness: 0, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
+  // ---- the endless ground: the same ground as a height grid painted all grass, so mounds, lawns and a grid's surround blend into it ----
+  // Its points are kept in world places (the mesh never moves across the land), so the pattern stays put when the camera moves.
+  const disc = new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2), unit = Float32Array.from(disc.attributes.position.array);
+  const grass = new THREE.Color(MATERIAL_COLOURS[MATERIALS.indexOf('grass')]), paint = new Float32Array(unit.length);
+  for (let i = 0; i < paint.length; i += 3) paint.set([grass.r, grass.g, grass.b], i);
+  disc.setAttribute('color', new THREE.BufferAttribute(paint, 3));
+  const land = new THREE.Mesh(disc);
   land.receiveShadow = true; land.raycast = () => {}; land.userData.finishOnly = true; land.name = 'finish-ground';
+  const weather = { uWet: { value: 0 }, uSnow: { value: 0 } }, grounds = new Map();   // one material per level
+  function groundMaterial(level) {
+    let material = grounds.get(level);
+    if (material) return material;
+    material = surfaceMaterial(THREE, { colour: '#ffffff', roughness: 0.95, kind: 'ground' }, { level, vertexColors: true, instanced: false, sway: false }).material;
+    const own = material.onBeforeCompile, key = material.customProgramCacheKey.bind(material), ownKey = Object.hasOwn(material, 'customProgramCacheKey') ? key() : '';
+    material.onBeforeCompile = (shader, r) => { own.call(material, shader, r); wetSnowShader(shader, weather); };
+    material.customProgramCacheKey = () => `weather-ground|${ownKey}`;
+    material.userData.weather = true;   // it has the rain and snow tint already
+    Object.assign(material, { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
+    grounds.set(level, material);
+    return material;
+  }
+  let laid = '';
+  function lay(x, z, radius) {
+    const key = `${x} ${z} ${radius}`;
+    if (key === laid) return;
+    laid = key;
+    const at = disc.attributes.position;
+    for (let i = 0; i < at.count; i++) at.setXYZ(i, x + unit[i * 3] * radius, 0, z + unit[i * 3 + 2] * radius);
+    at.needsUpdate = true;
+    disc.computeBoundingSphere();
+  }
 
   // the sky light: the dome's own colours, blurred once per change of sky
   let pmrem = null, envTarget = null, envKey = '';
@@ -220,8 +252,11 @@ export function createSceneLook(THREE, renderer) {
     scene.add(dome);
     const ground = groundOf(scene);
     if (!ground.grid) {
-      land.material.color.fromArray(colours.soil);   // what the ground is made of; how dark it looks is the lights' work
-      land.position.set(camera.position.x, ground.low - 0.03, camera.position.z); land.scale.setScalar(far * 0.85);
+      land.material = groundMaterial(level);
+      const falls = fallsFrom(sky);
+      weather.uWet.value = falls === 'rain' ? amountOf(sky) : 0; weather.uSnow.value = falls === 'snow' ? amountOf(sky) : 0;
+      lay(camera.position.x, camera.position.z, far * 0.85);
+      land.position.y = ground.low - 0.03;
       scene.add(land);
     }
     const beside = ground.grid ? surround(scene, ground.grid) : null;
@@ -261,6 +296,6 @@ export function createSceneLook(THREE, renderer) {
   }
   return {
     dress,
-    dispose() { around?.geometry.dispose(); around = null; envTarget?.dispose(); envTarget = null; envKey = ''; pmrem?.dispose(); pmrem = null; dome.geometry.dispose(); dome.material.dispose(); land.geometry.dispose(); land.material.dispose(); },
+    dispose() { around?.geometry.dispose(); around = null; envTarget?.dispose(); envTarget = null; envKey = ''; pmrem?.dispose(); pmrem = null; dome.geometry.dispose(); dome.material.dispose(); disc.dispose(); for (const m of grounds.values()) m.dispose(); grounds.clear(); },
   };
 }
