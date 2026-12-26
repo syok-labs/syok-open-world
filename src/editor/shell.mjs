@@ -13,7 +13,7 @@ export const STEPS = Object.freeze([
 
 // Every existing panel or control block, by the group of the right-hand column that holds it. Ids are the page's own ids; none is renamed.
 export const GROUPS = Object.freeze({
-  build: Object.freeze(['guide', 'guide-again', 'picture-panel', 'panels', 'area-panel', 'city-box', 'interiors-panel', 'captured-panel', 'bible-panel', 'glbimport-panel', 'effects-panel', 'dig-panel']),
+  build: Object.freeze(['guide', 'guide-again', 'picture-panel', 'assets-panel', 'panels', 'area-panel', 'city-box', 'interiors-panel', 'captured-panel', 'bible-panel', 'glbimport-panel', 'effects-panel', 'dig-panel']),
   edit: Object.freeze(['edit-tools', 'selection', 'delete', 'edit-export']),
   shoot: Object.freeze(['record-bar', 'starter-shoot', 'record', 'shoot-panel', 'actions-panel', 'director-panel', 'multicam-panel', 'camrig-panel']),
   film: Object.freeze(['film-panel', 'sound-panel']),
@@ -63,6 +63,7 @@ export const RAIL = Object.freeze([
 
 // The rail's "more" menu: everything else that has a place in the column.
 export const MORE = Object.freeze([
+  Object.freeze({ id: 'more-assets', label: 'Free assets', group: 'build', target: 'assets-panel' }),
   Object.freeze({ id: 'more-select', label: 'Selection and moving', group: 'edit', target: 'edit-tools' }),
   Object.freeze({ id: 'more-export', label: 'Edit export (EDL, OTIO, Final Cut)', group: 'edit', target: 'edit-export' }),
   Object.freeze({ id: 'more-city', label: 'Jump to a city', group: 'build', target: 'city-box' }),

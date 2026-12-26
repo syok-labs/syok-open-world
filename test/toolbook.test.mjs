@@ -44,6 +44,7 @@ test('every control named in the book is in the page markup or made by an editor
 
 // [sentence, tool id]
 const REACH = [
+  ['give me a real sky', 'free-assets'], ['find a wooden table', 'free-assets'], ['make the road cobblestone', 'free-assets'], ['free assets', 'free-assets'], ['poly haven', 'free-assets'],
   ['change the look', 'look'], ['turn on shadows', 'look'], ['make it prettier', 'look'],
   ['open the scene builder', 'scene-builder'], ['go back to my world', 'scene-builder'], ['build a world', 'scene-builder'],
   ['turn photos into a 3D place', 'view-maker'], ['turn my photos into 3d', 'view-maker'], ['open the view maker', 'view-maker'],
