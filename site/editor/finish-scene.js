@@ -171,7 +171,7 @@ export function createSceneLook(THREE, renderer) {
     }
     scene.background = null;
     scene.environment = env;
-    scene.environmentIntensity = night ? 2.2 : 0.85;
+    scene.environmentIntensity = night ? 1.4 : 0.85;
     scene.fog = new THREE.FogExp2(new THREE.Color().fromArray(colours.horizon), Math.max(sky.fogDensity ?? 0, 0) + 0.0022);
     if (hemi) hemi.intensity = saved.hemi * 0.5;   // the sky light above does much of its work
     if (sun) {

@@ -233,7 +233,7 @@ test('exposure rises toward night, shadows stay a sensible size, the moon is up 
   assert.ok(Math.abs(exposureFor(NaN) - 1) < 1e-9);
   assert.equal(shadowRadiusFor(1), 12); assert.equal(shadowRadiusFor(500), 60); assert.equal(shadowRadiusFor(40), 30);
   const m = moonFor({ direction: [0, -0.9, 0.4], lightMultiplier: 0.5 });
-  assert.ok(m.direction[1] > 0.4 && m.colour[2] > m.colour[0] && m.intensity === 0.75);
+  assert.ok(m.direction[1] > 0.4 && m.colour[2] > m.colour[0] && m.intensity === 0.3);
   assert.ok(Math.abs(Math.hypot(...m.direction) - 1) < 1e-9);
 });
 
