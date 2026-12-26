@@ -1,0 +1,123 @@
+/* Splat Viewer, pure part: works out from a scan's points alone which way is up and where a person would stand inside the place.
+   No DOM, no three.js, no network.
+   WHAT THIS IS: a guess for scans of places, which are wide and flat (a floor with things on it). It is not camera tracking: a scan file
+   holds no camera positions. A tall flat thing (a single wall) would be read as lying down, and a floor that holds less than the things
+   above it could be taken for the ceiling; the page's "Upside down" box is the way out of that. */
+import { rotationFromTo } from './splatlevel.mjs';
+
+export const KEEP = 0.95;        // the far 5% of points are ignored
+export const FLAT_MAX = 0.55;    // least spread / next spread above this: not wide and flat, so no guess
+export const MIN_POINTS = 100;
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sorted = (a) => Float64Array.from(a).sort();
+const at = (s, q) => s[Math.min(s.length - 1, Math.max(0, Math.floor(q * (s.length - 1))))];
+
+/* Eigenvalues and eigenvectors of a symmetric 3x3 matrix (cyclic Jacobi), smallest first. */
+function eigen(S) {
+  const a = S.map((r) => r.slice()), v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let sweep = 0; sweep < 30; sweep++) {
+    for (const [p, q] of [[0, 1], [0, 2], [1, 2]]) {
+      if (Math.abs(a[p][q]) < 1e-15) continue;
+      const th = (a[q][q] - a[p][p]) / (2 * a[p][q]), t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (const m of [a, v]) for (let k = 0; k < 3; k++) { const x = m[k][p], y = m[k][q]; m[k][p] = c * x - s * y; m[k][q] = s * x + c * y; }
+      for (let k = 0; k < 3; k++) { const x = a[p][k], y = a[q][k]; a[p][k] = c * x - s * y; a[q][k] = s * x + c * y; }
+    }
+  }
+  return [0, 1, 2].map((i) => ({ value: a[i][i], vector: [v[0][i], v[1][i], v[2][i]] })).sort((x, y) => x.value - y.value);
+}
+
+/* The nearest KEEP share of the points to their own middle, found over a few rounds. Turning the scan turns the result with it. */
+function core(centres) {
+  const n = centres.length / 3, mid = [0, 0, 0], d = new Float64Array(n);
+  let inside = new Uint8Array(n).fill(1), count = n;
+  for (let round = 0; ; round++) {
+    mid.fill(0);
+    for (let i = 0; i < n; i++) if (inside[i]) for (let k = 0; k < 3; k++) mid[k] += centres[i * 3 + k] / count;
+    if (round === 4) return { inside, mid, count };
+    for (let i = 0; i < n; i++) d[i] = Math.hypot(centres[i * 3] - mid[0], centres[i * 3 + 1] - mid[1], centres[i * 3 + 2] - mid[2]);
+    const cut = at(sorted(d), KEEP);
+    count = 0;
+    for (let i = 0; i < n; i++) { inside[i] = d[i] <= cut ? 1 : 0; count += inside[i]; }
+  }
+}
+
+/* centres: x,y,z,... Returns { flat: true, up: [x, y, z], ratio } or { flat: false, ratio }.
+   Up is the line of least spread. Of its two ends: the floor is the densest thin slab, and the rest of the place reaches away from it. */
+export function findUp(centres) {
+  const n = (centres?.length ?? 0) / 3;
+  if (!(n >= MIN_POINTS) || !Number.isInteger(n)) return { flat: false, ratio: 1 };
+  const { inside, mid, count } = core(centres), S = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (let i = 0; i < n; i++) {
+    if (!inside[i]) continue;
+    const q = [centres[i * 3] - mid[0], centres[i * 3 + 1] - mid[1], centres[i * 3 + 2] - mid[2]];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) S[r][c] += (q[r] * q[c]) / count;
+  }
+  const [low, next] = eigen(S), ratio = next.value > 0 ? Math.sqrt(Math.max(low.value, 0) / next.value) : 1;
+  if (!(ratio <= FLAT_MAX)) return { flat: false, ratio };
+  const axis = low.vector, h = [];
+  for (let i = 0; i < n; i++) if (inside[i]) h.push(dot(axis, [centres[i * 3], centres[i * 3 + 1], centres[i * 3 + 2]]));
+  const s = sorted(h), lo = at(s, 0.01), hi = at(s, 0.99), bins = new Array(40).fill(0), width = (hi - lo) / bins.length || 1;
+  for (const v of s) if (v >= lo && v <= hi) bins[Math.min(bins.length - 1, Math.floor((v - lo) / width))]++;
+  const floor = bins.indexOf(Math.max(...bins));
+  const sign = floor < bins.length / 2 ? 1 : -1;
+  return { flat: true, up: axis.map((v) => v * sign || 0), ratio };
+}
+
+/* The points turned so that `up` becomes +y (the smallest such turn). */
+export function levelCentres(centres, up) {
+  const R = rotationFromTo(up, [0, 1, 0]), out = new Float32Array(centres.length);
+  for (let i = 0; i < centres.length; i += 3) for (let r = 0; r < 3; r++) out[i + r] = R[r * 3] * centres[i] + R[r * 3 + 1] * centres[i + 1] + R[r * 3 + 2] * centres[i + 2];
+  return out;
+}
+
+/* centres already upright (+y is up). Returns { position, target, ground } or null.
+   The target is in the middle height of the things on the fullest patch of floor. The eye is at the distance that leaves half the place nearer to
+   the target than itself, half that distance above the floor, on the side with a clear spot and the most to see beyond the target.
+   A scan has no known scale, so "eye height" is measured against the place, not in metres. */
+export function standingView(centres) {
+  const n = (centres?.length ?? 0) / 3;
+  if (!(n >= MIN_POINTS)) return null;
+  const { inside, count } = core(centres), xs = new Float64Array(count), ys = new Float64Array(count), zs = new Float64Array(count);
+  for (let i = 0, j = 0; i < n; i++) if (inside[i]) { xs[j] = centres[i * 3]; ys[j] = centres[i * 3 + 1]; zs[j] = centres[i * 3 + 2]; j++; }
+  const sx = sorted(xs), sy = sorted(ys), sz = sorted(zs), ground = at(sy, 0.1), mx = at(sx, 0.5), mz = at(sz, 0.5);
+  const reach = at(sorted(xs.map((x, i) => Math.hypot(x - mx, zs[i] - mz))), 0.8);
+  if (!(reach > 0)) return null;
+
+  /* the fullest patch of things standing on the floor, near the middle of the place */
+  const cell = reach / 8, cells = new Map();
+  for (let i = 0; i < count; i++) {
+    if (ys[i] - ground < reach * 0.05 || Math.hypot(xs[i] - mx, zs[i] - mz) > reach / 2) continue;
+    const key = `${Math.floor((xs[i] - mx) / cell)},${Math.floor((zs[i] - mz) / cell)}`;
+    cells.set(key, (cells.get(key) ?? 0) + 1);
+  }
+  let best = null, most = 0;
+  for (const key of cells.keys()) {
+    const [a, b] = key.split(',').map(Number);
+    let sum = 0;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) sum += cells.get(`${a + i},${b + j}`) ?? 0;
+    if (sum > most) { most = sum; best = [a, b]; }
+  }
+  const tx = best ? mx + (best[0] + 0.5) * cell : mx, tz = best ? mz + (best[1] + 0.5) * cell : mz;
+
+  const dist = at(sorted(xs.map((x, i) => Math.hypot(x - tx, zs[i] - tz))), 0.5);
+  const ey = ground + dist * 0.5;
+  const here = [];
+  for (let i = 0; i < count; i++) if (ys[i] - ground >= reach * 0.05 && Math.hypot(xs[i] - tx, zs[i] - tz) < cell * 1.5) here.push(ys[i]);
+  const ty = Math.min(Math.max(here.length ? at(sorted(here), 0.5) : ground, ground), ground + dist * 0.3);
+
+  const x0 = at(sx, 0.02), x1 = at(sx, 0.98), z0 = at(sz, 0.02), z1 = at(sz, 0.98), near = dist * 0.25, wedge = Math.cos((35 * Math.PI) / 180);
+  let position = null, score = -Infinity;
+  for (let step = 0; step < 36; step++) {
+    const a = (step * Math.PI) / 18, dx = Math.sin(a), dz = Math.cos(a), ex = tx + dx * dist, ez = tz + dz * dist;
+    let ahead = 0, blocked = 0;
+    for (let i = 0; i < count; i++) {
+      const px = xs[i] - ex, pz = zs[i] - ez, flatFar = Math.hypot(px, pz);
+      if (Math.hypot(flatFar, ys[i] - ey) < near) blocked++;
+      if (flatFar > dist && -(px * dx + pz * dz) > flatFar * wedge) ahead++;
+    }
+    const s = ahead / count - (8 * blocked) / count - (ex < x0 || ex > x1 || ez < z0 || ez > z1 ? 1 : 0);
+    if (s > score) { score = s; position = [ex, ey, ez]; }
+  }
+  return { position, target: [tx, ty, tz], ground };
+}
