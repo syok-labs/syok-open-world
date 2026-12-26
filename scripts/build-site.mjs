@@ -38,6 +38,9 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
 
   // the Look: how a world is drawn (styles, levels, detailed shapes and surfaces)
   'finish.mjs', 'richdraw.mjs', 'richkinds.mjs', 'surfaces.mjs',
+  // the Look's ground: grass, flowers, stones, ground colour
+  'groundcover.mjs', 'groundshapes.mjs', 'groundsurfaces.mjs', 'groundrich.mjs',
+  'surfacekinds.mjs',   // Look: glass, windows, glow (imported for its effect only, which the copier does not follow)
   // Look: water
   'water.mjs', 'water-surface.mjs',
 
@@ -45,6 +48,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'sway.mjs', 'swaywords.mjs',
   // effects picker
   'effects.mjs', 'dig.mjs', 'effects-particles.mjs',
+  // real trees: the three extra kinds, their sentences, their shapes and how they are drawn
+  'kinds-trees.mjs', 'treewords.mjs', 'treeshapes.mjs', 'treesurfaces.mjs', 'treerich.mjs',
 
   // plan item 9: talk to build
   'talk.mjs',

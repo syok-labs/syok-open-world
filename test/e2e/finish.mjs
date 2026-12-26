@@ -83,6 +83,10 @@ const steps = [
     assert.deepEqual(await rich(page), [{ id: "rock-1", finishOnly: false, colour: "2255ff" }, { id: "rock-1", finishOnly: true, colour: "ffee00" }]);
     await page.waitForTimeout(800);
     const [x, y] = await page.evaluate(() => window.SyokOpenWorldFinishTest.screenOf(window.SyokOpenWorldFinishTest.objects().find((o) => o.userData.rich)));
+    // The first view is fitted to what was drawn when the page opened, which differs from build to build, so the stand-in can sit under the
+    // "Opened a shared world" note. The note is not what this step is about: take it away so the click reaches the 3D view.
+    await page.evaluate(() => { document.getElementById("status").style.display = "none"; });
+    assert.equal(await page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.tagName, [x, y]), "CANVAS", "the click point is on the 3D view");
     await page.mouse.click(x, y);
     await page.waitForFunction(() => /rock-1/.test(document.getElementById("selection").textContent));
     assert.deepEqual((await rich(page)).map((o) => o.colour), ["ff2d55", "ff2d55"], "the selected thing is marked");
