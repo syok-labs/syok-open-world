@@ -33,7 +33,7 @@ const ready = async (page) => {
 const picture = (page) => page.locator("#viewport canvas").screenshot();
 const drawn = (page) => page.evaluate(() => {
   const out = {};
-  for (const o of window.SyokOpenWorldFinishTest.objects()) {
+  for (const o of window.SyokOpenWorldFinishTest.objects().filter((x) => x.geometry)) {   // a lamp can also add its small light, which is no shape
     const e = (out[o.userData.id] ??= { rich: 0, plain: 0, triangles: 0 });
     e[o.userData.rich ? "rich" : "plain"]++;
     e.triangles += ((o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3) * (o.isInstancedMesh ? o.count : 1);
