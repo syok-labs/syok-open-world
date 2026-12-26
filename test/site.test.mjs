@@ -75,6 +75,9 @@ const SEAM_FILES = [
   // the Look: the drawing pipeline and the list of picture passes
   'finish.js', 'finish-scene.js', 'finish-film.js', 'finish-passes.js',
 
+  // the Look check box
+  'lookcheck-panel.js',
+
   // tool book begin: hover descriptions and the tool opener
   'tip.js', 'toolopen.js',
   // tool book end

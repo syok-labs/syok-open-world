@@ -11,6 +11,7 @@ import { mountEffectsPanel } from './effects-panel.js';
 import { mountDigPanel } from './dig-panel.js';
 import { mountPicturePanel } from './picture-panel.js';
 import { mountAreaPanel } from './area-panel.js';
+import { mountLookCheck } from './lookcheck-panel.js';
 import { flyTo } from './src/streetsearch.mjs';
 import { mountLibraryPanel } from './library-panel.js';
 import { mountVersionsPanel } from './versions-panel.js';
@@ -149,6 +150,7 @@ mountLibraryPanel({ app, say, adapter }); // takes, clips, references and sounds
 mountInteriorsPanel({ app, say });
 mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
 mountPicturePanel({ app }); // "Start from a picture": nothing is sent before its button is pressed
+app.lookCheck = mountLookCheck({ app, say }); // "Look check": lists what looks fake; nothing changes until a press
 
 // ---- words and voice (the model call goes only through window.SyokOpenWorldBridge) ----
 const physics = mountPhysics({ app, say });   // falling and colliding: subscribes before the view, so it knows of a change first

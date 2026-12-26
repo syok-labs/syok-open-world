@@ -32,3 +32,7 @@ The browser test cannot reach controls that only appear after signing in or afte
 ## How the picker behaves
 
 The typed words box and Talk ask `pickTool` first. A request the director already does is left to the director. When a sentence clearly asks for another tool, the page opens it and says `Opened <name>: <what it does>`. Every other sentence goes to the words box unchanged. Asking "what can you do", "what tools are there" or "help" lists all tools with links.
+
+## The Look check
+
+`src/lookcheck.mjs` lists things about the world that make it look fake and offers one fix for each. Its box is "Look check" (tool book id `look-check`). The sentences "what looks fake" and "check the look" open it; "fix what looks fake" and "fix the look" fix everything that can be fixed, as one Undo step (`src/lookcheckwords.mjs`). It never changes anything by itself.
