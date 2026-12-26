@@ -145,6 +145,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node shotchecks.mjs
+      - name: Run Starter shoot fit e2e (Seaside town, Starter 3-camera shoot, Check this shot passes on all three shots; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node starterfit.mjs
       - name: Run Film clip upload e2e (Upload clip through a fake bridge and fake local router, link filled, errors in plain words, nothing sent to Alibaba; software GL)
         working-directory: test/e2e
         env:

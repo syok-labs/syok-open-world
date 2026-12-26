@@ -2,6 +2,8 @@
 // Turns a world's shoot layer into a shoot, builds the starter-shoot operations, and prepares the camera-path frames,
 // the depth range and the file names. Errors are plain messages.
 import { createShoot, threeCameraShoot, stateAtFrame } from './shoot.mjs';
+import { fitCamera } from './shootfit.mjs';
+import { solidsOf } from './shotchecks.mjs';
 import { recorderSchedule, fitDepthRange, depthPassDescriptor } from './recorder-plan.mjs';
 import { zipStore } from './zip.mjs';
 import { buildCameraPath, serializeCameraPath, validateCameraPath } from './package.mjs';
@@ -24,13 +26,16 @@ export function shootFromWorld(world) {
 }
 
 // Operations for the Starter 3-camera shoot (threeCameraShoot). A camera whose id already exists is left as it is.
+// A new camera that the shot checks would block where it stands is moved to the nearest clear place (./shootfit.mjs).
 // Returns { ops, added, kept }. Apply with store.apply(ops): one undo step.
 export function starterShootOps(world, fps = 24) {
   const starter = threeCameraShoot({ fps });
   const have = new Set(((world && world.layers && world.layers.shoot && world.layers.shoot.items) || []).filter((i) => i.kind === 'camera').map((i) => i.id));
   const ops = [], added = [], kept = [];
-  for (const c of starter.cameras) {
-    if (have.has(c.id)) { kept.push(c.id); continue; }
+  const solids = world ? solidsOf(world) : [];
+  for (const starterCam of starter.cameras) {
+    if (have.has(starterCam.id)) { kept.push(starterCam.id); continue; }
+    const c = world ? fitCamera(world, starterCam, starter.cuts.find((x) => x.camera === starterCam.id), { solids, fps: starter.fps }) : starterCam;
     ops.push({ op: 'add_camera', id: c.id, name: c.name, focalLength: c.focalLength, sensorWidth: c.sensorWidth, aspect: c.aspect, aperture: c.aperture, near: c.near, far: c.far, interpolation: c.interpolation, keyframes: c.keyframes.map((k) => ({ ...k })) });
     added.push(c.id);
   }
