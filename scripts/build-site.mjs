@@ -43,6 +43,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   // the Look: buildings and street things, piece by piece
   'richbuildings.mjs', 'buildkit.mjs', 'buildsurfaces.mjs', 'build-houses.mjs', 'build-towers.mjs', 'build-street.mjs',
   'surfacekinds.mjs',   // Look: glass, windows, glow (imported for its effect only, which the copier does not follow)
+  // Look: water
+  'water.mjs', 'water-surface.mjs',
 
   // sway: loose parts lag and settle
   'sway.mjs', 'swaywords.mjs',

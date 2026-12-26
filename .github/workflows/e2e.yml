@@ -233,6 +233,25 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node ground.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-film-screenshots
+          path: test/e2e/out/*.png
+  # The Look (how a world is drawn): its browser tests have a job of their own, so the film job stays well inside its time limit.
+  # A new Look test goes here, not in e2e-film.
+  e2e-look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
       - name: Run Look e2e (plain on the test machine and the old picture, a forced level, a stand-in detailed shape drawn, picked, ticked by the recorder and light left out of the depth clip; software GL)
         working-directory: test/e2e
         env:
@@ -258,10 +277,15 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node looktrees.mjs
+      - name: Run Look water e2e (pond and fountain as water at a forced level and flat at plain, same frames twice, rain, sea bed, click and Undo; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node water.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e2e-film-screenshots
+          name: e2e-look-screenshots
           path: test/e2e/out/*.png
   e2e-pages:
     runs-on: ubuntu-latest

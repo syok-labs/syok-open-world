@@ -5,4 +5,5 @@ import './groundrich.mjs';   // ground, paving, raised ground, hill marker and r
 import './richbuildings.mjs';   // buildings and street things, piece by piece
 import './surfacekinds.mjs';   // glass, windows and things that glow
 import './treerich.mjs';   // real trees, bushes and plants
+import './water-surface.mjs';   // ponds, the sea and fountains
 export {};
