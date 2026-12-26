@@ -37,7 +37,7 @@ import { registerSurface, resetSurfaces } from './src/surfaces.mjs';
 import { mountRecorder } from './recorder.js';
 import { createFaces } from './faces.js';
 import { mountAssetMaterials } from './assets-material.js';
-import { picturesSettled } from './src/assetsurfaces.mjs';
+import { picturesSettled, onPictures } from './src/assetsurfaces.mjs';
 import { createNl } from './src/nl.mjs';
 import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { createVoice } from './src/voice.mjs';
@@ -330,6 +330,7 @@ if (!renderer) {
   app.subscribe(rebuild);
   rebuild({ reframe: true });
   mountAssetMaterials({ app, say, lookLevel: () => finishNow().level }); // the free-asset shelf's materials
+  onPictures(() => invalidate()); // a material's pictures have arrived: draw now, not at the next idle redraw (up to half a second later)
 
   const redraw = () => { rebuild(); scene.userData.redrawTerrain?.(); invalidate(); };
   // what the panels and the recorder use (they import only three and src copies)
