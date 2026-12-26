@@ -27,6 +27,22 @@ const alone = applyOperations(createWorld("Alone"), [person, morning, ...shot]);
 const asPlain = (w) => applyOperations(w, [{ op: "set_finish", style: "plain" }], { internal: true });
 const plainField = applyOperations(field, [{ op: "set_finish", style: "plain" }], { internal: true });
 const hashes = { bare: worldToFragment(bare), field: worldToFragment(field), plainField: worldToFragment(plainField), stood: worldToFragment(stood), plainStood: worldToFragment(asPlain(stood)), alone: worldToFragment(alone), plainAlone: worldToFragment(asPlain(alone)) };
+// Night and the land around a grid, seen straight down from 34 m over (7, 0): the frame is about 41 m by 23 m.
+const above = [{ op: "add_camera", id: "cam-1", name: "Camera 1", focalLength: 35 }, { op: "add_keyframe", camera: "cam-1", t: 0, position: [7, 34, 0.1], target: [7, 0, 0] }, { op: "set_cut_list", cuts: [{ camera: "cam-1", start: 0, end: 0.25 }], duration: 0.25 }];
+const post = { op: "add_item", layer: "build", id: "lamp-1", kind: "lamp_post", position: [0, 0, 0] };
+const road = { op: "add_item", layer: "ground", id: "road-1", kind: "road", position: [7, 0, 3.5], params: { length: 44 } };
+const at = (hour) => ({ op: "set_sky", hour, weather: "clear", amount: 1 });
+const little = [{ op: "terrain_create", size: 9, cell: 2, amplitude: 0 }, { op: "move_item", layer: "ground", id: "terrain", position: [-1, 0, -8] }];   // 16 m, x -1..15
+for (const hour of [12, 21]) {
+  Object.assign(hashes, {
+    [`lamp${hour}`]: worldToFragment(applyOperations(createWorld("Lamp"), [post, at(hour), ...above])),
+    [`road${hour}`]: worldToFragment(applyOperations(createWorld("Road"), [post, road, at(hour), ...above])),
+    [`little${hour}`]: worldToFragment(applyOperations(createWorld("Little"), [...little, at(hour), ...above])),
+  });
+}
+// a point of the ground in that view, as parts of the frame
+const spot = (x, z) => [0.5 + (x - 7) / 41.4, 0.5 + z / 23.3];
+const NIGHT_FLOOR = 30, ROAD_FLOOR = 18;   // mean brightness (0 to 255) the moonlit ground, and dark road stone, must keep
 const outside = [];
 const watch = async (page, srv) => { page.on("request", (r) => { if (!r.url().startsWith(new URL(srv.url).origin) && !/^(data|blob):/.test(r.url())) outside.push(r.url()); }); };
 
@@ -146,6 +162,38 @@ const steps = [
       assert.equal(before.all, before.n * 2, "colour frames and then depth frames");
       assert.ok(before.n > 0);
       assert.deepEqual(after.depth, before.depth, name);
+    }
+  } },
+  { name: "a moonlit night: the ground can be made out, stays well darker than noon, and a lamp lights a pool on the ground and on a road", async run({ page, assert, url }) {
+    for (const [name, z, rows, floor] of [["lamp", 2, [-6, -2, 2, 6], NIGHT_FLOOR], ["road", 4.5, [4.5], ROAD_FLOOR]]) {
+      const seen = {};
+      for (const hour of [12, 21]) {
+        await open(page, url, "&finish=good", hashes[`${name}${hour}`]);
+        const data = await frame(page);
+        save(`film-look-${name}-${hour}.png`, data);
+        // "away" is the mean of several spots 13 m and more from the lamp, so one dark or pale dot does not decide it
+        let away = 0;
+        for (const x of [13, 16, 19]) for (const row of rows) away += await light(page, data, ...spot(x, row));
+        seen[hour] = { under: await light(page, data, ...spot(1.5, z)), away: away / (3 * rows.length) };
+      }
+      const said = `${name}: noon ${seen[12].away.toFixed(1)}, night ${seen[21].away.toFixed(1)}, under the lamp ${seen[21].under.toFixed(1)}`;
+      console.log(`     ${said}`);
+      assert.ok(seen[21].away > floor, said);
+      assert.ok(seen[21].away < seen[12].away * 0.7, said);
+      assert.ok(seen[21].under > seen[21].away + 15, said);
+    }
+  } },
+  { name: "a world with its own ground lies in a larger land of the same paint, by day and by night", async run({ page, assert, url }) {
+    for (const hour of [12, 21]) {
+      await open(page, url, "&finish=good", hashes[`little${hour}`]);
+      assert.deepEqual(await attrs(page), ["good", "film", "own"]);
+      const data = await frame(page);
+      save(`film-look-little-${hour}.png`, data);
+      // the mean of several spots, so one tuft or pebble does not decide it
+      const mean = async (xs) => { let sum = 0, n = 0; for (const x of xs) for (const z of [-6, -2, 2, 6]) { sum += await light(page, data, ...spot(x, z)); n++; } return sum / n; };
+      const inside = await mean([4, 7, 10]), beyond = await mean([-9, -6, 21, 24]);
+      console.log(`     ${hour} h: on the grid ${inside.toFixed(1)}, beyond it ${beyond.toFixed(1)}`);
+      assert.ok(Math.abs(inside - beyond) < inside * 0.2, `on the grid ${inside.toFixed(1)}, beyond it ${beyond.toFixed(1)}`);
     }
   } },
   { name: "Picture quality in Settings: High draws the look here, Auto goes back to plain", async run({ page, assert, url }) {

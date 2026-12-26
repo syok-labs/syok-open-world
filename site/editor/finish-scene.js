@@ -1,7 +1,10 @@
 // The Look's surroundings, added to a scene for ONE drawing and taken out again straight after: a sky dome, an endless ground when the world has none,
 // sky light (a stand-in for bounced light), haze, a weak moon at night and soft shadows fitted around what the camera looks at. Nothing stays behind, so
 // the plain view, the depth pass, picking, exports and Multicam never see any of it. No clock and no random numbers: the same sky gives the same picture.
-import { exposureFor, shadowRadiusFor, moonFor, castsShadow } from './src/finish.mjs';
+import { exposureFor, shadowRadiusFor, moonFor, castsShadow, surroundShape, nightShare } from './src/finish.mjs';
+
+// The moonlit night: a cool light from the whole sky, so ground, roofs and walls can be made out with the sun gone.
+const MOON_SKY = [0.42, 0.56, 1], MOON_GROUND = [0.2, 0.26, 0.42], MOON_FILL = 1.05;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -44,11 +47,11 @@ export function skyColours(THREE, sky) {
   const zenith = mix([base[0] * 0.62, base[1] * 0.74, base[2] * 0.96], [0.025, 0.04, 0.11], night);
   const cover = { clear: 0.42, overcast: 0.82, rain: 0.9, snow: 0.86, fog: 0 }[sky.weather] ?? 0.4;
   const snowy = sky.weather === 'snow' ? clamp(sky.amount ?? 1, 0, 1) : 0;
-  const land = mix([0.40, 0.46, 0.30], [0.86, 0.88, 0.92], snowy).map((v) => v * (0.3 + 0.7 * bright));
+  const soil = mix([0.40, 0.46, 0.30], [0.86, 0.88, 0.92], snowy), land = soil.map((v) => v * (0.3 + 0.7 * bright));
   const cloud = mix([0.34, 0.36, 0.44], [0.97, 0.97, 0.98], day).map((v) => v * (sky.weather === 'clear' ? 1 : 0.55 + 0.3 * bright) * (0.1 + 0.9 * bright));
   const clearSky = sky.weather === 'clear' ? 1 : Math.max(0, 1 - (sky.amount ?? 1) * 1.2);
   return {
-    horizon: lin(horizon), zenith: lin(zenith), land: lin(land), cloud: lin(cloud), sunColour: lin(sky.sunColor ?? [1, 0.97, 0.9]),
+    horizon: lin(horizon), zenith: lin(zenith), land: lin(land), soil: lin(soil), cloud: lin(cloud), sunColour: lin(sky.sunColor ?? [1, 0.97, 0.9]),
     sun: sky.elevationDeg > -2 ? clearSky : 0, low: low * clearSky, cover, shift: Math.floor(sky.hour ?? 12) * 3.7,
   };
 }
@@ -87,31 +90,83 @@ export function createSceneLook(THREE, renderer) {
     if (sunDir) u.uSunDir.value.fromArray(sunDir).normalize();
   }
 
-  // Whether the world has ground of its own (the height grid, or a floor at least 20 by 20 metres), and how low its lowest thing reaches.
-  const boxes = new WeakMap(), box = new THREE.Box3(), size = new THREE.Vector3();
+  // The world's height grid if it has one, and how low its lowest thing reaches. Without a grid the endless ground lies under everything, under a wide
+  // floor or a sea too: those end somewhere, and beyond their edge there would be nothing lit.
+  const boxes = new WeakMap(), box = new THREE.Box3();
   function measure(object) {
     let m = boxes.get(object);
     if (!m) {
-      let slab = false, low = 0;
+      let low = 0;
+      const parts = [];   // where each thing stands and how low it reaches
       object.updateWorldMatrix(true, true);
       for (const child of object.children) {
         box.setFromObject(child);
         if (box.isEmpty()) continue;
-        box.getSize(size);
-        if (size.y <= 1 && size.x >= 20 && size.z >= 20) slab = true;
         low = Math.min(low, box.min.y);
+        parts.push({ x: (box.min.x + box.max.x) / 2, z: (box.min.z + box.max.z) / 2, y: box.min.y });
       }
-      boxes.set(object, (m = { slab, low }));
+      boxes.set(object, (m = { low, parts }));
     }
     return m;
   }
   function groundOf(scene) {
-    let has = false, low = 0;
+    let grid = null, low = 0;
     for (const o of scene.children) {
-      if (o.userData.ground) has = true;
-      else if (o.isGroup && !o.userData.helper && o.children.length) { const m = measure(o); has ||= m.slab; low = Math.min(low, m.low); }
+      if (o.userData.ground) grid = o;
+      else if (o.isGroup && !o.userData.helper && o.children.length) low = Math.min(low, measure(o).low);
     }
-    return { has, low: Math.max(-20, low) };
+    return { grid, low: Math.max(-20, low) };
+  }
+
+  // ---- the land around a world's own height grid: the grid's own material (so pattern, rain and snow carry on over the edge), its main paint ----
+  let around = null, aroundKey = '';
+  const mainPaint = (colours) => {
+    const count = new Map();
+    let best = null;
+    for (let i = 0; i < colours.length; i += 3) {
+      const key = `${colours[i]},${colours[i + 1]},${colours[i + 2]}`, at = count.get(key) ?? { n: 0, i };
+      at.n++; count.set(key, at);
+      if (!best || at.n > best.n) best = at;
+    }
+    return [colours[best.i], colours[best.i + 1], colours[best.i + 2]];
+  };
+  // a little below the grid's lowest edge, and under anything that stands beside the grid
+  function levelFor(scene, grid) {
+    const points = grid.geometry.attributes.position.array, n = Math.round(Math.sqrt(points.length / 3));
+    let low = Infinity;
+    for (let i = 0; i < n; i++) for (const p of [i, (n - 1) * n + i, i * n, i * n + n - 1]) low = Math.min(low, points[p * 3 + 1]);
+    low += grid.position.y;
+    const x0 = points[0] + grid.position.x, z0 = points[2] + grid.position.z, x1 = points[(n * n - 1) * 3] + grid.position.x, z1 = points[(n * n - 1) * 3 + 2] + grid.position.z;
+    for (const o of scene.children) {
+      if (!o.isGroup || o.userData.helper) continue;
+      for (const b of measure(o).parts) if (b.x < x0 || b.x > x1 || b.z < z0 || b.z > z1) low = Math.min(low, b.y);
+    }
+    return Math.max(low, -20) - 0.05;
+  }
+  function surround(scene, grid) {
+    const colours = grid.geometry.attributes.color?.array;
+    if (!colours || grid.material.wireframe) return null;   // a captured scan's stand-in ground is a wire: left as it is
+    const level = levelFor(scene, grid), key = `${grid.geometry.uuid} ${level}`;
+    if (!around || key !== aroundKey) {
+      const shape = surroundShape(grid.geometry.attributes.position.array, level - grid.position.y);
+      if (!shape) return null;
+      around?.geometry.dispose();
+      const paint = mainPaint(colours), col = new Float32Array(shape.positions.length);
+      for (let i = 0; i < col.length; i += 3) col.set(paint, i);
+      shape.edge.forEach((p, j) => col.set(colours.subarray(p * 3, p * 3 + 3), j * 3));
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(shape.positions, 3));
+      geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geometry.setIndex(shape.indices);
+      geometry.computeVertexNormals();
+      geometry.computeBoundingSphere();
+      if (!around) { around = new THREE.Mesh(geometry); around.receiveShadow = true; around.raycast = () => {}; around.userData.finishOnly = true; around.name = 'finish-surround'; }
+      around.geometry = geometry;
+      aroundKey = key;
+    }
+    around.material = grid.material;
+    around.position.copy(grid.position);
+    return around;
   }
 
   const focus = new THREE.Vector3(), forward = new THREE.Vector3(), toSun = new THREE.Vector3(), right = new THREE.Vector3(), upv = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
@@ -155,7 +210,7 @@ export function createSceneLook(THREE, renderer) {
     const saved = {
       background: scene.background, environment: scene.environment, envI: scene.environmentIntensity, fog: scene.fog,
       sun: sun && { position: sun.position.clone(), target: sun.target.position.clone(), intensity: sun.intensity, color: sun.color.clone(), cast: sun.castShadow },
-      hemi: hemi && hemi.intensity,
+      hemi: hemi && { intensity: hemi.intensity, color: hemi.color.clone(), ground: hemi.groundColor.clone() },
     };
     const env = environment(colours);          // before the dome is set for the picture: it shares the dome's material
     const moon = night ? moonFor(sky) : null, direction = moon ? moon.direction : sky.direction;
@@ -164,16 +219,27 @@ export function createSceneLook(THREE, renderer) {
     dome.position.copy(camera.position); dome.scale.setScalar(far * 0.9);
     scene.add(dome);
     const ground = groundOf(scene);
-    if (!ground.has) {
-      land.material.color.fromArray(colours.land);
+    if (!ground.grid) {
+      land.material.color.fromArray(colours.soil);   // what the ground is made of; how dark it looks is the lights' work
       land.position.set(camera.position.x, ground.low - 0.03, camera.position.z); land.scale.setScalar(far * 0.85);
       scene.add(land);
     }
+    const beside = ground.grid ? surround(scene, ground.grid) : null;
+    if (beside) scene.add(beside);
     scene.background = null;
     scene.environment = env;
     scene.environmentIntensity = night ? 1.4 : 0.85;
     scene.fog = new THREE.FogExp2(new THREE.Color().fromArray(colours.horizon), Math.max(sky.fogDensity ?? 0, 0) + 0.0022);
-    if (hemi) hemi.intensity = saved.hemi * 0.5;   // the sky light above does much of its work
+    if (hemi) {
+      const dark = nightShare(sky.elevationDeg);
+      hemi.intensity = saved.hemi.intensity * 0.5;   // the sky light above does much of its work
+      if (dark > 0) {
+        // the moon fill takes over from the day's ambient as the sun goes down; the weather and the Lighting page still dim it
+        const fill = MOON_FILL * (sky.lightMultiplier ?? 1), total = hemi.intensity * (1 - dark) + fill * dark, share = (fill * dark) / total;
+        hemi.color.lerp(new THREE.Color(...MOON_SKY), share); hemi.groundColor.lerp(new THREE.Color(...MOON_GROUND), share);
+        hemi.intensity = total;
+      }
+    }
     if (sun) {
       if (moon) { sun.color.setRGB(...moon.colour); sun.intensity = moon.intensity; } else sun.intensity = saved.sun.intensity * 1.15;
       sun.castShadow = sun.intensity > 0.05;
@@ -181,11 +247,11 @@ export function createSceneLook(THREE, renderer) {
     }
     shadowMeshes(scene);
     return {
-      exposure: exposureFor(sky.elevationDeg), sunDir: [...direction], sunColour: [...(sky.sunColor ?? [1, 1, 1])], ground: ground.has ? 'own' : 'endless',
+      exposure: exposureFor(sky.elevationDeg), sunDir: [...direction], sunColour: [...(sky.sunColor ?? [1, 1, 1])], ground: ground.grid ? 'own' : 'endless',
       undo() {
-        scene.remove(dome); scene.remove(land);
+        scene.remove(dome); scene.remove(land); if (beside) scene.remove(beside);
         scene.background = saved.background; scene.environment = saved.environment; scene.environmentIntensity = saved.envI; scene.fog = saved.fog;
-        if (hemi) hemi.intensity = saved.hemi;
+        if (hemi) { hemi.intensity = saved.hemi.intensity; hemi.color.copy(saved.hemi.color); hemi.groundColor.copy(saved.hemi.ground); }
         if (sun) {
           sun.position.copy(saved.sun.position); sun.target.position.copy(saved.sun.target); sun.target.updateMatrixWorld();
           sun.intensity = saved.sun.intensity; sun.color.copy(saved.sun.color); sun.castShadow = saved.sun.cast;
@@ -195,6 +261,6 @@ export function createSceneLook(THREE, renderer) {
   }
   return {
     dress,
-    dispose() { envTarget?.dispose(); envTarget = null; envKey = ''; pmrem?.dispose(); pmrem = null; dome.geometry.dispose(); dome.material.dispose(); land.geometry.dispose(); land.material.dispose(); },
+    dispose() { around?.geometry.dispose(); around = null; envTarget?.dispose(); envTarget = null; envKey = ''; pmrem?.dispose(); pmrem = null; dome.geometry.dispose(); dome.material.dispose(); land.geometry.dispose(); land.material.dispose(); },
   };
 }

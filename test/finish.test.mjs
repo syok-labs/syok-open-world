@@ -222,7 +222,7 @@ test('seedOf is the same every time', () => {
 });
 
 // ---- the film pipeline's own numbers and sentences ----
-import { exposureFor, shadowRadiusFor, moonFor, pixelRatioFor, createPace, parseFinish as readLook, SKIP_FRAMES, castsShadow } from '../src/finish.mjs';
+import { exposureFor, shadowRadiusFor, moonFor, pixelRatioFor, createPace, parseFinish as readLook, SKIP_FRAMES, castsShadow, surroundShape, nightShare } from '../src/finish.mjs';
 import { parseIntents, compileIntents } from '../src/director.mjs';
 import { pickTool } from '../src/toolpick.mjs';
 import { createWorld as newWorld } from '../src/world.mjs';
@@ -244,7 +244,7 @@ test('good is held to 1.25 pixels per page pixel, best to 2, plain keeps what th
 test('Auto steps down after slow seconds, up after a long quick run, and never up again once down', () => {
   const run = (pace, ms, level, n) => { for (let i = 0; i < n; i++) { const r = pace.sample(ms, level); if (r) return [r, i + 1]; } return null; };
   const slow = createPace();
-  assert.deepEqual(run(slow, 100, 'best', 200), ['good', SKIP_FRAMES + 30]);          // three seconds of 100 ms frames
+  assert.deepEqual(run(slow, 100, 'best', 200), ['good', SKIP_FRAMES + 15]);          // best is a trial: a second and a half of 100 ms frames
   assert.deepEqual(run(slow, 400, 'good', 200), ['plain', SKIP_FRAMES + 10]);         // never on fewer than ten frames
   assert.equal(run(slow, 400, 'plain', 200), null);
   const quick = createPace();
@@ -294,4 +294,46 @@ test('glass throws no shadow, at any level; solid parts and tree wood do; moving
     assert.equal(shader.uniforms.uTreeTime, leaf.material.userData.treeUniforms.uTreeTime, 'the same numbers move both');
     assert.match(shader.vertexShader, /treeWorld\.x \+= treeLift/);
   }
+});
+
+// Frame times measured on an Intel UHD 620 (they snap to the screen's refresh: 16.7, 33.3, 50.0, 66.7 ms).
+test('Auto with the measured frame times: best is a trial it gives up for good, good only when really slow', () => {
+  // feeds a repeating list of frame times at the level the pace has settled on, and returns the levels it moved through
+  const drive = (start, times, frames = 2000) => {
+    const pace = createPace(), moves = [];
+    let level = start;
+    for (let i = 0; i < frames; i++) { const next = pace.sample(typeof times === 'function' ? times(level, i) : times, level); if (next) moves.push(level = next); }
+    return moves;
+  };
+  assert.deepEqual(drive('best', 33.3), []);                                                  // village at best: stays
+  assert.deepEqual(drive('good', 33.2), []);                                                  // village, desktop size, at good: stays
+  const grass = (level) => (level === 'best' ? 50.0 : 16.7);
+  assert.deepEqual(drive('good', grass), ['best', 'good']);                                   // grass: tried once, given up, never again
+  // the same with the odd quick frame among the slow ones, as measured (about 20 frames a second)
+  assert.deepEqual(drive('best', (level, i) => (level === 'best' && i % 14 ? 50.0 : 16.7)), ['good']);
+  assert.deepEqual(drive('best', (level, i) => (i % 10 ? 16.8 : 33.7)), []);                  // the seaside town: mostly quick, stays
+  const slow = createPace();
+  let at = null, spent = 0;
+  for (let i = 0; i < 200 && !at; i++) { at = slow.sample(66.7, 'good'); if (i >= SKIP_FRAMES) spent += 66.7; }
+  assert.equal(at, 'plain');
+  assert.ok(spent >= 3000 && spent < 3100, `${spent} ms`);
+  assert.deepEqual(drive('good', 50.0), []);                                                  // 20 frames a second is still not given up at good
+});
+
+test('the land around a grid meets its edge and runs far out below it; the moon fills in as the sun goes down', () => {
+  const points = [];
+  for (let k = 0; k < 3; k++) for (let i = 0; i < 3; i++) points.push(i * 2, i + k, k * 2);   // a 4 m grid with a sloping rim
+  const s = surroundShape(Float32Array.from(points), -0.05);
+  assert.equal(s.edge.length, 8);
+  assert.equal(new Set(s.edge).size, 8);
+  s.edge.forEach((p, j) => assert.deepEqual([...s.positions.slice(j * 3, j * 3 + 3)], points.slice(p * 3, p * 3 + 3)));
+  const rest = [...s.positions.slice(8 * 3)];
+  assert.ok(rest.every((v, i) => i % 3 !== 1 || Math.abs(v + 0.05) < 1e-6), 'the skirt and the far land lie at the level');
+  assert.ok(Math.max(...rest.filter((v, i) => i % 3 === 0)) > 800);
+  for (let t = 0; t < s.indices.length; t += 3) {     // every triangle faces up, so it is drawn and lit
+    const [a, b, c] = [0, 1, 2].map((n) => s.positions.slice(s.indices[t + n] * 3, s.indices[t + n] * 3 + 3));
+    assert.ok((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0, `triangle ${t / 3}`);
+  }
+  assert.equal(surroundShape(new Float32Array(15), 0), null);
+  assert.equal(nightShare(40), 0); assert.equal(nightShare(-20), 1); assert.ok(nightShare(0) > 0 && nightShare(0) < 1);
 });
