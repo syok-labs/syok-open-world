@@ -111,7 +111,9 @@ test('front-door.js: no network, no timer, no storage of its own, no tour call, 
   assert.ok(!/tour/i.test(code), 'the guided tour stays button-only: the door never starts it');
   assert.match(code, /adapter\.get\(DOOR_KEY\)/); assert.match(code, /adapter\.put\(DOOR_KEY/);
   assert.ok(!/\bAI\b/.test(js));
-  for (const id of new Set([...js.matchAll(/getElementById\('([\w-]+)'\)/g)].map((m) => m[1]))) assert.ok(new RegExp(`id="${id}"`).test(html) || ['door-title', 'door-skip'].includes(id), id);
+  for (const id of new Set([...js.matchAll(/getElementById\('([\w-]+)'\)/g)].map((m) => m[1]))) assert.ok(new RegExp(`id="${id}"`).test(html) || ['door-title', 'door-skip', 'syhHelp'].includes(id), id);
+  // syhHelp is the shared Syok header's Help button, not this page's: a self-hosted copy has no header, so focus must fall back to the page's own Help
+  assert.match(js, /getElementById\('syhHelp'\) \?\? document\.getElementById\('act-help'\)/);
   assert.match(read('site/editor/editor.js'), /mountFrontDoor\(\{ adapter \}\)/);
   assert.match(read('site/editor/editor.js'), /from '\.\/front-door\.js'/);
 });

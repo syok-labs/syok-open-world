@@ -7,7 +7,7 @@ import { HOSTS } from '../src/mapplan.mjs';
 import { THUMB_IDS } from '../src/templatethumbs.mjs';
 const dir = new URL('../site/', import.meta.url);
 const repo = new URL('../', import.meta.url);
-const files = ['bridge.js', 'index.html', 'site.css', 'site.js'];
+const files = ['bridge.js', 'index.html', 'site.css', 'site.js', 'syok-header-adapter.js'];
 const read = (f) => readFileSync(new URL(f, dir), 'utf8');
 const walk = (rel) => readdirSync(new URL(rel, dir), { withFileTypes: true })
   .flatMap((e) => (e.isDirectory() ? walk(rel + e.name + '/') : [rel + e.name])).sort();
@@ -581,7 +581,11 @@ test('the guided tour is wired in: Help button and start button in the page, edi
   // every step points at an element that is in the page markup or mounted into it by an editor file
   const mounted = new Set([...h.matchAll(/id="([\w-]+)"/g)].map((m) => m[1]));
   for (const m of steps.matchAll(/target: '([\w-]+)'/g)) assert.ok(mounted.has(m[1]), 'tour target missing from the page: #' + m[1]);
-  for (const id of new Set([...js.matchAll(/getElementById\('([\w-]+)'\)/g)].map((m) => m[1]))) assert.ok(new RegExp(`id="${id}"`).test(h), 'missing #' + id);
+  for (const id of new Set([...js.matchAll(/getElementById\('([\w-]+)'\)/g)].map((m) => m[1]))) assert.ok(id === 'syhTut' || new RegExp(`id="${id}"`).test(h), 'missing #' + id);
+  // the one element that is not this page's own: the shared Syok header's Tutorial button, which may be absent (a self-hosted copy)
+  assert.ok(readFileSync(new URL('test/fixtures/syok-header.standin.js', repo), 'utf8').includes('syhTut'), 'the shared header has that button');
+  assert.match(js, /headerTutorial\(\) \? \{ \.\.\.step|&& headerTutorial\(\) \?/, 'the last step moves only when the header is there');
+  assert.match(js, /header \?\? help/, 'and without the header focus goes back to Help');
   assert.match(js, /e\.key === 'Tab'/); assert.match(js, /role|setAttribute\('role', 'dialog'\)/);
   assert.match(read('site.css'), /\.tour-spot\{[^}]*pointer-events:none/, 'the spotlight never blocks clicks');
 });
@@ -792,4 +796,21 @@ test('vendored Recast (walking routes) is the pinned npm files, MIT and Zlib, wi
   assert.match(notice, /Mikko Mononen/);
   assert.ok(!/vendor\/recast/.test(read('index.html')), 'the page does not load it at start');
   assert.ok(!/^\s*import\s[^;]*vendor\/recast/m.test(read('editor/walking.js')));
+});
+
+/* The header every Syok tool shares lives on Syok's own site. A copy of this page anywhere else must not ask for it. */
+test('the shared header is asked for only on Syok\'s own site (or when a test names it)', () => {
+  assert.match(read('index.html'), /<script src="syok-header-adapter\.js"><\/script>/);
+  const asked = (hostname, named) => {
+    const added = [], classes = new Set();
+    const window = {
+      SYOK_HEADER_URL: named, location: { hostname }, setTimeout: () => 0,
+      document: { documentElement: { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) } }, head: { appendChild: (n) => added.push(n) }, createElement: () => ({}), addEventListener() {}, getElementById: () => null },
+    };
+    new Function('window', 'setTimeout', 'clearTimeout', read('syok-header-adapter.js'))(window, () => 0, () => {});
+    return { src: added.map((n) => n.src), waits: classes.has('syh-wait') };
+  };
+  for (const host of ['syok-ai.com', 'www.syok-ai.com', 'world.syok-ai.pages.dev']) assert.deepEqual(asked(host), { src: ['/syok-header.js'], waits: true }, host);
+  for (const host of ['localhost', '127.0.0.1', 'example.org', 'notsyok-ai.com', 'syok-ai.com.example.org', 'my.github.io']) assert.deepEqual(asked(host), { src: [], waits: false }, host);
+  assert.deepEqual(asked('localhost', '/test-header.js'), { src: ['/test-header.js'], waits: true });
 });
