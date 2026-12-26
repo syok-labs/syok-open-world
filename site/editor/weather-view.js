@@ -38,18 +38,19 @@ void main() {
 }`;
 
 const FRAGMENT = `
-uniform float uSnowing, uBright;
+uniform float uSnowing, uBright, uLinear;
 varying vec2 vQuad;
 varying float vNear;
 void main() {
   float a = uSnowing > 0.5 ? 0.95 * (1.0 - smoothstep(0.6, 1.0, length(vQuad))) : 0.6 * (1.0 - abs(vQuad.y) * 0.6);
   vec3 colour = mix(vec3(0.86, 0.91, 1.0), vec3(1.0), uSnowing) * uBright;
   if (a * vNear < 0.02) discard;
+  if (uLinear > 0.5) colour = pow(colour, vec3(2.2)); // the film look works with light, not screen colours
   gl_FragColor = vec4(colour, a * vNear);
 }`;
 
 export function mountWeatherView({ app, scene, invalidate, say }) {
-  const uniforms = { uTime: { value: 0 }, uWind: { value: 0 }, uSnowing: { value: 0 }, uBright: { value: 1 }, uBox: { value: new THREE.Vector3(...BOX) } };
+  const uniforms = { uTime: { value: 0 }, uWind: { value: 0 }, uSnowing: { value: 0 }, uBright: { value: 1 }, uLinear: { value: 0 }, uBox: { value: new THREE.Vector3(...BOX) } };
   const ground = { uWet: { value: 0 }, uSnow: { value: 0 } };
 
   // ---- the particles: one quad drawn many times ----

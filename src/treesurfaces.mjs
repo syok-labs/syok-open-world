@@ -2,7 +2,7 @@
 // Wind: everything that sways is moved in the vertex shader by the same rule (more the higher it is), so a leaf stays on its branch and
 // thousands of leaves cost the processor nothing. The time and the wind are handed to tick(); at time t the picture is always the same.
 // Light through leaves: a leaf with the sun behind it glows a little in its own colour.
-// Shadows and the depth pass draw everything at rest.
+// The sun's shadow moves by the same rule. The depth pass draws everything at rest.
 
 export const WIND_REACH = 0.26;    // metres a point 6 m up moves in the strongest wind
 export const IDLE_REACH = 0.012;   // the very small movement when there is no wind
@@ -95,11 +95,20 @@ function surface(THREE, spec, ctx, what) {
   };
   material.customProgramCacheKey = () => `tree-${what}`;
   material.userData.treeUniforms = uniforms;
+  // the shadow's own drawing moves its points the same way, fed by the same numbers
+  const depthMaterial = new THREE.MeshDepthMaterial();
+  depthMaterial.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    const v = swap(swap(shader.vertexShader, '#include <common>', `#include <common>${HEAD}`), '#include <begin_vertex>', `#include <begin_vertex>${SPOT}${before}`);
+    shader.vertexShader = swap(v, '#include <project_vertex>', PLACE(what === 'petal' ? FALL : ''));
+  };
+  depthMaterial.customProgramCacheKey = () => `tree-shadow-${what}`;
+  material.addEventListener('dispose', () => depthMaterial.dispose());
   const tick = (time, env = {}) => {
     uniforms.uTreeTime.value = Number.isFinite(time) ? time : 0;
     uniforms.uTreeWind.value = Number.isFinite(env.wind) ? Math.max(-1, Math.min(1, env.wind)) : 0;
   };
-  return { material, tick };
+  return { material, depthMaterial, tick };
 }
 
 export const treeWood = (THREE, spec, ctx) => surface(THREE, spec, ctx, 'wood');

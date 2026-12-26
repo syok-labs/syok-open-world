@@ -46,5 +46,11 @@ export function flagSurface(THREE, spec) {
     uniforms.uFlagWind.value = Number.isFinite(env.wind) ? Math.max(-1, Math.min(1, env.wind)) : 0;
     tick.still = uniforms.uFlagWind.value === 0;   // nothing moves without wind, so the view need not be drawn again and again
   };
-  return { material, tick };
+  // a sphere around the upright axis that holds the cloth whichever way it flies
+  const bounds = (g) => {
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox, reach = Math.max(Math.abs(min.x), Math.abs(max.x), Math.abs(min.z), Math.abs(max.z)) * 1.15;
+    return new THREE.Sphere(new THREE.Vector3(0, (min.y + max.y) / 2, 0), Math.hypot(reach, (max.y - min.y) / 2));
+  };
+  return { material, tick, bounds };
 }

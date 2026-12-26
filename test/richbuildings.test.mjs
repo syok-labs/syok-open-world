@@ -234,3 +234,25 @@ test('the flag and the tower pennant are the cloth that moves with the wind, hel
     assert.ok(Math.min(...sway) === 0 && Math.max(...sway) === 1);
   }
 });
+
+test('a flag drawn by the drawing code is kept in view whichever way the wind turns it', async () => {
+  const THREE = await import('../site/vendor/three/three.module.js');
+  const { createWorldDraw } = await import('../src/worlddraw.mjs');
+  const { createWorld } = await import('../src/world.mjs');
+  const { applyOperations } = await import('../src/ops.mjs');
+  const { buildScene } = await import('../src/editor/scene.mjs');
+  const world = applyOperations(createWorld('f'), [{ op: 'add_item', layer: 'build', id: 'flag-1', kind: 'flag', position: [0, 0, 0] }]);
+  const group = new THREE.Group();
+  createWorldDraw(THREE).itemsInto(group, buildScene(world).meshes, { finish: { style: 'film', level: 'good' } });
+  const cloth = group.children.filter((o) => o.material.userData.flagUniforms);
+  assert.ok(cloth.length >= 1, 'the cloth has the moving flag surface');
+  for (const o of cloth) {
+    const g = o.geometry, s = g.boundingSphere, p = g.attributes.position;
+    assert.ok(Math.abs(s.center.x) < 1e-9 && Math.abs(s.center.z) < 1e-9, 'the sphere sits on the pole');
+    // every point, turned any way about the pole, stays inside the sphere
+    for (let i = 0; i < p.count; i++) {
+      const reach = Math.hypot(p.getX(i), p.getZ(i)), up = p.getY(i) - s.center.y;
+      assert.ok(Math.hypot(reach, up) <= s.radius + 1e-6, `point ${i} can leave the sphere`);
+    }
+  }
+});

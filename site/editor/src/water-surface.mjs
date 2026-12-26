@@ -231,7 +231,9 @@ export function waterSurface(THREE, spec, ctx) {
     shader.vertexShader = `varying vec3 vWater;\nvarying vec2 vWaterUv;\n${sums(waveSet)}\n${shader.vertexShader}`.replace('#include <begin_vertex>',
       `#include <begin_vertex>${lift}\n  vWater = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vWaterUv = uv;`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${surfaceCode(flavour, best)}`)
-      .replace('void main() {', `${sums(waveSet)}\n${PATTERNS}\n${BED}\nvoid main() {`);
+      .replace('void main() {', `${sums(waveSet)}\n${PATTERNS}\n${BED}\nvoid main() {`)
+      // the water mirrors the sky itself (above), so most of the mirrored sky light is left out: twice over it washed the water out
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )\n  radiance *= 0.35;\n#endif');
   };
   material.customProgramCacheKey = () => `water-${flavour}-${ctx.level}`;
   material.userData.weather = true;   // weather-view.js darkens wet ground by rewriting materials of the ground layer: water is left alone
