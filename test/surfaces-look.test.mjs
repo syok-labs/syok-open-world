@@ -11,6 +11,12 @@ import { surfaceMaterial } from '../src/surfaces.mjs';
 import { createWorld } from '../src/world.mjs';
 import { applyOperations } from '../src/ops.mjs';
 import { buildScene, sceneToGlbParts } from '../src/editor/scene.mjs';
+import { resetRich } from '../src/richdraw.mjs';
+
+// This file tests the surfaces on the plain parts of a kind, so the detailed shapes of the other Look modules are taken away for it
+// (richkinds is loaded first, so nothing registers afterwards). Each test file runs in its own process.
+await import('../src/richkinds.mjs');
+resetRich();
 
 const ALL = { ...KINDS, ...HIDDEN_KINDS };
 

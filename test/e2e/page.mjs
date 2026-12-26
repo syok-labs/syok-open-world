@@ -53,6 +53,15 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
     page.on("pageerror", e => failures.push(`page error: ${e.message}`));
     page.on("requestfailed", r => problem(`request failed: ${r.url()} (${r.failure()?.errorText})`));
     page.on("response", r => { responses.push({ url: r.url(), status: r.status() }); if (r.status() >= 400) problem(`HTTP ${r.status()}: ${r.url()}`); });
+    // A picture or clip the page made itself (a blob: address, such as the thumbnail of a clip just recorded) can still be loading when a test
+    // moves on. Leaving the page then cancels that load, and the line above reports it as a failed request although nothing is wrong: some runs
+    // failed that way and others did not. So before the page is left (goto, reload, the end of the run) the harness waits for such loads to finish.
+    // Nothing is ignored: a blob load that fails for any other reason, or is still cancelled, is reported as before.
+    const loading = new Set(), over = (r) => loading.delete(r);
+    page.on("request", r => { if (r.url().startsWith("blob:")) loading.add(r); });
+    page.on("requestfinished", over); page.on("requestfailed", over);
+    const settle = async () => { const end = Date.now() + 4000; while (loading.size && Date.now() < end) await new Promise(r => setTimeout(r, 25)); };
+    for (const m of ["goto", "reload"]) { const leave = page[m].bind(page); page[m] = async (...a) => { await settle(); return leave(...a); }; }
     if (beforeGoto) await beforeGoto(page, srv);
     await page.goto(srv.url + pagePath, { waitUntil: "load" });
     for (const s of steps) {
@@ -61,6 +70,7 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
     }
     expectedRe.forEach((re, k) => { if (expectedNeeded[k] && !seen.has(k)) failures.push(`expected problem never appeared: ${re}`); });
     await page.screenshot({ path: path.join(OUT, screenshot), fullPage: true });
+    await settle();
   } catch (e) { failures.push(`harness: ${e.message}`); }
   finally { if (browser) await browser.close(); await srv.close(); }
   for (const f of failures) console.error("FAIL:", f);
