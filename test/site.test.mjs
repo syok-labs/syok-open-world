@@ -73,7 +73,7 @@ const SEAM_FILES = [
   'sway-view.js', 'sway-model.js',
 
   // the Look: the drawing pipeline and the list of picture passes
-  'finish.js', 'finish-scene.js', 'finish-film.js', 'finish-passes.js',
+  'finish.js', 'finish-scene.js', 'finish-film.js', 'finish-passes.js', 'finish-light.js',
 
   // the Look check box
   'lookcheck-panel.js',

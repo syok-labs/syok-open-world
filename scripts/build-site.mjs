@@ -40,6 +40,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
 
   // the Look: how a world is drawn (styles, levels, detailed shapes and surfaces)
   'finish.mjs', 'richdraw.mjs', 'richkinds.mjs', 'surfaces.mjs',
+  // the Look: the numbers of soft corner shadows, sun rays and lens blur
+  'lightmath.mjs',
   // the Look's ground: grass, flowers, stones, ground colour
   'groundcover.mjs', 'groundshapes.mjs', 'groundsurfaces.mjs', 'groundrich.mjs',
   // the Look: buildings and street things, piece by piece
