@@ -44,7 +44,8 @@ export const isSoftwareRenderer = (name) => /swiftshader|llvmpipe|software|basic
 
 // What every tick of a moving surface is handed. `sky` is scene.sky from buildScene. No clock: the time is handed in separately.
 export function envFor(sky, level = 'plain') {
-  return { wind: sky?.wind ?? 0, sunDir: [...(sky?.direction ?? [0, 1, 0])], sunColour: [...(sky?.sunColor ?? [1, 1, 1])], level };
+  const weather = sky?.weather && sky.weather !== 'clear' ? { weather: sky.weather, amount: sky.amount ?? 1 } : {};   // only when it is not a clear day
+  return { wind: sky?.wind ?? 0, sunDir: [...(sky?.direction ?? [0, 1, 0])], sunColour: [...(sky?.sunColor ?? [1, 1, 1])], level, ...weather };
 }
 
 // ---- the one operation: { op: 'set_finish', style?, wear? }. Internal like set_sway: never offered to a model. One op = one Undo step. ----
