@@ -256,6 +256,12 @@ const verb = (a) => ({ make_draft: 'made into a draft', approve: 'approved', ret
 // A take records that a package was built. It never claims a video exists: rendered stays false until an engine really returns one.
 function makeTake(shot) { return { n: shot.takes.length + 1, engine: shot.engine, size: { ...engineOf(shot.engine).draftSize }, packageBuilt: true, rendered: false }; }
 
+// A take was sent: from now on it names the engine it was sent with, which may not be the one that was selected when its draft was made.
+export function markSent(shot, n, engine) {
+  if (!shot?.takes?.some((t) => t.n === n) || !known(engine)) return shot;
+  const size = { ...engineOf(engine).draftSize };
+  return { ...shot, takes: shot.takes.map((t) => (t.n === n ? { ...t, engine, size } : t)), ...(shot.takeLog ? { takeLog: shot.takeLog.map((t) => (t.n === n ? { ...t, engine } : t)) } : {}) };
+}
 export function setEngine(shot, engine) {
   allowedNow(engine);
   if (shot.status !== 'draft' && shot.status !== 'retaken') throw new Error('The engine can only be changed on a shot that is a draft or waiting for a retake.');
@@ -378,11 +384,13 @@ export function applyKept(raw, world, shots) {
   const out = shots.map((s) => {
     const r = checkRow(byCamera.get(keptKey(s)), s); if (!r) return s;
     restored += 1;
-    const takes = Array.from({ length: r.takes }, (_, i) => ({ n: i + 1, engine: r.engine, size: { ...engineOf(r.engine).draftSize }, packageBuilt: true, rendered: false }));
+    const lg = own(data.log, keptKey(s));
+    const logged = Array.isArray(lg) && lg.length === r.takes && lg.every((t, i) => t && typeof t === 'object' && t.n === i + 1 && known(t.engine) && typeof t.prompt === 'string' && t.prompt.length <= MAX_LOG_PROMPT);
+    // each take keeps its own engine from the log; without a usable log, the shot's engine is all there is to go by
+    const takes = Array.from({ length: r.takes }, (_, i) => { const engine = logged ? lg[i].engine : r.engine; return { n: i + 1, engine, size: { ...engineOf(engine).draftSize }, packageBuilt: true, rendered: false }; });
     const { auto, ...base } = s;   // a kept shot is the page's choice only if it was kept that way; otherwise it is left as the person had it
     const next = { ...base, ...(r.auto === true ? { auto: true } : {}), status: r.status, engine: r.engine, prompt: r.prompt.trim(), takes };
-    const lg = own(data.log, keptKey(s));
-    if (Array.isArray(lg) && lg.length === r.takes && lg.every((t, i) => t && typeof t === 'object' && t.n === i + 1 && known(t.engine) && typeof t.prompt === 'string' && t.prompt.length <= MAX_LOG_PROMPT)) next.takeLog = lg.map((t) => ({ n: t.n, engine: t.engine, prompt: t.prompt }));
+    if (logged) next.takeLog = lg.map((t) => ({ n: t.n, engine: t.engine, prompt: t.prompt }));
     const pk = own(data.picks, keptKey(s));
     if (Number.isInteger(pk) && pk >= 1 && pk <= r.takes) next.pick = pk;
     return next;

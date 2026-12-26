@@ -8,7 +8,7 @@ import { ENGINE_IDS, DEFAULT_ENGINE, engineInfo, setEngine, PROMPT_LIMIT } from 
 import { sendProblems, buildSendRequest, sendEstimate, confirmSummary, buildStartCall, buildPollCall, parseStart, parsePoll, checkResultVideo, shotEngineFor, maxSecondsFor, minSecondsFor, resolutionsFor, SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, MAX_CLIP_BYTES, SEND_RULE } from './filmsend.mjs';
 import { DEPTH_ENGINES, depthClipProblem, lookProblem, depthPromptProblem, depthEstimate, depthStartCall, depthBody, depthEstimateCall, quoteText, parseDepthStart, depthJobCall, parseDepthJob, offerProblem, DEPTH_PROMPT_MAX, DEPTH_DONE, DEPTH_POLL_FOR_MS, MAX_SEND_BYTES } from './filmsend-depth.mjs';
 import { H3_ENGINES, H3_FAL_ID, H3_MODAL_ID, H3_MODAL_DONE, H3_MODAL_POLL_FOR_MS, H3_SAVE_DAYS, h3ModalStart, parseH3ModalStart, h3ModalPoll, parseH3ModalStatus, h3ModalRefusal, h3ModalStopped, H3_MAX_SECONDS, H3_PROMPT_MAX, H3_POLL_FOR_MS, h3Problems, h3Estimate, buildH3Request, falStart, falPoll, parseFal, parseFalStart, falFinalError, mhStart, parseMhStart, mhPoll, parseMhPoll, h3ResultProblem } from './filmsend-h3.mjs';
-import { MODAL_ID, DEPTH_GUIDED_ID, DEPTH_GUIDED_LABEL, DEPTH_GUIDED_WHY, MODAL_MAX_SECONDS, MODAL_PROMPT_MAX, MODAL_RESOLUTIONS, MODAL_SIZES, GPU_RATE, modalProblems, modalEstimate, buildModalRequest, buildModalStart, parseModalStart, buildModalPoll, parseModalPoll, modalFinalError, durationFor, WAN_ID, WAN_ENGINES, wanProblems, wanEstimate, buildWanRequest, buildWanStart } from './filmsend-modal.mjs';
+import { MODAL_ID, DEPTH_GUIDED_ID, DEPTH_GUIDED_LABEL, DEPTH_GUIDED_WHY, MODAL_MAX_SECONDS, MODAL_PROMPT_MAX, MODAL_RESOLUTIONS, MODAL_SIZES, GPU_RATE, modalProblems, modalEstimate, buildModalRequest, buildModalStart, parseModalStart, buildModalPoll, parseModalPoll, modalFinalError, durationFor, WANHD_ID, WAN_ENGINES, wanProblems, wanEstimate, buildWanRequest, buildWanStart } from './filmsend-modal.mjs';
 
 const verdict = (reasons) => ({ ok: reasons.length === 0, reasons });
 const signIn = (ctx) => (ctx.signedIn === false ? ['Sign in to Syok AI first.'] : []);
@@ -196,9 +196,10 @@ export const canEverSend = (shotEngine) => adapterFor(shotEngine) !== null;
 // Changing the default for new shots is this one line (the owner's decision).
 export const NEW_SHOT_ENGINE = H3_MODAL_ID;
 export const firstSendable = (ids = ENGINE_IDS) => [DEFAULT_ENGINE, NEW_SHOT_ENGINE, ...ids].find((id) => ids.includes(id) && canEverSend(id)) ?? ids[0];
-// MiniMax H3's licence leaves out some countries. Once it has been refused (only the router and the app decide that), new shots start on Wan 2.2.
-export const H3_FALLBACK_ENGINE = WAN_ID;
-export const H3_SWITCH_LINE = 'MiniMax H3 is not available where you are, so this shot now uses Wan 2.2, which has no such limit.';
+// MiniMax H3's licence leaves out some countries. Once it has been refused (only the router and the app decide that), new shots start on the fallback engine named here:
+// Wan 2.2 A14B (the owner's decision: in the one test run the cheaper Wan 2.2 smeared people). Change the fallback on this one line (and its sentence).
+export const H3_FALLBACK_ENGINE = WANHD_ID;
+export const H3_SWITCH_LINE = 'MiniMax H3 is not available where you are, so this shot now uses Wan 2.2 A14B, which has no such limit. It is slower and costs more: read the estimate.';
 export const newShotEngine = (h3Refused = false, ids = ENGINE_IDS) => (h3Refused ? H3_FALLBACK_ENGINE : firstSendable(ids));
 // shot.auto: the page chose this shot's engine. Picking an engine by hand takes the mark off, and the page never changes a hand-picked engine.
 export function pickEngine(shot, id) { const { auto, ...rest } = shot; return setEngine(rest, id); }

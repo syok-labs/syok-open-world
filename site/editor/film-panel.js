@@ -10,7 +10,7 @@
 // Shot states (state, engine, prompt text, number of drafts) are kept on this device through the same storage as Save (app.keepGet / keepPut / keepRemove), checked on read by ./src/film.mjs, and cleared when the world is replaced by a different one. Clip links, keys and tokens are never kept.
 // "Write an upscale recipe into the edit files" (a tick box, off by default) only keeps the owner's choice in this panel's data-upscale attribute; the Edit export then writes the plan as comment lines (./src/upscale.mjs). No upscaler is run, nothing is sent, no file is read.
 // Mounts into <div id="film-panel">.
-import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, takeRows, setPick, KEEP_NAME, worldKey, serializeShots, applyKept, keptIsFor, ENGINES, engineInfo, availableEngineIds, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL, OPTIONAL_ENGINES, UPSCALE_TARGETS, UPSCALE_METHODS, UPSCALE_LABEL, DEFAULT_UPSCALE_TARGET, DEFAULT_UPSCALE_METHOD, planUpscale, upscaleDataText, defaultFpsFor } from './src/film.mjs';
+import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, takeRows, markSent, setPick, KEEP_NAME, worldKey, serializeShots, applyKept, keptIsFor, ENGINES, engineInfo, availableEngineIds, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL, OPTIONAL_ENGINES, UPSCALE_TARGETS, UPSCALE_METHODS, UPSCALE_LABEL, DEFAULT_UPSCALE_TARGET, DEFAULT_UPSCALE_METHOD, planUpscale, upscaleDataText, defaultFpsFor } from './src/film.mjs';
 import { ESTIMATE_EXPLAIN, STOPPED_NOTE, taskLine, SEND_ENGINE, POLL_MS, createGate, createTask, applyPoll, applyPollError, cancelTask, isTerminal, addResult, resultKey, isDataClip, dataClipBytes, SEND_ENGINES, SEND_ENGINE_NAMES, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, SUCCESSOR_ID, SUCCESSOR_RATE_NOTE, successorEstimate, DEFAULT_SEND_ENGINE, VIDEOEDIT, CONTROLS, CONTROL, maxSecondsFor, minSecondsFor, resolutionsFor, defaultResolutionFor, controlDisabledReason, videoeditEstimate, RATE_NOTE } from './src/filmsend.mjs';
 import { runShotChecks, blockers, summariseChecks } from './src/shotchecks.mjs';
 import { checkClip, expectedFromShot, summariseClip } from './src/clipcheck.mjs';
@@ -32,7 +32,7 @@ const USED_KEY = 'syok_film_sends';   // how many sends started a job in this ta
 const readUsed = () => { try { const n = Number(window.sessionStorage.getItem(USED_KEY)); return Number.isInteger(n) && n >= 0 ? n : 0; } catch { return 0; } };
 const writeUsed = (n) => { try { window.sessionStorage.setItem(USED_KEY, String(n)); } catch { /* storage blocked: the count then lives in this page only */ } };
 
-// Kept once MiniMax H3 has been refused here (the router or the person's app said so): new shots in this browser then start on Wan 2.2.
+// Kept once MiniMax H3 has been refused here (the router or the person's app said so): new shots in this browser then start on Wan 2.2 A14B.
 const H3_NOT_HERE_NAME = 'film-h3-not-here';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -210,9 +210,10 @@ export function mountFilmPanel({ app, say }) {
 
   const cur = () => shots.find((s) => s.id === selected) ?? null;
   const replace = (s) => { shots = shots.map((x) => (x.id === s.id ? s : x)); };
+  const sentWith = (shotId, take, engineId) => { const s = shots.find((x) => x.id === shotId); if (s) replace(markSent(s, take, engineId)); };   // the take list names what was really sent
   let notHere = false;
   const startEngine = () => newShotEngine(notHere);
-  // MiniMax H3 was refused: a shot whose engine the page chose moves to Wan 2.2; a hand-picked one stays. Answers the one line to show. Nothing is sent.
+  // MiniMax H3 was refused: a shot whose engine the page chose moves to Wan 2.2 A14B; a hand-picked one stays. Answers the one line to show. Nothing is sent.
   function refusedHere(shotId, unsent = true) {
     notHere = true; h3Box.block(); Promise.resolve(app.keepPut(H3_NOT_HERE_NAME, '1')).catch(() => {});
     const s = shots.find((x) => x.id === shotId), next = afterH3Refusal(s, { unsent });
@@ -624,6 +625,7 @@ export function mountFilmPanel({ app, say }) {
       called = true;
       const started = a.parseStart(await b.api(call.path, call.init));
       gate.started(); writeUsed(gate.state().used);
+      sentWith(request.shotId, request.take, a.engine);
       if (keeps(a.id) && !started.done) await rememberJob({ engine: a.id, job: started.job, shotId: request.shotId, take: request.take, title: s.cameraName, prompt: request.prompt, resolution: request.resolution, aspect: request.aspect ?? '', duration: request.duration ?? 0, startedAt: Date.now() });
       task = { ...createTask({ shotId: request.shotId, take: request.take, taskId: started.taskId, now: Date.now() }), job: started.job, provider: a.provider };
       tell(true, `${a.h3 ? `${a.provider}: started` : 'Started'}. Checking for the result.`); announce('Started', shownEstimate);
@@ -638,6 +640,7 @@ export function mountFilmPanel({ app, say }) {
       const why = `${a.h3 ? `${a.provider}: ` : ''}${e.message || 'The send failed.'}`;
       // A clear "no" from the router (4xx) started nothing. A dropped connection, a server error or an answer with no job may have: it is never sent again by itself.
       const unsure = called && !(e.status >= 400 && e.status < 500) && !(a.h3 && h3Refused(e)) && !/may have started/.test(why);
+      if (unsure) sentWith(request.shotId, request.take, a.engine);
       sending = false; announce('Failed', `${shownEstimate}. ${why}`);
       tell(false, `${why} This failed send is not counted.${unsure ? ` It may have started, so look in ${a.pollOptions.where ?? "Alibaba's console"} before you send again.` : ''}`); draw();
     }
@@ -661,6 +664,7 @@ export function mountFilmPanel({ app, say }) {
       const r = startRefusal(e, { again, ageMs: Date.now() - rec.startedAt });
       if (r.badClip) shotClips.delete(rec.shotId);
       if (r.kind === 'nothing') await forgetPending(rec.requestId);
+      else sentWith(rec.shotId, rec.take, a.engine);
       sending = false;
       const where = a.pollOptions.where;
       const more = r.kind === 'nothing' ? (again ? ' Nothing was started.' : ' This failed send is not counted.')
@@ -669,6 +673,7 @@ export function mountFilmPanel({ app, say }) {
       announce('Failed', `${shownEstimate}. ${r.text}`); tell(false, `${r.text}${more}`); draw(); return;
     }
     gate.started(); writeUsed(gate.state().used);
+    sentWith(rec.shotId, rec.take, a.engine);
     const { send, requestId, ...done } = rec;
     await rememberJob({ ...done, job });
     task = { ...createTask({ shotId: rec.shotId, take: rec.take, taskId: job, now: Date.now() }), job, provider: a.provider };
