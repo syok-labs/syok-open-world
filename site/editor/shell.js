@@ -17,7 +17,7 @@ export function mountShell({ app, menus }) {
   let panelOpener = null, revealed = false;
   const items = RAIL.flatMap((g) => g.items);
   const tipFor = (target) => TOOLS_BOOK.find((t) => t.where.control === target)?.tip;
-  const MORE_TIPS = { 'edit-tools': 'Moves or removes the object you have selected.', 'edit-export': 'Downloads your kept cuts for a video editor.', 'city-box': tipFor('city-box'), guide: 'Shows the checklist of first things to try.' };
+  const MORE_TIPS = { 'edit-tools': 'Moves or removes the object you have selected.', 'edit-export': 'Downloads your kept cuts for a video editor.', 'city-box': tipFor('city-box'), 'assets-panel': tipFor('assets-box'), guide: 'Shows the checklist of first things to try.' };
 
   // ---- rail and the more menu ----
   const railButtons = [];
