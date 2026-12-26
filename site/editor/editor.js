@@ -369,6 +369,8 @@ if (!renderer) {
   faces.on(invalidate);
   const resize = () => { if (!host.clientWidth) return; renderer.setSize(W(), H(), false); pipe.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };
   window.addEventListener('resize', resize);
+  // the view also changes size with no window resize (the sidebar collapsing, a panel opening): the picture must be drawn again at the new shape, not stretched
+  if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(host);
   // The viewport is not drawn while the recorder draws the shoot (scene.userData.recording): two WebGL renderers drawing the same scene at once made each recorded frame take as long as the viewport's own redraws allowed, so the recording time depended on how busy the machine was.
   let drawnAt = 0;
   const told = new Set();   // each change of level is said once

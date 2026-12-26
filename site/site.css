@@ -608,7 +608,7 @@ html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wra
 .vm-play .ic{display:none}
 .vm.vm-play span{position:static;width:auto;height:auto;margin:0;clip:auto}
 :root[data-playing] #editor>:not(#viewport):not(#play-hud){visibility:hidden}
-:root[data-playing] #viewport{position:absolute !important;inset:0}   /* !important: a panel gives the view an inline position */
+:root[data-playing] #viewport{position:absolute !important;inset:0}
 :root[data-playing] #viewport canvas{touch-action:none}
 .play-hud{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;align-items:center;gap:8px;width:min(460px,calc(100% - 24px))}
 .play-hud[hidden]{display:none}

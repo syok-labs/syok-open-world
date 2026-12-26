@@ -23,7 +23,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 
   const badge = el('span', { id: 'captured-badge', className: 'captured-badge', textContent: 'captured', hidden: true });
-  host.style.position = 'relative'; host.append(badge);
+  host.append(badge);   // the view is already a positioned box (.viewport); giving it another position here made it lose its frame's height
 
   const status = el('p', { id: 'captured-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const info = el('p', { id: 'captured-info', className: 'note' });
