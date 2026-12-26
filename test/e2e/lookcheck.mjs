@@ -107,6 +107,13 @@ const steps = [
     await page.locator("#look-check-box").scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(OUT, "lookcheck-wide.png") });
   } },
+  { name: "the Look box's “Check the look” button opens the same box and changes nothing", async run({ page, assert }) {
+    await page.evaluate(() => { document.getElementById("look-check-box").open = false; });
+    await page.click("#look-check-open");
+    await page.waitForFunction(() => document.getElementById("look-check-box").open && document.querySelectorAll("#look-check-list li").length > 0);
+    assert.match(await page.getAttribute("#look-check-open", "data-tip"), /^Lists what looks fake .+\.$/);
+    assert.deepEqual(await saved(page), start);
+  } },
   { name: "nothing left this site", async run({ assert }) { assert.deepEqual(outside, []); } },
 ];
 

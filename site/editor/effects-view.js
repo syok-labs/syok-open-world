@@ -42,6 +42,7 @@ void main() {
 // Painted colour, not added light, so that fire and water still read on a light background; vGlow lets some light add up.
 const FRAGMENT = `
 varying vec2 vQuad; varying vec4 vColour; varying float vShape; varying float vGlow;
+uniform float uLinear;
 float noise(vec2 p) { return sin(p.x * 5.3 + sin(p.y * 4.1)) * sin(p.y * 6.7 + sin(p.x * 3.9)); }
 void main() {
   int shape = int(vShape + 0.5);
@@ -75,6 +76,7 @@ void main() {
   else { a = 1.0 - smoothstep(0.85, 1.0, r + 0.08 * noise(q)); colour *= 1.0 + 0.22 * q.y - 0.1 * q.x; }
   a *= vColour.a;
   if (a < 0.008) discard;
+  if (uLinear > 0.5) colour = pow(max(colour, 0.0), vec3(2.2)); // the film look works with light, not screen colours
   gl_FragColor = vec4(colour * a, a * (1.0 - vGlow));
 }`;
 
@@ -93,7 +95,7 @@ export function mountEffectsView({ app, scene, invalidate, say }) {
   geometry.boundingBox = new THREE.Box3();            // empty on purpose: effects must not stretch the depth range of a recording
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-    vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { uLinear: { value: 0 } }, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, premultipliedAlpha: true
   }));
   mesh.name = 'effects';
@@ -177,6 +179,7 @@ export function mountEffectsView({ app, scene, invalidate, say }) {
 
   function refresh() {
     items = effectItems(app.nlStore().getWorld()).map((i) => structuredClone(i));
+    scene.userData.drawsAfter = items.some(usesRuntime); // the Look then draws without edge smoothing (finish.js)
     const signature = JSON.stringify(items);
     if (signature === known) return;
     known = signature;

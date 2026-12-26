@@ -291,7 +291,7 @@ export const CHECKS = Object.freeze({
   still: (world) => ((skyOf(world).wind ?? 0) !== 0 || !hasGreen(world) ? null : finding('The air is completely still.', 'Leaves, grass and water usually move a little.',
     'Add a light breeze.', 'added a light breeze', [{ op: 'set_sky', wind: BREEZE }])),
   quality: (world, { style, level }) => (style === 'plain' || level !== 'plain' ? null : finding('The film look is off on this device, so shadows and real trees do not show.',
-    'To change this, look for Picture quality on the Settings page.', '', '', null)),
+    'To force them on, set Picture quality to High in Settings.', '', '', null)),
 });
 
 export function checkLook(world, { level = null, style = finishOf(world).style } = {}) {

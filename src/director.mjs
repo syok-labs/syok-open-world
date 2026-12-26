@@ -30,6 +30,7 @@ import { parseFall, compileFall } from './falling.mjs';
 import { parseSway, compileSway } from './swaywords.mjs';
 import { effectIntent, effectDef, addEffectOp } from './effects.mjs';
 import { parseGround, compileGround } from './ground.mjs';
+import { parseFinish, finishOf } from './finish.mjs';
 import { digIntent, compileDig, isDigItem, shapesIn } from './dig.mjs';
 import { parseTrees, compileTrees } from './treewords.mjs';
 import { sampleHeight, TERRAIN_ID, TERRAIN_KIND, validateTerrain } from './terrain.mjs';
@@ -298,6 +299,8 @@ export function parseIntents(sentence, world) {
   if (typeof sentence !== 'string' || !sentence.trim() || sentence.length > MAX_TEXT) return null;
   const check = parseLookCheck(sentence);   // the Look check: "what looks fake", "fix the look"
   if (check) return [{ do: 'lookcheck', ...check }];
+  const lk = parseFinish(sentence);      // the Look: "make it look like a film", "plain look"; drawing only, never asked of the model
+  if (lk) return [{ do: 'look', ...lk }];
   const shape = parseGround(sentence);   // the Ground tool: "make the ground snowy" paints the ground, it is not the weather
   if (shape) return [shape];
   const sky = weatherIntent(sentence);
@@ -853,6 +856,12 @@ export function compileIntents(world, intents, context = {}) {
         if (!r.ops.length) throw new Refuse('The Look check found nothing it can fix here.');
         later(r.ops, 'Look check fixes');
         notes.push(fixedSentence(r.done));
+      }
+      else if (it.do === 'look') {
+        const wear = it.wear ?? (it.wearStep === undefined ? undefined : Math.round(Math.min(1, Math.max(0, finishOf(w).wear + it.wearStep)) * 100) / 100);
+        later([{ op: 'set_finish', ...(it.style ? { style: it.style } : {}), ...(wear === undefined ? {} : { wear }) }], 'Look settings');
+        notes.push(it.style ? `Look: ${it.style}. Undo takes it back.`
+          : `Look: surfaces set to ${wear === 0 ? 'brand new' : it.wearStep > 0 ? 'older' : 'newer'}. It shows on detailed surfaces. Undo takes it back.`);
       }
       else if (it.do === 'ground') {
         const all = places(w);

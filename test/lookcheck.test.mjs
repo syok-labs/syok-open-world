@@ -221,3 +221,11 @@ test('"fix the look" is one list of operations and says what it did and with whi
   assert.equal(again.ok, false);
   assert.match(again.message, /nothing it can fix/);
 });
+
+test('the Look check sentences and the Look sentences never take each other', () => {
+  for (const s of ['make it look older', 'make it look newer', 'make it look brand new', 'make the scene look new', 'make it look like a film', 'plain look']) {
+    assert.ok(parseFinish(s), s);
+    assert.equal(parseLookCheck(s), null, s);
+  }
+  for (const s of ['check the look', 'what looks fake', 'why does it look fake', 'fix the look', 'fix what looks fake']) assert.equal(parseFinish(s), null, s);
+});

@@ -623,3 +623,8 @@ html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wra
 .look-check-row span{display:block;min-width:0}
 .look-check-row .note{margin:2px 0 0}
 .look-check-fix-words{font-size:12px;margin-top:2px}
+
+
+/* The Look box (site/editor/panels.js): three equal choices, the one in use marked */
+#look-styles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}
+#look-styles button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);outline:1px solid var(--accent)}

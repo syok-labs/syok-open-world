@@ -44,6 +44,7 @@ test('every control named in the book is in the page markup or made by an editor
 
 // [sentence, tool id]
 const REACH = [
+  ['change the look', 'look'], ['turn on shadows', 'look'], ['make it prettier', 'look'],
   ['open the scene builder', 'scene-builder'], ['go back to my world', 'scene-builder'], ['build a world', 'scene-builder'],
   ['turn photos into a 3D place', 'view-maker'], ['turn my photos into 3d', 'view-maker'], ['open the view maker', 'view-maker'],
   ['see my world from above', 'layout-builder'], ['draw a floor plan', 'layout-builder'], ['open layout builder', 'layout-builder'],

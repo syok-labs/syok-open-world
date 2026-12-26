@@ -1,9 +1,17 @@
 // The Look, browser side: one drawing pipeline per renderer. It decides the level to draw at (./src/finish.mjs) and draws the picture.
 //   createFinish(THREE, renderer) -> { render(scene, camera, { time, recording, shot }), setSize(w, h), setFinish({ style, level }),
-//                                      level(), recordLevel(), device(), dispose() }
+//                                      pace(ms), level(), recordLevel(), device(), dispose() }
 //   registerPass({ id, order, levels: ['best'], make(THREE, ctx) -> { pass, update?(scene, camera, env) } })   picture passes; ./finish-passes.js lists them
-// At level 'plain', render(scene, camera) is exactly renderer.render(scene, camera). Nothing here touches the network.
-import { levelFor, isSoftwareRenderer, DEFAULT_STYLE, LEVELS, QUALITIES, LEVEL_KEY, QUALITY_KEY } from './src/finish.mjs';
+//     ctx: { renderer, width, height, level, style, scene, camera }   env: { style, level, time, recording, shot, width, height, sunDir, sunColour }
+//     A pass reads the picture as linear light (brighter than 1 is allowed) from its read buffer. Orders: ambient occlusion 20, sun rays 30,
+//     depth of field 40, glow 50, film colours 60, output 100. The same registered list is used by every renderer (view, recording, View Maker).
+// At level 'plain', render(scene, camera) is exactly renderer.render(scene, camera): no shadow map, tone mapping, sky or ground, and the renderer is as
+// it was before any other level. Nothing here touches the network.
+import { levelFor, isSoftwareRenderer, createPace, pixelRatioFor, DEFAULT_STYLE, LEVELS, QUALITIES, LEVEL_KEY, QUALITY_KEY } from './src/finish.mjs';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { CopyShader } from 'three/addons/shaders/CopyShader.js';
+import { createSceneLook } from './finish-scene.js';
 import './finish-passes.js';
 
 var passes; // `var`, so that a pass module imported above may register before this line has run
@@ -23,25 +31,129 @@ function deviceOf(renderer) {
   return { renderer: name, software: isSoftwareRenderer(name) };
 }
 
+// The first pass: the scene is drawn into its own buffer (smooth edges, and its depth kept), then copied into the chain.
+class SceneCopyPass extends Pass {
+  constructor(THREE) {
+    super();
+    this.needsSwap = false;
+    this.material = new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.clone(CopyShader.uniforms), vertexShader: CopyShader.vertexShader, fragmentShader: CopyShader.fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+    this.quad = new FullScreenQuad(this.material);
+    this.source = null;
+  }
+  render(renderer, writeBuffer, readBuffer) {
+    this.material.uniforms.tDiffuse.value = this.source.texture;
+    renderer.setRenderTarget(readBuffer);
+    this.quad.render(renderer);
+  }
+  dispose() { this.material.dispose(); this.quad.dispose(); }
+}
+
 export function createFinish(THREE, renderer) {
-  const device = deviceOf(renderer);
+  const device = deviceOf(renderer), pace = createPace(), baseRatio = renderer.getPixelRatio();
   let style = DEFAULT_STYLE, level = 'plain';
-  const size = { width: 0, height: 0 };
+  const quality = () => { const q = stored(QUALITY_KEY); return QUALITIES.includes(q) ? q : 'auto'; };
   const decide = (recording) => {
     if (style === 'plain') return 'plain';
     if (forced) return forced;
-    const q = stored(QUALITY_KEY);
-    return levelFor({ style, quality: QUALITIES.includes(q) ? q : 'auto', software: device.software, recording });
+    const q = quality();
+    if (!recording && q === 'auto' && !device.software && pace.level()) return pace.level();
+    return levelFor({ style, quality: q, software: device.software, recording });
   };
   // the Scene Builder view says on the page what it draws with (tests read it)
-  const show = () => { const host = renderer.domElement.closest?.('#viewport'); if (host) { host.dataset.finishLevel = level; host.dataset.finishStyle = style; } };
+  const host = () => renderer.domElement.closest?.('#viewport');
+  const show = () => { const h = host(); if (h) { h.dataset.finishLevel = level; h.dataset.finishStyle = style; if (level === 'plain') delete h.dataset.finishGround; } };
+  const size = new THREE.Vector2();
+  function applyRatio() {
+    const want = pixelRatioFor(level, baseRatio);
+    if (renderer.getPixelRatio() === want) return;
+    renderer.getSize(size); renderer.setPixelRatio(want); renderer.setSize(size.x, size.y, false);
+  }
+
+  // ---- the chain of passes, made on first use and again when the level or the list changes ----
+  let chain = null, look = null;
+  function drop() {
+    if (!chain) return;
+    for (const m of chain.made) m.pass.dispose?.();
+    chain.composer.dispose(); chain.target.dispose();
+    chain = null;
+  }
+  function chainFor(scene, camera, samples) {
+    const w = renderer.domElement.width, h = renderer.domElement.height;
+    const key = `${level} ${style} ${samples} ${passList().map((p) => p.id).join(',')}`;
+    if (chain && chain.key !== key) drop();
+    if (!chain) {
+      const target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples });
+      target.depthTexture = new THREE.DepthTexture(w, h);
+      const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }));
+      composer.setPixelRatio(1);
+      const copy = new SceneCopyPass(THREE);
+      copy.source = target;
+      composer.addPass(copy);
+      const ctx = { renderer, width: w, height: h, level, style, scene, camera };
+      const made = passList().filter((p) => !p.levels || p.levels.includes(level)).map((p) => p.make(THREE, ctx));
+      for (const m of made) composer.addPass(m.pass);
+      chain = { key, target, composer, made: [{ pass: copy }, ...made], width: w, height: h };
+    }
+    if (chain.width !== w || chain.height !== h) { chain.width = w; chain.height = h; chain.target.setSize(w, h); chain.composer.setSize(w, h); }
+    return chain;
+  }
+
+  // Shaders that write screen colours themselves (rain, fire) are told to write light instead while the chain is in use.
+  function linear(scene, on) {
+    for (const o of scene.children) { const u = o.material?.uniforms?.uLinear; if (u) u.value = on; }
+  }
+
+  function draw(scene, camera, info) {
+    look ||= createSceneLook(THREE, renderer);
+    // effects drawn after the scene (scene.userData.drawsAfter) would be lost in a multisampled buffer
+    const c = chainFor(scene, camera, scene.userData.drawsAfter ? 0 : level === 'best' ? 4 : 2);
+    const before = { tone: renderer.toneMapping, exposure: renderer.toneMappingExposure, shadows: renderer.shadowMap.enabled, type: renderer.shadowMap.type, target: renderer.getRenderTarget() };
+    let dressed = null;
+    try {
+      renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+      dressed = look.dress(scene, camera, { level });
+      linear(scene, 1);
+      renderer.toneMapping = style === 'natural' ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = dressed.exposure;
+      renderer.setRenderTarget(c.target);
+      renderer.render(scene, camera);
+      const env = { style, level, time: info.time ?? 0, recording: !!info.recording, shot: info.shot ?? null, width: c.width, height: c.height, sunDir: dressed.sunDir, sunColour: dressed.sunColour, depthTexture: c.target.depthTexture };
+      for (const m of c.made) m.update?.(scene, camera, env);
+      // the same buffers in the same roles every frame, whatever the number of passes did last time
+      c.composer.readBuffer = c.composer.renderTarget2; c.composer.writeBuffer = c.composer.renderTarget1;
+      renderer.setRenderTarget(before.target);
+      c.composer.render(0);
+    } finally {
+      linear(scene, 0);
+      dressed?.undo();
+      renderer.shadowMap.enabled = before.shadows; renderer.shadowMap.type = before.type;
+      renderer.toneMapping = before.tone; renderer.toneMappingExposure = before.exposure;
+      renderer.setRenderTarget(before.target);
+    }
+    const h = host(); if (h) h.dataset.finishGround = dressed.ground;
+  }
+
   return {
-    setFinish(next = {}) { if (next.style) style = next.style; level = next.level ?? decide(false); show(); return level; },
+    setFinish(next = {}) {
+      if (next.style) style = next.style;
+      level = next.level ?? decide(false);
+      applyRatio(); show();
+      return level;
+    },
+    // How long the last drawn frame took. Returns the new level when "Auto" changes it, else null (the caller then draws the scene again).
+    pace(ms) {
+      if (forced || device.software || quality() !== 'auto') return null;
+      return pace.sample(ms, level);
+    },
     level: () => level,
     recordLevel: () => decide(true),
     device: () => ({ ...device }),
-    setSize(width, height) { size.width = width; size.height = height; },
-    render(scene, camera) { renderer.render(scene, camera); },
-    dispose() {},
+    setSize() {}, // the chain follows the canvas by itself
+    render(scene, camera, info = {}) {
+      // a captured splat draws its own screen colours: it is shown as it is
+      if (level === 'plain' || scene.userData.splatShown?.()) { renderer.render(scene, camera); return; }
+      draw(scene, camera, info);
+    },
+    dispose() { drop(); look?.dispose(); look = null; },
   };
 }
