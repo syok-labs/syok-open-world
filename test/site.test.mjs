@@ -4,6 +4,7 @@ import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { closure, ENTRY, TARGET } from '../scripts/build-site.mjs';
 import { HOSTS } from '../src/mapplan.mjs';
+import { CONNECT_HOSTS as ASSET_HOSTS } from '../src/polyhaven.mjs';
 import { THUMB_IDS } from '../src/templatethumbs.mjs';
 const dir = new URL('../site/', import.meta.url);
 const repo = new URL('../', import.meta.url);
@@ -181,6 +182,8 @@ test('the editor code makes no network calls of its own', () => {
       assert.ok(text.includes("const WASM = '../vendor/recast/recast-navigation.wasm-compat.js';") && text.includes('await import(WASM)'));
       text = text.replace('await import(CORE)', '').replace('await import(WASM)', '');
     }
+    // updated: src/polyhaven.mjs takes the request function as an argument named fetch, so it says the word; 'the free-asset service code...' below holds it to more.
+    if (f === 'editor/src/polyhaven.mjs') continue;
     assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/.test(text), f);
   }
 });
@@ -393,6 +396,7 @@ const WORKERS_WS = 'wss://*.workers.dev';
 test('mapload.js is the only file that fetches map data, and it follows the fetch rules exactly', () => {
   for (const f of ours) {
     if (f === 'editor/mapload.js' || f === 'bridge.js' || f === 'editor/recorder.js' || f === 'editor/film-export.js') continue; // bridge.js calls the router; recorder.js and film-export.js have their own exact tests
+    if (f === 'editor/src/polyhaven.mjs') continue; // updated: has its own exact test just below
     // faces.js has one pinned same-origin dynamic import of the head model (checked by its own tests); it still may not use any network API
     const re = f === 'editor/faces.js' ? /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b/ : FORBIDDEN_API;
     // docread.js has exactly two pinned same-origin dynamic imports (pdf.js, mammoth; checked by 'the editor code makes no network calls of its own'); the rest of it is held to the full rule
@@ -415,7 +419,16 @@ test('mapload.js is the only file that fetches map data, and it follows the fetc
   assert.match(t, /FETCH_TIMEOUT_MS/); assert.match(t, /MAX_IN_FLIGHT = 4;/);
   for (const s of [...t.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])) assert.ok(s.startsWith('./src/'), s);
 });
-test('the page carries a connect-src policy that names exactly the hosts of HOSTS, the router, workers.dev and itself', () => {
+test('the free-asset service code makes no request of its own: it only uses the function handed in, and asks only allowed addresses', () => {
+  const t = read('editor/src/polyhaven.mjs');
+  assert.ok(!/XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|import\s*\(|globalThis|window|self\.|localStorage|indexedDB/.test(t), 'no network, page or storage of its own');
+  const uses = t.split('\n').filter((l) => /\bfetch\b/.test(l));
+  assert.equal(uses.length, 1, 'the word appears once: the handed-in function');
+  assert.match(uses[0], /createPolyhaven\(\{ fetch: get, /);
+  assert.equal((t.match(/\bget\(url,/g) || []).length, 2, 'one call (and the comment that says its shape)');
+  assert.match(t, /if \(!allowedUrl\(url\)\) throw[^\n]*\n\s*let answer;\n\s*try \{ answer = await get\(url, \{ method: 'GET', credentials: 'omit'/);
+});
+test('the page carries a connect-src policy that names exactly the hosts of HOSTS, the free-asset hosts, the router, workers.dev and itself', () => {
   const m = CSP_META.exec(read('index.html'));
   assert.ok(m, 'CSP meta tag present');
   const content = /content="([^"]*)"/.exec(m[0])[1];
@@ -424,7 +437,8 @@ test('the page carries a connect-src policy that names exactly the hosts of HOST
   const [name, ...sources] = directives[0].split(/\s+/);
   assert.equal(name, 'connect-src');
   // updated: the live link (phone as camera, building with friends) needs the wss: form of the same workers.dev rule; https: does not cover it in Chrome
-  assert.deepEqual([...sources].sort(), ["'self'", ROUTER, WORKERS, WORKERS_WS, ...Object.values(HOSTS).map((h) => 'https://' + h)].sort());
+  // updated: the free assets from Poly Haven add the two hosts their bytes are read from (src/polyhaven.mjs)
+  assert.deepEqual([...sources].sort(), ["'self'", ROUTER, WORKERS, WORKERS_WS, ...[...Object.values(HOSTS), ...ASSET_HOSTS].map((h) => 'https://' + h)].sort());
   assert.ok(read('index.html').indexOf('Content-Security-Policy') < read('index.html').indexOf('<script'), 'policy comes before any script');
   assert.equal(new Set(sources).size, sources.length, 'no duplicate source');
   assert.ok(!Object.values(HOSTS).some((h) => /geonames/.test(h)), 'the city list is a site file, not a host');

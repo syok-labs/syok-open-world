@@ -1,0 +1,114 @@
+{
+ "aarfontein_broken_dam": {
+  "name": "Aarfontein Broken Dam",
+  "type": 0,
+  "categories": [
+   "outdoor",
+   "nature",
+   "natural light",
+   "high contrast",
+   "clear",
+   "midday",
+   "skies"
+  ],
+  "category": "Desert & Arid/Dry Riverbeds/Cracked Lakebeds",
+  "tags": [
+   "beach",
+   "dam",
+   "water",
+   "dry lakebed",
+   "cracked",
+   "mud",
+   "salt flat",
+   "sun"
+  ],
+  "max_resolution": [
+   24576,
+   12288
+  ]
+ },
+ "aarfontein_dawn": {
+  "name": "Aarfontein Dawn",
+  "type": 0,
+  "categories": [
+   "outdoor",
+   "nature",
+   "natural light",
+   "medium contrast",
+   "clear",
+   "sunrise-sunset",
+   "skies"
+  ],
+  "category": "Desert & Arid/Karoo & Scrubland/Rocky Outcrops",
+  "tags": [
+   "hilltop",
+   "moon",
+   "dawn",
+   "twilight",
+   "blue hour",
+   "scrubland",
+   "boulders",
+   "arid",
+   "rocky plateau",
+   "grassland"
+  ],
+  "max_resolution": [
+   24576,
+   12288
+  ]
+ },
+ "aarfontein_dawn_2": {
+  "name": "Aarfontein Dawn 2",
+  "type": 0,
+  "categories": [
+   "outdoor",
+   "nature",
+   "natural light",
+   "low contrast",
+   "medium contrast",
+   "partly cloudy",
+   "sunrise-sunset"
+  ],
+  "category": "Desert & Arid/Karoo & Scrubland/Rocky Outcrops",
+  "tags": [
+   "grass",
+   "hilltop",
+   "arid landscape",
+   "blue hour",
+   "mountain",
+   "view",
+   "horizon glow"
+  ],
+  "max_resolution": [
+   24576,
+   12288
+  ]
+ },
+ "aarfontein_dirt_road": {
+  "name": "Aarfontein Dirt Road",
+  "type": 0,
+  "categories": [
+   "outdoor",
+   "nature",
+   "natural light",
+   "high contrast",
+   "clear",
+   "morning-afternoon"
+  ],
+  "category": "Desert & Arid/Karoo & Scrubland/Dirt Roads & Tracks",
+  "tags": [
+   "sun",
+   "arid",
+   "gravel",
+   "dirt road",
+   "scrubland",
+   "tracks",
+   "erosion",
+   "backplates"
+  ],
+  "max_resolution": [
+   24576,
+   12288
+  ]
+ }
+}

@@ -2,8 +2,10 @@
 // World file: build layer items { id, kind:'model', position, rotationY?, scale?, stand?, model: { hash, name, size, bounds?, base? } }.
 //   hash = SHA-256 of the stored GLB (the model's id); bounds = [width, height, depth] in metres at scale 1; base = the bottom centre of the
 //   model in its own coordinates (what is put at `position`); stand = id of a cast person this model stands in for.
+//   An item may carry origin: { from: 'polyhaven', id, size } (polyhaven-refs.mjs): where the file came from, so it can be downloaded again.
 // The world holds only this description; the file's bytes stay in this browser (through the clip store). A world without models loads unchanged.
 import { swayError } from './sway.mjs';
+import { checkOrigin } from './polyhaven-refs.mjs';
 
 export const MODEL_KIND = 'model';
 export const MAX_MODEL_BYTES = 50 * 1024 * 1024;
@@ -32,6 +34,7 @@ export function validateModelItem(it) {
   if (it.scale !== undefined && !(Number.isFinite(it.scale) && it.scale > 0)) return 'model scale must be above 0';
   if (it.stand !== undefined && !(typeof it.stand === 'string' && it.stand)) return 'model stand must be the id of a cast person';
   if (it.sway !== undefined && swayError(it.sway)) return swayError(it.sway);
+  if (it.origin !== undefined && checkOrigin(it.origin)) return checkOrigin(it.origin);
   return null;
 }
 
@@ -55,10 +58,11 @@ export function modelBox(world, it) {
 export const modelBoxes = (world) => modelItems(world).map((it) => modelBox(world, it)).filter(Boolean);
 
 // Internal operation place_model (registered in ops.mjs): one operation is one Undo step.
-//   New model:    { op, id, model, position, rotationY?, scale?, stand? }
-//   Change one:   { op, id, change: true, any of model, position, rotationY, scale, stand (null = stands in for nobody) }
+//   New model:    { op, id, model, position, rotationY?, scale?, stand?, origin? }
+//   Change one:   { op, id, change: true, any of model, position, rotationY, scale, stand (null = stands in for nobody), origin (null removes it) }
+//   A different file without an origin of its own drops the old origin.
 // Moving, turning and deleting also work through move_item, rotate_item and remove_item, like any other object.
-const FIELDS = ['model', 'position', 'rotationY', 'scale', 'stand'];
+const FIELDS = ['model', 'position', 'rotationY', 'scale', 'stand', 'origin'];
 export function checkPlaceModel(o) {
   if (typeof o.id !== 'string' || !o.id) return 'place_model needs id';
   const extra = Object.keys(o).find((k) => !['op', 'id', 'change', ...FIELDS].includes(k));
@@ -71,6 +75,7 @@ export function checkPlaceModel(o) {
   if (o.scale !== undefined && !goodScale(o.scale)) return `scale must be from ${MIN_SCALE} to ${MAX_SCALE}`;
   if (o.stand !== undefined && !(o.stand === null && o.change) && !(typeof o.stand === 'string' && o.stand)) return 'stand must be the id of a cast person';
   if (o.model !== undefined) { const e = validateModelItem({ model: o.model }); if (e) return e; }
+  if (o.origin !== undefined && !(o.origin === null && o.change)) { const e = checkOrigin(o.origin); if (e) return e; }
   return true;
 }
 export function applyPlaceModel(w, o, i) {
@@ -85,7 +90,11 @@ export function applyPlaceModel(w, o, i) {
   }
   if (o.stand && !w.layers.cast.items.some((c) => c.id === o.stand && c.kind === 'person')) throw new Error(`operation ${i}: no cast person "${o.stand}"`);
   if (o.stand) for (const other of items) if (other !== it && other.stand === o.stand) delete other.stand; // one stand-in per person
-  if (o.model !== undefined) it.model = structuredClone(o.model);
+  if (o.model !== undefined) {
+    if (it.model && it.model.hash !== o.model.hash) delete it.origin;
+    it.model = structuredClone(o.model);
+  }
+  if (o.origin === null) delete it.origin; else if (o.origin !== undefined) it.origin = structuredClone(o.origin);
   if (o.position !== undefined) it.position = [...o.position];
   if (o.rotationY !== undefined) it.rotationY = ((o.rotationY % 360) + 360) % 360;
   if (o.scale !== undefined) it.scale = o.scale;

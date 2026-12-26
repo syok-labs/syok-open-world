@@ -261,6 +261,7 @@ export function applyOperations(world, ops, opts = {}) {
         amount: o.amount === undefined ? prev.amount : Math.min(1, Math.max(0, o.amount)) };
       const wind = o.wind === undefined ? prev.wind : Math.min(1, Math.max(-1, o.wind));
       if (wind !== undefined) w.sky.wind = wind;   // only stored once somebody sets it, so older worlds stay as they were
+      if (prev.picture !== undefined) w.sky.picture = prev.picture;   // a change of hour or weather keeps the sky photo
       continue;
     }
     if (o.op === 'load_map') {

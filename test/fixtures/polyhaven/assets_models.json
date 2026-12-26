@@ -1,0 +1,124 @@
+{
+ "ArmChair_01": {
+  "name": "Arm Chair 01",
+  "type": 2,
+  "categories": [
+   "furniture",
+   "seating"
+  ],
+  "category": "Furniture/Seating/Chairs",
+  "tags": [
+   "gothic",
+   "vintage",
+   "chair",
+   "furniture",
+   "victorian",
+   "couch",
+   "wood",
+   "varnished",
+   "classic"
+  ],
+  "max_resolution": [
+   4096,
+   4096
+  ],
+  "dimensions": [
+   848.4309017658234,
+   765.7602727413177,
+   1065.087635157397
+  ],
+  "polycount": 5626
+ },
+ "BarberShopChair_01": {
+  "name": "Barber Shop Chair 01",
+  "type": 2,
+  "categories": [
+   "furniture",
+   "seating"
+  ],
+  "category": "Furniture/Seating/Chairs",
+  "tags": [
+   "chair",
+   "vintage",
+   "wood",
+   "leather",
+   "fancy",
+   "upholstery",
+   "barber",
+   "salon"
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "dimensions": [
+   756.5155327320099,
+   1327.9063999652863,
+   1489.0052630568675
+  ],
+  "polycount": 4280
+ },
+ "Barrel_01": {
+  "name": "Barrel_01",
+  "type": 2,
+  "categories": [
+   "industrial",
+   "containers"
+  ],
+  "category": "Containers & Storage/Barrels & Drums/Metal Drums",
+  "tags": [
+   "barrel",
+   "oil",
+   "explosive",
+   "radioactive",
+   "metal",
+   "red barrel",
+   "oil barrel",
+   "drums",
+   "fuel barrel",
+   "explosive barrel",
+   "industrial"
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "dimensions": [
+   563.0351305007935,
+   563.0352199077606,
+   880.0000050105155
+  ],
+  "polycount": 2682
+ },
+ "Barrel_02": {
+  "name": "Barrel 02",
+  "type": 2,
+  "categories": [
+   "industrial",
+   "containers",
+   "collection: the_shed"
+  ],
+  "category": "Containers & Storage/Barrels & Drums/Plastic Drums",
+  "tags": [
+   "barrel",
+   "water",
+   "plastic",
+   "garage",
+   "warehouse",
+   "industrial",
+   "storage",
+   "drums",
+   "cylindrical"
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "dimensions": [
+   488.17557096481323,
+   484.6164435148239,
+   879.9999924376607
+  ],
+  "polycount": 2688
+ }
+}

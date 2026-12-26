@@ -79,6 +79,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'templates/nature.mjs', 'kinds-nature.mjs',
   // Templates: indoor places
   'templates/indoor.mjs',
+  // Free assets from Poly Haven (the service code; the saved names are in polyhaven-refs.mjs)
+  'polyhaven.mjs',
 ];
 const root = new URL('../', import.meta.url);
 

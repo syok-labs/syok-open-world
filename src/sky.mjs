@@ -1,3 +1,4 @@
+import { checkSkyPicture } from './polyhaven-refs.mjs';
 // Sky: time of day and weather to light values. Pure functions, no DOM.
 // Axes: +x east, +y up, +z south (north is -z). All colours are [r,g,b] with each channel in 0..1.
 export const WEATHER = ['clear', 'overcast', 'rain', 'snow', 'fog'];
@@ -70,13 +71,15 @@ export function skyState(hour, weather = 'clear', amount = 1) {
 export const DEFAULT_SKY = { hour: 12, weather: 'clear', amount: 1 };
 
 // Returns an error string, or null when `sky` is a valid world.sky: { hour 0..24, weather in WEATHER, amount 0..1 }.
+// Optional: wind -1..1, and picture = a sky photo from Poly Haven (src/polyhaven-refs.mjs); nothing draws the picture yet.
 export function checkSky(sky) {
   if (!sky || typeof sky !== 'object' || Array.isArray(sky)) return 'sky must be an object';
-  for (const k of Object.keys(sky)) if (!['hour', 'weather', 'amount', 'wind'].includes(k)) return `sky has unknown field "${k}"`;
+  for (const k of Object.keys(sky)) if (!['hour', 'weather', 'amount', 'wind', 'picture'].includes(k)) return `sky has unknown field "${k}"`;
   if (!Number.isFinite(sky.hour) || sky.hour < 0 || sky.hour > 24) return 'sky.hour must be a number from 0 to 24';
   if (!WEATHER.includes(sky.weather)) return `sky.weather must be one of ${WEATHER.join(', ')}`;
   if (!Number.isFinite(sky.amount) || sky.amount < 0 || sky.amount > 1) return 'sky.amount must be a number from 0 to 1';
   if (sky.wind !== undefined && !(Number.isFinite(sky.wind) && sky.wind >= -1 && sky.wind <= 1)) return 'sky.wind must be a number from -1 to 1';
+  if (sky.picture !== undefined) return checkSkyPicture(sky.picture);
   return null;
 }
 

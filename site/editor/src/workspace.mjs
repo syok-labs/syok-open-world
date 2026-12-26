@@ -80,6 +80,7 @@ export const DOCS = Object.freeze([
   ['phase5-sound.md', 'Sound'],
   ['phase6-captured-places.md', 'Captured places'],
   ['phase7-game-export.md', 'Export for game engines'],
+  ['polyhaven.md', 'Free assets from Poly Haven'],
   ['recorder.md', 'The recorder'],
   ['threshold-measurements.md', 'Measured thresholds'],
   ['trial-2.md', 'Trial 2'],
