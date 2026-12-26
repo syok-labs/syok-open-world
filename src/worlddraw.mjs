@@ -55,10 +55,11 @@ export function createWorldDraw(THREE) {
   const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
   function keyOfParams(item) {
     if (item.kind !== 'heightgrid') return item.params;
-    const { size, cell, heights, materials } = item.params, at = `${item.layer}/${item.id}`;
+    // everything else in the params stays in the key as it is (size, cell, and what stands on the ground: grass is worked out again when a thing moves)
+    const { heights, materials, ...rest } = item.params, at = `${item.layer}/${item.id}`;
     let last = grids.get(at);
     if (!last || !sameList(last.heights, heights) || !sameList(last.materials, materials)) grids.set(at, (last = { heights, materials, version: (last?.version ?? 0) + 1 }));
-    return [size, cell, last.version];
+    return [rest, last.version];
   }
   // What the drawer of an item made, as geometries. Kept while the item's id, kind, params, material and the look stay the same.
   function builder() {
