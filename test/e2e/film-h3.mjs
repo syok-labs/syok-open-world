@@ -57,7 +57,7 @@ const steps = [
     await page.evaluate(() => { document.getElementById("film-panel").dataset.pollMs = "100"; });
     assert.equal(await page.inputValue("#film-engine"), "modal-ltx-frames");
     const names = await page.$$eval("#film-engine option", (o) => o.filter((x) => x.value.startsWith("h3-")).map((x) => x.textContent));
-    assert.deepEqual(names, ["MiniMax H3 on your fal.ai key: first and last picture", "MiniMax H3 on your Magic Hour key: start picture"]);
+    assert.deepEqual(names, ["MiniMax H3 on your fal.ai key: first and last picture", "MiniMax H3 on your Magic Hour key: start picture", "MiniMax H3 on your own Modal account: first and last picture"]);   // updated: the Modal app engine
   } },
   { name: "no key: a plain sentence and nothing is sent, for either engine", async run({ page, assert }) {
     for (const [engine, re] of [["h3-fal", /Save your fal\.ai key first/], ["h3-magichour", /Save your Magic Hour key first/]]) {

@@ -1,9 +1,13 @@
 // The Film step's MiniMax H3 engines: the same model reached through two hosted services, each on the person's OWN key saved in their Syok
-// account. Pure: no DOM, no network, no keys. This is the ONE place that knows the router's routes for them (read in the router's code on
-// 26 Dec 2026: src/fal.ts, src/falextra.ts, src/effects.ts, src/customer-worker-entry.ts). Nothing here changes the router.
-// NEVER RUN: no real request was made with either engine and nothing was paid.
+// account, and through the person's OWN Modal app ("Syok Swap H3", the one Syok Swap uses). Pure: no DOM, no network, no keys. This is the
+// ONE place that knows the router's routes for them (read in the router's code on 26 Dec 2026: src/fal.ts, src/falextra.ts, src/effects.ts,
+// src/modalh3.ts, src/mediastore.ts, src/customer-worker-entry.ts). Nothing here changes the router.
+// NEVER RUN: no real request was made with any of these engines and nothing was paid.
+import { GPU_USD_PER_SECOND } from './ltx.mjs';
+
 export const H3_FAL_ID = 'h3-fal';
 export const H3_MH_ID = 'h3-magichour';
+export const H3_MODAL_ID = 'h3-modal';
 export const H3_MODEL = 'minimax-h3';
 export const H3_MIN_SECONDS = 5;          // the shortest length asked for (fal.ai's own shortest; the default)
 export const H3_MAX_SECONDS = 15;         // the router's longest for fal.ai; used for Magic Hour too
@@ -14,6 +18,17 @@ export const H3_MAX_PICTURE_CHARS = 14000000;   // the router cuts a longer pict
 export const H3_FAL_RATE = Object.freeze({ '480p': 0.05, '768p': 0.06, read: '26 Dec 2026', source: "fal.ai's page price" });
 // Where a finished video is downloaded from. The page's connect-src policy (site/index.html) names exactly these.
 export const H3_CLIP_HOSTS = Object.freeze(['fal.media', '*.fal.media', 'videos.magichour.ai']);
+
+// ---- the person's own Modal app ----
+// MiniMax H3's licence leaves out some countries. The person declares they are outside them with this exact sentence (the same one the Modal
+// app holds as TERRITORY_CONSENT_TEXT in h3_territory.py); the router and the app also check the country of every request themselves.
+export const H3_TERRITORY_TICK = 'I am outside the US, EU, UK and South Korea';
+export const H3_TERRITORY_LICENCE = "MiniMax H3's licence does not cover the US, the EU, the UK and South Korea, and Syok also checks the visitor's country on every request.";
+export const H3_TERRITORY_REFUSED = 'MiniMax H3 is not available where you are (its licence leaves out the US, the EU, the UK and South Korea), so nothing more is sent.';
+export const H3_MODAL_MAX_PICTURE_BYTES = 8 * 1024 * 1024;   // the Modal app's limit on one picture
+export const H3_MODAL_POLL_FOR_MS = 75 * 60000;              // the app gives a film run up after its 60 minute limit and 5 spare
+export const H3_MODAL_DONE = 'h3-modal-finished';            // finished on Modal: there is no link until it is saved to the person's storage
+export const H3_SAVE_DAYS = 3;
 
 export const H3_ENGINES = Object.freeze([
   Object.freeze({
@@ -26,6 +41,11 @@ export const H3_ENGINES = Object.freeze([
     keyHelp: 'Save your Magic Hour key first, in Syok AI under Menu, Providers, Video effects.', resolutions: Object.freeze(['480p', '720p']), lastPicture: false,
     note: 'MiniMax H3 through Magic Hour, on your own Magic Hour key. It starts from your start picture only and invents what happens next: your camera move is not guaranteed. It was never run from this page.',
   }),
+  Object.freeze({
+    id: H3_MODAL_ID, service: 'Modal', label: 'MiniMax H3 on your own Modal account: first and last picture', says: 'MiniMax H3 on Modal', where: 'your Modal dashboard', key: 'modalh3',
+    keyHelp: 'Connect your "Syok Swap H3" Modal app first, the same one Syok Swap uses: in Syok AI, open Recast, Syok Swap, MiniMax H3.', resolutions: Object.freeze(['480p', '576p', '736p', '768p', '1080p']), lastPicture: true, territory: true,
+    note: 'MiniMax H3 on your own Modal account, through your "Syok Swap H3" app (the one Syok Swap uses). It starts from your start picture and, if you attach one, ends on your end picture. What happens in between is invented: your camera move is not guaranteed. It was never run from this page.',
+  }),
 ]);
 export const H3_IDS = Object.freeze(H3_ENGINES.map((e) => e.id));
 export const h3Engine = (id) => H3_ENGINES.find((e) => e.id === id) ?? null;
@@ -37,6 +57,9 @@ const resolutionOf = (e, resolution) => (e.resolutions.includes(resolution) ? re
 
 export function h3Estimate({ engine, seconds, resolution, retakes = 0 } = {}) {
   const e = known(engine), r = resolutionOf(e, resolution), billed = h3Seconds(seconds), n = 1 + retakes;
+  if (e.id === H3_MODAL_ID) {   // no run has been timed, so there is no time and no total: only the card's price a second, as read
+    return { label: 'price not known', engine: e.id, resolution: r, billedSeconds: billed, usd: null, text: `MiniMax H3 on your own Modal account, ${billed} s at ${r}${retakes ? `, ${n} runs` : ''}: the cost is not known. No film clip run has been timed yet, so no time or total can be given (estimate, not a bill: none can be given). The app uses an L40S graphics card unless you changed it, US$${GPU_USD_PER_SECOND.L40S} a second (modal.com/pricing, read 23 Dec 2026). Modal bills your own account, and its monthly free credit may cover it.` };
+  }
   if (e.id === H3_MH_ID) {
     return { label: 'price not known', engine: e.id, resolution: r, billedSeconds: billed, usd: null, text: `MiniMax H3 on Magic Hour, ${billed} s at ${r}${retakes ? `, ${n} runs` : ''}: the price in Magic Hour credits is not known to this page (estimate, not a bill: none can be given). Magic Hour shows the credits it charged afterwards, and free credits may cover it.` };
   }
@@ -53,28 +76,33 @@ function pictureProblem(value, which) {
 }
 
 // Everything that stops a send. connected: true, false, or null while the router has not answered yet.
-export function h3Problems({ engine, shot, startPicture, endPicture, connected } = {}) {
+export function h3Problems({ engine, shot, startPicture, endPicture, connected, territory, blocked } = {}) {
   const e = known(engine);
   if (!shot) return ['There is no shot selected.'];
   const p = [];
+  if (e.territory && blocked) p.push(H3_TERRITORY_REFUSED);
+  else if (e.territory && territory !== true) p.push(`Tick "${H3_TERRITORY_TICK}" first.`);
   if (shot.engine !== e.id) p.push(`Pick ${e.label} under Engine.`);
   if (shot.status !== 'draft' || !shot.takes?.length) p.push('Make a draft first: the package is what gets sent.');
   if (connected === false) p.push(e.keyHelp);
-  else if (connected !== true) p.push(`Your ${e.service} key has not been checked yet. Press Make it real.`);
+  else if (connected !== true) p.push(`Your ${e.territory ? 'Modal app connection' : `${e.service} key`} has not been checked yet. Press Make it real.`);
   if (!(shot.seconds > 0) || shot.seconds > H3_MAX_SECONDS) p.push(`This shot is ${shot.seconds} s; MiniMax H3 makes ${H3_MAX_SECONDS} s or less here. Cut it shorter.`);
   const a = pictureProblem(startPicture, 'start'); if (a) p.push(a);
   if (e.lastPicture && endPicture) { const b = pictureProblem(endPicture, 'end'); if (b) p.push(b); }
+  if (e.id === H3_MODAL_ID) {
+    for (const [picture, which] of [[startPicture, 'start'], [endPicture, 'end']]) if (!pictureProblem(picture, which) && (picture.split(',')[1].length * 3) / 4 > H3_MODAL_MAX_PICTURE_BYTES) p.push(`The ${which} picture is over 8 MB. Use a smaller one.`);
+  }
   return p;
 }
 
-export function buildH3Request({ engine, shot, prompt, startPicture, endPicture, resolution, connected } = {}) {
+export function buildH3Request({ engine, shot, prompt, startPicture, endPicture, resolution, connected, territory, blocked } = {}) {
   const e = known(engine);
-  const bad = h3Problems({ engine, shot, startPicture, endPicture, connected });
+  const bad = h3Problems({ engine, shot, startPicture, endPicture, connected, territory, blocked });
   if (bad.length) throw new Error(bad[0]);
   const text = String(prompt ?? '').trim();
   if (text.length < 3) throw new Error('Write one sentence about what should happen.');
   if (text.length > H3_PROMPT_MAX) throw new Error(`The prompt is ${text.length} characters; the limit for sending is ${H3_PROMPT_MAX}.`);
-  return { engine: e.id, shotId: shot.id, take: shot.takes.length, prompt: text, startPicture, endPicture: e.lastPicture ? (endPicture || '') : '', resolution: resolutionOf(e, resolution), duration: h3Seconds(shot.seconds), seconds: shot.seconds };
+  return { engine: e.id, shotId: shot.id, take: shot.takes.length, prompt: text, startPicture, endPicture: e.lastPicture ? (endPicture || '') : '', resolution: resolutionOf(e, resolution), duration: h3Seconds(shot.seconds), seconds: shot.seconds, ...(e.territory ? { territory: true } : {}) };
 }
 
 const post = (path, body) => ({ path, init: { method: 'POST', body: JSON.stringify(body) } });
@@ -84,7 +112,7 @@ const get = (path) => ({ path, init: { method: 'GET' } });
 export const h3KeyCall = (engine) => get(known(engine).id === H3_FAL_ID ? '/v1/fal/status' : '/v1/effects/keys');
 export function parseH3Key(engine, answer) {
   if (known(engine).id === H3_FAL_ID) return answer?.connected === true;
-  return Array.isArray(answer?.services) && answer.services.some((s) => s?.provider === 'magichour' && s.connected === true);
+  return Array.isArray(answer?.services) && answer.services.some((s) => s?.provider === known(engine).key && s.connected === true);
 }
 
 // ---- fal.ai ----
@@ -139,6 +167,63 @@ export function parseMhPoll(a) {
   throw new Error(a?.error ? String(a.error) : 'The router sent an answer this page does not know.');
 }
 
+// ---- the person's own Modal app: one multipart send that starts the paid run, then the status, then a copy into the person's own storage ----
+const MODAL_PATH = '/v1/effects/modal/h3';
+// The pictures and words as one upload. It is built here as one Blob: the page's bridge sets a JSON content type unless one is given, so the
+// form's own type (with its boundary) has to be handed over with it, and the router needs the length, which a Blob has.
+export function h3ModalForm(req, boundary = `syok-h3-${Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')}`) {
+  const parts = [];
+  const field = (name, value) => parts.push(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`);
+  const file = (name, dataUrl) => {
+    const p = mhPicture(dataUrl), bin = atob(p.base64), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    parts.push(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"; filename="${name}.${p.extension}"\r\nContent-Type: ${p.type}\r\n\r\n`, bytes, '\r\n');
+  };
+  file('start', req.startPicture);
+  if (req.endPicture) file('end', req.endPicture);
+  field('prompt', req.prompt); field('territory', 'yes'); field('resolution', req.resolution); field('length', String(req.duration));
+  parts.push(`--${boundary}--\r\n`);
+  const type = `multipart/form-data; boundary=${boundary}`;
+  return { type, body: new Blob(parts, { type }) };
+}
+export function h3ModalStart(req) {
+  if (req.territory !== true) throw new Error(`Tick "${H3_TERRITORY_TICK}" first.`);
+  const form = h3ModalForm(req);
+  return { path: `${MODAL_PATH}/film`, init: { method: 'POST', body: form.body, headers: { 'Content-Type': form.type } } };
+}
+const MODAL_JOB = /^[0-9a-f]{16}$/;
+const modalJob = (job) => { if (typeof job !== 'string' || !MODAL_JOB.test(job)) throw new Error('bad job code'); return job; };
+export function parseH3ModalStart(a) {
+  if (typeof a?.job !== 'string' || !MODAL_JOB.test(a.job)) throw new Error('Your Modal app did not return a job. It may have started.');
+  return { taskId: a.job, job: a.job, done: null };
+}
+export const h3ModalPoll = (job) => get(`${MODAL_PATH}/status/${modalJob(job)}`);
+// The paid run of a film clip is the job's "swap" stage: queued, generating, then done or error (h3_engine.py status).
+export function parseH3ModalStatus(a) {
+  const state = a?.kind === 'film' ? a.swap?.state : '';
+  const out = (s, more = {}) => ({ state: s, videoUrl: null, error: null, job: null, ...more });
+  if (state === 'queued') return out('queued');
+  if (state === 'generating') return out('running');
+  if (state === 'done') return out('done', { videoUrl: H3_MODAL_DONE });
+  if (state === 'error') return out('failed', { error: `MiniMax H3 on Modal: ${a.swap.message || 'it could not finish this one.'}` });
+  throw new Error(a?.error ? String(a.error) : 'The router sent an answer this page does not know.');
+}
+export const h3ModalSaveCall = (job) => post(`${MODAL_PATH}/save/${modalJob(job)}`, {});
+export function parseH3ModalSave(a) {
+  const url = a?.file?.url;
+  if (typeof url !== 'string' || !h3IsLink(url)) throw new Error('Your storage did not give a link to the saved video.');
+  return url;
+}
+const territoryRefusal = (err) => err?.status === 451 || err?.code === 'territory';
+// What a refusal from the Modal route means, as the whole line to show; '' for any other error.
+export function h3ModalRefusal(err) {
+  if (territoryRefusal(err)) return H3_TERRITORY_REFUSED;
+  if (err?.status === 409 && err.data?.weights === 'downloading') return `MiniMax H3 on Modal: ${err.data.message || 'the model files are still downloading to your Modal account.'} No clip was started and no graphics card is charged. Press Make it real again later.`;
+  return '';
+}
+export const h3ModalStopped = territoryRefusal;
+
 // A refusal the service itself gave (the router passes its 4xx on) started nothing.
 export const h3Refused = (err) => err?.data?.status >= 400 && err.data.status < 500;
-export const h3ResultProblem = (url) => (/^https:\/\/[^\s]+$/.test(url) ? '' : 'no usable link');
+export const h3IsLink = (url) => /^https:\/\/[^\s]+$/.test(url);
+export const h3ResultProblem = (url) => (h3IsLink(url) ? '' : 'no usable link');

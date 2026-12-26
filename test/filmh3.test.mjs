@@ -9,10 +9,10 @@ import * as H from '../src/filmsend-h3.mjs';
 
 const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==', PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const shot = (engine, end = 3) => transition(createShot({ id: 's1', cameraId: 'c1', cameraName: 'Wide', start: 0, end, engine }), 'make_draft');
-const ctx = (engine, over = {}) => ({ shot: shot(engine), signedIn: true, connected: true, startPicture: JPG, endPicture: '', ...over });
+const ctx = (engine, over = {}) => ({ shot: shot(engine), signedIn: true, connected: true, startPicture: JPG, endPicture: '', ...(engine === 'h3-modal' ? { territory: true } : {}), ...over });   // updated: the Modal engine also needs the person's licence tick
 
-test('both engines are listed, can send, say MiniMax H3, and the engine of a new shot is unchanged', () => {
-  assert.deepEqual(H.H3_IDS, ['h3-fal', 'h3-magichour']);
+test('the three engines are listed, can send, say MiniMax H3, and the engine of a new shot is unchanged', () => {
+  assert.deepEqual(H.H3_IDS, ['h3-fal', 'h3-magichour', 'h3-modal']);   // updated: the Modal app engine
   assert.equal(NEW_SHOT_ENGINE, 'modal-ltx-frames');
   assert.equal(firstSendable(ENGINE_IDS), 'modal-ltx-frames');
   for (const id of H.H3_IDS) {
@@ -29,13 +29,13 @@ test('canSend says in plain words what is missing', () => {
     const a = adapterById(id), why = (o) => a.canSend(ctx(id, o)).reasons.join(' | ');
     assert.deepEqual(a.canSend(ctx(id)), { ok: true, reasons: [] });
     assert.match(why({ signedIn: false }), /Sign in to Syok AI first/);
-    assert.match(why({ connected: false }), /key first, in Syok AI/);
+    assert.match(why({ connected: false }), id === 'h3-modal' ? /Connect your "Syok Swap H3" Modal app first/ : /key first, in Syok AI/);   // updated: the Modal app is connected, not a key saved
     assert.match(why({ connected: null }), /has not been checked yet/);
     assert.match(why({ startPicture: '' }), /Attach a realistic start picture/);
     assert.match(why({ startPicture: 'https://x.example/a.jpg' }), /from your device/);
     assert.match(why({ startPicture: 'data:image/jpeg;base64,' + 'A'.repeat(14000000) }), /too big/);
     assert.match(why({ shot: shot(id, 16) }), /15 s or less/);
-    assert.throws(() => a.buildRequest(shot(id), { ...ctx(id, { connected: false }), pkg: { prompt: 'A street.' } }), /key first/);
+    assert.throws(() => a.buildRequest(shot(id), { ...ctx(id, { connected: false }), pkg: { prompt: 'A street.' } }), id === 'h3-modal' ? /Modal app first/ : /key first/);
     assert.equal(why({ endPicture: '' }), '', 'the end picture is never required');
   }
 });
@@ -124,4 +124,96 @@ test('a finished video is downloaded only from the hosts the page policy names, 
   assert.match(t, /window\.fetch\(url, \{ credentials: 'omit', referrerPolicy: 'no-referrer' \}\)/);
   assert.ok(!/XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|import\s*\(|localStorage|sessionStorage|Authorization|https?:\/\//.test(t));
   assert.ok(!/\/v1\//.test(t), 'router paths live in src/filmsend-h3.mjs');
+});
+
+// ---------- MiniMax H3 on the person's own Modal app ----------
+const JOB = '0123456789abcdef';
+const modal = () => adapterById('h3-modal');
+const modalRequest = (over = {}) => modal().buildRequest(shot('h3-modal'), { ...ctx('h3-modal', over), pkg: { prompt: ' The street wakes up: café. ' } });
+const routerError = (status, data) => Object.assign(new Error(data.message || data.error), { status, code: data.error, data });
+
+test('Modal: the engine says what it is, offers the app\'s sizes with 480p first and takes an end picture', () => {
+  const e = H.h3Engine('h3-modal');
+  assert.equal(e.label, 'MiniMax H3 on your own Modal account: first and last picture');
+  assert.deepEqual([...e.resolutions], ['480p', '576p', '736p', '768p', '1080p']);
+  assert.equal(e.lastPicture, true); assert.match(e.note, /never run from this page/); assert.match(e.note, /Syok Swap H3/);
+  assert.equal(H.h3KeyCall('h3-modal').path, '/v1/effects/keys');
+  assert.equal(H.parseH3Key('h3-modal', { services: [{ provider: 'modalh3', connected: true }] }), true);
+  assert.equal(H.parseH3Key('h3-modal', { services: [{ provider: 'magichour', connected: true }] }), false);
+  assert.equal(H.parseH3Key('h3-magichour', { services: [{ provider: 'modalh3', connected: true }] }), false);
+});
+
+test('Modal: without the licence tick, or after a country refusal, nothing can be built or sent', () => {
+  assert.equal(H.H3_TERRITORY_TICK, 'I am outside the US, EU, UK and South Korea');
+  for (const territory of [false, undefined, 'yes']) {
+    assert.match(modal().canSend(ctx('h3-modal', { territory })).reasons.join(), /Tick "I am outside the US, EU, UK and South Korea" first/);
+    assert.throws(() => modalRequest({ territory }), /I am outside/);
+  }
+  assert.throws(() => modalRequest({ blocked: true }), /not available where you are/);
+  assert.throws(() => H.h3ModalStart({ ...modalRequest(), territory: false }), /I am outside/);
+  assert.match(modal().canSend(ctx('h3-modal', { startPicture: `data:image/jpeg;base64,${'A'.repeat(11400000)}` })).reasons.join(), /start picture is over 8 MB/);
+});
+
+test('Modal: one multipart send with the route\'s fields, the end picture only when there is one', async () => {
+  const read = async (req) => {
+    const call = modal().start(req);
+    assert.equal(call.path, '/v1/effects/modal/h3/film'); assert.equal(call.init.method, 'POST');
+    assert.match(call.init.headers['Content-Type'], /^multipart\/form-data; boundary=syok-h3-[0-9a-f]{32}$/);
+    assert.ok(call.init.body instanceof Blob && call.init.body.size > 0, 'a Blob, so the upload has a length');
+    return new Response(call.init.body, { headers: call.init.headers }).formData();   // parsed back by the platform's own reader
+  };
+  const one = await read(modalRequest());
+  assert.deepEqual([...one.keys()], ['start', 'prompt', 'territory', 'resolution', 'length']);
+  assert.equal(one.get('prompt'), 'The street wakes up: café.'); assert.equal(one.get('territory'), 'yes'); assert.equal(one.get('resolution'), '480p'); assert.equal(one.get('length'), '5');
+  assert.equal(one.get('start').name, 'start.jpg'); assert.equal(one.get('start').type, 'image/jpeg');
+  assert.deepEqual(Buffer.from(await one.get('start').arrayBuffer()), Buffer.from(JPG.split(',')[1], 'base64'));
+  const two = await read(modalRequest({ endPicture: PNG, resolution: '768p' }));
+  assert.deepEqual([...two.keys()], ['start', 'end', 'prompt', 'territory', 'resolution', 'length']);
+  assert.equal(two.get('end').name, 'end.png'); assert.equal(two.get('resolution'), '768p');
+  assert.deepEqual(Buffer.from(await two.get('end').arrayBuffer()), Buffer.from(PNG.split(',')[1], 'base64'));
+});
+
+test('Modal: the start answer, the status reading and the copy into storage', () => {
+  const a = modal();
+  assert.deepEqual(a.parseStart({ job: JOB, state: 'queued', estimate: { approx: true } }), { taskId: JOB, job: JOB, done: null });
+  for (const bad of [{}, { job: 'nope' }, null]) assert.throws(() => a.parseStart(bad), /may have started/);
+  assert.deepEqual(a.pollCall({ job: JOB }), { path: `/v1/effects/modal/h3/status/${JOB}`, init: { method: 'GET' } });
+  assert.throws(() => a.pollCall({ job: '../x' }), /bad job code/);
+  const status = (state, message = null) => ({ job: JOB, kind: 'film', model: 'fl2va', swap: { state, message }, check: { state: 'idle' } });
+  assert.equal(a.parseStatus(status('queued')).state, 'queued');
+  assert.equal(a.parseStatus(status('generating')).state, 'running');
+  assert.equal(a.parseStatus(status('done')).state, 'done');
+  assert.equal(a.parseStatus(status('error', 'The film clip failed. Press again to make a new one.')).error, 'MiniMax H3 on Modal: The film clip failed. Press again to make a new one.');
+  for (const bad of [status('idle'), { ...status('done'), kind: 'swap' }, {}]) assert.throws(() => a.parseStatus(bad), /does not know/);
+  const t = createTask({ shotId: 's1', take: 1, taskId: JOB, now: 0 });
+  assert.equal(applyPoll(t, a.parseStatus(status('done')), 1, a.pollOptions).state, 'done');
+  assert.equal(applyPoll(t, a.parseStatus(status('generating')), 60 * 60000, a.pollOptions).state, 'running', 'waits past the app\'s own 60 minute limit');
+  assert.equal(applyPoll(t, a.parseStatus(status('generating')), 76 * 60000, a.pollOptions).state, 'failed');
+  assert.deepEqual(H.h3ModalSaveCall(JOB), { path: `/v1/effects/modal/h3/save/${JOB}`, init: { method: 'POST', body: '{}' } });
+  assert.equal(H.parseH3ModalSave({ file: { url: 'https://me.acc.workers.dev/m/abc.mp4' } }), 'https://me.acc.workers.dev/m/abc.mp4');
+  assert.throws(() => H.parseH3ModalSave({ file: { url: 'http://x/a.mp4' } }), /did not give a link/);
+  assert.match(taskLine({ take: 1, state: 'running', provider: 'MiniMax H3 on Modal', taskId: JOB }), /look in your Modal account/);
+});
+
+test('Modal: 451 is one plain sentence, 409 downloading shows the message, 400 and 413 are the router\'s own words', () => {
+  const a = modal();
+  const e451 = routerError(451, { error: 'territory', message: 'MiniMax H3 is not available where you are (US, EU, UK, South Korea).' });
+  assert.equal(a.refusal(e451), H.H3_TERRITORY_REFUSED); assert.equal(a.stopped(e451), true);
+  assert.equal((H.H3_TERRITORY_REFUSED.match(/\./g) || []).length, 1, 'one sentence');
+  const e409 = routerError(409, { error: 'The film clip model files are not on your Modal account yet.', message: 'The film clip model files are not on your Modal account yet.', weights: 'downloading' });
+  assert.match(a.refusal(e409), /^MiniMax H3 on Modal: The film clip model files are not on your Modal account yet\. No clip was started and no graphics card is charged\. Press Make it real again later\.$/);
+  assert.equal(a.stopped(e409), false);
+  for (const e of [routerError(400, { error: 'x', message: 'Describe the clip in 3 to 2000 characters.' }), routerError(413, { error: 'That upload is over 96 MB. Use smaller pictures.' }), routerError(409, { error: 'Something else.' }), new Error('offline')]) {
+    assert.equal(a.refusal(e), ''); assert.equal(a.stopped(e), false);
+  }
+});
+
+test('Modal: the estimate gives no number that was not measured, and the confirm lines say who pays and where the clip goes', () => {
+  const v = modal().estimate({ seconds: 3 }, { resolution: '736p' });
+  assert.equal(v.usd, null); assert.equal(v.billedSeconds, 5); assert.equal(v.resolution, '736p');
+  for (const re of [/MiniMax H3 on your own Modal account, 5 s at 736p/, /cost is not known/, /No film clip run has been timed/, /L40S/, /US\$0\.000553 a second \(modal\.com\/pricing, read 23 Dec 2026\)/, /free credit may cover it/]) assert.match(v.text, re);
+  assert.equal(estimateCost({ seconds: 8, engine: 'h3-modal' }).lowUsd, null);
+  const lines = modal().confirmLines(modalRequest(), 0).join(' ');
+  for (const re of [/MiniMax H3/, /your own Modal account/, /sent to your own Modal app/, /Cloudflare storage and kept there 3 days/, /download starts instead and no clip is made/, /tick the box/]) assert.match(lines, re);
+  assert.match(buildJobPackage(shot('h3-modal')).needs.join(), /Syok Swap H3/);
 });

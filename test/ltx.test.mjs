@@ -14,7 +14,7 @@ beforeEach(() => L.setLtxRuntime('off'));
 
 test('LTX is off by default and the built-in engine list is exactly what it was', () => {
   assert.equal(L.getLtxRuntime(), 'off');
-  assert.deepEqual(ENGINE_IDS, ['wan21-vace-modal', 'hosted-own-key', 'alibaba-wan21-vace-plus', 'modal-ltx-frames', 'depth-fal-ltx2', 'depth-ws-ltx2', 'depth-ws-vace', 'h3-fal', 'h3-magichour']); // updated: the two MiniMax H3 engines; the Modal first/last frame engine and the three depth-guided engines are built in
+  assert.deepEqual(ENGINE_IDS, ['wan21-vace-modal', 'hosted-own-key', 'alibaba-wan21-vace-plus', 'modal-ltx-frames', 'depth-fal-ltx2', 'depth-ws-ltx2', 'depth-ws-vace', 'h3-fal', 'h3-magichour', 'h3-modal']); // updated: the Modal app MiniMax H3 engine; before that, the two MiniMax H3 engines; the Modal first/last frame engine and the three depth-guided engines are built in
   assert.deepEqual(availableEngineIds(), ENGINE_IDS);
   assert.ok(!ENGINE_IDS.includes('ltx') && !('ltx' in ENGINES));
   assert.equal(engineInfo('ltx'), OPTIONAL_ENGINES.ltx);

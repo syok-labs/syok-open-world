@@ -99,10 +99,10 @@ export const ENGINES = Object.freeze({
     isDefault: false,
     uiNote: h.note,
     draftSize: { width: 854, height: 480, unverified: true, source: 'MiniMax H3 follows the shape of the start picture.' },
-    maxClipSeconds: U(H3_MAX_SECONDS, 'The router passes on 5 to 15 s for fal.ai; the same limit is used for Magic Hour.'),
+    maxClipSeconds: U(H3_MAX_SECONDS, 'The router passes on 5 to 15 s for fal.ai and the Modal app takes up to 15 s; the same limit is used for Magic Hour.'),
     freeAllowance: U('none', 'No free allowance is claimed.'),
     usdPerClipSecond: U(null, `Priced by ${h.service}: see the estimate.`),
-    needs: [`Your own ${h.service} key, saved in your Syok account`, 'A realistic start picture for the shot'],
+    needs: [h.territory ? 'Your own "Syok Swap H3" Modal app, connected in your Syok account' : `Your own ${h.service} key, saved in your Syok account`, 'A realistic start picture for the shot', ...(h.territory ? ['Your tick that you are outside the US, EU, UK and South Korea'] : [])],
     missing: ['Make draft sends nothing: press Make it real.', 'A start picture is needed, then the estimate and your tick.'],
   })])),
 });

@@ -24,7 +24,7 @@ import { libraryChoices } from './film-library.js';
 import { MODAL_ID, MODAL_SIZES } from './src/filmsend-modal.mjs';
 import { createFramesBox } from './film-frames.js';
 import { keepClip } from './clip-keeper.js';
-import { H3_IDS, H3_FAL_ID, h3Engine, h3Refused } from './src/filmsend-h3.mjs';
+import { H3_IDS, H3_MH_ID, h3Engine, h3Refused, h3IsLink } from './src/filmsend-h3.mjs';
 import { createH3Box } from './film-h3.js';
 
 
@@ -321,14 +321,14 @@ export function mountFilmPanel({ app, say }) {
     const a = adapterFor(s.engine, route()); if (!a) throw new Error(`Nothing can be sent with this engine. ${buildJobPackage(s).send.missing.join(' ')}`);
     const pkg = buildJobPackage(s, { world: world() });
     if (a.depth) return a.buildRequest(s, { ...depthContext(s), pkg });
-    if (a.h3) return a.buildRequest(s, { pkg, ...framesBox.pictures(s.id), resolution: h3Box.resolution(), connected: h3Box.connected(a.id) });
+    if (a.h3) return a.buildRequest(s, { pkg, ...framesBox.pictures(s.id), resolution: h3Box.resolution(), connected: h3Box.connected(a.id), ...h3Box.terms() });
     if (a.id === MODAL_ID) return a.buildRequest(s, { pkg, ...framesBox.pictures(s.id), aspect: cameraOf(s)?.aspect, resolution: framesBox.resolution() });
     return a.buildRequest(s, { pkg, link: clipLink.value, control: controlPick.value, resolution: resolutionPick.value, refImage: refImage.value });
   }
   // What stops a send of this shot, apart from the estimate and the tick. [] = it may be reviewed.
   function problemsFor(s) {
     const a = adapterFor(s.engine, route()); if (!a) return buildJobPackage(s).send.missing;
-    const problems = [...a.canSend(a.depth ? { ...depthContext(s), pkg: buildJobPackage(s, { world: world() }) } : { shot: s, clip, link: clipLink.value, ...framesBox.pictures(s.id), ...(a.h3 ? { signedIn: signedIn(), connected: h3Box.connected(a.id) } : {}) }).reasons];
+    const problems = [...a.canSend(a.depth ? { ...depthContext(s), pkg: buildJobPackage(s, { world: world() }) } : { shot: s, clip, link: clipLink.value, ...framesBox.pictures(s.id), ...(a.h3 ? { signedIn: signedIn(), connected: h3Box.connected(a.id), ...h3Box.terms() } : {}) }).reasons];
     if (results[`${s.id}#${s.takes.length}`]) problems.push('This take already has its result. Retake it and make a new draft to send again.');
     return problems;
   }
@@ -378,7 +378,7 @@ export function mountFilmPanel({ app, say }) {
     const blob = keptJob && held.get(`${keptJob.shotId}#${keptJob.take}`); if (!blob) return;
     const url = URL.createObjectURL(blob), a = el('a', { tip: 'Saves the finished video.', href: url, download: 'Finished clip.mp4' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 20000);
   });
-  // A finished video from Modal (it came as data), a depth-guided engine (fetched through the router) or MiniMax H3 (a link on the service's file host): show it, check it, keep it in the Library.
+  // A finished video from Modal (it came as data), a depth-guided engine (fetched through the router) or MiniMax H3 (a link on the service's file host, or on the person's own Modal a copy made into their storage first): show it, check it, keep it in the Library.
   async function deliver(a, request, done) {
     const key = `${done.shotId}#${done.take}`;
     const mine = keptJob && keptJob.job === done.job ? keptJob : null;
@@ -389,6 +389,10 @@ export function mountFilmPanel({ app, say }) {
         const other = await storedJob();
         if (mine && app.lasting() && other?.job !== mine.job) { keptJob = null; tell(true, 'Another tab already brought this video to your Library.'); return; }
         blob = await depthBox.finishedVideo(bridge(), done.job);
+      } else if (a.savesToStorage) {   // one copy per finished job: a second try to download reuses the link
+        let url = results[key]?.url;
+        if (!h3IsLink(url)) { url = await h3Box.save(bridge(), done.job); results = { ...results, [key]: { ...results[key], url } }; }
+        blob = await h3Box.download(url);
       } else if (a.h3) blob = await h3Box.download(done.resultUrl);
       else if (isDataClip(done.resultUrl)) blob = clipBlob(done.resultUrl);
       else { await forgetJob(done.job); return; }   // a plain link: the page may not read it, so it is only shown
@@ -405,8 +409,11 @@ export function mountFilmPanel({ app, say }) {
         tell(true, `${a.provider} finished the video. It is in your Library as "${rec.title}".`);
       } catch (e) { await checked; tell(false, `The video is finished and here, but the Library could not keep it: ${e.message} Save it to your computer.`); }
     } catch (e) {
-      tell(false, a.h3 ? `${a.provider} finished the video, but this page could not bring it in: ${e.message} Use "Open the finished MiniMax H3 video" and save it soon${mine ? ', or press Check again' : ''}.`
-        : `The video is finished but could not be brought here yet: ${e.message} Press Check again.`);
+      const refused = a.refusal?.(e) ?? '';
+      if (refused) h3Box.block();   // saving is only refused for the country
+      const open = !a.savesToStorage || h3IsLink(results[key]?.url);   // a Modal video has no link until it is in the person's storage
+      tell(false, refused || (a.h3 ? `${a.provider} finished the video, but this page could not bring it in: ${e.message} ${open ? `Use "Open the finished MiniMax H3 video" and save it soon${mine ? ', or press Check again' : ''}.` : 'Press Check again (above the shot list) soon.'}`
+        : `The video is finished but could not be brought here yet: ${e.message} Press Check again.`));
     }
     finally { delivering = ''; draw(); }
   }
@@ -491,9 +498,10 @@ export function mountFilmPanel({ app, say }) {
     const kept_ = inLibrary.has(key) ? ' It is also kept in this browser\'s Library; press Save clip for a copy on your device.' : ' Press Save clip for a copy on your device.';
     resultNote.hidden = !r;
     const h3Done = r && h3Results.has(key) ? h3Results.get(key) : null, got = h3Done ? held.get(key) : null;
-    h3Box.link.hidden = !h3Done; if (h3Done) h3Box.link.href = url; else h3Box.link.removeAttribute('href');
+    const h3Link = h3Done && h3IsLink(url);
+    h3Box.link.hidden = !h3Link; if (h3Link) h3Box.link.href = url; else h3Box.link.removeAttribute('href');
     const charged = credits.has(key) ? ` Magic Hour charged ${credits.get(key)} credits.` : '';
-    resultNote.textContent = !r ? '' : h3Done ? (got ? `Finished MiniMax H3 clip from your ${h3Done} account (${(got.size / 1048576).toFixed(1)} MB).${charged}${kept_}` : `Finished MiniMax H3 video on your ${h3Done} account.${charged} It is not on this page: open the link and save it soon.`) : data ? `Finished clip from your Modal account (${(dataClipBytes(url) / 1048576).toFixed(1)} MB).${kept_}`
+    resultNote.textContent = !r ? '' : h3Done ? (got ? `Finished MiniMax H3 clip from your ${h3Done} account (${(got.size / 1048576).toFixed(1)} MB).${charged}${kept_}` : `Finished MiniMax H3 video on your ${h3Done} account.${charged} It is not on this page: ${h3Link ? 'open the link and save it soon' : 'press Check again (above the shot list) soon'}.`) : data ? `Finished clip from your Modal account (${(dataClipBytes(url) / 1048576).toFixed(1)} MB).${kept_}`
       : depthDone ? (mine ? `Finished clip from your own engine account (${(mine.size / 1048576).toFixed(1)} MB).${kept_}` : 'The engine says the clip is finished; it is not on this page yet.')
       : `Finished clip link (Alibaba keeps it for about 24 hours, so save it soon): ${url}`;
     const next = got ? `held:${key}` : data || url.toLowerCase().startsWith('https:') ? url : mine ? `held:${key}` : '';
@@ -558,7 +566,8 @@ export function mountFilmPanel({ app, say }) {
       let answer = null, failure = null;
       try { const call = a.pollCall(task); answer = a.parseStatus(await bridge().api(call.path, call.init)); } catch (e) { failure = e; }
       if (!task || task.taskId !== mine.taskId || isTerminal(task)) break;   // stopped (or replaced) while the call was in flight: a stopped task stays stopped and its message is not overwritten
-      if (failure && a.finalError(failure)) task = { ...task, state: 'failed', error: `${a.h3 ? `${a.provider}: ` : ''}${failure.message}`, reason: 'engine' };
+      if (failure && a.stopped?.(failure)) { task = { ...task, state: 'failed', error: a.refusal(failure), reason: 'territory' }; h3Box.block(); }   // nothing more is asked; the job stays remembered
+      else if (failure && a.finalError(failure)) task = { ...task, state: 'failed', error: `${a.h3 ? `${a.provider}: ` : ''}${failure.message}`, reason: 'engine' };
       else task = failure ? applyPollError(task, failure.message || 'no answer', Date.now(), a.pollOptions) : applyPoll(task, answer, Date.now(), a.pollOptions);
       if (answer && answer.job && answer.job !== task.job) {   // the Modal route hands out a new job code with each answer
         const old = task.job; task = { ...task, job: answer.job };
@@ -594,7 +603,7 @@ export function mountFilmPanel({ app, say }) {
         if (other) { keptJob = other; throw new Error(`A video for "${other.title}" is still waiting (see the line above the shot list). Bring it in, or press Forget this video, before you send another.`); }
       }
       // Magic Hour reads the picture from its own storage: put it there first (free, no job), then start the one job.
-      const lent = a.h3 && a.id !== H3_FAL_ID ? { ...request, filePath: await h3Box.upload(b, request.startPicture) } : request;
+      const lent = a.id === H3_MH_ID ? { ...request, filePath: await h3Box.upload(b, request.startPicture) } : request;
       const call = a.start(lent);
       called = true;
       const started = a.parseStart(await b.api(call.path, call.init));
@@ -608,6 +617,8 @@ export function mountFilmPanel({ app, say }) {
       else poll(task, a, request);
       draw();
     } catch (e) {
+      const refused = a.refusal?.(e) ?? '';   // a refusal with its own whole line (the country, or model files still downloading)
+      if (refused) { sending = false; announce('Failed', `${shownEstimate}. ${refused}`); tell(false, refused); if (a.stopped(e)) h3Box.block(); draw(); return; }
       const why = `${a.h3 ? `${a.provider}: ` : ''}${e.message || 'The send failed.'}`;
       // A clear "no" from the router (4xx) started nothing. A dropped connection, a server error or an answer with no job may have: it is never sent again by itself.
       const unsure = called && !(e.status >= 400 && e.status < 500) && !(a.h3 && h3Refused(e)) && !/may have started/.test(why);
