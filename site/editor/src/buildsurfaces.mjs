@@ -23,6 +23,8 @@ export const glass = (colour = COL.glass) => ({ colour, texture: 'glass', kind: 
 export const glow = (colour = '#ffe2a0') => ({ colour, texture: 'glow', kind: 'glow', emissive: colour, glow: 2.6, lamp: true, roughness: 0.4, metalness: 0 });
 export const pane = (lit, colour = '#5d7f93') => ({ colour, texture: 'glow', kind: 'glow', emissive: '#ffc977', glow: lit ? 1.1 : 0, when: 'dark', roughness: 0.08, metalness: 0 });
 
+// Cloth that flies from a pole at the item's own upright axis: it moves with the wind (src/flagsurface.mjs).
+export const flagCloth = (colour) => ({ ...fabric(colour), kind: 'flag' });
 // The main body's surface: the item's material preset when it has one, else `fallback`.
 export function body(item, fallback) {
   const m = materialFor(item?.material);

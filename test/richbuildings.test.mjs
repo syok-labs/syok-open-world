@@ -171,3 +171,66 @@ test('a window with a wall behind it is a dark pane lit after dark, never see-th
     assert.ok(panes.length && panes.every((m) => m.surface.when === 'dark'), kind);
   }
 });
+
+// every height at which the upright line through (x, z) meets a face
+function heightsAt(rich, x, z) {
+  const found = [];
+  for (const m of rich.meshes) {
+    const inst = m.instances ?? IDENTITY;
+    for (let c = 0; c < inst.length; c += 16) {
+      const e = inst.subarray(c, c + 16), at = (i) => { const [a, b, d] = [m.positions[i * 3], m.positions[i * 3 + 1], m.positions[i * 3 + 2]];
+        return [e[0] * a + e[4] * b + e[8] * d + e[12], e[1] * a + e[5] * b + e[9] * d + e[13], e[2] * a + e[6] * b + e[10] * d + e[14]]; };
+      for (let t = 0; t < m.indices.length; t += 3) {
+        const A = at(m.indices[t]), B = at(m.indices[t + 1]), C = at(m.indices[t + 2]);
+        const det = (B[2] - C[2]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[2] - C[2]);
+        if (Math.abs(det) < 1e-9) continue;   // an upright face
+        const u = ((B[2] - C[2]) * (x - C[0]) + (C[0] - B[0]) * (z - C[2])) / det, v = ((C[2] - A[2]) * (x - C[0]) + (A[0] - C[0]) * (z - C[2])) / det;
+        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) found.push(u * A[1] + v * B[1] + (1 - u - v) * C[1]);
+      }
+    }
+  }
+  return found;
+}
+
+test('bridge and pier: what is walked on is the plain deck top, along the whole length, ends included', () => {
+  for (const [kind, thick] of [['bridge', 0.4], ['pier', 0.3]]) for (const level of LEVELS) for (const params of paramSets(kind)) {
+    const rich = buildRich(item(kind, params), { level, seed: 5 }), top = params.height + thick, half = params.length / 2;
+    for (let i = 0; i <= 120; i++) for (const z of [0, params.width * 0.17]) {
+      const x = -half + 0.002 + ((params.length - 0.004) * i) / 120, y = Math.max(...heightsAt(rich, x, z));
+      assert.ok(Math.abs(y - top) <= 0.02, `${kind} ${level} ${JSON.stringify(params)} at x ${x.toFixed(2)}: ${y} for ${top}`);
+    }
+  }
+});
+
+test('bridge: the clear space under it is at least what the plain shape leaves', () => {
+  for (const level of LEVELS) for (const params of paramSets('bridge')) {
+    const rich = buildRich(item('bridge', params), { level, seed: 5 }), inner = params.length / 2 - 1;
+    eachVertex(rich, (x, y) => { if (Math.abs(x) < inner - 0.001) assert.ok(y >= params.height - EPS, `${level} ${JSON.stringify(params)}: a point at ${y} under ${params.height}, x ${x}`); });
+    for (let i = 0; i <= 40; i++) for (const z of [0, params.width / 2 - 0.02, -params.width / 2 + 0.1]) {
+      const x = -inner + 0.01 + ((2 * inner - 0.02) * i) / 40;
+      assert.ok(Math.min(...heightsAt(rich, x, z)) >= params.height - EPS, `${level} at x ${x}`);
+    }
+  }
+});
+
+test('stairs: every tread top is the plain step top', () => {
+  for (const level of LEVELS) for (const params of paramSets('stairs')) {
+    const rich = buildRich(item('stairs', params), { level, seed: 5 });
+    buildKind('stairs', params).forEach((step, i) => {
+      for (const dz of [-0.47, -0.2, 0.2, 0.47]) for (const x of [0, params.width * 0.2]) {
+        const y = Math.max(...heightsAt(rich, x, step.offset[2] + dz * params.stepDepth));
+        assert.ok(Math.abs(y - step.size[1]) <= 0.002, `${level} ${JSON.stringify(params)} step ${i}: ${y} for ${step.size[1]}`);
+      }
+    });
+  }
+});
+
+test('the flag and the tower pennant are the cloth that moves with the wind, held at the pole', () => {
+  const cloth = (kind, seed) => buildRich(item(kind, {}), { level: 'good', seed }).meshes.filter((m) => m.surface.kind === 'flag');
+  for (const meshes of [cloth('flag', 1), SEEDS.map((seed) => cloth('tower', seed)).find((m) => m.length)]) {
+    assert.ok(meshes?.length);
+    for (const m of meshes) assert.ok(m.sway && m.sway.length === m.positions.length / 3 && !m.castShadow);
+    const sway = meshes.flatMap((m) => [...m.sway]);
+    assert.ok(Math.min(...sway) === 0 && Math.max(...sway) === 1);
+  }
+});

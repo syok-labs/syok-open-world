@@ -76,6 +76,7 @@ export function createWorldDraw(THREE) {
           obj.instanceMatrix.array.set(r.instances);
           copies.push(obj);
         } else obj = new THREE.Mesh(r.geometry, made.material);
+        if (r.surface.kind === 'flag') r.geometry.boundingSphere = flagBounds(r.geometry);   // it turns about the pole in the wind
         obj.userData = { ...userData, rich: true, ...(r.finishOnly ? { finishOnly: true } : {}), ...(made.tick ? { tick: made.tick } : {}) };
         return obj;
       },
@@ -86,6 +87,12 @@ export function createWorldDraw(THREE) {
         kept = used;
       },
     };
+  }
+  // a sphere around the upright axis that holds the cloth whichever way it flies, so it is not left out at the edge of the view
+  function flagBounds(g) {
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox, reach = Math.max(Math.abs(min.x), Math.abs(max.x), Math.abs(min.z), Math.abs(max.z)) * 1.15;
+    return new THREE.Sphere(new THREE.Vector3(0, (min.y + max.y) / 2, 0), Math.hypot(reach, (max.y - min.y) / 2));
   }
   function richGeometry(r) {
     const g = new THREE.BufferGeometry();

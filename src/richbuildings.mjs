@@ -3,6 +3,8 @@
 import { Kit, rng } from './buildkit.mjs';
 import { clampParams, ALIASES } from './kinds.mjs';
 import { registerRich } from './richdraw.mjs';
+import { registerSurface } from './surfaces.mjs';
+import { flagSurface } from './flagsurface.mjs';
 import { HOUSE_BUILDERS } from './build-houses.mjs';
 import { TOWER_BUILDERS } from './build-towers.mjs';
 import { STREET_BUILDERS } from './build-street.mjs';
@@ -24,3 +26,4 @@ export function buildRich(item, ctx = {}) {
 
 // ---- into the drawing seam (src/richkinds.mjs imports this file) ----
 registerRich([...BUILDING_LOOK_KINDS, ...Object.keys(ALIASES).filter((a) => BUILDING_LOOK_KINDS.includes(ALIASES[a]))], { id: 'buildings', build: buildRich });
+registerSurface('flag', flagSurface);
