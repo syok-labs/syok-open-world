@@ -4,6 +4,7 @@ import { LAYERS, LABELS, validateWorld } from './world.mjs';
 import { KINDS, kindDef, clampParams } from './kinds.mjs';
 import { isAnimalKind } from './kinds-animals.mjs';
 import { WEATHER } from './sky.mjs';
+import { checkSkyPicture } from './polyhaven-refs.mjs';
 import { makeCastMember } from './cast.mjs';
 import { FACE_DEFAULTS, FACE_FIELDS, makeFace, validateFace } from './face.mjs';
 import { LOOK_FIELDS, validateLook } from './look.mjs';
@@ -64,7 +65,7 @@ const OPS = {
   move_item: (o) => LAYERS.includes(o.layer) && isStr(o.id) && Array.isArray(o.position) && o.position.length === 3 && o.position.every(Number.isFinite),
   rotate_item: (o) => LAYERS.includes(o.layer) && isStr(o.id) && (rotErr(o.rotationY) ?? true),
   set_params: (o) => LAYERS.includes(o.layer) && isStr(o.id) && !!o.params && typeof o.params === 'object' && !Array.isArray(o.params) || 'set_params needs layer, id and a params object',
-  set_sky: (o) => (o.hour === undefined || Number.isFinite(o.hour)) && (o.amount === undefined || Number.isFinite(o.amount)) && (o.weather === undefined || WEATHER.includes(o.weather)) && (o.wind === undefined || Number.isFinite(o.wind)) && (o.hour !== undefined || o.weather !== undefined || o.amount !== undefined || o.wind !== undefined) || `set_sky needs hour (number) and/or weather (${WEATHER.join('|')}) and/or amount (number)`,
+  set_sky: (o) => (o.hour === undefined || Number.isFinite(o.hour)) && (o.amount === undefined || Number.isFinite(o.amount)) && (o.weather === undefined || WEATHER.includes(o.weather)) && (o.wind === undefined || Number.isFinite(o.wind)) && (o.hour !== undefined || o.weather !== undefined || o.amount !== undefined || o.wind !== undefined || o.picture !== undefined) && (o.picture === undefined || o.picture === null || !checkSkyPicture(o.picture)) || (o.picture != null && checkSkyPicture(o.picture)) || `set_sky needs hour (number) and/or weather (${WEATHER.join('|')}) and/or amount (number)`,
   terrain_create: (o) => [o.size, o.cell, o.seed, o.amplitude].every((v) => v === undefined || Number.isFinite(v)),
   terrain_brush: (o) => !checkBrush(o),
 };
@@ -269,7 +270,8 @@ export function applyOperations(world, ops, opts = {}) {
         amount: o.amount === undefined ? prev.amount : Math.min(1, Math.max(0, o.amount)) };
       const wind = o.wind === undefined ? prev.wind : Math.min(1, Math.max(-1, o.wind));
       if (wind !== undefined) w.sky.wind = wind;   // only stored once somebody sets it, so older worlds stay as they were
-      if (prev.picture !== undefined) w.sky.picture = prev.picture;   // a change of hour or weather keeps the sky photo
+      const picture = o.picture === undefined ? prev.picture : o.picture;   // a change of hour or weather keeps the sky photo; null takes it away
+      if (picture) w.sky.picture = { ...picture };
       continue;
     }
     if (o.op === 'load_map') {
@@ -464,7 +466,7 @@ export const OP_SHAPES = {
   set_camera: '{"op":"set_camera","id":existing camera id,"focalLength"?:mm,"aperture"?:"f/2.8","aspect"?:n,"near"?:m,"far"?:m,"interpolation"?:"linear"|"ease","name"?:str}',
   add_keyframe: '{"op":"add_keyframe","camera":existing camera id,"t":seconds,"position":[x,y,z],"target":[x,y,z],"focalLength"?:mm}',
   set_cut_list: '{"op":"set_cut_list","cuts":[{"camera":id,"start":s,"end":s}] (no gaps, from 0 to duration),"duration"?:seconds,"fps"?:n}',
-  set_sky: '{"op":"set_sky","hour":0..24 (optional),"weather":"clear"|"overcast"|"rain"|"snow"|"fog" (optional),"amount":0..1 (optional, weather strength)}',
+  set_sky: '{"op":"set_sky","hour":0..24 (optional),"weather":"clear"|"overcast"|"rain"|"snow"|"fog" (optional),"amount":0..1 (optional, weather strength),"picture"?:{"from":"polyhaven","id":str,"size":"2k"|"4k","turn"?:-180..180,"ground"?:true}|null (a sky photo; null takes it away)}',
   terrain_create: '{"op":"terrain_create","size":33 (optional, 2..513 vertices per side),"cell":1 (optional metres),"seed":0 (optional),"amplitude":0 (optional, 0..100 metres of hills)}',
   terrain_brush: '{"op":"terrain_brush","tool":"raise"|"lower"|"smooth"|"flatten"|"paint","x":number,"z":number,"radius":number>0,"strength":number (optional),"material":"grass"|"dirt"|"sand"|"rock"|"snow"|"path" (paint only),"height":number (flatten target, optional),"core":number (optional, full strength inside this many metres)}',
 };
