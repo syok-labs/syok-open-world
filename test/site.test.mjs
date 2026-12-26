@@ -436,7 +436,9 @@ test('the free-asset service code makes no request of its own: it only uses the 
 test('the free-asset service is made in one file, which only hands window.fetch to it', () => {
   const t = read('editor/assets-service.js').replace(/^\/\/.*$/gm, '');
   assert.equal((t.match(/\bfetch\b/g) || []).length, 2, 'the option, and the one handed-in function');
-  assert.ok(t.includes('createPolyhaven({ fetch: (url, init) => window.fetch(url, init), keepGet: getAsset, keepPut: putAsset })'));
+  // updated: the handed-in function now refuses while the connection switch is off, and every method of the service is gated the same way
+  assert.ok(t.includes('gated(createPolyhaven({ fetch: (url, init) => (blocked() ? Promise.reject(new Error(blocked())) : window.fetch(url, init)), keepGet: getAsset, keepPut: putAsset }))'));
+  assert.ok(t.includes('const blocked = () => assetsBlocked(savedStorage());'));
   assert.ok(!/XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|import\s*\(|https?:/.test(t));
 });
 test('the page carries a connect-src policy that names exactly the hosts of HOSTS, the free-asset hosts, the router, workers.dev and itself', () => {

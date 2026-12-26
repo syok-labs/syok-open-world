@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP_OFF_MESSAGE, mapDownloadBlocked, setConnectionsOffRuntime, checkEndpoint, normaliseConfig, applyConfig, describeChanges, loadConfig, saveConfig, defaults, STORE_KEY, GPU_PRESETS, MAX_ENDPOINTS } from '../src/advsettings.mjs';
+import { MAP_OFF_MESSAGE, mapDownloadBlocked, ASSETS_OFF_MESSAGE, assetsBlocked, setConnectionsOffRuntime, checkEndpoint, normaliseConfig, applyConfig, describeChanges, loadConfig, saveConfig, defaults, STORE_KEY, GPU_PRESETS, MAX_ENDPOINTS } from '../src/advsettings.mjs';
 
 const ep = (o = {}) => ({ name: 'My Modal', kind: 'gpu', url: 'https://me--wan.modal.run', ...o });
 const memory = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v), m }; };
@@ -109,4 +109,16 @@ test('map downloads: blocked when the saved switch is OFF or the saved text cann
 });
 test('the change list says map downloads stop too', () => {
   assert.match(describeChanges({ connectionsOff: false, endpoints: [] }, { connectionsOff: true, endpoints: [] })[0], /map downloads are blocked/);
+});
+test('free assets follow the same switch as map downloads, with their own line, and the change list names them', () => {
+  setConnectionsOffRuntime(null);
+  const s = memory();
+  assert.equal(assetsBlocked(s), null); assert.equal(assetsBlocked(null), null);
+  saveConfig(s, { connectionsOff: true, endpoints: [] }); assert.equal(assetsBlocked(s), ASSETS_OFF_MESSAGE);
+  s.m.set(STORE_KEY, '{not json'); assert.equal(assetsBlocked(s), ASSETS_OFF_MESSAGE);
+  setConnectionsOffRuntime(false); assert.equal(assetsBlocked(s), null);
+  setConnectionsOffRuntime(true); assert.equal(assetsBlocked(memory()), ASSETS_OFF_MESSAGE);
+  setConnectionsOffRuntime(null);
+  assert.match(ASSETS_OFF_MESSAGE, /Free assets are turned off.*Settings > Advanced.*press Apply/);
+  assert.match(describeChanges({ connectionsOff: false, endpoints: [] }, { connectionsOff: true, endpoints: [] })[0], /free assets are blocked/);
 });

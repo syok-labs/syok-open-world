@@ -2,7 +2,18 @@
 
 Sky photos, materials and 3D things from [polyhaven.com](https://polyhaven.com). All are CC0. The service needs no key.
 
-This started as the foundation: the service code, and the fields a saved world may carry. The shelf, things, materials and sky photos (`site/editor/sky-photo.js`, set or cleared with `set_sky`) are built on it.
+| Part | Where | What it does now |
+|---|---|---|
+| The service | `src/polyhaven.mjs`, made once for the page in `site/editor/assets-service.js` | Asks Poly Haven, checks and keeps what arrives. |
+| The "Free assets" shelf | `site/editor/assets-panel.js` | Lists and searches sky photos, materials and things. What a pick does is registered in `site/editor/assets-actions.js`. |
+| Materials | `site/editor/assets-material.js` | Puts a material on the ground, roads, walls, roofs or the chosen thing, and fetches it again for a saved world. |
+| Things | `site/editor/assets-things.js` | Places a thing from the shelf or from a sentence, and downloads it again for a world opened where its file is not kept. |
+| Sky photos | `site/editor/sky-photo.js` | Sets a sky photo as the backdrop, the light and the reflections (set or cleared with `set_sky`), and can stand things on the ground in the photo. |
+
+## The connection switch
+"Turn off the connection" in Settings > Advanced stops free assets too. While it is off, no method of the page's service (`assetsService()`) reaches Poly Haven or reads a kept list: each answers `{ ok: false, message, code: 'connections_off' }` with `ASSETS_OFF_MESSAGE` (`assetsBlocked` in `src/advsettings.mjs`), and the request function refuses as well. The shelf shows that line and no pictures, and clears them at once when the switch is applied (the `syok:connections` event); Try again works once it is back on. A thing whose file is already kept in the browser still opens; one that has to be downloaded again shows as a box with the reason. A surface of a saved world with a material shows its plain colour, with the reason.
+
+Anything new that asks Poly Haven must go through `assetsService()`, and anything that shows `entry.thumb` must take its entries from it, so the switch holds.
 
 ## Rules for every screen that uses it
 - **Credit.** Anything that shows Poly Haven content shows the words `Free assets from Poly Haven` (`CREDIT`), without suggesting Poly Haven endorses us. Do not use their logo.
@@ -73,11 +84,6 @@ Names are checked by `src/polyhaven-refs.mjs`; a world holds only the name, neve
 
 A world naming an asset that cannot be fetched must still open and draw with today's look (plain sky, plain colour), with one plain status line.
 
-## Still to do by the screens
-- A link's notice for imported models (`src/share.mjs`) still says the file must be picked again; a model with `origin` can be downloaded instead.
-- The privacy list in `src/frontdoor.mjs` must say that opening the shelf asks Poly Haven.
-- The page file that hands in `window.fetch` becomes a new network caller: `test/site.test.mjs` lists those, so add it there with its own checks.
-
 ## Materials on surfaces
 - Operation (internal): `{ op: 'set_texture', layer, id, texture: 'ph:<id>' | null, part?: 'roof' }`; one list of them is one Undo step. `set_material` takes a free material off again.
 - What goes where (the chosen thing, or ground, roads, walls, roofs): `src/assettargets.mjs`. Which parts of a thing take it: `chooseParts` in `src/assetsurfaces.mjs`.
@@ -85,4 +91,4 @@ A world naming an asset that cannot be fetched must still open and draw with tod
 - Page: `site/editor/assets-material.js` hands the drawing its pictures and registers the `material` action.
 
 ## Tests
-`test/polyhaven.test.mjs` never touches the network. It hands `createPolyhaven` a stand-in that answers with the trimmed recorded answers in `test/fixtures/polyhaven/`, and makes every picture, sky and model file as a few bytes in code (putting their MD5 into the list). Browser tests must do the same with a routed stand-in for all three hosts, as `test/e2e/mapload.mjs` does for the map hosts.
+`test/polyhaven.test.mjs` and `test/assets-service.test.mjs` never touch the network. The first hands `createPolyhaven` a stand-in that answers with the trimmed recorded answers in `test/fixtures/polyhaven/`, and makes every picture, sky and model file as a few bytes in code (putting their MD5 into the list). Browser tests must do the same with a routed stand-in for all three hosts, as `test/e2e/mapload.mjs` does for the map hosts.

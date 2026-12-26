@@ -728,6 +728,29 @@ jobs:
         with:
           name: e2e-scan-world-screenshots
           path: test/e2e/out/*.png
+  # Picture Maker's engines (free, connected providers, Alibaba): what is sent, and what is never sent without the tick.
+  e2e-picture-providers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run Picture Maker engines e2e (fake bridge records what is sent, free needs no tick, the others send nothing without it, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node pictureproviders.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-picture-providers-screenshots
+          path: test/e2e/out/*.png
   e2e-assets-c:
     runs-on: ubuntu-latest
     timeout-minutes: 20

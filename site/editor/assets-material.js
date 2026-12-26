@@ -12,7 +12,7 @@ const bitmap = (bytes, type, colour) => createImageBitmap(new Blob([bytes], { ty
 
 setMaterialLoader(async (id) => {
   const service = assetsService(), got = await service.material(id, '1k');
-  if (!got.ok) return { ok: false, message: MISSING };
+  if (!got.ok) return { ok: false, message: got.code === 'connections_off' ? got.message : MISSING };
   const list = await service.catalogue('material');   // for the material's true size; without it, 2 m a side
   const [colour, normal, arm] = await Promise.all([got.colour, got.normal, got.arm].map((b, i) => (b ? bitmap(b, got.mimeType, i === 0) : null)));
   return { ok: true, sizeMm: (list.ok && list.entries.find((e) => e.id === id)?.sizeMm) || [2000, 2000], colour, normal, arm };
@@ -36,6 +36,8 @@ function ask(name) {
 
 export function mountAssetMaterials({ app, say, lookLevel = () => null }) {
   onPictures(({ ok, message }) => { if (!ok) say({ ok: false, message: message || MISSING }); });
+  // the connection switch turned back ON: what could not be had while it was OFF is asked for again at the next drawing
+  document.addEventListener('syok:connections', (e) => { if (!e.detail?.off) forgetFailed(); });
   registerAssetAction('material', async (entry, { say: tell = () => {} } = {}) => {
     const world = () => app.nlStore().getWorld(), selected = app.selectedItem();
     const choice = selected ? null : await ask(entry.name);
