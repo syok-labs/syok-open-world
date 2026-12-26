@@ -10,6 +10,9 @@ const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(d
 const labelled = (n, name, value) => { n.setAttribute(name, value); return n; };
 const list = (items) => el('ul', { className: 'door-list' }, ...items.map((f) => el('li', { textContent: f.text, id: `door-fact-${f.id}` })));
 
+// where the keyboard goes when the card or the About box closes: the Help button of the shared Syok header, else of the page's own bar
+const toHelp = () => (document.getElementById('syhHelp') ?? document.getElementById('act-help'))?.focus();
+
 export async function mountFrontDoor({ adapter }) {
   const root = document.getElementById('front-door'), again = document.getElementById('door-again'), live = document.getElementById('guide-live');
   const about = document.getElementById('about'), aboutBody = document.getElementById('about-body');
@@ -26,7 +29,7 @@ export async function mountFrontDoor({ adapter }) {
     state = dismissDoor(state); persist();
     hide();
     if (live && announce) live.textContent = announce;
-    if (goesTo) go(goesTo); else document.getElementById('act-help')?.focus();
+    if (goesTo) go(goesTo); else toHelp();
   }
 
   // the line icons are the frame's; the card asks for one by name
@@ -102,12 +105,12 @@ export async function mountFrontDoor({ adapter }) {
     about.hidden = false; aboutBody.scrollTop = 0;
     document.getElementById('about-close').focus();
   });
-  document.getElementById('about-close').addEventListener('click', () => { shut(); document.getElementById('act-help')?.focus(); });
+  document.getElementById('about-close').addEventListener('click', () => { shut(); toHelp(); });
   document.getElementById('about-start').addEventListener('click', async () => {
     shut();
     document.dispatchEvent(new CustomEvent('syok:show-start'));
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !about.hidden && !e.defaultPrevented) { e.preventDefault(); shut(); document.getElementById('act-help')?.focus(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !about.hidden && !e.defaultPrevented) { e.preventDefault(); shut(); toHelp(); } });
   document.addEventListener('syok:show-start', async () => {
     state = reopenDoor(); await show(); // shown for now only: the saved choice stays "closed" until the next visit decides again
     if (live) live.textContent = 'Start screen shown.';

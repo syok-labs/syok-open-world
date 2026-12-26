@@ -28,9 +28,12 @@ export async function mountTour({ adapter, say }) {
 
   let run = null, opener = null;
   // A target that sits in a closed menu or a closed panel counts: the page is asked to open it (the "syok:reveal" event) before it is pointed at.
-  const targetOf = (step) => { const n = step && document.getElementById(step.target); if (!n || n.hidden) return null; const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? n : null; };
-  const reachable = (step) => { const n = step && document.getElementById(step.target); return !!n && !n.hidden && (!!targetOf(step) || !!n.closest('.shell-menu, .group')); };
-  const reveal = (step) => { const n = step && document.getElementById(step.target); if (n) document.dispatchEvent(new CustomEvent('syok:reveal', { detail: n })); };
+  // With the shared Syok header the Help button of the old top bar is not there: the last step points at the header's Tutorial button instead.
+  const headerTutorial = () => document.getElementById('syhTut');
+  const inPage = (step) => (step && step.target === 'tour-help' && headerTutorial() ? { ...step, target: 'syhTut', text: 'Tutorial, at the top of the page, starts this tour again at any time. Press Escape or Skip tour to close it.' } : step);
+  const targetOf = (step) => { const n = step && document.getElementById(inPage(step).target); if (!n || n.hidden) return null; const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? n : null; };
+  const reachable = (step) => { const n = step && document.getElementById(inPage(step).target); return !!n && !n.hidden && (!!targetOf(step) || !!n.closest('.shell-menu, .group')); };
+  const reveal = (step) => { const n = step && document.getElementById(inPage(step).target); if (n) document.dispatchEvent(new CustomEvent('syok:reveal', { detail: n })); };
   const available = () => TOUR_STEPS.filter((s) => reachable(s)).map((s) => s.id);
 
   function place() {
@@ -45,12 +48,18 @@ export async function mountTour({ adapter, say }) {
     Object.assign(box.style, { top: `${p.top}px`, left: `${p.left}px` });
     box.dataset.placement = p.placement;
   }
+  // A button beside Tutorial in the header can change its width (the provider number arrives late), which moves Tutorial: the spotlight follows it.
+  let following = null;
+  function followHeader() {
+    const near = headerTutorial()?.parentElement;
+    if (near && near !== following && 'ResizeObserver' in window) { following = near; const seen = new ResizeObserver(place); for (const b of near.children) seen.observe(b); }
+  }
   function show() {
-    const v = runView(run);
+    const v = runView(run), step = inPage(v.step);
     reveal(v.step);
     const n = targetOf(v.step);
     if (n) n.scrollIntoView({ block: 'center', inline: 'nearest' });
-    title.textContent = v.step.title; text.textContent = v.step.text; count.textContent = v.label;
+    title.textContent = step.title; text.textContent = step.text; count.textContent = v.label;
     back.disabled = v.isFirst; next.textContent = v.nextLabel;
     if (!box.contains(document.activeElement) || document.activeElement.disabled) next.focus();   // a disabled Back must not drop the keyboard out of the box
     box.dataset.step = v.step.id; box.dataset.number = String(v.number); box.dataset.total = String(v.total);
@@ -61,8 +70,9 @@ export async function mountTour({ adapter, say }) {
     run = null; spot.hidden = true; box.hidden = true; delete document.documentElement.dataset.tourOpen;
     document.dispatchEvent(new CustomEvent('syok:reveal-end'));
     state = how === 'finish' ? finishTour(state) : dismissTour(state); persist(); offer();
-    live.textContent = how === 'finish' ? 'Tour finished. Press Help to see it again.' : 'Tour closed. Press Help to see it again.';
-    const back2 = opener && document.contains(opener) && !opener.hidden ? opener : help; opener = null; back2.focus();   // the first-run button hides itself once the tour is skipped, so Help gets the focus then
+    const header = headerTutorial();
+    live.textContent = `${how === 'finish' ? 'Tour finished' : 'Tour closed'}. Press ${header ? 'Tutorial' : 'Help'} to see it again.`;
+    const back2 = opener && document.contains(opener) && !opener.hidden && (!header || opener.getClientRects().length) ? opener : header ?? help; opener = null; back2.focus();   // the first-run button hides itself once the tour is skipped, so Help gets the focus then
   }
   function open(e) {
     if (run) return;
@@ -72,6 +82,7 @@ export async function mountTour({ adapter, say }) {
     const r = startRun(available());
     if (!r.ids.length) { delete document.documentElement.dataset.tourOpen; say({ ok: false, message: 'The tour has nothing to point at yet.' }); return; }
     run = r; opener = e && e.currentTarget instanceof HTMLElement ? e.currentTarget : help; spot.hidden = false; box.hidden = false;
+    followHeader();
     show(); next.focus();   // opener is the button that was pressed, not whatever happened to have focus
   }
   const go = (r) => { if (r.done) close('finish'); else { run = r; show(); } };
