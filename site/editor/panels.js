@@ -96,8 +96,8 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
     return into;
   };
   function drawTerrain(sceneDesc) {
-    // The old ground's materials are let go only after the new ground has been drawn once (editor.js, afterDraw): letting them go first threw away
-    // the shader programs the new ground shares with them, and they were built again after every change to the world.
+    // The old ground's materials are handed to the view's keeper (editor.js, retire), not let go here: letting them go first threw away the
+    // shader programs the new ground shares with them, and they were built again after every change to the world.
     const old = groundMaterials();
     if (terrainObj) { scene.remove(terrainObj); terrainObj.geometry.dispose(); terrainObj = null; }
     if (extrasObj) { scene.remove(extrasObj); extrasObj = null; }
@@ -110,8 +110,8 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
       if (extras) { extrasObj = extras; scene.add(extrasObj); }
     }
     if (!old.size) return;
-    const letGo = () => { const now = groundMaterials(); for (const x of old) if (!now.has(x)) x.dispose(); };
-    if (m && scene.userData.finish?.afterDraw) scene.userData.finish.afterDraw(letGo); else letGo();
+    if (scene.userData.finish?.retire) scene.userData.finish.retire(old);
+    else { const now = groundMaterials(); for (const x of old) if (!now.has(x)) x.dispose(); }
   }
   scene.userData.redrawTerrain = () => drawTerrain(app.getScene());
 

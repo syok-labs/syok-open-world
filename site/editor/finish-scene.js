@@ -277,7 +277,7 @@ export function createSceneLook(THREE, renderer) {
     }
     if (sun) {
       if (moon) { sun.color.setRGB(...moon.colour); sun.intensity = moon.intensity; } else sun.intensity = saved.sun.intensity * 1.15;
-      sun.castShadow = sun.intensity > 0.05;
+      sun.castShadow = true;   // always: switching the shadow off in the half-dark changed the lights three.js builds shader programs for, and every lit program was built again there
       fitShadow(sun, camera, direction, level === 'best' ? 4096 : 2048);
     }
     shadowMeshes(scene);

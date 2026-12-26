@@ -151,6 +151,39 @@ export function createFinish(THREE, renderer) {
       if (forced || device.software || quality() !== 'auto') return null;
       return pace.idle(ms);
     },
+    // Builds, without drawing anything, the shader programs this scene needs once its lamps switch (on at dusk, off at dawn): three.js builds
+    // a program for each count of lights, and building them only at that moment stopped the view for about a second on a small graphics chip.
+    // The lamp lights are switched for the length of this call only. Returns how many lamp lights were switched (0: nothing to do).
+    warm(scene, camera) {
+      if (level === 'plain') return 0;
+      const lamps = [];
+      scene.traverse((o) => { if (o.isPointLight && o.parent?.userData?.lampRig) lamps.push(o); });
+      if (!lamps.length) return 0;
+      look ||= createSceneLook(THREE, renderer);
+      const c = chainFor(scene, camera, scene.userData.drawsAfter ? 0 : level === 'best' ? 4 : 2);
+      const before = { tone: renderer.toneMapping, exposure: renderer.toneMappingExposure, shadows: renderer.shadowMap.enabled, type: renderer.shadowMap.type, target: renderer.getRenderTarget() };
+      const was = lamps.map((l) => l.visible), on = !was[0];
+      let dressed = null;
+      try {
+        renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+        dressed = look.dress(scene, camera, { level });
+        renderer.toneMapping = style === 'natural' ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
+        renderer.setRenderTarget(c.target);
+        for (const l of lamps) l.visible = on;
+        renderer.compile(scene, camera);
+        // and once more as the scene really is: three.js remembers the lights of the last call, and the next frame's shadows would be drawn for
+        // the switched lamps (building two more programs at a moment nobody chose). Every program for the real state exists, so this builds nothing.
+        lamps.forEach((l, i) => { l.visible = was[i]; });
+        renderer.compile(scene, camera);
+      } finally {
+        lamps.forEach((l, i) => { l.visible = was[i]; });
+        dressed?.undo();
+        renderer.shadowMap.enabled = before.shadows; renderer.shadowMap.type = before.type;
+        renderer.toneMapping = before.tone; renderer.toneMappingExposure = before.exposure;
+        renderer.setRenderTarget(before.target);
+      }
+      return lamps.length;
+    },
     level: () => level,
     recordLevel: () => decide(true),
     device: () => ({ ...device }),
