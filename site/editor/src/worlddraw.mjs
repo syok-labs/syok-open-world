@@ -17,6 +17,7 @@ import { surfaceMaterial, partGeometry, partSurface } from './surfaces.mjs';
 import { DEFAULT_STYLE, DEFAULT_WEAR, castsShadow } from './finish.mjs';
 import { lampRig } from './surfacedraw.mjs';
 import './richkinds.mjs';
+import { pictureSet, claimPictures, dressWithPictures, chooseParts, areaOf, wallsAndRoof, hideWhenDrawn } from './assetsurfaces.mjs';
 
 export const CAST_COLOURS = Object.freeze({ vehicle: 0xffb000, crowd: 0x7cff4f, selected: 0xff2d55 });
 const HEIGHT = 1.7, RADIUS = 0.25;   // one person of a crowd
@@ -68,7 +69,7 @@ export function createWorldDraw(THREE) {
       made(item, finish) {
         const drawer = richFor(item.kind);
         if (!drawer) return null;
-        const look = lookOf(finish), key = JSON.stringify([item.layer, item.id, item.kind, keyOfParams(item), item.material ?? null, look]);
+        const look = lookOf(finish), key = JSON.stringify([item.layer, item.id, item.kind, keyOfParams(item), item.material ?? null, item.pictures ?? null, look]);
         let entry = used.get(key) ?? kept.get(key);
         if (!entry || entry.drawer !== drawer) {
           const out = drawer.build(item, { ...look, seed: seedOf(item.id) });
@@ -120,6 +121,13 @@ export function createWorldDraw(THREE) {
   // Every object added is a direct child of `group` with userData { layer, id }, so picking, moving and falling work on it.
   function itemsInto(group, meshes, { finish } = {}) {
     const rich = isRich(finish), done = new Map(); // "layer/id" -> drawn as one detailed shape
+    const takers = new Map(), used = new Set(); // things that name a free material (drawn with it above 'plain' only)
+    const taker = (m, part) => {
+      if (!rich || !m.pictures || m.selected) return;
+      const key = `${m.layer}/${m.id}`;
+      if (!takers.has(key)) takers.set(key, { pictures: m.pictures, kind: m.kind, origin: m.item?.position ?? m.position, parts: [] });
+      takers.get(key).parts.push(part);
+    };
     items.begin();
     for (const m of meshes) {
       if (m.type === 'terrain') continue;
@@ -132,6 +140,7 @@ export function createWorldDraw(THREE) {
         tm.userData = { layer: m.layer, id: m.id };
         tm.castShadow = tm.receiveShadow = true;
         group.add(tm);
+        if (rich && m.pictures && !m.selected) pictureTrimesh(tm, m, used);
         continue;
       }
       if (rich && m.item) {
@@ -139,15 +148,19 @@ export function createWorldDraw(THREE) {
         if (!done.has(key)) {
           const entry = items.made(m.item, finish);
           done.set(key, !!entry);
-          for (const r of entry?.meshes ?? []) { const obj = items.object(r, entry.look, { layer: m.layer, id: m.id }, m.selected); place(obj, m.item); group.add(obj); }
+          for (const r of entry?.meshes ?? []) {
+            const obj = items.object(r, entry.look, { layer: m.layer, id: m.id }, m.selected); place(obj, m.item); group.add(obj);
+            taker(m, { object: obj, name: r.surface.texture, kind: r.surface.kind, colour: r.surface.colour, cover: !!r.finishOnly });
+          }
         }
         if (done.get(key)) continue;
       }
-      let geometry = GEO[m.type] ?? GEO.box, made;
+      let geometry = GEO[m.type] ?? GEO.box, made, spec = null;
       if (rich) {
         const ctx = { ...lookOf(finish), seed: seedOf(m.id) };
         geometry = partGeometry(THREE, m, ctx) ?? geometry;
-        made = surfaceMaterial(THREE, partSurface(m, ctx), { ...ctx, vertexColors: false, instanced: false, sway: false });
+        spec = partSurface(m, ctx);
+        made = surfaceMaterial(THREE, spec, { ...ctx, vertexColors: false, instanced: false, sway: false });
       } else made = { material: new THREE.MeshStandardMaterial({ color: m.colour, side: m.type === 'plane' ? THREE.DoubleSide : THREE.FrontSide, ...(m.material ? { roughness: m.material.roughness, metalness: m.material.metalness } : {}) }) };
       const mesh = new THREE.Mesh(geometry, made.material);
       mesh.position.set(...m.position);
@@ -156,11 +169,40 @@ export function createWorldDraw(THREE) {
       mesh.receiveShadow = true; mesh.castShadow = castsShadow(made.material); // only drawn with shadows above 'plain'
       mesh.userData = { layer: m.layer, id: m.id, ...(made.tick ? { tick: made.tick } : {}) };
       group.add(mesh);
+      taker(m, { object: mesh, name: spec?.texture, kind: spec?.kind, colour: spec?.colour, round: !!spec?.round });
     }
     items.end();
+    for (const t of takers.values()) pictureThing(t, used);
+    claimPictures(itemsChannel, used);
     // the Look: a few small real lights under the nearest lamps at night (surfacedraw.mjs)
     const rig = rich ? lampRig(THREE, group.children, lookOf(finish)) : null;
     if (rig) group.add(rig);
+  }
+
+  // ---- free materials (assetsurfaces.mjs) ----
+  const itemsChannel = {}, groundChannel = {};   // what this view's things and its ground use
+  const picturesFor = (id, used) => { used.add(id); return pictureSet(THREE, id); };
+  function pictureThing({ pictures, kind, origin, parts }, used) {
+    const solid = parts.filter((p) => !p.cover);
+    const chosen = chooseParts(solid.map((p) => ({ name: p.name === 'tiles' ? 'rooftile' : p.name, kind: p.kind, colour: p.colour, area: areaOf(p.object.geometry, p.object.scale) })), kind);
+    for (const where of ['main', 'roof']) {
+      if (!pictures[where] || !chosen[where].length) continue;
+      const set = picturesFor(pictures[where], used);
+      for (const i of chosen[where]) {
+        const { object, round, kind: surface } = solid[i];
+        dressWithPictures(THREE, object.material, set, { origin: round ? object.position.toArray() : origin, round });
+        if (surface === 'groundpatch') for (const c of parts) if (c.cover) hideWhenDrawn(c.object, set);
+      }
+    }
+  }
+  // a loaded road takes it all over; a loaded building on its walls and, if named, its roof
+  function pictureTrimesh(mesh, m, used) {
+    const origin = m.position;
+    if (m.kind !== 'extrusion') { if (m.pictures.main) dressWithPictures(THREE, mesh.material, picturesFor(m.pictures.main, used), { origin }); return; }
+    const both = [mesh.material, mesh.material.clone()];
+    [m.pictures.main, m.pictures.roof].forEach((id, i) => { if (id) dressWithPictures(THREE, both[i], picturesFor(id, used), { origin }); });
+    mesh.geometry = wallsAndRoof(THREE, mesh.geometry);
+    mesh.material = both;
   }
 
   // ---- the height grid ----
@@ -186,6 +228,7 @@ export function createWorldDraw(THREE) {
     obj.userData.ground = true;   // weather-view.js darkens or whitens it in rain and snow
     if (made.tick) obj.userData.tick = made.tick;
     obj.position.set(...m.position);
+    if (isRich(finish) && m.pictures?.main && m.label !== 'captured') dressWithPictures(THREE, made.material, picturesFor(m.pictures.main, new Set()), { ground: true });
     return obj;
   }
   // What the drawer registered for 'heightgrid' adds on top of the ground (grass tufts, pebbles): an Object3D, or null. It is not picked or brushed.
@@ -199,6 +242,10 @@ export function createWorldDraw(THREE) {
       for (const r of entry.meshes) holder.add(extras.object(r, entry.look, { layer: m.layer, id: m.id, ground: true }, false));
     }
     extras.end();
+    // grass and pebbles do not grow through a free material
+    const used = new Set();
+    if (isRich(finish) && m?.pictures?.main && m.label !== 'captured') { const set = picturesFor(m.pictures.main, used); if (holder) hideWhenDrawn(holder, set); }
+    claimPictures(groundChannel, used);
     return holder;
   }
 

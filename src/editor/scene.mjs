@@ -25,6 +25,7 @@ import { isActionRow } from '../actions.mjs';
 import { isModelItem } from '../glbimport.mjs';
 import { isEffectItem } from '../effects.mjs';
 import { keepOut } from '../groundcover.mjs';
+import { picturesOf } from '../assetsurfaces.mjs';
 
 // Used only for items whose kind is not a parametric kind (for example the terrain grid or an unknown name).
 function fallbackShape(item) {
@@ -152,6 +153,11 @@ export function buildScene(world, selected = null) {
         });
       });
     }
+  }
+  // free materials (../assetsurfaces.mjs): every mesh of a thing that names one carries the names
+  for (const layer of ['ground', 'build']) for (const item of world.layers[layer].items) {
+    const pictures = picturesOf(item);
+    if (pictures) for (const m of meshes) if (m.layer === layer && m.id === item.id) { m.pictures = pictures; if (m.item) m.item.pictures = pictures; }
   }
   const rays = world.finish?.rays;   // the Look's sun rays, only when the world sets their strength
   return { name: world.name, sky: { ...skyView(world.sky), ...(rays === undefined ? {} : { rays }) }, meshes };

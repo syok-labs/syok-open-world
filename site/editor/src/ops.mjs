@@ -18,6 +18,7 @@ import { checkSetCaptured, SPLAT_KIND } from './splatlayer.mjs';
 import { checkProxyTerrain } from './splatproxy.mjs';
 import { checkLevelFields } from './splatlevel.mjs';
 import { validateMaterial, MATERIAL_LAYERS, MATERIAL_NAMES } from './materials.mjs';
+import { textureId } from './polyhaven-refs.mjs';
 import { ACTION_ROW, checkSetActions, applySetActions } from './actions.mjs';
 import { checkSetRig, applySetRig } from './camrig.mjs';
 import { checkSetTake, applySetTake } from './phonepose.mjs';
@@ -125,7 +126,14 @@ const checkSetName = (o) => {
 };
 // Terrain and the captured splat are the ground itself, and a thing with no position is not a place: none of them take a name.
 export const canBeNamed = (it) => Array.isArray(it?.position) && it.kind !== TERRAIN_KIND && it.kind !== SPLAT_KIND;
-const INTERNAL_OPS = { set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, set_bible: checkSetBible, furnish_room: checkFurnishRoom,
+// set_texture: INTERNAL like set_material. A free material on a thing: { op, layer: ground|build, id, texture: 'ph:<id>' | null, part?: 'roof' }.
+const checkSetTexture = (o) => {
+  const u = unknownMsg(o, ['layer', 'texture', 'part']); if (u) return u;
+  if (!MATERIAL_LAYERS.includes(o.layer) || !isStr(o.id)) return `set_texture needs layer (${MATERIAL_LAYERS.join(' or ')}) and id`;
+  if (o.part !== undefined && o.part !== 'roof') return 'part must be "roof", or left out';
+  return o.texture === null || textureId(o.texture) ? null : 'texture must look like ph:<asset name> (or null to remove it)';
+};
+const INTERNAL_OPS = { set_texture: checkSetTexture, set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, set_bible: checkSetBible, furnish_room: checkFurnishRoom,
   // Scene Builder packages: each check and apply function lives in the package's own module.
   set_actions: checkSetActions, set_rig: checkSetRig, place_model: checkPlaceModel, set_take: checkSetTake,
   // falling and colliding (src/motion.mjs)
@@ -349,6 +357,14 @@ export function applyOperations(world, ops, opts = {}) {
       if (!it) throw new Error(`operation ${i}: no item "${o.id}"`);
       if (!kindOf(it.kind)) throw new Error(`operation ${i}: "${o.id}" (kind "${it.kind}") cannot take a material; only objects made from the object kinds can`);
       if (o.material === null) delete it.material; else it.material = o.material;
+      delete it.texture; delete it.roofTexture;   // a plain material chosen now replaces a free one
+      continue;
+    }
+    if (o.op === 'set_texture') {
+      const it = w.layers[o.layer].items.find((x) => x.id === o.id);
+      if (!it) throw new Error(`operation ${i}: no item "${o.id}"`);
+      const field = o.part === 'roof' ? 'roofTexture' : 'texture';
+      if (o.texture === null) delete it[field]; else it[field] = o.texture;
       continue;
     }
     if (o.op === 'set_name') {

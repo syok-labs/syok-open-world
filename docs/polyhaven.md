@@ -67,17 +67,23 @@ Names are checked by `src/polyhaven-refs.mjs`; a world holds only the name, neve
 | Field | Value |
 |---|---|
 | `world.sky.picture` | `{ from: 'polyhaven', id, size: '1k'\|'2k'\|'4k', turn? }`, `turn` in degrees from -180 to 180. `set_sky` keeps it. |
-| `texture` on a `ground` or `build` item | `'ph:<id>'`. Item kinds with a closed list of fields (dig blocks, captured places) refuse it. |
+| `texture` on a `ground` or `build` item | `'ph:<id>'`: the whole surface, or the walls of a building. Item kinds with a closed list of fields (dig blocks, captured places) refuse it. |
+| `roofTexture` on the same items | `'ph:<id>'`: the roof of a building. |
 | `origin` on an imported-model item | `{ from: 'polyhaven', id, size }`. `place_model` takes it (`origin: null` removes it); a different file without its own drops it. |
 
 A world naming an asset that cannot be fetched must still open and draw with today's look (plain sky, plain colour), with one plain status line.
 
 ## Still to do by the screens
-- No operation sets or clears `sky.picture` or `texture` yet.
-- `texture` is not part of the drawing cache key in `src/worlddraw.mjs`; add it when it is drawn.
+- No operation sets or clears `sky.picture` yet.
 - A link's notice for imported models (`src/share.mjs`) still says the file must be picked again; a model with `origin` can be downloaded instead.
 - The privacy list in `src/frontdoor.mjs` must say that opening the shelf asks Poly Haven.
 - The page file that hands in `window.fetch` becomes a new network caller: `test/site.test.mjs` lists those, so add it there with its own checks.
+
+## Materials on surfaces
+- Operation (internal): `{ op: 'set_texture', layer, id, texture: 'ph:<id>' | null, part?: 'roof' }`; one list of them is one Undo step. `set_material` takes a free material off again.
+- What goes where (the chosen thing, or ground, roads, walls, roofs): `src/assettargets.mjs`. Which parts of a thing take it: `chooseParts` in `src/assetsurfaces.mjs`.
+- Drawing (`src/assetsurfaces.mjs`): an addition to the material already made. The plain colour shows until the pictures arrive; then only values change, so nothing is rebuilt. Laid out in metres from world position at the list's `sizeMm`. One set of pictures for each material, let go when no drawing uses it. The `plain` Look keeps plain colours.
+- Page: `site/editor/assets-material.js` hands the drawing its pictures and registers the `material` action.
 
 ## Tests
 `test/polyhaven.test.mjs` never touches the network. It hands `createPolyhaven` a stand-in that answers with the trimmed recorded answers in `test/fixtures/polyhaven/`, and makes every picture, sky and model file as a few bytes in code (putting their MD5 into the list). Browser tests must do the same with a routed stand-in for all three hosts, as `test/e2e/mapload.mjs` does for the map hosts.
