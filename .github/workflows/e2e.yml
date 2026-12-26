@@ -262,11 +262,6 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node ground-look.mjs
-      - name: Run Look buildings e2e (house, lamp and bridge built piece by piece at a forced level; picked, moved, undone, recorded twice the same; plain is the old picture; software GL)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node buildings.mjs
       - name: Run Look surfaces e2e (patterns, soft edges, see-through glass, night glow with one small light, rain, picking and the material box, same clip twice; software GL)
         working-directory: test/e2e
         env:
@@ -282,6 +277,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node water.mjs
+      - name: Run Look buildings e2e (house, lamp and bridge built piece by piece at a forced level; picked, moved, undone, recorded twice the same; plain is the old picture; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node buildings.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
