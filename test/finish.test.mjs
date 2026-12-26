@@ -222,7 +222,7 @@ test('seedOf is the same every time', () => {
 });
 
 // ---- the film pipeline's own numbers and sentences ----
-import { exposureFor, shadowRadiusFor, moonFor, pixelRatioFor, createPace, createFrameWatch, parseFinish as readLook, SKIP_FRAMES, IDLE_HELD_MS, castsShadow, surroundShape, nightShare } from '../src/finish.mjs';
+import { exposureFor, shadowRadiusFor, moonFor, pixelRatioFor, createPace, createFrameWatch, RETRY_AFTER, PROBE_EVERY, PROBE_FOR, parseFinish as readLook, SKIP_FRAMES, IDLE_HELD_MS, castsShadow, surroundShape, nightShare } from '../src/finish.mjs';
 import { parseIntents, compileIntents } from '../src/director.mjs';
 import { pickTool } from '../src/toolpick.mjs';
 import { createWorld as newWorld } from '../src/world.mjs';
@@ -233,7 +233,7 @@ test('exposure rises toward night, shadows stay a sensible size, the moon is up 
   assert.ok(Math.abs(exposureFor(NaN) - 1) < 1e-9);
   assert.equal(shadowRadiusFor(1), 12); assert.equal(shadowRadiusFor(500), 60); assert.equal(shadowRadiusFor(40), 30);
   const m = moonFor({ direction: [0, -0.9, 0.4], lightMultiplier: 0.5 });
-  assert.ok(m.direction[1] > 0.4 && m.colour[2] > m.colour[0] && m.intensity === 0.3);
+  assert.ok(m.direction[1] > 0.4 && m.colour[2] > m.colour[0] && m.intensity === 0.39);   // 0.78 at full light (was 0.6: raised with the darker grass so the night still reads)
   assert.ok(Math.abs(Math.hypot(...m.direction) - 1) < 1e-9);
 });
 
@@ -440,4 +440,88 @@ test('the frame watch times only a drawn frame that carried no new objects, and 
   assert.deepEqual(check.begin(110, 0), { level: null, hold: true });           // asked to check: this frame is left undrawn
   assert.deepEqual(check.begin(127, 0), { level: 'good', hold: false });        // 17 ms later the answer is passed on
   assert.deepEqual(asked.at(-1), ['idle', 17]);
+});
+
+// Seen on the owner's computer: a hidden browser pane shows a page's drawn frames late (200 ms, a second) but lets undrawn frames through
+// quickly, which is exactly what slow drawing looks like. So the look can be switched off wrongly, and must be able to come back.
+test('a look switched off gets another try: after 30 seconds of quick plain frames, once more after 2 minutes, then never', () => {
+  const off = (pace, now) => {   // slow frames at good until the check, answered as slow drawing
+    for (let i = 0; i < 200; i++) if (pace.sample(100, 'good', now) === 'check') return pace.idle(16.7, now);
+    return null;
+  };
+  const quick = (pace, from, frames = 90, ms = 16.7) => { let r = null, now = from; for (let i = 0; i < frames && !r; i++) { now += ms; r = pace.sample(ms, 'plain', now); } return [r, now]; };
+  const pace = createPace();
+  assert.equal(off(pace, 1000), 'plain');
+  assert.equal(pace.level(), 'plain');
+  assert.deepEqual(quick(pace, 2000)[0], null);                                        // too soon: 30 seconds have not passed
+  assert.equal(quick(pace, 1000 + RETRY_AFTER[0] - 1600, 90)[0], null);                // 90 quick frames that end just before the 30 seconds
+  assert.equal(quick(pace, 1000 + RETRY_AFTER[0], 89)[0], null);                       // 89 are not enough
+  const slowPlain = quick(pace, 40000, 300, 200);                                      // still held back: plain frames are late too
+  assert.equal(slowPlain[0], null);
+  let [r, now] = quick(pace, slowPlain[1], 90);
+  assert.equal(r, 'good'); assert.equal(pace.level(), 'good');
+  for (let i = 0; i < 400; i++) assert.equal(pace.sample(16.7, 'good', now += 16.7), null);   // it holds, and best is not tried again after a step down
+  // slow again at good: off a second time; the next try waits 2 minutes
+  assert.equal(off(pace, now), 'plain');
+  assert.equal(quick(pace, now + RETRY_AFTER[0] + 5000)[0], null);
+  [r, now] = quick(pace, now + RETRY_AFTER[1]);
+  assert.equal(r, 'good');
+  assert.equal(off(pace, now), 'plain');
+  assert.equal(quick(pace, now + 10 * RETRY_AFTER[1], 500)[0], null);                  // twice is all
+  // a clock that was never given (an older caller) simply never retries
+  const blind = createPace();
+  for (let i = 0; i < 200; i++) if (blind.sample(100, 'good') === 'check') blind.idle(16.7);
+  assert.equal(blind.level(), 'plain');
+  for (let i = 0; i < 500; i++) assert.equal(blind.sample(16.7, 'plain'), null);
+  // plain that the pace did not choose (the user's own choice, a quality setting) is never timed into a try
+  const chosen = createPace();
+  for (let i = 0; i < 500; i++) assert.equal(chosen.sample(16.7, 'plain', 1e6 + i * 16.7), null);
+});
+
+test('while a try is due the view is asked for a short burst of frames every ten seconds, and not otherwise', () => {
+  const pace = createPace();
+  assert.equal(pace.wantsFrames(5000), false);                                         // nothing was switched off
+  for (let i = 0; i < 200; i++) if (pace.sample(100, 'good', 1000) === 'check') pace.idle(16.7, 1000);
+  assert.equal(pace.wantsFrames(1000 + RETRY_AFTER[0] - 1), false);                    // not yet due
+  assert.equal(pace.wantsFrames(1000 + RETRY_AFTER[0]), true);
+  assert.equal(pace.wantsFrames(1000 + RETRY_AFTER[0] + PROBE_FOR - 1), true);
+  assert.equal(pace.wantsFrames(1000 + RETRY_AFTER[0] + PROBE_FOR), false);            // the burst is over
+  assert.equal(pace.wantsFrames(1000 + RETRY_AFTER[0] + PROBE_EVERY), true);           // the next one, ten seconds later
+  let now = 1000 + RETRY_AFTER[0];
+  for (let i = 0; i < 90; i++) pace.sample(16.7, 'plain', now += 16.7);
+  assert.equal(pace.level(), 'good');
+  assert.equal(pace.wantsFrames(now + PROBE_EVERY), false);                            // the look is back on
+});
+
+// The whole loop with a clock: `late` makes every drawn frame come that many ms late while the page is held back (until `shownAt`), as a
+// hidden pane does; undrawn frames come at the screen's refresh. Plain frames are drawn only when the pace asks for a burst, as in the view.
+function playDay({ cost, late = 0, shownAt = Infinity, until }) {
+  const pace = createPace(), moves = [];
+  let level = 'good', built = 0, now = 0, lastDrew = false;
+  const watch = createFrameWatch({ sample: (ms, t) => pace.sample(ms, level, t), idle: (ms, t) => pace.idle(ms, t) });
+  while (now < until) {
+    const held = now < shownAt;
+    now += lastDrew ? Math.max(16.7, (level === 'plain' ? 2 : cost) + (held ? late : 0)) : 16.7;
+    const r = watch.begin(now, built);
+    if (r.level) { moves.push([Math.round(now / 1000), level = r.level]); built++; }
+    lastDrew = !r.hold && (level !== 'plain' || pace.wantsFrames(now));
+    if (lastDrew) watch.drawn(now, built, level === 'plain' && pace.level() !== 'plain');
+  }
+  return moves;
+}
+
+test('the whole loop: a wrongly switched-off look comes back by itself; a really slow computer is tried twice more and then left alone', () => {
+  // a hidden pane: drawn frames 200 ms late, the drawing itself quick. The look is switched off (nothing can tell this from slow drawing),
+  // stays off while the pane is hidden, and is back within a quarter of a minute of the pane showing again at 90 s.
+  const hidden = playDay({ cost: 16.7, late: 200, shownAt: 90000, until: 200000 });
+  assert.deepEqual(hidden.map((m) => m[1]), ['plain', 'good']);
+  assert.ok(hidden[1][0] >= 90 && hidden[1][0] <= 105, `back on at ${hidden[1][0]} s`);
+  // the same pane never shown again: the look stays off, and no try is wasted
+  assert.deepEqual(playDay({ cost: 16.7, late: 200, until: 400000 }).map((m) => m[1]), ['plain']);
+  // a computer that really cannot draw the look (100 ms a frame at good, plain is quick): off, tried at about 30 s, off, tried 2 minutes later, off for good
+  const weak = playDay({ cost: 100, until: 900000 });
+  assert.deepEqual(weak.map((m) => m[1]), ['plain', 'good', 'plain', 'good', 'plain']);
+  assert.ok(weak[1][0] >= 30 && weak[1][0] <= 50 && weak[3][0] - weak[2][0] >= 120, JSON.stringify(weak));
+  // a computer that keeps up is never touched (best is not in this play: it starts at good and frames of 30 ms are not a long quick run)
+  assert.deepEqual(playDay({ cost: 30, until: 300000 }), []);
 });

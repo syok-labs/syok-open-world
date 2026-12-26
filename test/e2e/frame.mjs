@@ -222,6 +222,58 @@ const steps = [
     await check("sidebar open again");
     if (before) await page.setViewportSize(before);
   } },
+  // Seen on the owner's computer: in a 664x283 window the floating bars lay over one another and over almost all of the picture.
+  { name: "in a very short window no two controls overlap, a clear part of the world shows, the folded buttons and the words box still work; 600 px tall is not folded", async run({ page, assert }) {
+    const before = page.viewportSize();
+    const measure = () => page.evaluate(() => {
+      const seen = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== "hidden";
+      const box = (n) => { const r = n.getBoundingClientRect(); return { id: n.id || n.getAttribute("class"), left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      return { view: box(document.getElementById("viewport")), bars: [...document.querySelectorAll("#editor .fl, #act-export, #status-card, #nl-form, #editor .float-panel")].filter(seen).map(box) };
+    });
+    const overlaps = (bars) => bars.flatMap((a, i) => bars.slice(i + 1).filter((b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5).map((b) => `${a.id} over ${b.id}`));
+    // the largest rectangle of the view that holds its middle and that no bar touches, as a share of the view (its sides lie on the sides of bars or of the view)
+    const clearShare = ({ view, bars }) => {
+      const xs = [view.left, view.right, ...bars.flatMap((b) => [b.left, b.right])].filter((x) => x >= view.left && x <= view.right);
+      const ys = [view.top, view.bottom, ...bars.flatMap((b) => [b.top, b.bottom])].filter((y) => y >= view.top && y <= view.bottom);
+      const mx = (view.left + view.right) / 2, my = (view.top + view.bottom) / 2;
+      let best = 0;
+      for (const l of xs) for (const r of xs) for (const t of ys) for (const b of ys) {
+        if (l > mx || r < mx || t > my || b < my || (r - l) * (b - t) <= best) continue;
+        if (!bars.some((o) => o.left < r && o.right > l && o.top < b && o.bottom > t)) best = (r - l) * (b - t);
+      }
+      return best / ((view.right - view.left) * (view.bottom - view.top));
+    };
+    const FOLDED = ["#view-settings", "#view-nav", "#view-gizmo", "#view-original", "#view-icons", "#view-walkmap", "#view-play", "#toggle-rail", "#toggle-outline", "#toggle-side", "#toggle-inspector"];
+    try { for (const [width, height, least] of [[664, 283, 0.3], [667, 375, 0.4], [844, 390, 0.4], [1000, 420, 0.4], [1280, 500, 0.4]]) {
+      const at = `${width}x${height}`;
+      await fresh(page, { width, height });
+      await frames(page); await frames(page); await frames(page);
+      const m = await measure();
+      assert.deepEqual(overlaps(m.bars), [], `${at}: no two controls overlap, ${JSON.stringify(m.bars)}`);
+      const share = clearShare(m);
+      assert.ok(share >= least, `${at}: ${(share * 100).toFixed(0)} percent of the view is clear around its middle, wanted ${least * 100}`);
+      assert.equal(await noSideScroll(page), true, `${at}: no sideways scroll`);
+      // every folded switch is one press away, and each can really be pressed there
+      await page.locator("#short-more-btn").click();
+      const hidden = await page.evaluate((list) => list.filter((s) => { const n = document.querySelector(s), r = n.getBoundingClientRect(); return !r.width || !n.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), FOLDED);
+      assert.deepEqual(hidden, [], `${at}: the folded switches`);
+      await page.keyboard.press("Escape");
+      assert.equal(await shown(page, "#view-menu"), false, `${at}: Escape folds them away again`);
+      await page.locator("#nl-input").click();
+      await page.keyboard.type("add a lighthouse on the left");
+      const typing = await page.evaluate(() => ["#nl-input", "#nl-build"].filter((s) => { const n = document.querySelector(s), r = n.getBoundingClientRect(); return r.width < 100 && s === "#nl-input" || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight || !n.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }));
+      assert.deepEqual(typing, [], `${at}: the words box and Build are fully in sight while typing`);
+      await page.evaluate(() => document.activeElement.blur()); // as a tap on the view does: the message is back beside the box
+      await page.locator("#status-card").click();
+      const open = await measure();
+      assert.deepEqual(overlaps(open.bars), [], `${at}: the opened message covers no control`);
+      assert.equal(await page.evaluate(() => { const n = document.querySelector("#status"); return n.scrollWidth <= n.clientWidth + 1; }), true, `${at}: the opened message is whole`);
+    }
+    await fresh(page, { width: 1280, height: 600 });
+    for (const [sel, want] of [["#short-more", false], ["#view-menu", true], ["#toggle-rail", true], ["#toggle-inspector", true]]) assert.equal(await shown(page, sel), want, `600 px tall: ${sel}`);
+    assert.equal(await attr(page, "#status-card", "tabindex"), null, "600 px tall: the message is left as it was");
+    } finally { if (before) await page.setViewportSize(before); } // a failure here must not leave the later steps in a short window
+  } },
   { name: "the account menu: not signed in, links, motion switch remembered, no theme switch", async run({ page, assert }) {
     await fresh(page);
     await page.locator("#side-account").click();

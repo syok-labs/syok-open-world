@@ -2,3 +2,6 @@ node_modules/
 results.json
 test/e2e/out/
 test/e2e/node_modules/
+# also when it is a link to a folder elsewhere (a pattern ending in / matches only real folders)
+node_modules
+test/e2e/node_modules

@@ -39,7 +39,7 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   // seam P8 end
 
   // the Look: how a world is drawn (styles, levels, detailed shapes and surfaces)
-  'finish.mjs', 'richdraw.mjs', 'richkinds.mjs', 'surfaces.mjs',
+  'finish.mjs', 'programkeep.mjs', 'richdraw.mjs', 'richkinds.mjs', 'surfaces.mjs',
   // the Look: the numbers of soft corner shadows, sun rays and lens blur
   'lightmath.mjs',
   // the Look's ground: grass, flowers, stones, ground colour

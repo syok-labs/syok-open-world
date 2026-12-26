@@ -282,7 +282,26 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node buildings.mjs
-      - name: Run shader programs e2e (changing the world deletes and builds no shader program again, in the village and in a world with its own ground, forced levels; software GL)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-look-screenshots
+          path: test/e2e/out/*.png
+  # Counts the shader programs the browser builds and throws away when the world changes and when day turns to night. A job of its own: the
+  # look job above was at its time limit, and this test draws many frames at a forced level on a machine with no graphics chip.
+  e2e-programs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run shader programs e2e (an edit builds no shader program again, a whole day twice throws none away and builds none on the second day; software GL)
         working-directory: test/e2e
         env:
           CHROME_PATH: /usr/bin/google-chrome
@@ -290,7 +309,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e2e-look-screenshots
+          name: e2e-programs-screenshots
           path: test/e2e/out/*.png
   # The picture pipeline of the Look (shadows, sky, film colours, light passes) and the Look check: a job of their own, because these tests draw
   # the full film look on a software renderer and take minutes. A new test of the pipeline, a picture pass or the Look check goes here.

@@ -31,6 +31,7 @@ import { createWorldDraw } from './src/worlddraw.mjs';
 import { mountSway } from './sway-view.js';
 import { createFinish, registerPass } from './finish.js';
 import { finishOf, envFor, createFrameWatch } from './src/finish.mjs';
+import { createProgramKeeper } from './src/programkeep.mjs';
 import { registerRich, resetRich } from './src/richdraw.mjs';
 import { registerSurface, resetSurfaces } from './src/surfaces.mjs';
 import { mountRecorder } from './recorder.js';
@@ -250,27 +251,28 @@ if (!renderer) {
   // A slow heartbeat redraws twice a second in case something changed the scene without telling anyone.
   let stale = 2;
   const invalidate = () => { stale = 2; };
-  // The objects of the scene as it was before a change. Their materials are let go only after the new scene has been drawn once: letting them go
-  // first threw away every shader program they shared with the new objects, and building those again froze the view for about a second after
-  // every edit on a small graphics chip (measured on an Intel UHD 620: 11 programs built again each time).
-  const retired = [], held = [];   // held: work that others (the ground's drawing) asked to have done after the next drawn frame, for the same reason
-  const materialsOf = (root, into = new Set()) => { root.traverse((o) => { for (const m of [].concat(o.material ?? [])) into.add(m); }); return into; };
-  const letGo = (keepNewest = false) => {
-    if (retired.length <= (keepNewest ? 1 : 0)) return;
-    const kept = materialsOf(group);
-    if (keepNewest) materialsOf(retired.at(-1), kept);
-    for (const old of retired.splice(0, retired.length - (keepNewest ? 1 : 0))) for (const m of materialsOf(old)) if (!kept.has(m)) m.dispose();
+  // Materials that have left the scene are handed to the keeper (src/programkeep.mjs). It lets them go after the new scene has been drawn, and
+  // keeps one material for each shader program that would otherwise be thrown away and built again: letting them go at once froze the view for
+  // about a second after every edit on a small graphics chip, and again at every change between day and night.
+  // A tree's material has a shadow material of its own (it bends the shadow with the wind) that is let go with it, so that one's programs count
+  // as the tree material's: without this the shadow programs were still thrown away and built again at dusk and dawn.
+  const shadowOf = new WeakMap();
+  const programsIn = (m) => [...(renderer.properties.get(m).programs?.values() ?? [])];
+  const keeper = createProgramKeeper({ programsOf: (m) => (shadowOf.has(m) ? [...programsIn(m), ...programsIn(shadowOf.get(m))] : programsIn(m)) });
+  const materialsOf = (root, into = new Set()) => {
+    root.traverse((o) => { for (const m of [].concat(o.material ?? [])) { into.add(m); if (o.customDepthMaterial) shadowOf.set(m, o.customDepthMaterial); } });
+    return into;
   };
   function rebuild(ev = {}) {
     scene.remove(group);
-    retired.push(group);
+    keeper.retire(materialsOf(group));
     group = new THREE.Group();
     const desc = app.getScene();
     look = finishOf(app.nlStore().getWorld()); sky = desc.sky;
     pipe.setFinish({ style: look.style });
     draw.itemsInto(group, desc.meshes, { finish: finishNow() });
     scene.add(group);
-    if (retired.length > 3) letGo(true); // many changes with no frame drawn between them (another page is showing): only the newest is kept back
+    if (keeper.waiting() > 1500) keeper.settle(materialsOf(scene)); // many changes with no frame drawn between them (another page is showing)
     ticking = null; built++;
     if (ev.reframe) frame();
     refreshButtons();
@@ -284,8 +286,8 @@ if (!renderer) {
     now: finishNow,
     tick: tickLook,
     changed() { ticking = null; built++; }, // something outside rebuild() replaced objects (the ground)
-    // runs fn after the next frame has been drawn (at once when frames pile up undrawn): for letting go of materials the new objects still share programs with
-    afterDraw(fn) { held.push(fn); while (held.length > 3) held.shift()(); invalidate(); },
+    // materials that something outside rebuild() took out of the scene (the ground's): let go by the keeper, not at once
+    retire(materials) { keeper.retire(materials); invalidate(); },
     // a pipeline for another renderer of this scene, at the level the scene is drawn at now
     pipeFor(other) { const p = createFinish(THREE, other); p.setFinish({ style: look.style, level: finishNow().level }); return p; },
     // the level for one recording, kept until the returned function is called; the scene is drawn again only when it differs from the view's
@@ -303,6 +305,7 @@ if (!renderer) {
       clear() { resetRich(); resetSurfaces(); }, // takes away every detailed shape and special surface, so the test says exactly what is plugged in
       recordAt(level) { testRecordLevel = level; }, // a test machine would otherwise record at 'plain'
       objects: () => group.children,
+      programs: () => renderer.info.programs.map((p) => { const k = String(p.cacheKey).split(","); return `${k[0]}:${k.at(-1).slice(0, 40)}#${p.id}`; }), // the shader programs alive now (test/e2e/programs.mjs names the ones built again)
       // where an object's middle is on the page, in CSS pixels
       screenOf(object) {
         const v = new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3()).project(camera), r = renderer.domElement.getBoundingClientRect();
@@ -386,17 +389,18 @@ if (!renderer) {
   // the view also changes size with no window resize (the sidebar collapsing, a panel opening): the picture must be drawn again at the new shape, not stretched
   if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(host);
   // The viewport is not drawn while the recorder draws the shoot (scene.userData.recording): two WebGL renderers drawing the same scene at once made each recorded frame take as long as the viewport's own redraws allowed, so the recording time depended on how busy the machine was.
-  let drawnAt = 0;
+  let drawnAt = 0, warmedFor = -1, warming = 0, warmedKey = '';
   const told = new Set();   // each change of level is said once
   // "Auto" picture quality: the watch (src/finish.mjs) times the frame after a drawn one, leaves one frame undrawn before a level is given up,
   // and does not judge frames that carry editing work. Returns true when this frame must be left undrawn.
-  const watch = createFrameWatch({ sample: (ms) => pipe.pace(ms), idle: (ms) => pipe.paceIdle(ms) });
+  const watch = createFrameWatch({ sample: (ms, now) => pipe.pace(ms, now), idle: (ms, now) => pipe.paceIdle(ms, now) });
   const keepPace = (now) => {
     const { level, hold } = watch.begin(now, built, !scene.userData.recording && !document.hidden);
     if (level) {
+      const was = finishNow().level, step = `${was}>${level}`;
       redraw();
-      if (!told.has(level)) say({ ok: true, message: level === 'best' ? 'Look: this computer is quick, so the picture now has a soft glow as well.' : level === 'good' ? 'Look: the glow is off to keep this computer quick.' : 'Look: the film look is off because this computer was slow with it.' });
-      told.add(level);
+      if (!told.has(step)) say({ ok: true, message: level === 'best' ? 'Look: this computer is quick, so the picture now has a soft glow as well.' : level === 'good' && was === 'plain' ? 'Look: the film look is back on, since this computer is keeping up now.' : level === 'good' ? 'Look: the glow is off to keep this computer quick.' : 'Look: the film look is off because this computer was slow with it.' });
+      told.add(step);
     }
     return hold;
   };
@@ -409,6 +413,7 @@ if (!renderer) {
     controls.update(); // fires "change" while the camera is still moving
     if (scene.userData.recording) { invalidate(); return; }
     if (hold) return; // this frame is left undrawn so the next one tells the browser's own pace
+    if (pipe.probing(now)) invalidate(); // the Look was switched off as too slow: a short burst of plain frames now and then shows whether to try it again
     if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < (weatherView.animating() || effectsView.animating() || moving ? 33 : 500)) return;
     if (stale) stale--;
     drawnAt = now;
@@ -417,9 +422,17 @@ if (!renderer) {
     // seam P3 begin
     views?.render(() => (multicam.active() ? multicam.draw() : finishNow().level === 'plain' ? renderer.render(scene, camera) : pipe.render(scene, camera, { time })));
     // seam P3 end
-    letGo(); // the new scene has been drawn: what the old one alone used can go
-    for (const fn of held.splice(0)) fn();
-    watch.drawn(now, built, finishNow().level === 'plain');
+    if (keeper.waiting()) keeper.settle(materialsOf(scene)); // the new scene has been drawn: what only the old one used can go
+    if (warmedFor !== built) {   // a little after the scene last changed, the programs for the lamps' other state are built ahead (pipe.warm)
+      warmedFor = built;
+      clearTimeout(warming);
+      warming = setTimeout(() => {
+        if (scene.userData.recording || finishNow().level === 'plain') return;
+        if (pipe.warmKey(scene) !== warmedKey) { pipe.warm(scene, camera); warmedKey = pipe.warmKey(scene); host.dataset.warms = String((Number(host.dataset.warms) || 0) + 1); }
+        host.dataset.warmed = String(built);
+      }, 900);
+    }
+    watch.drawn(now, built, !pipe.watching());
   })();
 }
 say({ ok: true, message: 'Ready. Pick a template, click an object to move or delete it, then Save or Export.' + storageNote });
