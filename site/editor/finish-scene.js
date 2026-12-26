@@ -276,8 +276,10 @@ export function createSceneLook(THREE, renderer) {
     scene.background = null;
     scene.environment = env;
     scene.environmentIntensity = night ? 1.8 : photo ? 1 : 0.85;
-    // the haze never touches the photo's mesh; on the photo's own ground only real weather hazes the things
-    const haze = !photo ? Math.max(sky.fogDensity ?? 0, 0) + 0.0022 : photo.ground ? (photo.clear ? 0 : sky.fogDensity) : (photo.clear ? 0 : sky.fogDensity) + 0.0022;
+    // the haze never touches the photo's mesh; on the photo's own ground only real weather hazes the things.
+    // sky.air: thinner haze over ground with a long view (src/sky.mjs)
+    const air = 0.0022 * (sky.air ?? 1);
+    const haze = !photo ? Math.max(sky.fogDensity ?? 0, 0) + air : photo.ground ? (photo.clear ? 0 : sky.fogDensity) : (photo.clear ? 0 : sky.fogDensity) + air;
     scene.fog = new THREE.FogExp2(new THREE.Color().fromArray(photo ? photo.horizon : colours.horizon), haze);
     if (photo) scene.environmentRotation.y = photo.turn;
     if (hemi) {

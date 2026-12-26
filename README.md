@@ -38,6 +38,11 @@ Licence: Apache-2.0, Copyright 2026 Google LLC, see NOTICE and `site/vendor/gnm/
 - **Check this clip** (Film panel): choose a clip that came back from an engine, or press **Check the recorded clip**, and the page checks it on your device (nothing is uploaded): length against the shot, picture size and shape against the camera, mostly black or frozen frames, and a missing or silent sound track when the shot has sound cues (the sound of a small MP4 is measured on your device by the browser's own decoder; a silent track only gets a warning). The results are advice next to **Check this shot**; they never change what you can send, and the upload guard is untouched. Logic: `src/clipcheck.mjs` (tests: `test/clipcheck.test.mjs`, `test/e2e/clipcheck.mjs`).
 - **Outside-agent control** (Settings > Advanced): an opt-in page API (`window.SyokOpenWorldAgent` and postMessage from an allow-list of origins) to read a world summary, check and apply operations through the editor's own validation, undo, redo and export. Off by default, off again on every page load, needs the risk box, never exposes keys or endpoints and makes no network calls. See [docs/agent-api.md](docs/agent-api.md).
 
+## Mountains and world files
+
+- **Ground as tall as a real mountain.** Ground heights may be anywhere from -500 m to 9000 m (it was -100 m to 100 m, which cut every hill taller than 100 m flat when an area was loaded). The view moves its far limit out to show a ground that is kilometres wide, and the haze of clear air thins in proportion for such a ground (`longViewAir` in `src/sky.mjs`); every world with a small ground is drawn exactly as before. Tests: `test/mountain.test.mjs`, `test/e2e/worldfile.mjs`.
+- **A world as a file.** In Scene Builder, My worlds has **Open a world file** and **Download world file**: the file is the world text itself, read in the page and sent nowhere. This is how a world too big for the browser's own storage, or one made by a script, is kept and opened.
+
 ## Licence
 
 Apache-2.0, see LICENSE. See NOTICE for credits. The planned base is Blockout by Sam Wasserman (Apache-2.0).

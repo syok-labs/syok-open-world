@@ -102,8 +102,22 @@ export function skyBackground(hour, weather = 'clear', amount = 1) {
 }
 
 // Everything the page needs for a world.sky (or the default): light values plus the background colour.
-export function skyView(sky = DEFAULT_SKY) {
+// `air` (from longViewAir, 1 when left out) thins the haze of clear air for a world with a long view; what the weather adds stays per metre.
+export function skyView(sky = DEFAULT_SKY, air = 1) {
   const s = sky ?? DEFAULT_SKY;
   const st = skyState(s.hour, s.weather, s.amount), bg = skyBackground(s.hour, s.weather, s.amount);
-  return { hour: s.hour, weather: s.weather, amount: s.amount, wind: s.wind ?? 0, ...st, background: bg.rgb, backgroundHex: bg.hex };
+  const view = { hour: s.hour, weather: s.weather, amount: s.amount, wind: s.wind ?? 0, ...st, background: bg.rgb, backgroundHex: bg.hex };
+  if (!(air < 1)) return view;
+  const clear = WEATHER_TABLE.clear.fogDensity;
+  return { ...view, air, fogDensity: Math.max(0, st.fogDensity - clear) + clear * air };
+}
+
+// How thin the clear-air haze must be for the ground of a world: 1 (unchanged) for every ground up to LONG_VIEW_METRES across with no more
+// than LONG_VIEW_RELIEF metres between its lowest and highest point. A wider or taller ground (a mountain or a district from map data) is
+// looked at from kilometres away, where the haze of a small scene would hide all of it, so its haze thins in proportion to its width.
+export const LONG_VIEW_METRES = 2000, LONG_VIEW_RELIEF = 100, MIN_AIR = 0.02;
+export function longViewAir(extentMetres, reliefMetres = 0) {
+  if (!(extentMetres > 0) || !Number.isFinite(extentMetres)) return 1;
+  if (!(extentMetres > LONG_VIEW_METRES) && !(reliefMetres > LONG_VIEW_RELIEF)) return 1;
+  return clamp(300 / extentMetres, MIN_AIR, 1);
 }

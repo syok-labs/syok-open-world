@@ -20,7 +20,7 @@ export const COLOUR_NAMES = Object.freeze({
   '#6aa84f': 'grass', '#7fa861': 'grass', '#5f9e48': 'grass',
   '#d8c690': 'sand', '#9b7b55': 'earth', '#a58862': 'earth',
   '#9fd3e6': 'glass', '#5d7f93': 'window', '#cfeaf5': 'window', '#6f9ab4': 'bluewall',
-  '#3f7d3a': 'leaf', '#7fa348': 'leaf', '#4f8a4a': 'leaf', '#3a78b5': 'water',
+  '#3f7d3a': 'leaf', '#7fa348': 'leaf', '#4f8a4a': 'leaf', '#2f6030': 'leaf', '#3a78b5': 'water',
   '#f2a7c3': 'leaf', '#f7f0ee': 'leaf', '#b8402a': 'leaf', '#d97a22': 'leaf', '#d9ac2b': 'leaf', '#7a6a5c': 'wood',   // blossom, autumn and bare trees (kinds-trees.mjs)
   '#f2f2f2': 'white', '#f7f7f4': 'white', '#eef3f7': 'white', '#c0392b': 'red', '#e8c547': 'yellow', '#2e5fa8': 'blue',
   '#3b3f45': 'dark', '#222428': 'black', '#23262b': 'black',

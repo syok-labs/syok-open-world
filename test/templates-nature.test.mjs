@@ -9,6 +9,7 @@ import { validateWorld, saveWorld, loadWorld, createWorld } from '../src/world.m
 import { validateTerrain, heightRange, TERRAIN_ID } from '../src/terrain.mjs';
 import { groundHeight } from '../src/walkgrid.mjs';
 import { buildPrompt } from '../src/words.mjs';
+import { applyOperations } from '../src/ops.mjs';
 import { levelManifest } from '../src/levelexport.mjs';
 import { createEditorApp } from '../src/editor/app.mjs';
 import { memoryAdapter } from '../src/storage.mjs';
@@ -145,4 +146,28 @@ test('every place opens in the editor, and its GLB passes the official validator
     assert.equal(v.issues.numErrors, 0, e.id + JSON.stringify(v.issues.messages));
     assert.equal(v.issues.numWarnings, 0, e.id + JSON.stringify(v.issues.messages));
   }
+});
+
+test('the jungle and camp kinds: a tall tree on buttress roots, a log, a stump, a camp fire and a fern, each to its measures', () => {
+  const top = (parts) => Math.max(...parts.map((p) => p.offset[1] + p.size[1] / 2));
+  const wide = (parts, a) => Math.max(...parts.map((p) => Math.abs(p.offset[a]) + p.size[a] / 2));
+  for (const n of ['jungle_tree', 'log', 'tree_stump', 'campfire', 'fern']) assert.ok(NATURE_KIND_NAMES.includes(n) && HIDDEN_KINDS[n] && !KINDS[n], n);
+  const tree = buildKind('jungle_tree', { height: 40, crownRadius: 8 });
+  assert.ok(Math.abs(top(tree) - 40) < 2.5, `a 40 m tree stands ${top(tree)} m`);
+  const trunk = tree.find((p) => p.shape === 'cylinder'), crown = tree.filter((p) => p.shape === 'sphere');
+  assert.ok(Math.min(...crown.map((p) => p.offset[1] - p.size[1] / 2)) > 40 * 0.55, 'the crown starts above half the height, the trunk below it is bare');
+  assert.ok(trunk.size[0] >= 1 && trunk.size[0] <= 1.6, 'a trunk a person can hide behind');
+  assert.equal(tree.filter((p) => p.shape === 'box').length, 4, 'four buttress roots');
+  const log = buildKind('log', { length: 6, diameter: 0.5, moss: 0 }), mossy = buildKind('log', { length: 6, diameter: 0.5, moss: 1 });
+  assert.ok(Math.abs(wide(log, 0) - 3) < 0.01 && top(log) <= 0.5 + 1e-9 && wide(log, 2) <= 0.25 + 1e-9, 'a log lies along x, as long and thick as asked');
+  assert.equal(mossy.length, log.length + 1); assert.ok(top(mossy) > top(log));
+  const stump = buildKind('tree_stump', { radius: 0.6, height: 1.2 });
+  assert.ok(Math.abs(top(stump) - 1.24) < 0.01 && stump[0].size[0] === 1.2, 'a stump of the asked height and width, flat on top');
+  const fire = buildKind('campfire', { radius: 0.6, lit: 1 }), cold = buildKind('campfire', { radius: 0.6, lit: 0 });
+  assert.equal(fire.filter((p) => p.shape === 'sphere').length, 8, 'eight stones in the ring');
+  assert.equal(fire.filter((p) => p.shape === 'cone').length, 2); assert.equal(cold.filter((p) => p.shape === 'cone').length, 0, 'unlit: no flame');
+  assert.ok(top(buildKind('fern', { radius: 0.6 })) < 0.6, 'a fern stays below the knee');
+  const w = createWorld('jungle'), ops = ['jungle_tree', 'log', 'tree_stump', 'campfire', 'fern'].map((kind, i) => ({ op: 'add_item', layer: 'build', kind, id: `j${i}`, position: [i * 3, 0, 0] }));
+  const out = applyOperations(w, ops);
+  assert.deepEqual(validateWorld(out), []); assert.equal(out.layers.build.items.length, w.layers.build.items.length + 5);
 });

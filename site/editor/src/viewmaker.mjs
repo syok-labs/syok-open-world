@@ -95,6 +95,11 @@ export function readWorldText(text) {
   if (typeof text !== 'string' || !text || text.length > MAX_WORLD_CHARS) return { ok: false, message: NOT_A_WORLD };
   try { return { ok: true, world: loadWorld(text) }; } catch { return { ok: false, message: NOT_A_WORLD }; }
 }
+// A safe file name (no folder marks, no dots at the ends) from a world's name, for the world file Scene Builder downloads.
+export function worldFileName(name) {
+  const base = String(name ?? '').normalize('NFKD').replace(/[^A-Za-z0-9 _-]+/g, ' ').trim().replace(/\s+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '');
+  return base || 'world';
+}
 // Strict: exactly v, name and world, each of the right type, and a world that passes validation.
 export function parsePrefill(text) {
   const bad = { ok: false, message: BAD_PREFILL };
