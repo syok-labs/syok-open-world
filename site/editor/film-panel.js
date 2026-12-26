@@ -4,7 +4,7 @@
 // "Make draft" ONLY builds the film job package (files, size, engine, prompt text) and shows it.
 // "Upload clip" (own button: the owner pressing it) puts the clip the recorder just made into Alibaba's temporary storage (kept 48 hours, under the owner's own key) through the same bridge, and fills the link box with the oss:// link. It never starts an engine job.
 // Sending (the second press of Make it real) works for the Alibaba routes (wan2.1-vace-plus; wan2.7-videoedit can be chosen under Send route; wan3.0-video is the send route of the successor test entry, which
-// exists only while its switch is on in Settings > Advanced) and for LTX-2 on the person's own Modal account (first and last frame, the default). It stays disabled, with a plain reason,
+// exists only while its switch is on in Settings > Advanced) and for MiniMax H3 (on the person's own Modal it is the default), and for Wan 2.2 and LTX-2 on the person's own Modal account. It stays disabled, with a plain reason,
 // until what the engine needs is there, the estimate has been reviewed and the confirm box ticked: EVERY send needs that, and a failed send is not counted. It sends only through
 // window.SyokOpenWorldBridge.api (the page's own signed-in bridge to the owner's router: the panel never sees or stores a key or token).
 // Shot states (state, engine, prompt text, number of drafts) are kept on this device through the same storage as Save (app.keepGet / keepPut / keepRemove), checked on read by ./src/film.mjs, and cleared when the world is replaced by a different one. Clip links, keys and tokens are never kept.
@@ -16,21 +16,24 @@ import { runShotChecks, blockers, summariseChecks } from './src/shotchecks.mjs';
 import { checkClip, expectedFromShot, summariseClip } from './src/clipcheck.mjs';
 import { readClip } from './clip-reader.js';
 import { checkStage, buildStageCall, parseStage, stageErrorMessage, safeName, DEFAULT_NAME } from './src/clipupload.mjs';
-import { adapterFor, adapterById, engineOptions, firstSendable } from './src/engines.mjs';
+import { adapterFor, adapterById, engineOptions, newShotEngine, pickEngine, afterH3Refusal, H3_SWITCH_LINE } from './src/engines.mjs';
 import { DEPTH_IDS, DEPTH_DONE, offerProblem, depthEngine, parseDepthQuote, quoteLine, quoteRefusal, startRefusal } from './src/filmsend-depth.mjs';
 import { JOB_KEY, jobText, readJob, finishedRecord } from './src/filmjob.mjs';
 import { createDepthBox } from './film-depth.js';
 import { libraryChoices } from './film-library.js';
-import { MODAL_ID, MODAL_SIZES } from './src/filmsend-modal.mjs';
+import { MODAL_ID, WAN_IDS, wanEngine } from './src/filmsend-modal.mjs';
 import { createFramesBox } from './film-frames.js';
 import { keepClip } from './clip-keeper.js';
-import { H3_IDS, H3_MH_ID, h3Engine, h3Refused, h3IsLink } from './src/filmsend-h3.mjs';
+import { H3_IDS, H3_MH_ID, H3_TERRITORY_REFUSED, h3Engine, h3Refused, h3IsLink } from './src/filmsend-h3.mjs';
 import { createH3Box } from './film-h3.js';
 
 
 const USED_KEY = 'syok_film_sends';   // how many sends started a job in this tab and did not fail (a count shown to the person, not a limit; no key, token or link is ever stored)
 const readUsed = () => { try { const n = Number(window.sessionStorage.getItem(USED_KEY)); return Number.isInteger(n) && n >= 0 ? n : 0; } catch { return 0; } };
 const writeUsed = (n) => { try { window.sessionStorage.setItem(USED_KEY, String(n)); } catch { /* storage blocked: the count then lives in this page only */ } };
+
+// Kept once MiniMax H3 has been refused here (the router or the person's app said so): new shots in this browser then start on Wan 2.2.
+const H3_NOT_HERE_NAME = 'film-h3-not-here';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const usd = (v) => (v === null ? 'unknown' : `US$${v.toFixed(4).replace(/0+$/, '').replace(/\.$/, '.00')}`);
@@ -207,9 +210,20 @@ export function mountFilmPanel({ app, say }) {
 
   const cur = () => shots.find((s) => s.id === selected) ?? null;
   const replace = (s) => { shots = shots.map((x) => (x.id === s.id ? s : x)); };
+  let notHere = false;
+  const startEngine = () => newShotEngine(notHere);
+  // MiniMax H3 was refused: a shot whose engine the page chose moves to Wan 2.2; a hand-picked one stays. Answers the one line to show. Nothing is sent.
+  function refusedHere(shotId, unsent = true) {
+    notHere = true; h3Box.block(); Promise.resolve(app.keepPut(H3_NOT_HERE_NAME, '1')).catch(() => {});
+    const s = shots.find((x) => x.id === shotId), next = afterH3Refusal(s, { unsent });
+    if (!next) return H3_TERRITORY_REFUSED;
+    replace(next); pkg = null; unstage();
+    return H3_SWITCH_LINE;
+  }
   function sync() {
     const first = shots.length === 0;
-    shots = shotsFromWorld(world(), shots, firstSendable());
+    const had = new Set(shots.map((s) => s.id));
+    shots = shotsFromWorld(world(), shots, startEngine()).map((s) => (had.has(s.id) ? s : { ...s, auto: true }));
     if (!shots.some((s) => s.id === selected)) { selected = shots[0]?.id ?? null; pkg = null; }
     if (first && shots.length > 0 && keptLoaded) {
       if (kept !== null && keptIsFor(kept, world())) { const r = applyKept(kept, world(), shots); shots = r.shots; lastText = kept; if (r.restored) tell(true, `Brought back ${r.restored} shot state${r.restored === 1 ? '' : 's'} saved on this device.`); }
@@ -255,7 +269,7 @@ export function mountFilmPanel({ app, say }) {
       }
       else if (wan30(s)) { fillResolutions(SEND_ENGINE_WAN30); const v = successorEstimate({ seconds: s.seconds, resolution: resolutionPick.value, retakes }); estimate.textContent = `US$${v.lowUsd.toFixed(2)} for ${v.billedSeconds} billed s of drafts at ${v.resolution} (${ESTIMATE_LABEL}). ${SUCCESSOR_RATE_NOTE} ${v.note} ${ESTIMATE_EXPLAIN}`; estimate.dataset.label = v.label; }
       else if (videoedit(s)) { fillResolutions(SEND_ENGINE_VIDEOEDIT); const v = videoeditEstimate({ seconds: s.seconds, resolution: resolutionPick.value, retakes }); estimate.textContent = `US$${v.lowUsd.toFixed(2)} for ${v.billedSeconds} billed s of drafts at ${v.resolution} (${ESTIMATE_LABEL}). ${RATE_NOTE} ${ESTIMATE_EXPLAIN}`; estimate.dataset.label = v.label; }
-      else if (s.engine === MODAL_ID) {
+      else if (s.engine === MODAL_ID || wanEngine(s.engine)) {
         const e = estimateCost({ seconds: s.seconds, engine: s.engine, retakes });
         estimate.textContent = e.allowed ? `${usd(e.lowUsd)} to ${usd(e.highUsd)} for ${1 + retakes} run${retakes ? 's' : ''} (${ESTIMATE_LABEL}). ${e.notes.slice(1).join(' ')} ${ESTIMATE_EXPLAIN}` : `Not possible with this engine. ${e.notes.slice(1).join(' ')}`;
         estimate.dataset.label = e.label;
@@ -322,7 +336,7 @@ export function mountFilmPanel({ app, say }) {
     const pkg = buildJobPackage(s, { world: world() });
     if (a.depth) return a.buildRequest(s, { ...depthContext(s), pkg });
     if (a.h3) return a.buildRequest(s, { pkg, ...framesBox.pictures(s.id), resolution: h3Box.resolution(), connected: h3Box.connected(a.id), ...h3Box.terms() });
-    if (a.id === MODAL_ID) return a.buildRequest(s, { pkg, ...framesBox.pictures(s.id), aspect: cameraOf(s)?.aspect, resolution: framesBox.resolution() });
+    if (a.id === MODAL_ID || a.wan) return a.buildRequest(s, { pkg, ...framesBox.pictures(s.id), aspect: cameraOf(s)?.aspect, resolution: framesBox.resolution() });
     return a.buildRequest(s, { pkg, link: clipLink.value, control: controlPick.value, resolution: resolutionPick.value, refImage: refImage.value });
   }
   // What stops a send of this shot, apart from the estimate and the tick. [] = it may be reviewed.
@@ -340,10 +354,10 @@ export function mountFilmPanel({ app, say }) {
     return { shot: s, signedIn: signedIn(), offered: depthBox.offered(), clip: lib ?? shotClipFor(s), fromShot: !lib, clipTags: lib?.tags, look: depthBox.look(), resolution: depthBox.resolution() };
   }
   // ---- a paid job is remembered until its video is in the Library (Modal and the depth-guided engines: their video is gone if the page forgets the job) ----
-  const keeps = (engineId) => engineId === MODAL_ID || DEPTH_IDS.includes(engineId) || H3_IDS.includes(engineId);
+  const keeps = (engineId) => engineId === MODAL_ID || WAN_IDS.includes(engineId) || DEPTH_IDS.includes(engineId) || H3_IDS.includes(engineId);
   const held = new Map();        // `shot#take` -> the finished video's bytes, in this page only
   let keptJob = null, resumed = '', delivering = '';
-  const storedJob = async () => readJob(await app.keepGet(JOB_KEY), [MODAL_ID, ...DEPTH_IDS, ...H3_IDS]);
+  const storedJob = async () => readJob(await app.keepGet(JOB_KEY), [MODAL_ID, ...WAN_IDS, ...DEPTH_IDS, ...H3_IDS]);
   async function rememberJob(rec) { keptJob = rec; await app.keepPut(JOB_KEY, jobText(rec)); }
   async function forgetJob(job) { if (keptJob?.job === job) keptJob = null; if ((await storedJob())?.job === job) await app.keepPut(JOB_KEY, ''); }   // never another tab's job
   async function forgetPending(id) { if (keptJob?.requestId === id) keptJob = null; if ((await storedJob())?.requestId === id) await app.keepPut(JOB_KEY, ''); }
@@ -399,7 +413,7 @@ export function mountFilmPanel({ app, say }) {
       held.set(key, blob);
       const s = shots.find((x) => x.id === done.shotId);
       let checked = null;   // the clip check says its piece first, so what happened to the video is the line that stays
-      if (s) { const size = a.depth || a.h3 ? null : MODAL_SIZES[request.resolution]?.[request.aspect]; checked = Promise.resolve(runClipCheck(blob, 'Finished clip', false, s, size ? { seconds: request.duration, aspect: size[0] / size[1] } : a.h3 ? { seconds: request.duration } : null)).catch(() => {}); }
+      if (s) { const size = a.depth || a.h3 ? null : a.frameSize?.(request); checked = Promise.resolve(runClipCheck(blob, 'Finished clip', false, s, size ? { seconds: request.duration, aspect: size[0] / size[1] } : a.h3 ? { seconds: request.duration } : null)).catch(() => {}); }
       try {
         const rec = finishedRecord(mine ?? { engine: a.id, title: s?.cameraName ?? 'Shot', prompt: request.prompt, resolution: request.resolution }, a.label);
         await keepClip(libraryStore, { ...rec, blob });
@@ -409,8 +423,8 @@ export function mountFilmPanel({ app, say }) {
         tell(true, `${a.provider} finished the video. It is in your Library as "${rec.title}".`);
       } catch (e) { await checked; tell(false, `The video is finished and here, but the Library could not keep it: ${e.message} Save it to your computer.`); }
     } catch (e) {
-      const refused = a.refusal?.(e) ?? '';
-      if (refused) h3Box.block();   // saving is only refused for the country
+      let refused = a.refusal?.(e) ?? '';
+      if (refused) refused = refusedHere(done.shotId, false);   // saving is only refused for the country
       const open = !a.savesToStorage || h3IsLink(results[key]?.url);   // a Modal video has no link until it is in the person's storage
       tell(false, refused || (a.h3 ? `${a.provider} finished the video, but this page could not bring it in: ${e.message} ${open ? `Use "Open the finished MiniMax H3 video" and save it soon${mine ? ', or press Check again' : ''}.` : 'Press Check again (above the shot list) soon.'}`
         : `The video is finished but could not be brought here yet: ${e.message} Press Check again.`));
@@ -422,22 +436,23 @@ export function mountFilmPanel({ app, say }) {
     try { const c = await libraryChoices(libraryStore); depthBox.setLibrary(c); framesBox.setLibrary(c.pictures); draw(); } catch { /* no Library in this browser: the pickers stay empty */ }
   }
   document.addEventListener('syok:library', readLibrary);
-  window.addEventListener('focus', () => { const s = cur(); if (s && h3Engine(s.engine)) h3Box.ask(bridge(), s.engine); });   // a key saved in another tab is picked up on return
+  window.addEventListener('focus', () => { const s = cur(); if (s && h3Engine(s.engine) && h3Box.asked(s.engine)) h3Box.ask(bridge(), s.engine); });   // a key saved in another tab is picked up on return
   window.addEventListener('focus', () => { const s = cur(); if (s && depthEngine(s.engine)) depthBox.ask(bridge()); });   // a key added in another tab is picked up on return
 
   let sending = false, realBusy = false, askedFor = '';
   function drawSend(s) {
     const w30 = s.engine === SUCCESSOR_ID, alibaba = s.engine === SEND_ENGINE || w30;   // both Alibaba shot engines have a send box; the successor one is the test entry
-    const modal = s.engine === MODAL_ID, depth = !!depthEngine(s.engine), h3 = !!h3Engine(s.engine), sendable = alibaba || modal || depth || h3;
+    const modal = s.engine === MODAL_ID || !!wanEngine(s.engine), depth = !!depthEngine(s.engine), h3 = !!h3Engine(s.engine), sendable = alibaba || modal || depth || h3;
     sendBox.hidden = !alibaba;
     runBox.hidden = !sendable;
     framesBox.node.hidden = !modal && !h3; framesBox.forEngine(s.engine); framesBox.show(s.id);
     h3Box.node.hidden = !h3; if (h3) h3Box.show(s.engine);
     depthBox.node.hidden = !depth;
-    if (askedFor !== s.engine) {   // once per pick: read what the Library holds, and ask the router what it offers (neither starts anything)
-      askedFor = s.engine;
+    const picking = `${s.engine}|${s.auto ? 'page' : 'hand'}`;
+    if (askedFor !== picking) {   // once per pick: read what the Library holds, and ask the router what it offers (neither starts anything)
+      askedFor = picking;
       if (modal || depth || h3) readLibrary();
-      if (h3) h3Box.ask(bridge(), s.engine);
+      if (h3 && !s.auto) h3Box.ask(bridge(), s.engine);   // an engine the page chose itself asks nothing until Make it real is pressed
       if (depth) depthBox.ask(bridge());
     }
     for (const o of sendEngine.options) o.disabled = o.value === SEND_ENGINE_WAN30 ? !w30 : w30;   // wan30 only for the successor entry; the other two only for the vace entry
@@ -468,6 +483,7 @@ export function mountFilmPanel({ app, say }) {
     realNote.hidden = staged !== null;
     realNote.textContent = !sendable ? `Make it real cannot use this engine: ${buildJobPackage(s).send.missing.join(' ')} Pick another under Engine.`
       : locked ? `This shot is ${s.status}, so it is not sent again. Pick another shot.`
+      : wanEngine(s.engine) ? 'The first press draws this shot\'s first frame.'
       : modal ? 'The first press draws this shot\'s first and last frame.'
       : h3 ? 'The first press checks your key and draws this shot\'s frames. Nothing is sent to MiniMax H3.'
       : depth ? 'The first press records this shot only, or takes the Library video you chose, lends it to your router and asks for the price. Nothing goes to the engine.'
@@ -566,7 +582,7 @@ export function mountFilmPanel({ app, say }) {
       let answer = null, failure = null;
       try { const call = a.pollCall(task); answer = a.parseStatus(await bridge().api(call.path, call.init)); } catch (e) { failure = e; }
       if (!task || task.taskId !== mine.taskId || isTerminal(task)) break;   // stopped (or replaced) while the call was in flight: a stopped task stays stopped and its message is not overwritten
-      if (failure && a.stopped?.(failure)) { task = { ...task, state: 'failed', error: a.refusal(failure), reason: 'territory' }; h3Box.block(); }   // nothing more is asked; the job stays remembered
+      if (failure && a.stopped?.(failure)) task = { ...task, state: 'failed', error: refusedHere(task.shotId, false), reason: 'territory' };   // nothing more is asked; the job stays remembered
       else if (failure && a.finalError(failure)) task = { ...task, state: 'failed', error: `${a.h3 ? `${a.provider}: ` : ''}${failure.message}`, reason: 'engine' };
       else task = failure ? applyPollError(task, failure.message || 'no answer', Date.now(), a.pollOptions) : applyPoll(task, answer, Date.now(), a.pollOptions);
       if (answer && answer.job && answer.job !== task.job) {   // the Modal route hands out a new job code with each answer
@@ -617,8 +633,8 @@ export function mountFilmPanel({ app, say }) {
       else poll(task, a, request);
       draw();
     } catch (e) {
-      const refused = a.refusal?.(e) ?? '';   // a refusal with its own whole line (the country, or model files still downloading)
-      if (refused) { sending = false; announce('Failed', `${shownEstimate}. ${refused}`); tell(false, refused); if (a.stopped(e)) h3Box.block(); draw(); return; }
+      let refused = a.refusal?.(e) ?? '';   // a refusal with its own whole line (the country, or model files still downloading)
+      if (refused) { sending = false; if (a.stopped(e)) refused = refusedHere(request.shotId); announce('Failed', `${shownEstimate}. ${refused}`); tell(false, refused); draw(); return; }
       const why = `${a.h3 ? `${a.provider}: ` : ''}${e.message || 'The send failed.'}`;
       // A clear "no" from the router (4xx) started nothing. A dropped connection, a server error or an answer with no job may have: it is never sent again by itself.
       const unsure = called && !(e.status >= 400 && e.status < 500) && !(a.h3 && h3Refused(e)) && !/may have started/.test(why);
@@ -733,8 +749,9 @@ export function mountFilmPanel({ app, say }) {
       if (s.status === 'retaken' || s.takes.length === 0) { s = transition(s, 'make_draft'); replace(s); pkg = buildJobPackage(s, { world: world() }); draw(); }
       const a = adapterFor(s.engine, route()); if (!a) throw new Error(buildJobPackage(s).send.missing.join(' '));
       const key = shotKey(s);
+      if (a.territory && await h3Box.notHere(bridge())) { if (cur()?.id === s.id) tell(false, refusedHere(s.id)); return; }   // one line, and nothing is sent
       if (a.h3) await h3Box.ask(bridge(), a.id);
-      if (a.id === MODAL_ID || a.h3) {
+      if (a.id === MODAL_ID || a.wan || a.h3) {
         if (!framesBox.hasFrames(s.id, key)) {
           try { framesBox.setFrames(s.id, key, await renderShot(s, 'ends')); }
           catch (e) { tell(false, `The whitebox frames could not be drawn (${e.message}).`); }
@@ -787,7 +804,7 @@ export function mountFilmPanel({ app, say }) {
   approve.addEventListener('click', () => act('approve', 'Approved. Enlarging is a separate step, not built yet.'));
   retake.addEventListener('click', () => act('retake', 'Marked for retake. Change the prompt or engine, then Make draft.'));
   drop.addEventListener('click', () => act('drop', 'Dropped.'));
-  engine.addEventListener('change', () => { const s = cur(); if (!s) return; unstage(); try { replace(setEngine(s, engine.value)); pkg = null; tell(true, 'Engine changed.'); } catch (e) { tell(false, e.message); } draw(); });
+  engine.addEventListener('change', () => { const s = cur(); if (!s) return; unstage(); try { replace(pickEngine(s, engine.value)); pkg = null; tell(true, 'Engine changed.'); } catch (e) { tell(false, e.message); } draw(); });
   prompt.addEventListener('input', () => { const s = cur(); if (!s) return; unstage(); try { replace(setPrompt(s, prompt.value)); } catch (e) { tell(false, e.message); } });
   prompt.addEventListener('change', draw);
   retakeCount.addEventListener('change', () => { const v = Number(retakeCount.value); if (Number.isInteger(v) && v >= 0 && v <= 20) { retakes = v; tell(true, 'Estimate updated.'); } else tell(false, 'Retakes must be a whole number from 0 to 20.'); draw(); });
@@ -796,7 +813,7 @@ export function mountFilmPanel({ app, say }) {
   // An optional engine (LTX, the successor test entry) was switched on or off in Settings > Advanced: a shot that was waiting on one that is now off goes back to the default engine; the list is rebuilt either way.
   document.addEventListener('syok-ltx-changed', () => {
     const avail = availableEngineIds(), gone = (x) => { const i = engineInfo(x.engine); return !!(i && i.optional) && !avail.includes(x.engine); };
-    if (Object.keys(OPTIONAL_ENGINES).some((id) => !avail.includes(id))) { shots = shots.map((x) => (gone(x) && (x.status === 'draft' || x.status === 'retaken') ? setEngine(x, firstSendable()) : x)); pkg = null; unstage(); }
+    if (Object.keys(OPTIONAL_ENGINES).some((id) => !avail.includes(id))) { shots = shots.map((x) => (gone(x) && (x.status === 'draft' || x.status === 'retaken') ? { ...setEngine(x, startEngine()), auto: true } : x)); pkg = null; unstage(); }
     draw();
   });
   document.addEventListener('syok-clip-ready', (e) => { const d = e.detail; if (d && d.blob && typeof d.blob.size === 'number') { lastClip = { blob: d.blob, name: typeof d.name === 'string' ? d.name : DEFAULT_NAME }; draw(); } });
@@ -813,6 +830,7 @@ export function mountFilmPanel({ app, say }) {
     try { await bridge()?.ready?.(); } catch { /* not signed in: the check below says so */ }
     const rec = await storedJob(); if (rec && !task) resume(rec);
   })().catch(() => {});
-  Promise.resolve(app.keepGet(KEEP_NAME)).catch(() => null).then((t) => { kept = typeof t === 'string' ? t : null; keptLoaded = true; shots = []; refresh(); });
+  const read = (name) => Promise.resolve(app.keepGet(name)).catch(() => null);
+  Promise.all([read(KEEP_NAME), read(H3_NOT_HERE_NAME)]).then(([t, n]) => { notHere = notHere || n === '1'; kept = typeof t === 'string' ? t : null; keptLoaded = true; shots = []; refresh(); });
   refresh();
 }

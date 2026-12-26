@@ -11,10 +11,10 @@ const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==', PNG = 'data:image/png;bas
 const shot = (engine, end = 3) => transition(createShot({ id: 's1', cameraId: 'c1', cameraName: 'Wide', start: 0, end, engine }), 'make_draft');
 const ctx = (engine, over = {}) => ({ shot: shot(engine), signedIn: true, connected: true, startPicture: JPG, endPicture: '', ...(engine === 'h3-modal' ? { territory: true } : {}), ...over });   // updated: the Modal engine also needs the person's licence tick
 
-test('the three engines are listed, can send, say MiniMax H3, and the engine of a new shot is unchanged', () => {
+test('the three engines are listed, can send, say MiniMax H3, and a new shot gets the own-Modal one', () => {
   assert.deepEqual(H.H3_IDS, ['h3-fal', 'h3-magichour', 'h3-modal']);   // updated: the Modal app engine
-  assert.equal(NEW_SHOT_ENGINE, 'modal-ltx-frames');
-  assert.equal(firstSendable(ENGINE_IDS), 'modal-ltx-frames');
+  assert.equal(NEW_SHOT_ENGINE, 'h3-modal');   // updated: MiniMax H3 on the person's own Modal is the default
+  assert.equal(firstSendable(ENGINE_IDS), 'h3-modal');   // updated: the new default
   for (const id of H.H3_IDS) {
     assert.ok(ENGINE_IDS.includes(id)); assert.equal(canEverSend(id), true); assert.equal(adapterFor(id).id, id);
     for (const s of [engineInfo(id).name, adapterById(id).label, adapterById(id).provider, engineInfo(id).uiNote]) assert.match(s, /MiniMax H3/);
@@ -136,7 +136,8 @@ test('Modal: the engine says what it is, offers the app\'s sizes with 480p first
   const e = H.h3Engine('h3-modal');
   assert.equal(e.label, 'MiniMax H3 on your own Modal account: first and last picture');
   assert.deepEqual([...e.resolutions], ['480p', '576p', '736p', '768p', '1080p']);
-  assert.equal(e.lastPicture, true); assert.match(e.note, /never run from this page/); assert.match(e.note, /Syok Swap H3/);
+  assert.equal(e.lastPicture, true); assert.match(e.note, /run once from this page, on 27 Dec 2026: 5 s at 480p took 102 seconds and cost at most about US\$0\.18 on the owner's account\. One run, so it is a guide, not a price\./); assert.match(e.note, /Syok Swap H3/);   // updated: one real run was made
+  for (const id of ['h3-fal', 'h3-magichour']) assert.match(H.h3Engine(id).note, /never run from this page/);
   assert.equal(H.h3KeyCall('h3-modal').path, '/v1/effects/keys');
   assert.equal(H.parseH3Key('h3-modal', { services: [{ provider: 'modalh3', connected: true }] }), true);
   assert.equal(H.parseH3Key('h3-modal', { services: [{ provider: 'magichour', connected: true }] }), false);
@@ -208,10 +209,11 @@ test('Modal: 451 is one plain sentence, 409 downloading shows the message, 400 a
   }
 });
 
-test('Modal: the estimate gives no number that was not measured, and the confirm lines say who pays and where the clip goes', () => {
+// updated: the estimate's words changed because one real run was made
+test('Modal: the estimate gives only the one measured run, and the confirm lines say who pays and where the clip goes', () => {
   const v = modal().estimate({ seconds: 3 }, { resolution: '736p' });
   assert.equal(v.usd, null); assert.equal(v.billedSeconds, 5); assert.equal(v.resolution, '736p');
-  for (const re of [/MiniMax H3 on your own Modal account, 5 s at 736p/, /cost is not known/, /No film clip run has been timed/, /L40S/, /US\$0\.000553 a second \(modal\.com\/pricing, read 23 Dec 2026\)/, /free credit may cover it/]) assert.match(v.text, re);
+  for (const re of [/MiniMax H3 on your own Modal account, 5 s at 736p/, /one run is the only guide \(estimate, not a bill\)/, /On 27 Dec 2026, 5 s at 480p took 102 seconds and cost at most about US\$0\.18/, /Other lengths and sizes were not timed/, /L40S/, /US\$0\.000553 a second \(modal\.com\/pricing, read 23 Dec 2026\)/, /free credit may cover it/]) assert.match(v.text, re);
   assert.equal(estimateCost({ seconds: 8, engine: 'h3-modal' }).lowUsd, null);
   const lines = modal().confirmLines(modalRequest(), 0).join(' ');
   for (const re of [/MiniMax H3/, /your own Modal account/, /sent to your own Modal app/, /Cloudflare storage and kept there 3 days/, /download starts instead and no clip is made/, /tick the box/]) assert.match(lines, re);

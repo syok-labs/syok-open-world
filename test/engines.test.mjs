@@ -40,12 +40,12 @@ test('registry: the depth-guided entry is disabled, last in the list, and cannot
 });
 test('registry: a new shot gets an engine that can send, and the list puts it first and says which cannot', () => {
   assert.equal(canEverSend(DEFAULT_ENGINE), false);                  // the data layer's old default has no way to send
-  assert.equal(firstSendable(ENGINE_IDS), M.MODAL_ID);
+  assert.equal(firstSendable(ENGINE_IDS), 'h3-modal');   // updated: a new shot gets MiniMax H3 on the person's own Modal
   const list = engineOptions(ENGINE_IDS);
-  assert.equal(list[0].id, M.MODAL_ID);
+  assert.equal(list[0].id, 'h3-modal');   // updated: the new default is listed first
   for (const o of list.filter((x) => !x.disabled)) if (!canEverSend(o.id)) assert.match(o.label, /not built yet/, o.id);
-  assert.deepEqual(list.map((o) => canEverSend(o.id)), [true, true, true, true, true, true, true, true, false, false, false]); // updated: the Modal app MiniMax H3 engine can send too; the two MiniMax H3 engines can send
-  assert.equal(shotsFromWorld(worldWithShoot().getWorld(), [], firstSendable())[0].engine, M.MODAL_ID);
+  assert.deepEqual(list.map((o) => canEverSend(o.id)), [true, true, true, true, true, true, true, true, true, true, false, false, false]); // updated: the two Wan 2.2 engines can send; before that the Modal app MiniMax H3 engine and the two hosted ones
+  assert.equal(shotsFromWorld(worldWithShoot().getWorld(), [], firstSendable())[0].engine, 'h3-modal');   // updated: the new default
 });
 test('registry: the Alibaba routes map to their adapters and build the same requests as before', () => {
   setSuccessorRuntime('on');                                        // the wan3.0 route is off until Settings > Advanced turns it on

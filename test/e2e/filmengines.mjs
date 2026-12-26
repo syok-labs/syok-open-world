@@ -75,10 +75,11 @@ const steps = [
     await page.click("#starter-shoot");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.shots === "3");
     await page.evaluate(() => { document.getElementById("film-panel").dataset.pollMs = "100"; });
-    assert.equal(await page.inputValue("#film-engine"), "modal-ltx-frames");
+    assert.equal(await page.inputValue("#film-engine"), "h3-modal");   // updated: the new default
     const opts = await page.$$eval("#film-engine option", (o) => o.map((x) => ({ value: x.value, label: x.textContent, off: x.disabled })));
-    assert.equal(opts[0].value, "modal-ltx-frames");
+    assert.equal(opts[0].value, "h3-modal");   // updated: the new default is listed first
     assert.deepEqual(opts[opts.length - 1], { value: "modal-ltx-depth", label: "Modal depth-guided (not built)", off: true });
+    await page.selectOption("#film-engine", "modal-ltx-frames");   // updated: this file is about the LTX engine, which is now picked by hand
     assert.equal(await page.isEnabled("#film-real"), true);
     assert.match(await text(page, "#film-engine-note"), /camera move between the two pictures is NOT guaranteed/);
     assert.equal(log.length, 0);

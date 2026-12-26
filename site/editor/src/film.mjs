@@ -10,7 +10,7 @@ import { CLIP_NAME, DEPTH_NAME, PATH_NAME } from './recorder-ui.mjs';
 import { buildPrompt } from './package.mjs';
 import { castPieces, castPromptFor, fitCastPrompt } from './actions.mjs';
 import { LTX_ENGINE, LTX_ID, getLtxRuntime, ltxMissing, buildLtxJob, ltxEstimate } from './ltx.mjs';
-import { MODAL_ID, MODAL_ENGINE, MODAL_PROMPT_MAX, modalEstimate } from './filmsend-modal.mjs';
+import { MODAL_ID, MODAL_ENGINE, MODAL_PROMPT_MAX, MODAL_MAX_SECONDS, modalEstimate, WAN_ENGINES, WAN_IDS, wanEstimate } from './filmsend-modal.mjs';
 import { DEPTH_ENGINES, DEPTH_IDS, DEPTH_PROMPT_MAX, depthEstimate, DEPTH_NOTE } from './filmsend-depth.mjs';
 import { H3_ENGINES, H3_IDS, H3_MAX_SECONDS, H3_PROMPT_MAX, h3Engine, h3Estimate } from './filmsend-h3.mjs';
 import { SUCCESSOR_ENGINE, SUCCESSOR_ID, SUCCESSOR_WARNING, getSuccessorRuntime, successorMissing, successorEstimate } from './successor.mjs';
@@ -35,7 +35,7 @@ export const MAX_RETAKES = 20;
 const U = (value, source) => ({ value, unverified: true, source });
 const NOT_BUILT = 'The call to the engine is not built in this version.';
 // The data layer's fallback for a shot with no engine named. It was never built, so the Film panel does not offer it first: it gives new shots the first
-// engine that can send (firstSendable in ./engines.mjs, the Modal one below).
+// engine that can send (firstSendable in ./engines.mjs: MiniMax H3 on the person's own Modal).
 export const DEFAULT_ENGINE = 'wan21-vace-modal';
 export const PROMPT_LIMIT = 800;            // the Alibaba routes' limit (filmsend.mjs MAX_PROMPT); the Modal route takes more
 export const ENGINES = Object.freeze({
@@ -79,6 +79,19 @@ export const ENGINES = Object.freeze({
     missing: [NOT_BUILT, 'The repainting call for wan2.1-vace-plus is not built yet.', 'No Alibaba key is connected.'],
   }),
   [MODAL_ID]: MODAL_ENGINE,
+  ...Object.fromEntries(WAN_ENGINES.map((w) => [w.id, Object.freeze({
+    id: w.id,
+    name: w.label,
+    route: 'open-model-own-modal',
+    isDefault: false,
+    uiNote: w.note,
+    draftSize: { width: 832, height: 480, unverified: true, source: 'The Modal app: 480p quality at 16:9 is 832 by 480; 9:16 and 1:1 differ.' },
+    maxClipSeconds: U(MODAL_MAX_SECONDS, 'The Modal app makes 1 to 5 s; the router passes on 3 or 5.'),
+    freeAllowance: U('US$30 of Modal credit every month', 'modal.com/pricing, read 24 Dec 2026'),
+    usdPerClipSecond: U(null, 'Modal bills GPU seconds, not clip seconds: see the estimate.'),
+    needs: ['Your own Modal account with the studio app deployed (it may ask for a payment card)', 'Its address and password saved in Syok AI Creative Studio (this page never sees them)', 'A realistic start picture for the shot'],
+    missing: ['Make draft sends nothing: press Make it real.', 'A start picture is needed, then the estimate and your tick.'],
+  })])),
   ...Object.fromEntries(DEPTH_ENGINES.map((d) => [d.id, Object.freeze({
     id: d.id,
     name: `${d.label}: depth-guided repaint (your own ${d.provider} key)`,
@@ -142,6 +155,11 @@ export function estimateCost({ seconds, engine = DEFAULT_ENGINE, retakes = 0, fr
   if (e.id === MODAL_ID) {   // billed by GPU second, not by clip second: one run costs about the same for a 3 s or a 5 s shot
     const m = modalEstimate({ retakes });
     out.lowUsd = m.lowUsd; out.highUsd = m.highUsd; notes.push(m.text);
+    return out;
+  }
+  if (WAN_IDS.includes(e.id)) {   // billed by GPU second, like the LTX engine
+    const w = wanEstimate({ engine: e.id, retakes });
+    out.lowUsd = w.lowUsd; out.highUsd = w.highUsd; notes.push(w.text);
     return out;
   }
   if (H3_IDS.includes(e.id)) {   // fal.ai: a price a second at the smallest size; Magic Hour: credits, not known here
@@ -266,7 +284,7 @@ export function shotsFromWorld(world, previous = [], engine = DEFAULT_ENGINE) {
 export function buildJobPackage(shot, { world } = {}) {
   const e = engineOf(shot.engine);
   const prompt = shot.prompt.trim() ? { text: shot.prompt.trim(), warnings: [] } : (() => { const r = buildPrompt({ subject: `Shot from ${shot.cameraName}`, durationSeconds: shot.seconds }, 'generic'); return { text: r.prompt, warnings: r.warnings }; })();
-  const limit = e.id === MODAL_ID ? MODAL_PROMPT_MAX : H3_IDS.includes(e.id) ? H3_PROMPT_MAX : DEPTH_IDS.includes(e.id) ? DEPTH_PROMPT_MAX : PROMPT_LIMIT;
+  const limit = e.id === MODAL_ID || WAN_IDS.includes(e.id) ? MODAL_PROMPT_MAX : H3_IDS.includes(e.id) ? H3_PROMPT_MAX : DEPTH_IDS.includes(e.id) ? DEPTH_PROMPT_MAX : PROMPT_LIMIT;
   const cast = world ? castPromptFor(world, shot, limit, prompt.text) : fitCastPrompt(prompt.text, shot.castText, limit); prompt.text = cast.text;
   // the weather the clip shows, said in words too
   const sky = world ? fitCastPrompt(prompt.text, [weatherWords(world.sky)].filter(Boolean), limit) : null;
@@ -320,9 +338,11 @@ export function serializeShots(world, shots) {
   const rows = shots.filter((s) => s && typeof s.cameraId === 'string').slice(0, MAX_KEEP_SHOTS).map((s) => ({
     cameraId: s.cameraId, ...(s.slot ? { part: s.slot } : {}), status: s.status, engine: s.engine,
     prompt: typeof s.prompt === 'string' ? s.prompt.slice(0, MAX_KEEP_PROMPT) : '',
+    ...(s.auto ? { auto: true } : {}),
     takes: Array.isArray(s.takes) ? Math.min(s.takes.length, MAX_KEEP_TAKES) : 0,
   }));
-  if (!rows.some((r) => r.status !== 'draft' || r.takes > 0 || r.prompt !== '' || r.engine !== DEFAULT_ENGINE && r.engine !== MODAL_ID)) return null;
+  // An engine the page chose itself (auto) is not worth keeping on its own; one the person picked is.
+  if (!rows.some((r) => r.status !== 'draft' || r.takes > 0 || r.prompt !== '' || !r.auto && r.engine !== DEFAULT_ENGINE)) return null;
   // Optional extras at the top level, written only when there is something in them: the take history per camera and the picked take per camera.
   const log = {}, picks = {};
   for (const s of shots.slice(0, MAX_KEEP_SHOTS)) {
@@ -359,7 +379,8 @@ export function applyKept(raw, world, shots) {
     const r = checkRow(byCamera.get(keptKey(s)), s); if (!r) return s;
     restored += 1;
     const takes = Array.from({ length: r.takes }, (_, i) => ({ n: i + 1, engine: r.engine, size: { ...engineOf(r.engine).draftSize }, packageBuilt: true, rendered: false }));
-    const next = { ...s, status: r.status, engine: r.engine, prompt: r.prompt.trim(), takes };
+    const { auto, ...base } = s;   // a kept shot is the page's choice only if it was kept that way; otherwise it is left as the person had it
+    const next = { ...base, ...(r.auto === true ? { auto: true } : {}), status: r.status, engine: r.engine, prompt: r.prompt.trim(), takes };
     const lg = own(data.log, keptKey(s));
     if (Array.isArray(lg) && lg.length === r.takes && lg.every((t, i) => t && typeof t === 'object' && t.n === i + 1 && known(t.engine) && typeof t.prompt === 'string' && t.prompt.length <= MAX_LOG_PROMPT)) next.takeLog = lg.map((t) => ({ n: t.n, engine: t.engine, prompt: t.prompt }));
     const pk = own(data.picks, keptKey(s));

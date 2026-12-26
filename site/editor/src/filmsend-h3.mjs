@@ -2,7 +2,7 @@
 // account, and through the person's OWN Modal app ("Syok Swap H3", the one Syok Swap uses). Pure: no DOM, no network, no keys. This is the
 // ONE place that knows the router's routes for them (read in the router's code on 26 Dec 2026: src/fal.ts, src/falextra.ts, src/effects.ts,
 // src/modalh3.ts, src/mediastore.ts, src/customer-worker-entry.ts). Nothing here changes the router.
-// NEVER RUN: no real request was made with any of these engines and nothing was paid.
+// The two hosted services were NEVER RUN. The own-Modal engine was run once, by the owner on the live page, on 27 Dec 2026 (H3_MODAL_RUN).
 import { GPU_USD_PER_SECOND } from './ltx.mjs';
 
 export const H3_FAL_ID = 'h3-fal';
@@ -29,6 +29,9 @@ export const H3_MODAL_MAX_PICTURE_BYTES = 8 * 1024 * 1024;   // the Modal app's 
 export const H3_MODAL_POLL_FOR_MS = 75 * 60000;              // the app gives a film run up after its 60 minute limit and 5 spare
 export const H3_MODAL_DONE = 'h3-modal-finished';            // finished on Modal: there is no link until it is saved to the person's storage
 export const H3_SAVE_DAYS = 3;
+// The one real run of the own-Modal engine. usdAtMost: the usage page also held a deploy and a model download, so the clip cost no more than this.
+export const H3_MODAL_RUN = Object.freeze({ date: '27 Dec 2026', seconds: 5, resolution: '480p', took: 102, usdAtMost: 0.18 });
+const RAN = `${H3_MODAL_RUN.seconds} s at ${H3_MODAL_RUN.resolution} took ${H3_MODAL_RUN.took} seconds and cost at most about US$${H3_MODAL_RUN.usdAtMost.toFixed(2)} on the owner's account`;
 
 export const H3_ENGINES = Object.freeze([
   Object.freeze({
@@ -44,7 +47,7 @@ export const H3_ENGINES = Object.freeze([
   Object.freeze({
     id: H3_MODAL_ID, service: 'Modal', label: 'MiniMax H3 on your own Modal account: first and last picture', says: 'MiniMax H3 on Modal', where: 'your Modal dashboard', key: 'modalh3',
     keyHelp: 'Connect your "Syok Swap H3" Modal app first, the same one Syok Swap uses: in Syok AI, open Recast, Syok Swap, MiniMax H3.', resolutions: Object.freeze(['480p', '576p', '736p', '768p', '1080p']), lastPicture: true, territory: true,
-    note: 'MiniMax H3 on your own Modal account, through your "Syok Swap H3" app (the one Syok Swap uses). It starts from your start picture and, if you attach one, ends on your end picture. What happens in between is invented: your camera move is not guaranteed. It was never run from this page.',
+    note: 'MiniMax H3 on your own Modal account, through your "Syok Swap H3" app (the one Syok Swap uses). It starts from your start picture and, if you attach one, ends on your end picture. What happens in between is invented: your camera move is not guaranteed. It was run once from this page, on ' + `${H3_MODAL_RUN.date}: ${RAN}. One run, so it is a guide, not a price.`,
   }),
 ]);
 export const H3_IDS = Object.freeze(H3_ENGINES.map((e) => e.id));
@@ -57,8 +60,8 @@ const resolutionOf = (e, resolution) => (e.resolutions.includes(resolution) ? re
 
 export function h3Estimate({ engine, seconds, resolution, retakes = 0 } = {}) {
   const e = known(engine), r = resolutionOf(e, resolution), billed = h3Seconds(seconds), n = 1 + retakes;
-  if (e.id === H3_MODAL_ID) {   // no run has been timed, so there is no time and no total: only the card's price a second, as read
-    return { label: 'price not known', engine: e.id, resolution: r, billedSeconds: billed, usd: null, text: `MiniMax H3 on your own Modal account, ${billed} s at ${r}${retakes ? `, ${n} runs` : ''}: the cost is not known. No film clip run has been timed yet, so no time or total can be given (estimate, not a bill: none can be given). The app uses an L40S graphics card unless you changed it, US$${GPU_USD_PER_SECOND.L40S} a second (modal.com/pricing, read 23 Dec 2026). Modal bills your own account, and its monthly free credit may cover it.` };
+  if (e.id === H3_MODAL_ID) {   // one run was timed, so it is a guide and no total is worked out from it
+    return { label: 'price not known', engine: e.id, resolution: r, billedSeconds: billed, usd: null, text: `MiniMax H3 on your own Modal account, ${billed} s at ${r}${retakes ? `, ${n} runs` : ''}: one run is the only guide (estimate, not a bill). On ${H3_MODAL_RUN.date}, ${RAN}. Other lengths and sizes were not timed. The app uses an L40S graphics card unless you changed it, US$${GPU_USD_PER_SECOND.L40S} a second (modal.com/pricing, read 23 Dec 2026). Modal bills your own account, and its monthly free credit may cover it.` };
   }
   if (e.id === H3_MH_ID) {
     return { label: 'price not known', engine: e.id, resolution: r, billedSeconds: billed, usd: null, text: `MiniMax H3 on Magic Hour, ${billed} s at ${r}${retakes ? `, ${n} runs` : ''}: the price in Magic Hour credits is not known to this page (estimate, not a bill: none can be given). Magic Hour shows the credits it charged afterwards, and free credits may cover it.` };
@@ -107,6 +110,7 @@ export function buildH3Request({ engine, shot, prompt, startPicture, endPicture,
 
 const post = (path, body) => ({ path, init: { method: 'POST', body: JSON.stringify(body) } });
 const get = (path) => ({ path, init: { method: 'GET' } });
+const MODAL_PATH = '/v1/effects/modal/h3';
 
 // ---- is the key saved? (reads only) ----
 export const h3KeyCall = (engine) => get(known(engine).id === H3_FAL_ID ? '/v1/fal/status' : '/v1/effects/keys');
@@ -168,7 +172,6 @@ export function parseMhPoll(a) {
 }
 
 // ---- the person's own Modal app: one multipart send that starts the paid run, then the status, then a copy into the person's own storage ----
-const MODAL_PATH = '/v1/effects/modal/h3';
 // The pictures and words as one upload. It is built here as one Blob: the page's bridge sets a JSON content type unless one is given, so the
 // form's own type (with its boundary) has to be handed over with it, and the router needs the length, which a Blob has.
 export function h3ModalForm(req, boundary = `syok-h3-${Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')}`) {
@@ -215,6 +218,9 @@ export function parseH3ModalSave(a) {
   return url;
 }
 const territoryRefusal = (err) => err?.status === 451 || err?.code === 'territory';
+// Asks the router alone whether MiniMax H3 is offered where this request comes from. Its territory check is the first thing on every h3 route
+// (src/modalh3.ts), and "where" is no job code, so the answer is 451, "not connected" or "unknown job": Modal is never called and nothing is billed.
+export const h3WhereCall = () => get(`${MODAL_PATH}/mask/where`);
 // What a refusal from the Modal route means, as the whole line to show; '' for any other error.
 export function h3ModalRefusal(err) {
   if (territoryRefusal(err)) return H3_TERRITORY_REFUSED;

@@ -69,7 +69,7 @@ const steps = [
     await page.click("#starter-shoot");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.shots === "3");
     await page.evaluate(() => { document.getElementById("film-panel").dataset.pollMs = "100"; });
-    assert.equal(await page.inputValue("#film-engine"), "modal-ltx-frames");
+    assert.equal(await page.inputValue("#film-engine"), "h3-modal");   // updated: a new shot gets this engine
     await page.selectOption("#film-engine", "h3-fal");
     assert.equal(await page.isHidden("#film-h3-territory"), true);
     await pick(page, 1);
@@ -99,8 +99,8 @@ const steps = [
   { name: "model files still downloading: the message is shown, the press is not counted, and it can be pressed again", async run({ page, assert }) {
     await page.check("#film-h3-territory");
     await review(page);
-    const t = await text(page, "#film-confirm-text");
-    for (const re of [/MiniMax H3 on your own Modal account/, /cost is not known/, /L40S/, /Words sent: The street wakes up\./]) assert.match(t, re);
+    const t = await text(page, "#film-confirm-text");   // updated: the cost words now name the one measured run
+    for (const re of [/MiniMax H3 on your own Modal account/, /one run is the only guide/, /L40S/, /Words sent: The street wakes up\./]) assert.match(t, re);
     await force(page);
     await says(page, /Confirm the send first/);
     assert.equal(await writes(page), 0, "nothing before the spend tick");

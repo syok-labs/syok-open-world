@@ -1,7 +1,7 @@
 // The Film panel's "first and last frame" box (browser layer): the two pictures the Modal LTX engine needs for a shot, next to the shot's own
 // first and last whitebox frames. Pictures stay in this page: they are read from the person's device, made smaller and kept in memory until the
 // page is closed. Nothing is uploaded or sent from here; the Film panel sends them only after the estimate and the tick.
-import { MODAL_RESOLUTIONS, DEFAULT_MODAL_RESOLUTION } from './src/filmsend-modal.mjs';
+import { MODAL_RESOLUTIONS, DEFAULT_MODAL_RESOLUTION, wanEngine } from './src/filmsend-modal.mjs';
 import { MODAL_NOTE } from './src/engines.mjs';
 import { libraryFile } from './film-library.js';
 import { h3Engine } from './src/filmsend-h3.mjs';
@@ -55,9 +55,11 @@ export function createFramesBox({ onChange, say }) {
   const HOW = 'How: press Make it real to draw this shot\'s first and last whitebox frames. Save them, make a realistic picture of each (in Picture Maker, with the frame and your character pictures as references), and attach the two pictures here. Then press Make it real again.';
   const note = el('p', { className: 'note', textContent: MODAL_NOTE }), how = el('p', { className: 'note', textContent: HOW });
   const quality = el('div', { className: 'bar' }, el('label', { textContent: 'Quality ' }, resolution));
+  const unsent = el('p', { id: 'film-end-unsent', className: 'note', textContent: 'Your end picture is not sent: this engine uses the start picture only.', hidden: true });
   const node = el('div', { id: 'film-modal-box', hidden: true }, note, how,
     el('div', { className: 'film-slots' }, ...slots.map((s) => s.node)),
-    quality);
+    unsent, quality);
+  let startOnly = false;
   const image = (img, src) => { if (src) { if (img.getAttribute('src') !== src) img.src = src; img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; } };
   function draw() {
     const p = pictures.get(shown) ?? {}, f = frames.get(shown);
@@ -66,18 +68,20 @@ export function createFramesBox({ onChange, say }) {
       image(s.frame, frame); image(s.picture, p[s.which]);
       s.save.hidden = !frame; if (frame) s.save.href = frame; else s.save.removeAttribute('href');
     }
+    unsent.hidden = !(startOnly && p.end);
   }
   return {
     node,
-    // The same pictures serve the MiniMax H3 engines, which bring their own quality picker; one of them takes no end picture.
+    // The same pictures serve the Wan 2.2 and MiniMax H3 engines. H3 brings its own quality picker; Wan and one H3 engine take no end picture.
     forEngine(engine) {
-      const h = h3Engine(engine);
-      note.textContent = h ? h.note : MODAL_NOTE;
-      how.textContent = !h ? HOW : h.lastPicture
-        ? 'Press Make it real to draw this shot\'s first and last frame. Attach a realistic start picture; the end picture is optional. Then press Make it real again.'
-        : 'Press Make it real to draw this shot\'s first frame. Attach a realistic start picture, then press Make it real again.';
+      const h = h3Engine(engine), w = wanEngine(engine);
+      startOnly = !!w || (!!h && !h.lastPicture);
+      note.textContent = h ? h.note : w ? w.note : MODAL_NOTE;
+      how.textContent = startOnly ? 'Press Make it real to draw this shot\'s first frame. Attach a realistic start picture, then press Make it real again.'
+        : h ? 'Press Make it real to draw this shot\'s first and last frame. Attach a realistic start picture; the end picture is optional. Then press Make it real again.' : HOW;
       quality.hidden = !!h; quality.style.display = h ? 'none' : '';
-      slots[1].node.hidden = !!h && !h.lastPicture; slots[1].node.style.display = slots[1].node.hidden ? 'none' : '';
+      slots[1].node.hidden = startOnly; slots[1].node.style.display = startOnly ? 'none' : '';
+      draw();
     },
     setLibrary(list) { library = list; for (const s of slots) s.kept.replaceChildren(el('option', { value: '', textContent: list.length ? 'Choose one' : 'No pictures kept yet' }), ...list.map((c) => el('option', { value: c.id, textContent: c.title }))); },
     show(shotId) { if (shown !== shotId) { shown = shotId; draw(); } },

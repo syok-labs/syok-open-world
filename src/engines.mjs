@@ -4,11 +4,11 @@
 //   canSend(ctx) -> { ok, reasons[] }, estimate(shot, options), buildRequest(shot, ctx), start(request) -> { path, init },
 //   parseStart(answer) -> { taskId, job, done }, pollCall(task), parseStatus(answer) -> { state, videoUrl, error, job? },
 //   finalError(error), pollOptions, confirmLines(request, sent) }
-import { ENGINE_IDS, DEFAULT_ENGINE, engineInfo, PROMPT_LIMIT } from './film.mjs';
+import { ENGINE_IDS, DEFAULT_ENGINE, engineInfo, setEngine, PROMPT_LIMIT } from './film.mjs';
 import { sendProblems, buildSendRequest, sendEstimate, confirmSummary, buildStartCall, buildPollCall, parseStart, parsePoll, checkResultVideo, shotEngineFor, maxSecondsFor, minSecondsFor, resolutionsFor, SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, MAX_CLIP_BYTES, SEND_RULE } from './filmsend.mjs';
 import { DEPTH_ENGINES, depthClipProblem, lookProblem, depthPromptProblem, depthEstimate, depthStartCall, depthBody, depthEstimateCall, quoteText, parseDepthStart, depthJobCall, parseDepthJob, offerProblem, DEPTH_PROMPT_MAX, DEPTH_DONE, DEPTH_POLL_FOR_MS, MAX_SEND_BYTES } from './filmsend-depth.mjs';
 import { H3_ENGINES, H3_FAL_ID, H3_MODAL_ID, H3_MODAL_DONE, H3_MODAL_POLL_FOR_MS, H3_SAVE_DAYS, h3ModalStart, parseH3ModalStart, h3ModalPoll, parseH3ModalStatus, h3ModalRefusal, h3ModalStopped, H3_MAX_SECONDS, H3_PROMPT_MAX, H3_POLL_FOR_MS, h3Problems, h3Estimate, buildH3Request, falStart, falPoll, parseFal, parseFalStart, falFinalError, mhStart, parseMhStart, mhPoll, parseMhPoll, h3ResultProblem } from './filmsend-h3.mjs';
-import { MODAL_ID, DEPTH_GUIDED_ID, DEPTH_GUIDED_LABEL, DEPTH_GUIDED_WHY, MODAL_MAX_SECONDS, MODAL_PROMPT_MAX, MODAL_RESOLUTIONS, MODAL_SIZES, GPU_RATE, modalProblems, modalEstimate, buildModalRequest, buildModalStart, parseModalStart, buildModalPoll, parseModalPoll, modalFinalError, durationFor } from './filmsend-modal.mjs';
+import { MODAL_ID, DEPTH_GUIDED_ID, DEPTH_GUIDED_LABEL, DEPTH_GUIDED_WHY, MODAL_MAX_SECONDS, MODAL_PROMPT_MAX, MODAL_RESOLUTIONS, MODAL_SIZES, GPU_RATE, modalProblems, modalEstimate, buildModalRequest, buildModalStart, parseModalStart, buildModalPoll, parseModalPoll, modalFinalError, durationFor, WAN_ID, WAN_ENGINES, wanProblems, wanEstimate, buildWanRequest, buildWanStart } from './filmsend-modal.mjs';
 
 const verdict = (reasons) => ({ ok: reasons.length === 0, reasons });
 const signIn = (ctx) => (ctx.signedIn === false ? ['Sign in to Syok AI first.'] : []);
@@ -37,6 +37,7 @@ const modal = Object.freeze({
   needs: { account: 'Syok AI sign-in', key: 'modal' },
   limits: { minSeconds: 0, maxSeconds: MODAL_MAX_SECONDS, wholeSeconds: false, sizes: MODAL_RESOLUTIONS.map((r) => `${r} ${MODAL_SIZES[r]['16:9'].join(' by ')}`), promptChars: MODAL_PROMPT_MAX, accepts: { clip: false, depth: false, firstFrame: true, lastFrame: true, pictures: 0 } },
   resultKinds: ['data-mp4', 'https-mp4'],
+  frameSize: (request) => MODAL_SIZES[request.resolution]?.[request.aspect],
   canSend: (ctx) => verdict([...signIn(ctx), ...modalProblems({ shot: ctx.shot, startPicture: ctx.startPicture, endPicture: ctx.endPicture })]),
   estimate: (shot, options = {}) => modalEstimate(options),
   buildRequest: (shot, ctx) => buildModalRequest({ shot, prompt: ctx.pkg?.prompt, startPicture: ctx.startPicture, endPicture: ctx.endPicture, aspect: ctx.aspect, resolution: ctx.resolution }),
@@ -55,6 +56,35 @@ const modal = Object.freeze({
     `${SEND_RULE} Sends that started a job in this tab and did not fail: ${sent}. A failed send is not counted.`,
   ],
 });
+
+// Wan 2.2 on the same Modal app and router route as LTX-2, from a start picture only (./filmsend-modal.mjs).
+// ctx: { shot, signedIn, startPicture }. An end picture in the context is never sent.
+function wan(e) {
+  return Object.freeze({
+    id: e.id, engine: e.id, route: null, label: e.label, provider: 'Modal', built: true, wan: true,
+    needs: { account: 'Syok AI sign-in', key: 'modal' },
+    limits: { minSeconds: 0, maxSeconds: MODAL_MAX_SECONDS, wholeSeconds: false, sizes: MODAL_RESOLUTIONS.map((r) => `${r} ${e.sizes[r]['16:9'].join(' by ')}`), promptChars: MODAL_PROMPT_MAX, accepts: { clip: false, depth: false, firstFrame: true, lastFrame: false, pictures: 0 } },
+    resultKinds: ['data-mp4', 'https-mp4'],
+    frameSize: (request) => e.sizes[request.resolution]?.[request.aspect],
+    canSend: (ctx) => verdict([...signIn(ctx), ...wanProblems({ engine: e.id, shot: ctx.shot, startPicture: ctx.startPicture })]),
+    estimate: (shot, options = {}) => wanEstimate({ engine: e.id, retakes: options.retakes }),
+    buildRequest: (shot, ctx) => buildWanRequest({ engine: e.id, shot, prompt: ctx.pkg?.prompt, startPicture: ctx.startPicture, aspect: ctx.aspect, resolution: ctx.resolution }),
+    start: buildWanStart,
+    parseStart: modal.parseStart,
+    pollCall: modal.pollCall,
+    parseStatus: parseModalPoll,
+    finalError: modalFinalError,
+    pollOptions: { ...modal.pollOptions, timeoutMs: e.pollForMs },
+    confirmLines: (request, sent) => [
+      `Make one ${request.duration} s clip${request.duration === request.seconds ? '' : ` (your shot is ${request.seconds} s; ${request.duration} s are made)`} with ${e.says} on your own Modal account, through your own Syok router. Start picture only, ${request.resolution}, ${request.aspect}.`,
+      'Your start picture and the words below are sent to Modal. No end picture is sent. The camera move is not guaranteed.',
+      `Words sent: ${request.prompt}`,
+      `Cost: ${wanEstimate({ engine: e.id }).text}`,
+      'This is an estimate, not a price. Modal measures the real GPU time and charges your own Modal account for it. Nothing is spent until you tick the box and press Make it real again.',
+      `${SEND_RULE} Sends that started a job in this tab and did not fail: ${sent}. A failed send is not counted.`,
+    ],
+  });
+}
 
 // Depth-guided repaint on the person's own fal.ai or WaveSpeed key, through their router (needs router update #685).
 // ctx: { shot, signedIn, offered, clip: { from, type, bytes, seconds, width, height }, clipTags, look: { from, type, bytes } | null, pkg, resolution }
@@ -116,7 +146,7 @@ function h3(e) {
     canSend: (ctx) => verdict([...signIn(ctx), ...h3Problems({ ...ctx, engine: e.id })]),
     estimate: (shot, options = {}) => h3Estimate({ engine: e.id, seconds: shot.seconds, resolution: options.resolution, retakes: options.retakes }),
     buildRequest: (shot, ctx) => buildH3Request({ engine: e.id, shot, prompt: ctx.pkg?.prompt, startPicture: ctx.startPicture, endPicture: ctx.endPicture, resolution: ctx.resolution, connected: ctx.connected, territory: ctx.territory, blocked: ctx.blocked }),
-    ...(modal ? { savesToStorage: true, refusal: h3ModalRefusal, stopped: h3ModalStopped } : {}),
+    ...(modal ? { savesToStorage: true, territory: true, refusal: h3ModalRefusal, stopped: h3ModalStopped } : {}),
     start: fal ? falStart : modal ? h3ModalStart : (request) => mhStart(request, request.filePath),
     parseStart: fal ? parseFalStart : modal ? parseH3ModalStart : parseMhStart,
     pollCall: (task) => (fal ? falPoll : modal ? h3ModalPoll : mhPoll)(task.job),
@@ -147,6 +177,7 @@ const depthGuided = Object.freeze({
 
 export const ADAPTERS = Object.freeze([
   modal,
+  ...WAN_ENGINES.map(wan),
   alibaba(SEND_ENGINE_VACE, 'Alibaba wan2.1-vace-plus (depth control)', { clip: true, depth: false, firstFrame: false, lastFrame: false, pictures: 0 }),
   alibaba(SEND_ENGINE_VIDEOEDIT, 'Alibaba wan2.7-videoedit', { clip: true, depth: false, firstFrame: false, lastFrame: false, pictures: 1 }),
   alibaba(SEND_ENGINE_WAN30, 'Alibaba wan3.0-video (successor test entry)', { clip: true, depth: false, firstFrame: false, lastFrame: false, pictures: 1 }),
@@ -161,10 +192,25 @@ export function adapterFor(shotEngine, route) {
   return mine.find((a) => a.route === route) ?? mine[0] ?? null;
 }
 export const canEverSend = (shotEngine) => adapterFor(shotEngine) !== null;
-// The engine a new shot gets: the data layer's default when it can send, else NEW_SHOT_ENGINE (Modal, the cheapest), else the first that can.
+// The engine a new shot gets: the data layer's default when it can send, else NEW_SHOT_ENGINE (MiniMax H3 on the person's own Modal), else the first that can.
 // Changing the default for new shots is this one line (the owner's decision).
-export const NEW_SHOT_ENGINE = MODAL_ID;
+export const NEW_SHOT_ENGINE = H3_MODAL_ID;
 export const firstSendable = (ids = ENGINE_IDS) => [DEFAULT_ENGINE, NEW_SHOT_ENGINE, ...ids].find((id) => ids.includes(id) && canEverSend(id)) ?? ids[0];
+// MiniMax H3's licence leaves out some countries. Once it has been refused (only the router and the app decide that), new shots start on Wan 2.2.
+export const H3_FALLBACK_ENGINE = WAN_ID;
+export const H3_SWITCH_LINE = 'MiniMax H3 is not available where you are, so this shot now uses Wan 2.2, which has no such limit.';
+export const newShotEngine = (h3Refused = false, ids = ENGINE_IDS) => (h3Refused ? H3_FALLBACK_ENGINE : firstSendable(ids));
+// shot.auto: the page chose this shot's engine. Picking an engine by hand takes the mark off, and the page never changes a hand-picked engine.
+export function pickEngine(shot, id) { const { auto, ...rest } = shot; return setEngine(rest, id); }
+// The shot to use instead after MiniMax H3 was refused, or null to leave it as it is (hand-picked, another engine, or past changing).
+// unsent: the refusal came before any clip was made, so the waiting draft is re-marked with the new engine too.
+export function afterH3Refusal(shot, { unsent = true } = {}) {
+  if (!shot?.auto || shot.engine !== H3_MODAL_ID || (shot.status !== 'draft' && shot.status !== 'retaken')) return null;
+  const next = setEngine(shot, H3_FALLBACK_ENGINE), last = next.takes.length - 1;
+  if (!unsent || shot.status !== 'draft' || last < 0) return next;
+  const size = { ...engineInfo(H3_FALLBACK_ENGINE).draftSize };
+  return { ...next, takes: next.takes.map((t, i) => (i === last ? { ...t, engine: H3_FALLBACK_ENGINE, size } : t)), ...(next.takeLog ? { takeLog: next.takeLog.map((t) => (t.n === last + 1 ? { ...t, engine: H3_FALLBACK_ENGINE } : t)) } : {}) };
+}
 // The Engine list: the ones that can send first, then the ones that cannot (with why in their name), then the disabled entries.
 export function engineOptions(ids = ENGINE_IDS) {
   const real = [...ids].sort((a, b) => (canEverSend(b) - canEverSend(a)) || ((b === firstSendable(ids)) - (a === firstSendable(ids))));

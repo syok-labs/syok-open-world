@@ -22,8 +22,8 @@ const beforeGoto = async (page, srv) => {
 };
 // updated: the list now holds the Modal engine too, puts the ones that can send first, and ends with the disabled "Modal depth-guided (not built)" entry; the three depth-guided engines are sendable too
 // updated: the two MiniMax H3 engines are built in
-const BUILT_IN = ["modal-ltx-frames", "alibaba-wan21-vace-plus", "depth-fal-ltx2", "depth-ws-ltx2", "depth-ws-vace", "h3-fal", "h3-magichour", "h3-modal", "wan21-vace-modal", "hosted-own-key", "modal-ltx-depth"];   // updated: the Modal app MiniMax H3 engine
-const WITH_TEST = ["modal-ltx-frames", "alibaba-wan21-vace-plus", "depth-fal-ltx2", "depth-ws-ltx2", "depth-ws-vace", "h3-fal", "h3-magichour", "h3-modal", "alibaba-wan30-video", "wan21-vace-modal", "hosted-own-key", "modal-ltx-depth"];
+const BUILT_IN = ["h3-modal", "alibaba-wan21-vace-plus", "modal-ltx-frames", "wan-modal", "wanhd-modal", "depth-fal-ltx2", "depth-ws-ltx2", "depth-ws-vace", "h3-fal", "h3-magichour", "wan21-vace-modal", "hosted-own-key", "modal-ltx-depth"];   // updated: the new default is listed first, and the two Wan 2.2 engines
+const WITH_TEST = ["h3-modal", "alibaba-wan21-vace-plus", "modal-ltx-frames", "wan-modal", "wanhd-modal", "depth-fal-ltx2", "depth-ws-ltx2", "depth-ws-vace", "h3-fal", "h3-magichour", "alibaba-wan30-video", "wan21-vace-modal", "hosted-own-key", "modal-ltx-depth"];   // updated: the new default is listed first, and the two Wan 2.2 engines
 const text = (page, sel) => page.locator(sel).innerText();
 const engines = (page) => page.$$eval("#film-engine option", (o) => o.map((x) => x.value));
 const calls = (page) => page.evaluate(() => window.__bridgeCalls);
@@ -141,10 +141,10 @@ const steps = [
     assert.equal(await page.getAttribute("#settings-panel", "data-successor"), "off");
     assert.equal(JSON.parse(await stored(page)).successorOn, undefined);
     assert.deepEqual(await engines(page), BUILT_IN);
-    assert.equal(await page.inputValue("#film-engine"), "modal-ltx-frames"); // updated: back to an engine that can send
+    assert.equal(await page.inputValue("#film-engine"), "h3-modal"); // updated: back to the default engine, which can send
     // updated: the default engine now has its own note, so instead of "hidden": the test entry's note is gone and only the Modal one shows
     assert.doesNotMatch(await text(page, "#film-engine-note"), /has not been tried|wan3\.0/);
-    assert.match(await text(page, "#film-engine-note"), /camera move between the two pictures is NOT guaranteed/);
+    assert.match(await text(page, "#film-engine-note"), /MiniMax H3 on your own Modal account/);   // updated: the default engine's note
     await page.reload({ waitUntil: "load" });
     assert.deepEqual(await engines(page), BUILT_IN);
     await noTraffic(page, assert);

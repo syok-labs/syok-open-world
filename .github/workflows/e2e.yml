@@ -823,3 +823,25 @@ jobs:
         with:
           name: e2e-film-h3-modal-screenshots
           path: test/e2e/out/*.png
+  e2e-film-default:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run default engine and Wan 2.2 e2e (MiniMax H3 is the default, Wan sends no end picture and one job per press, a refused country moves the shot and sends nothing; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node film-default.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-film-default-screenshots
+          path: test/e2e/out/*.png
