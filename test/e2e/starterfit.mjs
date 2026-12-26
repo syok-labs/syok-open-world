@@ -18,5 +18,21 @@ const steps = [
       assert.equal(await page.locator("#film-checks-summary").innerText(), "Check this shot: All checks passed.", id);
     }
   } },
+  // High street's people stand away from the middle of the world: the close-up used to read "Nobody is ever in frame".
+  { name: "Templates, Use High street, Starter 3-camera shoot, Film: all three shots pass Check this shot", async run({ page, assert }) {
+    await page.evaluate(() => { location.hash = "#/templates"; });
+    await page.waitForSelector("#route-templates:not([hidden])");
+    await page.locator('.tp-card[data-id="high_street"] .tp-use').click();
+    await page.locator('#tp-dialog .tp-tool[data-route="scene-builder"]').click();
+    await page.click("#tp-confirm");   // the world already has the shoot above, so the page asks before replacing it
+    await page.waitForFunction(() => document.documentElement.dataset.route === "scene-builder");
+    await page.waitForFunction(() => document.getElementById("film-panel").dataset.shots === "0");
+    await page.click("#starter-shoot");
+    await page.waitForFunction(() => document.getElementById("film-panel").dataset.shots === "3");
+    for (const id of ["cam-wide", "cam-mid", "cam-close"]) {
+      await page.click(`#film-select-shot-${id}`);
+      assert.equal(await page.locator("#film-checks-summary").innerText(), "Check this shot: All checks passed.", id);
+    }
+  } },
 ];
 await main(steps, { screenshot: "starterfit.png", timeout: 120000 });
