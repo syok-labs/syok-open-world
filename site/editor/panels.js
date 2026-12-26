@@ -90,16 +90,28 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
   // ---- drawing the terrain ----
   const draw = createWorldDraw(THREE); // the same drawing code View Maker uses
   let terrainObj = null, extrasObj = null;
+  const groundMaterials = (into = new Set()) => {
+    for (const m of [].concat(terrainObj?.material ?? [])) into.add(m);
+    extrasObj?.traverse((o) => { for (const m of [].concat(o.material ?? [])) into.add(m); });
+    return into;
+  };
   function drawTerrain(sceneDesc) {
-    if (terrainObj) { scene.remove(terrainObj); terrainObj.geometry.dispose(); terrainObj.material.dispose(); terrainObj = null; }
-    if (extrasObj) { scene.remove(extrasObj); extrasObj.traverse((o) => o.material?.dispose()); extrasObj = null; }
+    // The old ground's materials are let go only after the new ground has been drawn once (editor.js, afterDraw): letting them go first threw away
+    // the shader programs the new ground shares with them, and they were built again after every change to the world.
+    const old = groundMaterials();
+    if (terrainObj) { scene.remove(terrainObj); terrainObj.geometry.dispose(); terrainObj = null; }
+    if (extrasObj) { scene.remove(extrasObj); extrasObj = null; }
     const m = sceneDesc.meshes.find((x) => x.type === 'terrain'), finish = scene.userData.finish?.now(); // the Look (editor.js)
     const extras = draw.terrainExtras(m, { finish }); // also lets go of what it made before when there is no ground now
     scene.userData.finish?.changed();
-    if (!m) return;
-    terrainObj = draw.terrainObject(m, { finish });
-    scene.add(terrainObj);
-    if (extras) { extrasObj = extras; scene.add(extrasObj); }
+    if (m) {
+      terrainObj = draw.terrainObject(m, { finish });
+      scene.add(terrainObj);
+      if (extras) { extrasObj = extras; scene.add(extrasObj); }
+    }
+    if (!old.size) return;
+    const letGo = () => { const now = groundMaterials(); for (const x of old) if (!now.has(x)) x.dispose(); };
+    if (m && scene.userData.finish?.afterDraw) scene.userData.finish.afterDraw(letGo); else letGo();
   }
   scene.userData.redrawTerrain = () => drawTerrain(app.getScene());
 

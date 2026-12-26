@@ -250,15 +250,27 @@ if (!renderer) {
   // A slow heartbeat redraws twice a second in case something changed the scene without telling anyone.
   let stale = 2;
   const invalidate = () => { stale = 2; };
+  // The objects of the scene as it was before a change. Their materials are let go only after the new scene has been drawn once: letting them go
+  // first threw away every shader program they shared with the new objects, and building those again froze the view for about a second after
+  // every edit on a small graphics chip (measured on an Intel UHD 620: 11 programs built again each time).
+  const retired = [], held = [];   // held: work that others (the ground's drawing) asked to have done after the next drawn frame, for the same reason
+  const materialsOf = (root, into = new Set()) => { root.traverse((o) => { for (const m of [].concat(o.material ?? [])) into.add(m); }); return into; };
+  const letGo = (keepNewest = false) => {
+    if (retired.length <= (keepNewest ? 1 : 0)) return;
+    const kept = materialsOf(group);
+    if (keepNewest) materialsOf(retired.at(-1), kept);
+    for (const old of retired.splice(0, retired.length - (keepNewest ? 1 : 0))) for (const m of materialsOf(old)) if (!kept.has(m)) m.dispose();
+  };
   function rebuild(ev = {}) {
     scene.remove(group);
-    group.traverse((o) => o.material?.dispose());
+    retired.push(group);
     group = new THREE.Group();
     const desc = app.getScene();
     look = finishOf(app.nlStore().getWorld()); sky = desc.sky;
     pipe.setFinish({ style: look.style });
     draw.itemsInto(group, desc.meshes, { finish: finishNow() });
     scene.add(group);
+    if (retired.length > 3) letGo(true); // many changes with no frame drawn between them (another page is showing): only the newest is kept back
     ticking = null; built++;
     if (ev.reframe) frame();
     refreshButtons();
@@ -272,6 +284,8 @@ if (!renderer) {
     now: finishNow,
     tick: tickLook,
     changed() { ticking = null; built++; }, // something outside rebuild() replaced objects (the ground)
+    // runs fn after the next frame has been drawn (at once when frames pile up undrawn): for letting go of materials the new objects still share programs with
+    afterDraw(fn) { held.push(fn); while (held.length > 3) held.shift()(); invalidate(); },
     // a pipeline for another renderer of this scene, at the level the scene is drawn at now
     pipeFor(other) { const p = createFinish(THREE, other); p.setFinish({ style: look.style, level: finishNow().level }); return p; },
     // the level for one recording, kept until the returned function is called; the scene is drawn again only when it differs from the view's
@@ -403,6 +417,8 @@ if (!renderer) {
     // seam P3 begin
     views?.render(() => (multicam.active() ? multicam.draw() : finishNow().level === 'plain' ? renderer.render(scene, camera) : pipe.render(scene, camera, { time })));
     // seam P3 end
+    letGo(); // the new scene has been drawn: what the old one alone used can go
+    for (const fn of held.splice(0)) fn();
     watch.drawn(now, built, finishNow().level === 'plain');
   })();
 }
