@@ -1,6 +1,7 @@
 // Scene Builder package P5: "Import my model (GLB)". The person's own textured models in the main scene.
 // Browser layer (three.js and the DOM). The rules and every world change are in ./src/glbimport.mjs (place_model, one Undo step each);
-// the file's bytes stay in this browser (./clipstore.js), the world holds only its id and size. Nothing is uploaded and nothing is requested.
+// the file's bytes stay in this browser (./clipstore.js), the world holds only its id and size. Nothing is uploaded. The one thing ever
+// requested is a free thing from Poly Haven (./assets-things.js): placed by the shelf or a sentence, or fetched again because its item has an origin.
 // Mounts into <div id="glbimport-panel">. A model whose file is not in this browser shows as a labelled box, never as an error.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -10,6 +11,7 @@ import { sceneToGlb } from './src/glb.mjs';
 import { sampleHeight } from './src/terrain.mjs';
 import { getModelFile } from './clipstore.js';
 import { keepModel } from './clip-keeper.js';
+import { registerThings, fetchThingAgain } from './assets-things.js';
 import { looseFinder, looseChains, swayingCopy } from './sway-model.js';
 import { buildCastPlan } from './src/editor/shoot-panel.mjs';
 import { windOf } from './src/weather.mjs';
@@ -21,7 +23,10 @@ const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' 
 const sizeOfItem = (it) => (it.model.bounds ?? [1, 1, 1]).map((v) => v * (it.scale ?? 1));
 const sizeWords = (s) => `${s.map(r2).join(' × ')} m (width × height × depth)`;
 
-const bytesOf = async (hash) => { const b = await getModelFile(modelClipId(hash)); return b ? new Uint8Array(await b.arrayBuffer()) : undefined; };
+// A thing fetched again whose file Poly Haven has since changed: not the bytes this world named, so they are used but not kept.
+const newer = new Map(); // hash in the world -> bytes
+const hashOf = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const bytesOf = async (hash) => { const b = await getModelFile(modelClipId(hash)); return b ? new Uint8Array(await b.arrayBuffer()) : newer.get(hash); };
 
 // ---- Export GLB with the imported models in it, their own materials and pictures included. Works without the 3D view too. ----
 export async function withModels(app, result) {
@@ -137,11 +142,26 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     if (e) return e;
     e = { state: 'loading' }; cache.set(hash, e);
     e.done = (async () => {
-      try { const glb = await bytesOf(hash); e.model = glb ? await prepare(glb) : null; } catch { e.model = null; }
+      try { const glb = await bytesOf(hash) ?? await fetchAgain(hash); e.model = glb ? await prepare(glb) : null; } catch { e.model = null; }
       e.state = e.model ? 'ready' : 'missing';
       if (cache.get(hash) === e) { redraw(); document.dispatchEvent(new CustomEvent('syok:sway-parts')); }
     })();
     return e;
+  }
+
+  // A model that came from Poly Haven and is not kept here (another device, cleared storage) is downloaded again by itself.
+  const why = new Map(); // hash -> why it could not be
+  const keeping = { get: (k) => app.keepGet(k), put: async (k, v) => { if (!(await app.keepPut(k, v))) throw new Error('This browser did not let the page save the Library.'); } };
+  async function fetchAgain(hash) {
+    const item = modelItems(world()).find((i) => i.model.hash === hash && i.origin);
+    if (!item) return null;
+    why.delete(hash);
+    const got = await fetchThingAgain(item, (message) => tell(true, message));
+    if (!got.ok) { why.set(hash, got.message); tell(false, `${item.model.name} could not be downloaded, so a plain box stands in its place. ${got.message}`); return null; }
+    if (await hashOf(got.glb) !== hash) newer.set(hash, got.glb);
+    else await keepModel(keeping, { blob: new Blob([got.glb]), id: modelClipId(hash), name: item.model.name }).catch(() => newer.set(hash, got.glb)); // not kept: still drawn
+    tell(true, newer.has(hash) ? `${item.model.name} is shown, as Poly Haven has it now.` : `${item.model.name} is back.`);
+    return got.glb;
   }
 
   // ---- 3D ----
@@ -249,26 +269,27 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     return [clamp(x), clamp(y), clamp(z)];
   }
   // Reads, checks, shows that it can be drawn, then keeps it. Returns { model, triangles } for the world, or null after saying why not.
-  async function take(f) {
+  async function take(f, label = f.name) {
     const big = tooBigText(f.size); if (big) { tell(false, big); return null; }
-    tell(true, `Reading ${f.name}...`);
+    tell(true, `Reading ${label}...`);
     const read = readModel(new Uint8Array(await f.arrayBuffer()), f.name);
     if (!read.ok) { tell(false, read.message); return null; }
     let model;
-    try { model = await prepare(read.glb); } catch { tell(false, `That model could not be drawn, so it was not imported. Export ${f.name} again as a .glb file.`); return null; }
-    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', read.glb))].map((b) => b.toString(16).padStart(2, '0')).join('');
-    const name = f.name.slice(0, 120);
-    try { await keepModel({ get: (k) => app.keepGet(k), put: async (k, v) => { if (!(await app.keepPut(k, v))) throw new Error('This browser did not let the page save the Library.'); } }, { blob: new Blob([read.glb]), id: modelClipId(hash), name }); }
+    try { model = await prepare(read.glb); } catch { tell(false, `That model could not be drawn, so it was not imported. Export ${label} again as a .glb file.`); return null; }
+    const hash = await hashOf(read.glb);
+    const name = label.slice(0, 120);
+    try { await keepModel(keeping, { blob: new Blob([read.glb]), id: modelClipId(hash), name }); }
     catch (e) { disposeModel(model.root); tell(false, e.message); return null; }
     cache.set(hash, { state: 'ready', model, done: Promise.resolve() });
     return { model: { hash, name, size: read.glb.length, bounds: model.bounds, base: model.base }, triangles: model.triangles };
   }
   const odd = (h) => (h > 20 ? ' That is very big for real life: type a height below if it is wrong.' : h < 0.05 ? ' That is very small for real life: type a height below if it is wrong.' : '');
-  function put(model, triangles) {
+  function put(model, triangles, origin, words) {
     const id = nextId();
-    if (!apply([{ id, model, position: viewPoint() }], `Placed ${model.name}: ${plural(triangles, 'triangle')}, ${sizeWords(model.bounds)}.${odd(model.bounds[1])}`)) return;
+    if (!apply([{ id, model, position: viewPoint(), ...(origin ? { origin } : {}) }], words ?? `Placed ${model.name}: ${plural(triangles, 'triangle')}, ${sizeWords(model.bounds)}.${odd(model.bounds[1])}`)) return false;
     app.select('build', id);
     document.dispatchEvent(new CustomEvent('syok:close-start'));
+    return true;
   }
   let busy = false;
   async function importFile(f) {
@@ -278,6 +299,18 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     catch (e) { tell(false, `Could not import that model: ${e.message}`); }
     finally { busy = false; pickButton.disabled = false; }
   }
+  // A thing from Poly Haven goes the way a file from the device goes, and keeps where it came from. One Undo step.
+  registerThings({ place: async ({ glb, name, origin }) => {
+    if (busy) return { ok: false, message: 'Another model is being added. Try again in a moment.' };
+    busy = true; pickButton.disabled = true;
+    try {
+      const t = await take(new File([glb], 'thing.glb'), name);
+      const done = `Added ${name} from Poly Haven, at its real size. Undo takes it back.`;
+      if (t && put(t.model, t.triangles, origin, done)) return { ok: true, message: done };
+      return { ok: false, message: status.textContent };
+    } catch (e) { return { ok: false, message: `Could not add ${name}: ${e.message}` }; }
+    finally { busy = false; pickButton.disabled = false; }
+  } });
   file.addEventListener('change', () => { const f = file.files[0]; file.value = ''; importFile(f); });
   // "Pick the file again": the same file brings every copy back; a different one takes their place, in one Undo step.
   let wanted = null;
@@ -345,7 +378,11 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     if (!item) return;
     const entry = load(item.model.hash), size = sizeOfItem(item), scale = item.scale ?? 1;
     detail.append(el('p', { id: 'glbimport-info', className: 'note', textContent: `${item.model.name}: ${entry.state === 'ready' ? `${plural(entry.model.triangles, 'triangle')}, ` : ''}${sizeWords(size)}.` }));
-    if (entry.state === 'missing') {
+    if (entry.state === 'missing' && item.origin) {
+      const b = el('button', { tip: 'Downloads this thing from Poly Haven once more.', id: 'glbimport-retry', type: 'button', className: 'btn', textContent: 'Try again' });
+      b.addEventListener('click', () => { cache.delete(item.model.hash); redraw(); });
+      detail.append(el('p', { id: 'glbimport-missing', className: 'note', textContent: `This thing could not be downloaded, so a plain box stands in its place. ${why.get(item.model.hash) ?? ''}` }), el('div', { className: 'bar' }, b));
+    } else if (entry.state === 'missing') {
       const b = el('button', { tip: 'Lets you choose the missing model file.', id: 'glbimport-again', type: 'button', className: 'btn', textContent: 'Pick the file again' });
       b.addEventListener('click', () => { wanted = item.model.hash; again.click(); });
       detail.append(el('p', { id: 'glbimport-missing', className: 'note', textContent: 'This model\'s file is not in this browser, so a plain box stands in its place.' }), el('div', { className: 'bar' }, b));

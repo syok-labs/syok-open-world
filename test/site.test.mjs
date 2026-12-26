@@ -79,6 +79,9 @@ const SEAM_FILES = [
   // the Look check box
   'lookcheck-panel.js',
 
+  // the free assets from Poly Haven: things
+  'assets-service.js', 'assets-actions.js', 'assets-things.js',
+
   // tool book begin: hover descriptions and the tool opener
   'tip.js', 'toolopen.js',
   // tool book end
@@ -184,6 +187,7 @@ test('the editor code makes no network calls of its own', () => {
     }
     // updated: src/polyhaven.mjs takes the request function as an argument named fetch, so it says the word; 'the free-asset service code...' below holds it to more.
     if (f === 'editor/src/polyhaven.mjs') continue;
+    if (f === 'editor/assets-service.js') continue; // updated: hands window.fetch to that service; held to more below
     assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/.test(text), f);
   }
 });
@@ -397,6 +401,7 @@ test('mapload.js is the only file that fetches map data, and it follows the fetc
   for (const f of ours) {
     if (f === 'editor/mapload.js' || f === 'bridge.js' || f === 'editor/recorder.js' || f === 'editor/film-export.js') continue; // bridge.js calls the router; recorder.js and film-export.js have their own exact tests
     if (f === 'editor/src/polyhaven.mjs') continue; // updated: has its own exact test just below
+    if (f === 'editor/assets-service.js') continue; // updated: has its own exact test just below
     // faces.js has one pinned same-origin dynamic import of the head model (checked by its own tests); it still may not use any network API
     const re = f === 'editor/faces.js' ? /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b/ : FORBIDDEN_API;
     // docread.js has exactly two pinned same-origin dynamic imports (pdf.js, mammoth; checked by 'the editor code makes no network calls of its own'); the rest of it is held to the full rule
@@ -427,6 +432,12 @@ test('the free-asset service code makes no request of its own: it only uses the 
   assert.match(uses[0], /createPolyhaven\(\{ fetch: get, /);
   assert.equal((t.match(/\bget\(url,/g) || []).length, 2, 'one call (and the comment that says its shape)');
   assert.match(t, /if \(!allowedUrl\(url\)\) throw[^\n]*\n\s*let answer;\n\s*try \{ answer = await get\(url, \{ method: 'GET', credentials: 'omit'/);
+});
+test('the free-asset service is made in one file, which only hands window.fetch to it', () => {
+  const t = read('editor/assets-service.js').replace(/^\/\/.*$/gm, '');
+  assert.equal((t.match(/\bfetch\b/g) || []).length, 2, 'the option, and the one handed-in function');
+  assert.ok(t.includes('createPolyhaven({ fetch: (url, init) => window.fetch(url, init), keepGet: getAsset, keepPut: putAsset })'));
+  assert.ok(!/XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|import\s*\(|https?:/.test(t));
 });
 test('the page carries a connect-src policy that names exactly the hosts of HOSTS, the free-asset hosts, the router, workers.dev and itself', () => {
   const m = CSP_META.exec(read('index.html'));

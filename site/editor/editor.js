@@ -44,6 +44,7 @@ import { mountClarify } from './clarify-panel.js';
 import { mountTalk } from './talk-panel.js';
 import { createToolOpener } from './toolopen.js';
 import { withPicker } from './src/toolpick.mjs';
+import { withThings } from './assets-things.js';
 import { publicTools } from './src/toolbook.mjs';
 import { localStorageAdapter, memoryAdapter } from './src/storage.mjs';
 import { startTemplate } from './src/workspace.mjs';
@@ -167,7 +168,7 @@ const directorCtl = mountDirectorPanel({ app, say, nlCtl: wordsCtl, walking });
 const opener = createToolOpener({ frame: appFrame.api });
 // Sway's slider sits in the Inspector, which starts closed: open it first, so the opener has something to show
 const openTool = (tool, sentence) => { if (tool.id === 'sway' && $('toggle-inspector').getAttribute('aria-pressed') !== 'true') $('toggle-inspector').click(); return opener.open(tool, sentence); };
-const nlCtl = withPicker(directorCtl, { route: () => appFrame.api.current().route, open: openTool });
+const nlCtl = withPicker(withThings(directorCtl), { route: () => appFrame.api.current().route, open: openTool });
 const nlInput = $('nl-input'), nlBuild = $('nl-build'), nlMic = $('nl-mic'), nlStatus = $('nl-status');
 nlMic.hidden = !nlCtl.voiceSupported;
 nlCtl.subscribe((st) => {

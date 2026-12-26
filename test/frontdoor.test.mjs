@@ -61,11 +61,12 @@ test('facts are backed by the repository: Godot 4.3 only, a confirm for every se
   assert.match(read('site/editor/sound-panel.js'), /Audio is made only when you press Make sound/);
   assert.match(read('site/editor/mapload.js'), /credentials:\s*'omit'/); assert.match(read('site/editor/mapload.js'), /referrerPolicy:\s*'no-referrer'/);
 });
-test('privacy list matches the code: network calls exist only in bridge.js and mapload.js, background renewal only with a token, one storage pattern', () => {
+test('privacy list matches the code: network calls exist only in bridge.js, mapload.js and assets-service.js, background renewal only with a token, one storage pattern', () => {
   const walk = (rel) => readdirSync(new URL('site/' + rel, repo), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(rel + e.name + '/') : [rel + e.name]));
   const own = walk('').filter((f) => !f.startsWith('vendor/') && f.endsWith('.js') || f.endsWith('.mjs') && !f.startsWith('vendor/'));
   const callers = own.filter((f) => /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/.test(read('site/' + f).replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''))).filter((f) => !f.startsWith('editor/src/') && !/^editor\/(faces|docread|ocr|captured-panel)\.js$/.test(f));
-  assert.deepEqual(callers.filter((f) => f !== 'editor/film-panel.js').sort(), ['bridge.js', 'editor/mapload.js'], 'only these call the network');
+  assert.deepEqual(callers.filter((f) => f !== 'editor/film-panel.js').sort(), ['bridge.js', 'editor/assets-service.js', 'editor/mapload.js'], 'only these call the network'); // updated: assets-service.js hands window.fetch to the Poly Haven service
+  for (const h of ['api.polyhaven.com', 'dl.polyhaven.org', 'cdn.polyhaven.com']) assert.ok(PRIVACY.find((p) => p.id === 'assets').text.includes(h), h);
   const b = read('site/bridge.js');
   assert.match(b, /setInterval\(function \(\) \{ if \(getTokens\(\)\.accessToken && !tokenFresh\(\)\) ensureFreshToken\(\); \}, 60000\)/);
   assert.match(b, /if \(!t\.refreshToken\) return/);
