@@ -4,6 +4,7 @@
 import { MODAL_RESOLUTIONS, DEFAULT_MODAL_RESOLUTION } from './src/filmsend-modal.mjs';
 import { MODAL_NOTE } from './src/engines.mjs';
 import { libraryFile } from './film-library.js';
+import { h3Engine } from './src/filmsend-h3.mjs';
 
 const MAX_FILE = 20 * 1024 * 1024, MAX_SIDE = 1280;
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -51,11 +52,12 @@ export function createFramesBox({ onChange, say }) {
       el('div', { className: 'film-pair' }, frame, picture), save, el('label', { textContent: 'Realistic picture ' }, file), el('label', { textContent: 'or from your Library ' }, kept));
     return { which, node, frame, picture, save, kept };
   });
-  const node = el('div', { id: 'film-modal-box', hidden: true },
-    el('p', { className: 'note', textContent: MODAL_NOTE }),
-    el('p', { className: 'note', textContent: 'How: press Make it real to draw this shot\'s first and last whitebox frames. Save them, make a realistic picture of each (in Picture Maker, with the frame and your character pictures as references), and attach the two pictures here. Then press Make it real again.' }),
+  const HOW = 'How: press Make it real to draw this shot\'s first and last whitebox frames. Save them, make a realistic picture of each (in Picture Maker, with the frame and your character pictures as references), and attach the two pictures here. Then press Make it real again.';
+  const note = el('p', { className: 'note', textContent: MODAL_NOTE }), how = el('p', { className: 'note', textContent: HOW });
+  const quality = el('div', { className: 'bar' }, el('label', { textContent: 'Quality ' }, resolution));
+  const node = el('div', { id: 'film-modal-box', hidden: true }, note, how,
     el('div', { className: 'film-slots' }, ...slots.map((s) => s.node)),
-    el('div', { className: 'bar' }, el('label', { textContent: 'Quality ' }, resolution)));
+    quality);
   const image = (img, src) => { if (src) { if (img.getAttribute('src') !== src) img.src = src; img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; } };
   function draw() {
     const p = pictures.get(shown) ?? {}, f = frames.get(shown);
@@ -67,6 +69,16 @@ export function createFramesBox({ onChange, say }) {
   }
   return {
     node,
+    // The same pictures serve the MiniMax H3 engines, which bring their own quality picker; one of them takes no end picture.
+    forEngine(engine) {
+      const h = h3Engine(engine);
+      note.textContent = h ? h.note : MODAL_NOTE;
+      how.textContent = !h ? HOW : h.lastPicture
+        ? 'Press Make it real to draw this shot\'s first and last frame. Attach a realistic start picture; the end picture is optional. Then press Make it real again.'
+        : 'Press Make it real to draw this shot\'s first frame. Attach a realistic start picture, then press Make it real again.';
+      quality.hidden = !!h; quality.style.display = h ? 'none' : '';
+      slots[1].node.hidden = !!h && !h.lastPicture; slots[1].node.style.display = slots[1].node.hidden ? 'none' : '';
+    },
     setLibrary(list) { library = list; for (const s of slots) s.kept.replaceChildren(el('option', { value: '', textContent: list.length ? 'Choose one' : 'No pictures kept yet' }), ...list.map((c) => el('option', { value: c.id, textContent: c.title }))); },
     show(shotId) { if (shown !== shotId) { shown = shotId; draw(); } },
     pictures: (shotId) => ({ startPicture: pictures.get(shotId)?.start ?? '', endPicture: pictures.get(shotId)?.end ?? '' }),
