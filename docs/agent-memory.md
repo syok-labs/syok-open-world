@@ -24,7 +24,7 @@ There is no Agent memory panel yet, so step 4 onward waits for a panel PR. Steps
 1. Decide to try it. Local-only mode needs no server and no cost.
 2. If you want a server: on your own machine follow the README's Docker command. Put your LLM provider key only in that command on your machine. Never in this repository, never in the page, never in chat. Prefer a local model if you want no provider to see the sentences. Cost and data flow are yours to judge.
 3. Check `http://localhost:8888/health` answers.
-4. (Later PR) The page's content rules (`connect-src` in `site/index.html`) allow only the Syok router, `*.workers.dev` and three map hosts. `http://localhost:8888` is not allowed, and the Hindsight server's browser permission (CORS) setting is unknown. Both need an owner decision and a test.
+4. (Later PR) The page's content rules (`connect-src` in `site/index.html`) allow only the Syok router, `*.workers.dev`, three map hosts and (since 26 Dec 2026) two Poly Haven hosts. `http://localhost:8888` is not allowed, and the Hindsight server's browser permission (CORS) setting is unknown. Both need an owner decision and a test.
 5. (Later PR) Turn Agent memory on, accept the notice, give 20 word commands and Undo a few. Press Preview and read every line. Press Send. Recall for a similar sentence and judge by eye whether the hints help.
 Stop rules: a key, token or file name shows up in the preview; the server asks for a card; the licence changes away from MIT; or the hints are noise after 20 commands.
 

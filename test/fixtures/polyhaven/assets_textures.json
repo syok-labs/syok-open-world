@@ -1,0 +1,113 @@
+{
+ "aerial_asphalt_01": {
+  "name": "Aerial Asphalt 01",
+  "type": 1,
+  "categories": [
+   "asphalt",
+   "outdoor",
+   "floor",
+   "road",
+   "man made",
+   "aerial"
+  ],
+  "category": "Asphalt & Bitumen/Asphalt/Worn Road Surface",
+  "tags": [
+   "road",
+   "flat",
+   "cracked"
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "dimensions": [
+   30000,
+   30000
+  ]
+ },
+ "aerial_beach_01": {
+  "name": "Aerial Beach 01",
+  "type": 1,
+  "categories": [
+   "terrain",
+   "sand",
+   "outdoor",
+   "natural",
+   "aerial"
+  ],
+  "category": "Ground & Terrain/Sand/Beach & Coastal Sand",
+  "tags": [
+   "beach",
+   "wavy",
+   "costal",
+   "ocean",
+   "seaside"
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "dimensions": [
+   30000,
+   30000
+  ]
+ },
+ "aerial_beach_02": {
+  "name": "Aerial Beach 02",
+  "type": 1,
+  "categories": [
+   "terrain",
+   "sand",
+   "natural",
+   "outdoor",
+   "aerial"
+  ],
+  "category": "Ground & Terrain/Sand/Beach & Coastal Sand",
+  "tags": [
+   "beach",
+   "flat",
+   "costal",
+   "ocean",
+   "seaside"
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "dimensions": [
+   20000.011444091797,
+   20000
+  ]
+ },
+ "aerial_beach_03": {
+  "name": "Aerial Beach 03",
+  "type": 1,
+  "categories": [
+   "outdoor",
+   "terrain",
+   "sand",
+   "natural",
+   "aerial"
+  ],
+  "category": "Ground & Terrain/Sand/Compacted & Trampled Sand",
+  "tags": [
+   "beach",
+   "seaside",
+   "sand",
+   "trampled",
+   "uneven",
+   "brown",
+   "footprints",
+   "costal",
+   "ocean"
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "dimensions": [
+   19999.950408935547,
+   20000
+  ]
+ }
+}

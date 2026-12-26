@@ -367,7 +367,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     const duplicate = el('button', { tip: 'Puts a second copy of this model beside it.', id: 'glbimport-duplicate', type: 'button', textContent: 'Duplicate' });
     duplicate.addEventListener('click', () => {
       const id = nextId(), x = item.position[0] + size[0] + 0.5;
-      if (apply([{ id, model: item.model, position: [r2(Math.min(1000, x)), item.position[1], item.position[2]], ...(item.rotationY === undefined ? {} : { rotationY: item.rotationY }), scale }], `Copied ${item.model.name}.`)) app.select('build', id);
+      if (apply([{ id, model: item.model, position: [r2(Math.min(1000, x)), item.position[1], item.position[2]], ...(item.rotationY === undefined ? {} : { rotationY: item.rotationY }), ...(item.origin ? { origin: item.origin } : {}), scale }], `Copied ${item.model.name}.`)) app.select('build', id);
     });
     const remove = el('button', { tip: 'Removes this model from the scene.', id: 'glbimport-delete', type: 'button', textContent: 'Delete' });
     remove.addEventListener('click', () => { const r = app.removeSelected(); tell(r.ok, r.message); });

@@ -68,6 +68,17 @@ export async function getModelFile(id) {
 export const getClip = (id) => run('readonly', (m) => m.get(id));          // the record, or undefined
 export const getClipFile = (id) => run('readonly', (m, d) => d.get(id));   // the bytes as a Blob, or undefined
 export const removeClip = (id) => run('readwrite', (m, d) => { m.delete(id); d.delete(id); });
+// Downloaded free assets (src/polyhaven.mjs: its keys start "ph-"), a Uint8Array or text each. Only the "data" store is used, so they never
+// show up among the clips. Hand these two to createPolyhaven as keepGet and keepPut. Looking for one never creates the database.
+export async function putAsset(key, value) {
+  try { await run('readwrite', (m, d) => { d.put(value, key); }); }
+  catch (e) { throw new Error(storeErrorText(e)); }
+  askToKeep();
+}
+export async function getAsset(key) {
+  if (window.indexedDB.databases && !(await window.indexedDB.databases()).some((d) => d.name === DB)) return undefined;
+  return getClipFile(key);
+}
 // A person's own effect files (the effect and its pictures), kept under the hash of their bytes. Only the "data" store is used, so they never
 // show up among the clips. Looking for one never creates the database.
 export async function putEffectFiles(key, record) {
