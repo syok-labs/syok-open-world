@@ -393,13 +393,14 @@ if (!renderer) {
   const told = new Set();   // each change of level is said once
   // "Auto" picture quality: the watch (src/finish.mjs) times the frame after a drawn one, leaves one frame undrawn before a level is given up,
   // and does not judge frames that carry editing work. Returns true when this frame must be left undrawn.
-  const watch = createFrameWatch({ sample: (ms) => pipe.pace(ms), idle: (ms) => pipe.paceIdle(ms) });
+  const watch = createFrameWatch({ sample: (ms, now) => pipe.pace(ms, now), idle: (ms, now) => pipe.paceIdle(ms, now) });
   const keepPace = (now) => {
     const { level, hold } = watch.begin(now, built, !scene.userData.recording && !document.hidden);
     if (level) {
+      const was = finishNow().level, step = `${was}>${level}`;
       redraw();
-      if (!told.has(level)) say({ ok: true, message: level === 'best' ? 'Look: this computer is quick, so the picture now has a soft glow as well.' : level === 'good' ? 'Look: the glow is off to keep this computer quick.' : 'Look: the film look is off because this computer was slow with it.' });
-      told.add(level);
+      if (!told.has(step)) say({ ok: true, message: level === 'best' ? 'Look: this computer is quick, so the picture now has a soft glow as well.' : level === 'good' && was === 'plain' ? 'Look: the film look is back on, since this computer is keeping up now.' : level === 'good' ? 'Look: the glow is off to keep this computer quick.' : 'Look: the film look is off because this computer was slow with it.' });
+      told.add(step);
     }
     return hold;
   };
@@ -412,6 +413,7 @@ if (!renderer) {
     controls.update(); // fires "change" while the camera is still moving
     if (scene.userData.recording) { invalidate(); return; }
     if (hold) return; // this frame is left undrawn so the next one tells the browser's own pace
+    if (pipe.probing(now)) invalidate(); // the Look was switched off as too slow: a short burst of plain frames now and then shows whether to try it again
     if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < (weatherView.animating() || effectsView.animating() || moving ? 33 : 500)) return;
     if (stale) stale--;
     drawnAt = now;
@@ -426,7 +428,7 @@ if (!renderer) {
       clearTimeout(warming);
       warming = setTimeout(() => { if (!scene.userData.recording && finishNow().level !== 'plain') { pipe.warm(scene, camera); host.dataset.warmed = String(built); } }, 900);
     }
-    watch.drawn(now, built, finishNow().level === 'plain');
+    watch.drawn(now, built, !pipe.watching());
   })();
 }
 say({ ok: true, message: 'Ready. Pick a template, click an object to move or delete it, then Save or Export.' + storageNote });

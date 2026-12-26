@@ -93,17 +93,31 @@ export const BEST_SLOW_MS = 40, GOOD_SLOW_MS = 58, BEST_SLOW_FOR = 1500, GOOD_SL
 // and says how long the next one took to come. An undrawn frame comes within one screen refresh on any computer, so when it too is late (over
 // IDLE_HELD_MS) the drawing was not to blame, and the count starts again.
 export const IDLE_HELD_MS = 100;
+// A level given up is not given up for ever. Nothing here can tell every cause of a late frame apart (a browser that shows a hidden page's drawn
+// frames late, but not its undrawn ones, looks exactly like slow drawing), so the way back is by trying: once the look has been switched off,
+// plain frames are timed, and a long quick run of them (90 frames) earns the look one more try, 30 seconds after it was switched off and, if
+// that fails too, 2 minutes after the second time. After that it stays off. While a try is due the view is asked to draw a short burst of
+// frames every ten seconds (wantsFrames), since the plain picture is otherwise drawn only when something changes.
+export const RETRY_AFTER = Object.freeze([30000, 120000]), PROBE_EVERY = 10000, PROBE_FOR = 2500;
 export function createPace() {
-  let skip = SKIP_FRAMES, slowFor = 0, slow = 0, fast = 0, dropped = false, level = null, pending = null;
+  let skip = SKIP_FRAMES, slowFor = 0, slow = 0, fast = 0, dropped = false, level = null, pending = null, retries = 0, offAt = null;
   const clear = () => { skip = SKIP_FRAMES; slowFor = slow = fast = 0; };
   const settle = (next) => { level = next; clear(); return next; };
+  const due = (now) => level === 'plain' && retries < RETRY_AFTER.length && now - offAt >= RETRY_AFTER[retries];
   return {
     level: () => level,
-    // ms: how long the last frame took; current: the level it was drawn at. Returns 'best' (step up now), 'check' (leave the next frame undrawn,
-    // then call idle), or null when nothing changes.
-    sample(ms, current) {
+    // ms: how long the last frame took; current: the level it was drawn at; now: the clock in ms. Returns 'best' (step up now), 'good' (the look
+    // is tried again after being switched off), 'check' (leave the next frame undrawn, then call idle), or null when nothing changes.
+    sample(ms, current, now) {
       pending = null;
-      if (current === 'plain' || !Number.isFinite(ms) || ms > 2000) return null; // over two seconds: the tab was asleep, not slow
+      if (!Number.isFinite(ms) || ms > 2000) return null; // over two seconds: the tab was asleep, not slow
+      if (current === 'plain') {
+        if (!due(now)) { fast = 0; return null; }
+        fast = ms <= FAST_MS ? fast + 1 : 0;
+        if (fast < 90) return null;
+        retries++;
+        return settle('good');
+      }
       if (skip > 0) { skip--; return null; }   // the first frames after a change build shaders
       const best = current === 'best';
       if (ms > (best ? BEST_SLOW_MS : GOOD_SLOW_MS)) { slow++; slowFor += ms; }
@@ -114,15 +128,18 @@ export function createPace() {
       return null;
     },
     // ms: how long the frame after the undrawn one took to come. Returns the level to step down to, or null when the browser was holding the page back.
-    idle(ms) {
+    idle(ms, now) {
       const next = pending;
       pending = null;
       if (!next) return null;
       if (!(ms <= IDLE_HELD_MS)) { clear(); return null; }
       dropped = true;
+      if (next === 'plain') offAt = now;
       return settle(next);
     },
-    reset() { dropped = false; pending = null; settle(null); },
+    // true while the plain picture should be drawn although nothing changed, so its frames can be timed for another try
+    wantsFrames: (now) => due(now) && (now - offAt) % PROBE_EVERY < PROBE_FOR,
+    reset() { dropped = false; pending = null; retries = 0; offAt = null; settle(null); },
   };
 }
 
@@ -139,18 +156,18 @@ export function createFrameWatch({ sample, idle }) {
     begin(now, built, ok = true) {
       const fit = ok && built === drawnBuild;
       if (checking !== null) {
-        const level = fit ? idle(now - checking) : null;
+        const level = fit ? idle(now - checking, now) : null;
         checking = timed = null;
         return { level: level ?? null, hold: false };
       }
       if (timed === null) return { level: null, hold: false };
-      const level = fit ? sample(now - timed) : null;
+      const level = fit ? sample(now - timed, now) : null;
       timed = null;
       if (level === 'check') { checking = now; return { level: null, hold: true }; }
       return { level: level ?? null, hold: false };
     },
-    // plain: the frame was drawn without the Look. A frame that carries newly made objects is not timed: sending them to the graphics chip is not
-    // the drawing either.
+    // plain: the frame is not to be timed (drawn without the Look, and not because the pace switched it off). A frame that carries newly made
+    // objects is not timed: sending them to the graphics chip is not the drawing either.
     drawn(now, built, plain = false) {
       const fresh = built !== drawnBuild;
       drawnBuild = built;
