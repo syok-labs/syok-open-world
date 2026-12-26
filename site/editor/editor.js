@@ -369,25 +369,34 @@ if (!renderer) {
   const resize = () => { if (!host.clientWidth) return; renderer.setSize(W(), H(), false); pipe.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };
   window.addEventListener('resize', resize);
   // The viewport is not drawn while the recorder draws the shoot (scene.userData.recording): two WebGL renderers drawing the same scene at once made each recorded frame take as long as the viewport's own redraws allowed, so the recording time depended on how busy the machine was.
-  let drawnAt = 0, timed = 0;
+  let drawnAt = 0, timed = 0, checking = 0;
   const told = new Set();   // each change of level is said once
-  // "Auto" picture quality: how long the frame after a drawn one took to come says whether this computer keeps up.
+  // "Auto" picture quality: how long the frame after a drawn one took to come says whether this computer keeps up. Before a level is given up one
+  // frame is left undrawn (returns true): if that one is late too, the browser is holding the page back and the computer is not slow.
   const keepPace = (now) => {
-    const level = timed && !scene.userData.recording && !document.hidden ? pipe.pace(now - timed) : null;
-    timed = 0;
-    if (!level) return;
+    const fit = !scene.userData.recording && !document.hidden;
+    let level = null;
+    if (checking) { level = fit ? pipe.paceIdle(now - checking) : null; checking = 0; timed = 0; }
+    else if (timed) {
+      level = fit ? pipe.pace(now - timed) : null;
+      timed = 0;
+      if (level === 'check') { checking = now; return true; }
+    }
+    if (!level) return false;
     redraw();
     if (!told.has(level)) say({ ok: true, message: level === 'best' ? 'Look: this computer is quick, so the picture now has a soft glow as well.' : level === 'good' ? 'Look: the glow is off to keep this computer quick.' : 'Look: the film look is off because this computer was slow with it.' });
     told.add(level);
+    return false;
   };
   document.addEventListener('syok:picture-quality', () => redraw()); // the Settings page
   (function loop(now = 0) {
     requestAnimationFrame(loop);
     if (!host.clientWidth) return; // another page is showing
-    keepPace(now);
+    const hold = keepPace(now);
     views?.step(now);
     controls.update(); // fires "change" while the camera is still moving
     if (scene.userData.recording) { invalidate(); return; }
+    if (hold) return; // this frame is left undrawn so the next one tells the browser's own pace
     if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < (weatherView.animating() || effectsView.animating() || moving ? 33 : 500)) return;
     if (stale) stale--;
     drawnAt = now;

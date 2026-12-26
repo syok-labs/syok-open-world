@@ -222,7 +222,7 @@ test('seedOf is the same every time', () => {
 });
 
 // ---- the film pipeline's own numbers and sentences ----
-import { exposureFor, shadowRadiusFor, moonFor, pixelRatioFor, createPace, parseFinish as readLook, SKIP_FRAMES, castsShadow, surroundShape, nightShare } from '../src/finish.mjs';
+import { exposureFor, shadowRadiusFor, moonFor, pixelRatioFor, createPace, parseFinish as readLook, SKIP_FRAMES, IDLE_HELD_MS, castsShadow, surroundShape, nightShare } from '../src/finish.mjs';
 import { parseIntents, compileIntents } from '../src/director.mjs';
 import { pickTool } from '../src/toolpick.mjs';
 import { createWorld as newWorld } from '../src/world.mjs';
@@ -242,7 +242,8 @@ test('good is held to 1.25 pixels per page pixel, best to 2, plain keeps what th
 });
 
 test('Auto steps down after slow seconds, up after a long quick run, and never up again once down', () => {
-  const run = (pace, ms, level, n) => { for (let i = 0; i < n; i++) { const r = pace.sample(ms, level); if (r) return [r, i + 1]; } return null; };
+  // a level is given up only after a check: one frame is left undrawn, and on a slow computer the next one still comes within one screen refresh
+  const run = (pace, ms, level, n) => { for (let i = 0; i < n; i++) { let r = pace.sample(ms, level); if (r === 'check') r = pace.idle(16.7); if (r) return [r, i + 1]; } return null; };
   const slow = createPace();
   assert.deepEqual(run(slow, 100, 'best', 200), ['good', SKIP_FRAMES + 15]);          // best is a trial: a second and a half of 100 ms frames
   assert.deepEqual(run(slow, 400, 'good', 200), ['plain', SKIP_FRAMES + 10]);         // never on fewer than ten frames
@@ -302,7 +303,11 @@ test('Auto with the measured frame times: best is a trial it gives up for good, 
   const drive = (start, times, frames = 2000) => {
     const pace = createPace(), moves = [];
     let level = start;
-    for (let i = 0; i < frames; i++) { const next = pace.sample(typeof times === 'function' ? times(level, i) : times, level); if (next) moves.push(level = next); }
+    for (let i = 0; i < frames; i++) {
+      let next = pace.sample(typeof times === 'function' ? times(level, i) : times, level);
+      if (next === 'check') next = pace.idle(16.7);   // the undrawn frame comes in one refresh: the drawing was slow
+      if (next) moves.push(level = next);
+    }
     return moves;
   };
   assert.deepEqual(drive('best', 33.3), []);                                                  // village at best: stays
@@ -314,10 +319,43 @@ test('Auto with the measured frame times: best is a trial it gives up for good, 
   assert.deepEqual(drive('best', (level, i) => (i % 10 ? 16.8 : 33.7)), []);                  // the seaside town: mostly quick, stays
   const slow = createPace();
   let at = null, spent = 0;
-  for (let i = 0; i < 200 && !at; i++) { at = slow.sample(66.7, 'good'); if (i >= SKIP_FRAMES) spent += 66.7; }
+  for (let i = 0; i < 200 && !at; i++) { at = slow.sample(66.7, 'good'); if (at === 'check') at = slow.idle(16.7); if (i >= SKIP_FRAMES) spent += 66.7; }
   assert.equal(at, 'plain');
   assert.ok(spent >= 3000 && spent < 3100, `${spent} ms`);
   assert.deepEqual(drive('good', 50.0), []);                                                  // 20 frames a second is still not given up at good
+});
+
+// Seen on the owner's computer: with the browser pane not showing, the page got one frame a second and the look was switched off as "slow".
+test('late frames alone never give a level up: a page the browser holds back keeps its look', () => {
+  // feeds frames `ms` apart at the settled level; each check is answered with an undrawn frame that took `empty` ms. Returns the moves and the checks.
+  const drive = (pace, level, ms, empty, frames) => {
+    const moves = [];
+    let checks = 0;
+    for (let i = 0; i < frames; i++) {
+      let next = pace.sample(ms, level);
+      if (next === 'check') { checks++; next = pace.idle(empty); }
+      if (next) moves.push(level = next);
+    }
+    return { moves, checks, level };
+  };
+  for (const level of ['best', 'good']) {
+    const held = createPace(), r = drive(held, level, 1000, 1000, 600);                       // ten minutes at one frame a second
+    assert.deepEqual(r.moves, [], level);
+    assert.ok(r.checks >= 20, `${level}: asked ${r.checks} times`);                           // it kept asking, and was told each time
+    assert.equal(held.level(), null);                                                         // nothing was settled
+  }
+  const back = createPace();
+  drive(back, 'good', 1000, 1000, 100);
+  assert.deepEqual(drive(back, 'good', 16.7, 16.7, 200).moves, ['best']);                     // showing again and quick: best is still tried
+  assert.deepEqual(drive(createPace(), 'best', 1000, 16.7, 100).moves, ['good', 'plain']);    // really that slow: the undrawn frame is quick
+  const edge = createPace();
+  assert.equal(edge.idle(16.7), null);                                                        // nothing was asked
+  const ask = (pace) => { for (let i = 0; i < 100; i++) if (pace.sample(100, 'best') === 'check') return true; return false; };
+  assert.ok(ask(edge)); assert.equal(edge.idle(IDLE_HELD_MS + 0.1), null);                    // just over: held back
+  assert.ok(ask(edge)); assert.equal(edge.idle(NaN), null);
+  assert.ok(ask(edge)); assert.equal(edge.sample(100, 'best'), 'check');                      // an unanswered check is asked again, not taken as a yes
+  assert.equal(edge.idle(IDLE_HELD_MS), 'good');                                              // at the limit: the drawing was slow
+  assert.equal(edge.level(), 'good');
 });
 
 test('the land around a grid meets its edge and runs far out below it; the moon fills in as the sun goes down', () => {

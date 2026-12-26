@@ -140,10 +140,16 @@ export function createFinish(THREE, renderer) {
       applyRatio(); show();
       return level;
     },
-    // How long the last drawn frame took. Returns the new level when "Auto" changes it, else null (the caller then draws the scene again).
+    // How long the last drawn frame took. Returns the new level when "Auto" changes it (the caller then draws the scene again), 'check' when the
+    // caller must leave one frame undrawn and report it to paceIdle, else null.
     pace(ms) {
       if (forced || device.software || quality() !== 'auto') return null;
       return pace.sample(ms, level);
+    },
+    // How long the frame after an undrawn one took to come. Returns the new, lower level, or null when the browser was holding the page back.
+    paceIdle(ms) {
+      if (forced || device.software || quality() !== 'auto') return null;
+      return pace.idle(ms);
     },
     level: () => level,
     recordLevel: () => decide(true),
