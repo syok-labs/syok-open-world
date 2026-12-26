@@ -142,15 +142,19 @@ export function createFinish(THREE, renderer) {
     },
     // How long the last drawn frame took. Returns the new level when "Auto" changes it (the caller then draws the scene again), 'check' when the
     // caller must leave one frame undrawn and report it to paceIdle, else null.
-    pace(ms) {
+    pace(ms, now) {
       if (forced || device.software || quality() !== 'auto') return null;
-      return pace.sample(ms, level);
+      return pace.sample(ms, level, now);
     },
     // How long the frame after an undrawn one took to come. Returns the new, lower level, or null when the browser was holding the page back.
-    paceIdle(ms) {
+    paceIdle(ms, now) {
       if (forced || device.software || quality() !== 'auto') return null;
-      return pace.idle(ms);
+      return pace.idle(ms, now);
     },
+    // Whether drawn frames are to be timed: with the Look, and also at plain when it was "Auto" that switched the Look off (for another try).
+    watching: () => level !== 'plain' || (!forced && !device.software && quality() === 'auto' && pace.level() === 'plain'),
+    // True while the view should draw although nothing changed: "Auto" switched the Look off and a try to switch it back on is due.
+    probing: (now) => !forced && !device.software && quality() === 'auto' && level === 'plain' && pace.wantsFrames(now),
     // Builds, without drawing anything, the shader programs this scene needs once its lamps switch (on at dusk, off at dawn): three.js builds
     // a program for each count of lights, and building them only at that moment stopped the view for about a second on a small graphics chip.
     // The lamp lights are switched for the length of this call only. Returns how many lamp lights were switched (0: nothing to do).
