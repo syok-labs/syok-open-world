@@ -389,7 +389,7 @@ if (!renderer) {
   // the view also changes size with no window resize (the sidebar collapsing, a panel opening): the picture must be drawn again at the new shape, not stretched
   if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(host);
   // The viewport is not drawn while the recorder draws the shoot (scene.userData.recording): two WebGL renderers drawing the same scene at once made each recorded frame take as long as the viewport's own redraws allowed, so the recording time depended on how busy the machine was.
-  let drawnAt = 0, warmedFor = -1, warming = 0;
+  let drawnAt = 0, warmedFor = -1, warming = 0, warmedKey = '';
   const told = new Set();   // each change of level is said once
   // "Auto" picture quality: the watch (src/finish.mjs) times the frame after a drawn one, leaves one frame undrawn before a level is given up,
   // and does not judge frames that carry editing work. Returns true when this frame must be left undrawn.
@@ -426,7 +426,11 @@ if (!renderer) {
     if (warmedFor !== built) {   // a little after the scene last changed, the programs for the lamps' other state are built ahead (pipe.warm)
       warmedFor = built;
       clearTimeout(warming);
-      warming = setTimeout(() => { if (!scene.userData.recording && finishNow().level !== 'plain') { pipe.warm(scene, camera); host.dataset.warmed = String(built); } }, 900);
+      warming = setTimeout(() => {
+        if (scene.userData.recording || finishNow().level === 'plain') return;
+        if (pipe.warmKey(scene) !== warmedKey) { pipe.warm(scene, camera); warmedKey = pipe.warmKey(scene); host.dataset.warms = String((Number(host.dataset.warms) || 0) + 1); }
+        host.dataset.warmed = String(built);
+      }, 900);
     }
     watch.drawn(now, built, !pipe.watching());
   })();

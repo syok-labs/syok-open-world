@@ -158,6 +158,13 @@ export function createFinish(THREE, renderer) {
     // Builds, without drawing anything, the shader programs this scene needs once its lamps switch (on at dusk, off at dawn): three.js builds
     // a program for each count of lights, and building them only at that moment stopped the view for about a second on a small graphics chip.
     // The lamp lights are switched for the length of this call only. Returns how many lamp lights were switched (0: nothing to do).
+    // What warm() depends on: the programs alive now and the count of lamp lights. While this has not changed since the last warm() there is
+    // nothing new to build, and the view skips the call (it takes about as long as a frame, so it is not made after every edit).
+    warmKey(scene) {
+      let lamps = 0;
+      scene.traverse((o) => { if (o.isPointLight && o.parent?.userData?.lampRig) lamps++; });
+      return `${level}|${renderer.info.programs?.length ?? 0}|${lamps}`;
+    },
     warm(scene, camera) {
       if (level === 'plain') return 0;
       const lamps = [];
