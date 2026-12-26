@@ -77,6 +77,37 @@ function timesOf(start, end) {
   return t;
 }
 
+// The first sample [{ t, position }] that is inside rock or a solid: { b: { name }, t }, or null.
+function firstInside(world, solids, S) {
+  for (const s of S) {
+    const rock = rockAt(world, ...s.position);   // rock blocks are checked exactly: in a cave is not in the rock (src/dig.mjs)
+    const b = rock ? { name: rock.id } : solids.find((x) => pointInBuilding(s.position, x));
+    if (b) return { b, t: s.t };
+  }
+  return null;
+}
+// The first straight step between samples that goes through rock or a wall: { b: { name }, t }, or null.
+function firstCrossing(world, solids, S) {
+  for (let i = 0; i + 1 < S.length; i++) {
+    const rock = rockBetween(world, S[i].position, S[i + 1].position);
+    const b = rock ? { name: rock.id } : solids.find((x) => segmentCrossesWall(S[i].position, S[i + 1].position, x));
+    if (b) return { b, t: S[i].t };
+  }
+  return null;
+}
+
+// Where a camera may stand (used to fit the Starter 3-camera shoot to a world): true when nothing above, nor in "Check shots" (./shotcheck.mjs),
+// would stop this camera for where it is between start and end. It is looked at both as finely as this module looks and frame by frame as
+// "Check shots" does. Its solids include the buildings, models and rock that "Check shots" tests. `solids` is solidsOf(world), worked out once by the caller.
+export function placementClear(world, cam, start, end, { solids, fps }) {
+  const frames = []; for (let t = start; t < end - 1e-9; t += 1 / fps) frames.push(t);
+  frames.push(end);
+  return [timesOf(start, end), frames].every((times) => {
+    const S = times.map((t) => ({ t, ...rigPose(cam, world, t) }));
+    return !firstInside(world, solids, S) && !firstCrossing(world, solids, S);
+  });
+}
+
 // shot: { cameraId, start, end, seconds, engine } (what shotsFromWorld gives). Returns one result per rule, in RULES order.
 // Never throws on a bad shot: it returns a single block that says what is wrong.
 export function runShotChecks({ world, shot, engine, limits = {}, maxClipSeconds, engineName } = {}) {
@@ -94,22 +125,12 @@ export function runShotChecks({ world, shot, engine, limits = {}, maxClipSeconds
 
   // (a) camera inside a solid object
   const solids = solidsOf(world);
-  let hit = null;
-  for (const s of S) {
-    const rock = rockAt(world, ...s.position);   // rock blocks are checked exactly: in a cave is not in the rock (src/dig.mjs)
-    const b = rock ? { name: rock.id } : solids.find((x) => pointInBuilding(s.position, x));
-    if (b) { hit = { b, t: s.t }; break; }
-  }
+  const hit = firstInside(world, solids, S);
   out.push(hit ? res('camera_inside_solid', false, `${name} is inside "${hit.b.name}" at ${r1(hit.t)} s, so the picture would show the inside of a solid wall. Move the camera outside it.`, 'block')
     : res('camera_inside_solid', true, 'The camera is not inside any solid object.'));
 
   // (b) the camera path goes through geometry (samples are joined by straight lines and tested against the walls)
-  let cross = null;
-  for (let i = 0; i + 1 < S.length && !cross; i++) {
-    const rock = rockBetween(world, S[i].position, S[i + 1].position);
-    const b = rock ? { name: rock.id } : solids.find((x) => segmentCrossesWall(S[i].position, S[i + 1].position, x));
-    if (b) cross = { b, t: S[i].t };
-  }
+  const cross = firstCrossing(world, solids, S);
   out.push(cross ? res('path_through_geometry', false, `${name} flies through a wall of "${cross.b.name}" around ${r1(cross.t)} s. Add a keyframe to steer it round, or lift it over the top.`, 'block')
     : res('path_through_geometry', true, 'The camera path does not go through any wall.'));
 

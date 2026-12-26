@@ -8,6 +8,7 @@ import { shootFromWorld, starterShootOps, frameStates, frameSize, cameraPathFile
 import { crc32 } from '../src/zip.mjs';
 import { applyOperations } from '../src/ops.mjs';
 import { buildTemplate } from '../src/templates.mjs';
+import { createWorld } from '../src/world.mjs';
 import { validateCameraPath } from '../src/package.mjs';
 import { threeCameraShoot, stateAtFrame } from '../src/shoot.mjs';
 import { DEPTH_ENCODING } from '../src/recorder-plan.mjs';
@@ -29,7 +30,10 @@ test('starter shoot ops go through the real operations and give exactly threeCam
   assert.equal(shoot.duration, 10); assert.equal(shoot.fps, 24); assert.equal(shoot.frames, 240);
   assert.deepEqual(shoot.cuts, ref.cuts);
   assert.deepEqual(shoot.cameras.map((c) => c.id), ref.cameras.map((c) => c.id));
-  for (let f = 0; f < 240; f += 17) assert.deepEqual(stateAtFrame(shoot, f), stateAtFrame(ref, f));
+  // updated: cam-mid now stands clear of shop-2 in the Seaside town (the starter fits the world), so only the other two cameras match frame for frame here
+  for (let f = 0; f < 240; f += 17) if (stateAtFrame(ref, f).camera !== 'cam-mid') assert.deepEqual(stateAtFrame(shoot, f), stateAtFrame(ref, f));
+  const bare = shootFromWorld(applyOperations(createWorld('Empty'), starterShootOps(createWorld('Empty')).ops));   // updated: the exact match, all three cameras, is on an empty world
+  for (let f = 0; f < 240; f += 17) assert.deepEqual(stateAtFrame(bare, f), stateAtFrame(ref, f));
 });
 test('applying the starter shoot twice keeps the existing cameras and resets only the cut list', () => {
   const once = withStarter();
