@@ -1,6 +1,6 @@
 // Detailed towers, lighthouses, columns, arches and gazebos. Pure. Same rules as src/build-houses.mjs.
 import { place, clamp, shade, tiledSlope } from './buildkit.mjs';
-import { COL, surf, wood, stone, plaster, tiles, metal, paint, glass, glow, body } from './buildsurfaces.mjs';
+import { COL, surf, wood, stone, plaster, tiles, metal, paint, glass, glow, body, flagCloth } from './buildsurfaces.mjs';
 
 const ROOM = surf(COL.room, 'plaster', { roughness: 0.6 });
 const TAU = Math.PI * 2;
@@ -104,7 +104,7 @@ function tower(K, p, { item, best, rand }) {
   K.on(metal(COL.dark)).lathe([[0, base], [0.05, base], [0.03, tip], [0, tip]], 8);
   K.on(metal('#d8b45a')).lathe([[0, base], [0.14, base + 0.08], [0, base + 0.2]], 8);
   const fy = base + (tip - base) * 0.62, fh = (tip - base) * 0.3;
-  const flag = K.on(surf(COL.red, 'fabric', { doubleSide: true }), { sway: true, castShadow: false });
+  const flag = K.on(flagCloth(COL.red), { sway: true, castShadow: false });
   const i0 = flag.vertex([0.03, fy, 0], [0, 0, 1], [0, 0], 0);
   flag.vertex([Math.min(0.55, r * 0.4), fy + fh / 2, 0], [0, 0, 1], [1, 0.5], 1); flag.vertex([0.03, fy + fh, 0], [0, 0, 1], [0, 1], 0);
   flag.idx.push(i0, i0 + 1, i0 + 2);

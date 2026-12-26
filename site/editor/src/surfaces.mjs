@@ -6,6 +6,7 @@
 // spec.weather (0..1, how much of ctx.wear shows; 1 when a texture is named).
 // A surface registered for spec.kind makes the material instead of the basic one, above level 'plain' only:
 //   registerSurface(kind, (THREE, spec, ctx) => ({ material, tick?(time, env) }) or null for the basic one)
+//   A factory may also return depthMaterial (its shadow, when it moves its points) and bounds(geometry) -> THREE.Sphere (how far it can move them).
 //   env = { wind: -1..1, sunDir: [x,y,z], sunColour: [r,g,b], level }. A tick never reads a clock: everything moving follows `time`.
 // Each call of a factory returns a material of its own (the page disposes it when the world is drawn again).
 import { PATTERN_NAMES } from './surfacepatterns.mjs';

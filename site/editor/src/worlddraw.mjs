@@ -90,6 +90,7 @@ export function createWorldDraw(THREE) {
         } else obj = new THREE.Mesh(r.geometry, made.material);
         obj.castShadow = r.castShadow !== false && !r.finishOnly && castsShadow(made.material); obj.receiveShadow = true; // no effect at 'plain'
         if (made.depthMaterial) obj.customDepthMaterial = made.depthMaterial;   // a surface that moves its points: its shadow moves with them
+        if (made.bounds) r.geometry.boundingSphere = made.bounds(r.geometry);   // a surface that moves its points far says how far, so the thing is not left out at the edge of the view
         obj.userData = { ...userData, rich: true, ...(r.finishOnly ? { finishOnly: true } : {}), ...(made.tick ? { tick: made.tick } : {}) };
         return obj;
       },
