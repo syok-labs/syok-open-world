@@ -88,6 +88,7 @@ const REACH = [
   ['add voices to my film', 'film-sound'], ['add music to my video', 'film-sound'],
   ['share my world', 'share'], ['make a share link', 'share'],
   ['export to godot', 'export'], ['download a glb', 'export'],
+  ['check the look', 'look-check'], ['what looks fake', 'look-check'], ['why does it look fake', 'look-check'], ['fix what looks fake', 'look-check'], ['make it less fake', 'look-check'],
   ['what can you do', 'what-can-i-do'], ['what tools are there', 'what-can-i-do'], ['help', 'what-can-i-do'], ['What can I do here?', 'what-can-i-do'],
 ];
 

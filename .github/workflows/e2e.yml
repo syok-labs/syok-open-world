@@ -257,6 +257,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node finish.mjs
+      - name: Run Look check e2e (a sentence opens it, ticked lines fixed in one Undo, fix by sentence, 390 px wide, descriptions, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node lookcheck.mjs
       - name: Run Look ground e2e (forced level on a tiny ground, grass and natural colour, painting and one Undo, the rock picked, the same frames twice, snow, 390 px wide; software GL)
         working-directory: test/e2e
         env:

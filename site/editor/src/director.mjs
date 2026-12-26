@@ -15,6 +15,7 @@
 //   { do:'effect', effect, place?, prep?, size?, start?, length? }   fire, smoke, an explosion ... (./effects.mjs; never asked of the model)
 //   { do:'dig', verb, shape, into?, place?, prep?, factor? }   caves, tunnels and rock arches (./dig.mjs; never asked of the model)
 //   { do:'trees', act:'add'|'turn'|'remove', ... }   blossom, autumn and bare trees (./treewords.mjs; never asked of the model)
+//   { do:'lookcheck', act:'check'|'fix' }   what looks fake (./lookcheckwords.mjs and ./lookcheck.mjs; never asked of the model)
 import { weatherIntent, weatherWords } from './weather.mjs';
 import { applyOperations } from './ops.mjs';
 import { castList, cameraList, addCastOps, addCameraOps, addWaypointOps, clearRouteOps, setSpeedOps, routeOf, buildCastPlan, poseAt, previewDuration } from './editor/shoot-panel.mjs';
@@ -32,6 +33,8 @@ import { parseGround, compileGround } from './ground.mjs';
 import { digIntent, compileDig, isDigItem, shapesIn } from './dig.mjs';
 import { parseTrees, compileTrees } from './treewords.mjs';
 import { sampleHeight, TERRAIN_ID, TERRAIN_KIND, validateTerrain } from './terrain.mjs';
+import { parseLookCheck } from './lookcheckwords.mjs';
+import { planFixes, fixedSentence } from './lookcheck.mjs';
 
 export const DIRECTOR_PROMPT_MAX = 2000;
 export const PACES = Object.freeze({ sneak: 0.7, stroll: 1, walk: 1.4, jog: 2.5, run: 4, sprint: 6, drive: 8 });
@@ -293,6 +296,8 @@ function parseClause(raw, world, prev) {
 // The intents of a sentence the director can read with no model, or null when it cannot read all of it.
 export function parseIntents(sentence, world) {
   if (typeof sentence !== 'string' || !sentence.trim() || sentence.length > MAX_TEXT) return null;
+  const check = parseLookCheck(sentence);   // the Look check: "what looks fake", "fix the look"
+  if (check) return [{ do: 'lookcheck', ...check }];
   const shape = parseGround(sentence);   // the Ground tool: "make the ground snowy" paints the ground, it is not the weather
   if (shape) return [shape];
   const sky = weatherIntent(sentence);
@@ -842,6 +847,13 @@ export function compileIntents(world, intents, context = {}) {
         notes.push(r.message);
       }
       else if (it.do === 'effect') effect(it);
+      else if (it.do === 'lookcheck') {
+        if (it.act !== 'fix') throw new Refuse('Open the Scene Builder to see the Look check.');
+        const r = planFixes(w);
+        if (!r.ops.length) throw new Refuse('The Look check found nothing it can fix here.');
+        later(r.ops, 'Look check fixes');
+        notes.push(fixedSentence(r.done));
+      }
       else if (it.do === 'ground') {
         const all = places(w);
         const r = compileGround(w, it, { find: (word) => findPlaces(w, word).hits, all, selected: context.selected, centre: context.centre ? [context.centre.x, context.centre.z] : [0, 0] });
