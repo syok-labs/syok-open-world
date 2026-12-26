@@ -205,6 +205,7 @@ export const findSplatItem = (world) => (world?.layers?.ground?.items ?? []).fin
 export function describeItem(it) {
   if (!it) return 'No captured place yet.';
   const scale = it.scaleSet ? `scale ${it.scale} (set from ${it.knownMetres} m)` : `scale ${it.scale}, not checked yet: the size is a guess until you set it`;
-  const level = it.levelled ? `levelled by ${it.levelMethod === 'up' ? 'a typed up direction' : 'clicked ground points'} (ground at height 0)` : 'not levelled (the ground may be tilted)';
+  const how = { up: 'levelled by a typed up direction', points: 'levelled by clicked ground points', auto: 'stood upright by the page' };
+  const level = it.levelled ? `${how[it.levelMethod]} (ground at height 0)` : 'not levelled (the ground may be tilted)';
   return `${it.fileName}: ${fmtN(it.count)} points, labelled captured, ${scale}, ${level}.`;
 }
