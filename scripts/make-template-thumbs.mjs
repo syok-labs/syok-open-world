@@ -2,7 +2,8 @@
 // Run by hand, never by CI or npm test:
 //   npm ci && npm run build:site && (cd test/e2e && npm ci) && CHROME_PATH=/usr/bin/google-chrome node scripts/make-template-thumbs.mjs
 // With ids after it, only those are drawn again. It serves site/ on this computer, opens the real page in headless Chrome and draws each template
-// with the same code Scene Builder and View Maker use (src/worlddraw.mjs). Nothing goes over the internet and nothing random is used.
+// with the same code Scene Builder and View Maker use (src/worlddraw.mjs), in the film look at level 'good' (site/editor/finish.js): what a person
+// sees when the template opens. Nothing goes over the internet and nothing random is used.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { startServer } from '../test/e2e/server.mjs';
@@ -13,7 +14,7 @@ import { TEMPLATES, buildTemplate } from '../src/templates.mjs';
 
 const root = new URL('../', import.meta.url);
 const OUT = new URL('site/editor/template-thumbs/', root);
-const WIDTH = 480, HEIGHT = 300, QUALITIES = [0.7, 0.6, 0.5, 0.4], TARGET_BYTES = 25 * 1024;
+const WIDTH = 480, HEIGHT = 300, QUALITIES = [0.7, 0.6, 0.5, 0.4, 0.3, 0.2], TARGET_BYTES = 30 * 1024;   // detailed pictures need more room; the test allows 40 KB
 
 // Every entry as { id, type, category, world() | film() }. The catalogue when it exists, otherwise the eighteen starting templates.
 async function catalogueEntries() {
@@ -62,35 +63,49 @@ async function draw({ job: j, width, height, qualities, target }) {
   const THREE = await import('three');
   const { createWorldDraw } = await import(new URL('editor/src/worlddraw.mjs', document.baseURI).href);
   const { viewOf } = await import(new URL('editor/src/viewmaker.mjs', document.baseURI).href);
+  const { createFinish } = await import(new URL('editor/finish.js', document.baseURI).href);
+  const { envFor } = await import(new URL('editor/src/finish.mjs', document.baseURI).href);
   const state = (window.__thumbs ??= (() => {
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(1); renderer.setSize(width * 2, height * 2, false); renderer.setClearColor(0xffffff, 1);
-    return { renderer, draw: createWorldDraw(THREE), faces: null };
+    const pipe = createFinish(THREE, renderer);
+    pipe.setFinish({ style: 'film', level: 'good' });   // the test machine has no graphics chip, so the level is named, not found out
+    return { renderer, pipe, draw: createWorldDraw(THREE), faces: null };
   })());
-  const { renderer, draw: d } = state;
+  const { renderer, pipe, draw: d } = state, finish = { style: 'film', level: 'good' };
   if (j.plan.some((e) => e.face)) {
     state.faces ??= (await import(new URL('editor/faces.js', document.baseURI).href)).createFaces();
     await state.faces.ensure();
   }
   const scene = new THREE.Scene(), group = new THREE.Group(), { hemi, sun } = d.makeLights(), owned = [];
   scene.add(hemi, sun, sun.target, group);
-  d.itemsInto(group, j.scene.meshes);
+  d.itemsInto(group, j.scene.meshes, { finish });
   const terrain = j.scene.meshes.find((m) => m.type === 'terrain');
-  if (terrain) group.add(d.terrainObject(terrain));
+  if (terrain) {
+    const ground = d.terrainObject(terrain, { finish }), extras = d.terrainExtras(terrain, { finish });   // the ground, then the grass and stones on it
+    scene.add(ground); if (extras) scene.add(extras);   // beside the group, as in Scene Builder: the view is fitted to the things, not to the land
+    owned.push(ground.material); ground.userData.ground = true;
+  }
   for (const e of j.plan) {
     const { object, rig } = d.castObject(e, { own: (m) => { owned.push(m); return m; }, faces: state.faces });
     d.poseCast(e, object, rig, 0); group.add(object);
   }
   group.updateMatrixWorld(true);
-  const boxes = group.children.filter((o) => !o.userData.ground).map((o) => new THREE.Box3().setFromObject(o)).filter((b) => !b.isEmpty()).map((b) => ({ min: b.min.toArray(), max: b.max.toArray() }));
+  const boxes = group.children.filter((o) => !o.userData.ground && !o.userData.finishOnly && !o.userData.lampRig).map((o) => new THREE.Box3().setFromObject(o)).filter((b) => !b.isEmpty()).map((b) => ({ min: b.min.toArray(), max: b.max.toArray() }));
   const single = j.type !== 'place', fov = single ? 30 : 36;
   const view = viewOf(boxes, { fov, aspect: width / height, single, cave: j.cave });
   const camera = new THREE.PerspectiveCamera(fov, width / height, 0.05, 5000);
   camera.position.set(...view.position); camera.lookAt(...view.target);
   d.applySky(j.scene.sky, { scene, sun, hemi, centre: new THREE.Vector3(...view.target) });
-  if (scene.fog) scene.fog.density = Math.min(scene.fog.density, 0.4 / view.distance);   // a small picture of a big place must not fade away
-  renderer.render(scene, camera);
+  // A small picture of a big place must not fade away. The film look makes its own fog for each drawing from the sky kept on the scene,
+  // so the template's fog is held down there; the look's own thin haze stays, as it does in Scene Builder.
+  const farFog = 0.4 / view.distance;
+  if (scene.fog) scene.fog.density = Math.min(scene.fog.density, farFog);
+  if (scene.userData.sky) scene.userData.sky = { ...scene.userData.sky, fogDensity: Math.min(scene.userData.sky.fogDensity ?? 0, farFog) };
+  d.tick(scene, 0, envFor(j.scene.sky, finish.level));   // wind and water at the first moment, the same every time
+  pipe.render(scene, camera, { time: 0 });
   const url = save(renderer.domElement);
+  scene.traverse((o) => { if (o !== group && o.parent === scene && o.userData.ground) o.geometry?.dispose?.(); });
   group.traverse((o) => o.material?.dispose?.());
   for (const m of owned) m.dispose();
   return { url };
