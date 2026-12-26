@@ -71,12 +71,16 @@ export function mountWeatherView({ app, scene, invalidate, say }) {
   const tint = (material) => {
     if (material.userData.weather) return;
     material.userData.weather = true;
-    material.onBeforeCompile = (shader) => {
+    // a film-look surface has its own additions to the material: keep them and add the wet or snowy tint after them
+    const own = material.onBeforeCompile, key = material.customProgramCacheKey.bind(material), ownKey = Object.hasOwn(material, 'customProgramCacheKey') ? key() : '';
+    material.onBeforeCompile = (shader, renderer) => {
+      own.call(material, shader, renderer);
       Object.assign(shader.uniforms, ground);
-      shader.fragmentShader = `uniform float uWet, uSnow;\n${shader.fragmentShader}`.replace('#include <color_fragment>',
-        '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.45 * uWet), vec3(0.85, 0.88, 0.93), 0.75 * uSnow);');
+      // added after all the colouring (a film-look surface works out its own colour around color_fragment)
+      shader.fragmentShader = `uniform float uWet, uSnow;\n${shader.fragmentShader}`.replace('#include <alphamap_fragment>',
+        'diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.45 * uWet), vec3(0.85, 0.88, 0.93), 0.75 * uSnow);\n#include <alphamap_fragment>');
     };
-    material.customProgramCacheKey = () => 'weather-ground';
+    material.customProgramCacheKey = () => `weather-ground|${ownKey}`;
     material.needsUpdate = true;
   };
 

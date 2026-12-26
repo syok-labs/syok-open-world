@@ -238,6 +238,16 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node finish.mjs
+      - name: Run Look ground e2e (forced level on a tiny ground, grass and natural colour, painting and one Undo, the rock picked, the same frames twice, snow, 390 px wide; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node ground-look.mjs
+      - name: Run Look surfaces e2e (patterns, soft edges, see-through glass, night glow with one small light, rain, picking and the material box, same clip twice; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node surfaces.mjs
       - name: Run Real trees e2e (branches and leaves at a forced level, plain unchanged, a click selects, sentences with one Undo, the recorder repeats and the wind moves the crown, narrow phone, zero outside requests; software GL)
         working-directory: test/e2e
         env:
