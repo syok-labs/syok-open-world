@@ -147,7 +147,7 @@ export function checkLevelFields(it) {
   if (it.rotation !== undefined && !(vec3(it.rotation) && it.rotation.every((v) => Math.abs(v) <= 360))) return 'rotation must be three numbers (degrees, each within 360)';
   if (it.groundPoint !== undefined && !(vec3(it.groundPoint) && it.groundPoint.every((v) => Math.abs(v) <= COORD_MAX))) return 'groundPoint must be three finite numbers';
   if (it.levelled !== undefined && typeof it.levelled !== 'boolean') return 'levelled must be true or false';
-  if (it.levelMethod !== undefined && it.levelMethod !== 'points' && it.levelMethod !== 'up') return 'levelMethod must be "points" or "up"';
+  if (it.levelMethod !== undefined && !['points', 'up', 'auto'].includes(it.levelMethod)) return 'levelMethod must be "points", "up" or "auto"';
   if (it.levelled) {
     if (!it.levelMethod) return 'a levelled item needs levelMethod';
     if (!vec3(it.rotation) || !vec3(it.groundPoint)) return 'a levelled item needs rotation and groundPoint';

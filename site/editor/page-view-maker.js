@@ -13,6 +13,8 @@ import { buildCastPlan } from './src/editor/shoot-panel.mjs';
 import { collectCredits } from './src/geo.mjs';
 import { saveWorld } from './src/world.mjs';
 import { createWorldDraw } from './src/worlddraw.mjs';
+import './assets-material.js';
+import { onPictures } from './src/assetsurfaces.mjs';
 import { createFaces } from './faces.js';
 import { createFinish } from './finish.js';
 import { finishOf, envFor } from './src/finish.mjs';
@@ -204,6 +206,7 @@ export function mountPage({ root, frame }) {
     view.dataset.eye = camera.position.toArray().map((v) => v.toFixed(4)).join(',');
     view.dataset.look = `${yaw.toFixed(4)},${pitch.toFixed(4)}`;
   }
+  onPictures(() => { drawn = ''; });   // a free material has arrived: draw again
   const run = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
   function stop() { cancelAnimationFrame(raf); raf = 0; keys.clear(); }
 

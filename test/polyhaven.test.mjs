@@ -275,11 +275,14 @@ test('bad saved values are refused with a plain message', () => {
   }
 });
 
-test('nothing draws the saved values yet: the scene is the same with and without them', () => {
+// updated: a surface texture is drawn now (src/assetsurfaces.mjs); the sky photo and the model origin still draw nothing.
+test('only the surface texture changes the scene: the sky photo and the model origin draw nothing', () => {
   const w = carrying(), plain = carrying();
   delete plain.sky.picture; delete plain.layers.build.items[0].texture; delete plain.layers.build.items[1].origin;
-  const strip = (scene) => JSON.parse(JSON.stringify(scene, (k, v) => (k === 'texture' && typeof v === 'string' && v.startsWith('ph:') || k === 'origin' ? undefined : v)));
+  const strip = (scene) => JSON.parse(JSON.stringify(scene, (k, v) => (k === 'texture' && typeof v === 'string' && v.startsWith('ph:') || k === 'origin' || k === 'pictures' ? undefined : v)));
   assert.deepEqual(strip(buildScene(w)), strip(buildScene(plain)));
+  assert.match(JSON.stringify(buildScene(w)), /"pictures":\{[^}]*aerial_asphalt_01/);
+  assert.ok(!JSON.stringify(buildScene(plain)).includes('"pictures"'));
 });
 
 test('changing the time or weather keeps the sky photo', () => {

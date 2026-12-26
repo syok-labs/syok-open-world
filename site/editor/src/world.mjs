@@ -19,7 +19,7 @@ import { textureId } from './polyhaven-refs.mjs';
 // World file format: one open JSON file, five layers, every layer labelled.
 // Optional Scene Builder fields, all absent by default so older files load unchanged: cast member `role` (cast.mjs), events items
 // `action_row` (actions.mjs), events items `effect` (effects.mjs), camera `rig` (camrig.mjs, checked with the camera), build items `model` (glbimport.mjs),
-// build items `dig_block` (dig.mjs), `finish` on the world itself (finish.mjs), ground and build items `texture` ('ph:<id>', polyhaven-refs.mjs).
+// build items `dig_block` (dig.mjs), `finish` on the world itself (finish.mjs), ground and build items `texture` and `roofTexture` ('ph:<id>', polyhaven-refs.mjs).
 export const LAYERS = ['ground', 'build', 'cast', 'shoot', 'events'];
 export const LABELS = ['captured', 'map_data', 'generated', 'hand_made'];
 export const FORMAT = 'syok-open-world';
@@ -50,8 +50,8 @@ export function validateWorld(w) {
       seen.add(it.id);
       if (!LABELS.includes(it.label ?? layer.label)) errors.push(`item "${it.id}" has an unknown label`);
       if (it.material !== undefined) { const me = MATERIAL_LAYERS.includes(l) ? validateMaterial(it.material) : `materials are only for the ${MATERIAL_LAYERS.join(' and ')} layers`; if (me) errors.push(`item "${it.id}": ${me}`); }
-      // a surface picture from the free assets: the same layers as materials; nothing draws it yet
-      if (it.texture !== undefined && !(MATERIAL_LAYERS.includes(l) && textureId(it.texture))) errors.push(`item "${it.id}": ${MATERIAL_LAYERS.includes(l) ? 'texture must look like ph:<asset name>' : `textures are only for the ${MATERIAL_LAYERS.join(' and ')} layers`}`);
+      // a surface picture from the free assets (`texture`: the walls or the whole surface, `roofTexture`: its roof): the same layers as materials
+      for (const f of ['texture', 'roofTexture']) if (it[f] !== undefined && !(MATERIAL_LAYERS.includes(l) && textureId(it[f]))) errors.push(`item "${it.id}": ${MATERIAL_LAYERS.includes(l) ? `${f} must look like ph:<asset name>` : `textures are only for the ${MATERIAL_LAYERS.join(' and ')} layers`}`);
     }
   }
   errors.push(...checkCastLayer(w.layers.cast), ...checkShootLayer(w.layers.shoot), ...checkMapLayers(w.layers), ...checkSoundItems(w.layers.events), ...checkSplatItems(w.layers), ...checkSplatLevels(w.layers), ...checkActionItems(w.layers.events), ...checkModelItems(w.layers), ...checkEffectItems(w.layers.events), ...checkDigItems(w.layers));

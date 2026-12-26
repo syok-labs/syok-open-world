@@ -28,6 +28,9 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'camrig.mjs',
   // seam P4 end
 
+  // free materials on surfaces
+  'assettargets.mjs',
+
   // seam P5 begin
   'glbimport.mjs',
   'glbmerge.mjs',
