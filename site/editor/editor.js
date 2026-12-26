@@ -30,7 +30,7 @@ import { mountAgentPanel } from './agent-panel.js';
 import { createWorldDraw } from './src/worlddraw.mjs';
 import { mountSway } from './sway-view.js';
 import { createFinish, registerPass } from './finish.js';
-import { finishOf, envFor } from './src/finish.mjs';
+import { finishOf, envFor, createFrameWatch } from './src/finish.mjs';
 import { registerRich, resetRich } from './src/richdraw.mjs';
 import { registerSurface, resetSurfaces } from './src/surfaces.mjs';
 import { mountRecorder } from './recorder.js';
@@ -218,6 +218,7 @@ if (!renderer) {
   const finishNow = () => ({ style: look.style, wear: look.wear, level: recordingLevel ?? pipe.level() });
   const stillMotion = () => document.documentElement.dataset.reduceMotion === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches;
   let ticking = null; // what moves by itself, listed once after each redraw (not by walking the scene on every frame)
+  let built = 0;      // how many times the scene's objects were put together again (the frame loop does not judge the computer by that work)
   const tickLook = (time) => draw.tick((ticking ||= draw.tickers(scene)), time, envFor(sky, finishNow().level));
 
   function frame() {
@@ -249,16 +250,28 @@ if (!renderer) {
   // A slow heartbeat redraws twice a second in case something changed the scene without telling anyone.
   let stale = 2;
   const invalidate = () => { stale = 2; };
+  // The objects of the scene as it was before a change. Their materials are let go only after the new scene has been drawn once: letting them go
+  // first threw away every shader program they shared with the new objects, and building those again froze the view for about a second after
+  // every edit on a small graphics chip (measured on an Intel UHD 620: 11 programs built again each time).
+  const retired = [], held = [];   // held: work that others (the ground's drawing) asked to have done after the next drawn frame, for the same reason
+  const materialsOf = (root, into = new Set()) => { root.traverse((o) => { for (const m of [].concat(o.material ?? [])) into.add(m); }); return into; };
+  const letGo = (keepNewest = false) => {
+    if (retired.length <= (keepNewest ? 1 : 0)) return;
+    const kept = materialsOf(group);
+    if (keepNewest) materialsOf(retired.at(-1), kept);
+    for (const old of retired.splice(0, retired.length - (keepNewest ? 1 : 0))) for (const m of materialsOf(old)) if (!kept.has(m)) m.dispose();
+  };
   function rebuild(ev = {}) {
     scene.remove(group);
-    group.traverse((o) => o.material?.dispose());
+    retired.push(group);
     group = new THREE.Group();
     const desc = app.getScene();
     look = finishOf(app.nlStore().getWorld()); sky = desc.sky;
     pipe.setFinish({ style: look.style });
     draw.itemsInto(group, desc.meshes, { finish: finishNow() });
     scene.add(group);
-    ticking = null;
+    if (retired.length > 3) letGo(true); // many changes with no frame drawn between them (another page is showing): only the newest is kept back
+    ticking = null; built++;
     if (ev.reframe) frame();
     refreshButtons();
   }
@@ -270,7 +283,9 @@ if (!renderer) {
   scene.userData.finish = {
     now: finishNow,
     tick: tickLook,
-    changed() { ticking = null; }, // something outside rebuild() replaced objects (the ground)
+    changed() { ticking = null; built++; }, // something outside rebuild() replaced objects (the ground)
+    // runs fn after the next frame has been drawn (at once when frames pile up undrawn): for letting go of materials the new objects still share programs with
+    afterDraw(fn) { held.push(fn); while (held.length > 3) held.shift()(); invalidate(); },
     // a pipeline for another renderer of this scene, at the level the scene is drawn at now
     pipeFor(other) { const p = createFinish(THREE, other); p.setFinish({ style: look.style, level: finishNow().level }); return p; },
     // the level for one recording, kept until the returned function is called; the scene is drawn again only when it differs from the view's
@@ -368,26 +383,32 @@ if (!renderer) {
   faces.on(invalidate);
   const resize = () => { if (!host.clientWidth) return; renderer.setSize(W(), H(), false); pipe.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };
   window.addEventListener('resize', resize);
+  // the view also changes size with no window resize (the sidebar collapsing, a panel opening): the picture must be drawn again at the new shape, not stretched
+  if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(host);
   // The viewport is not drawn while the recorder draws the shoot (scene.userData.recording): two WebGL renderers drawing the same scene at once made each recorded frame take as long as the viewport's own redraws allowed, so the recording time depended on how busy the machine was.
-  let drawnAt = 0, timed = 0;
+  let drawnAt = 0;
   const told = new Set();   // each change of level is said once
-  // "Auto" picture quality: how long the frame after a drawn one took to come says whether this computer keeps up.
+  // "Auto" picture quality: the watch (src/finish.mjs) times the frame after a drawn one, leaves one frame undrawn before a level is given up,
+  // and does not judge frames that carry editing work. Returns true when this frame must be left undrawn.
+  const watch = createFrameWatch({ sample: (ms) => pipe.pace(ms), idle: (ms) => pipe.paceIdle(ms) });
   const keepPace = (now) => {
-    const level = timed && !scene.userData.recording && !document.hidden ? pipe.pace(now - timed) : null;
-    timed = 0;
-    if (!level) return;
-    redraw();
-    if (!told.has(level)) say({ ok: true, message: level === 'best' ? 'Look: this computer is quick, so the picture now has a soft glow as well.' : level === 'good' ? 'Look: the glow is off to keep this computer quick.' : 'Look: the film look is off because this computer was slow with it.' });
-    told.add(level);
+    const { level, hold } = watch.begin(now, built, !scene.userData.recording && !document.hidden);
+    if (level) {
+      redraw();
+      if (!told.has(level)) say({ ok: true, message: level === 'best' ? 'Look: this computer is quick, so the picture now has a soft glow as well.' : level === 'good' ? 'Look: the glow is off to keep this computer quick.' : 'Look: the film look is off because this computer was slow with it.' });
+      told.add(level);
+    }
+    return hold;
   };
   document.addEventListener('syok:picture-quality', () => redraw()); // the Settings page
   (function loop(now = 0) {
     requestAnimationFrame(loop);
     if (!host.clientWidth) return; // another page is showing
-    keepPace(now);
+    const hold = keepPace(now);
     views?.step(now);
     controls.update(); // fires "change" while the camera is still moving
     if (scene.userData.recording) { invalidate(); return; }
+    if (hold) return; // this frame is left undrawn so the next one tells the browser's own pace
     if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < (weatherView.animating() || effectsView.animating() || moving ? 33 : 500)) return;
     if (stale) stale--;
     drawnAt = now;
@@ -396,7 +417,9 @@ if (!renderer) {
     // seam P3 begin
     views?.render(() => (multicam.active() ? multicam.draw() : finishNow().level === 'plain' ? renderer.render(scene, camera) : pipe.render(scene, camera, { time })));
     // seam P3 end
-    if (finishNow().level !== 'plain') timed = now;
+    letGo(); // the new scene has been drawn: what the old one alone used can go
+    for (const fn of held.splice(0)) fn();
+    watch.drawn(now, built, finishNow().level === 'plain');
   })();
 }
 say({ ok: true, message: 'Ready. Pick a template, click an object to move or delete it, then Save or Export.' + storageNote });

@@ -193,6 +193,35 @@ const steps = [
     await page.locator("#side-toggle").click();
     await page.waitForFunction(() => Math.round(document.getElementById("sidebar").getBoundingClientRect().width) === 260);
   } },
+  // Seen on the owner's computer: after the window was made wide and short the picture kept its old shape, taller than its frame, and was cut off.
+  { name: "the 3D view fills its frame whatever shape the window takes, and when the sidebar collapses", async run({ page, assert }) {
+    const before = page.viewportSize();
+    const fit = () => page.evaluate(() => {
+      const box = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
+      const c = document.querySelector("#viewport canvas");
+      return { frame: box(document.getElementById("editor")), view: box(document.getElementById("viewport")), canvas: box(c), drawn: [c.width, c.height] };
+    });
+    const check = async (what) => {
+      await frames(page); await frames(page);
+      const f = await fit(), note = what + ": " + JSON.stringify(f);
+      assert.ok(Math.abs(f.view[2] - f.frame[2]) <= 2 && Math.abs(f.view[3] - f.frame[3]) <= 2, "the view is as wide and as tall as its frame, " + note);
+      assert.deepEqual(f.canvas, f.view, "the picture covers the view, " + note);
+      assert.ok(Math.abs(f.drawn[0] / f.drawn[1] - f.view[2] / f.view[3]) < 0.02, "the picture is drawn in the view's shape, not stretched, " + note);
+    };
+    await fresh(page, { width: 1000, height: 820 });
+    await check("at the start");
+    for (const [what, size] of [["wide and short", { width: 1280, height: 546 }], ["narrow and tall", { width: 820, height: 900 }], ["wide again", { width: 1280, height: 800 }]]) {
+      await page.setViewportSize(size);
+      await check(what);
+    }
+    await page.locator("#side-toggle").click();
+    await page.waitForFunction(() => Math.round(document.getElementById("sidebar").getBoundingClientRect().width) === 64);
+    await check("sidebar collapsed");
+    await page.locator("#side-toggle").click();
+    await page.waitForFunction(() => Math.round(document.getElementById("sidebar").getBoundingClientRect().width) === 260);
+    await check("sidebar open again");
+    if (before) await page.setViewportSize(before);
+  } },
   { name: "the account menu: not signed in, links, motion switch remembered, no theme switch", async run({ page, assert }) {
     await fresh(page);
     await page.locator("#side-account").click();

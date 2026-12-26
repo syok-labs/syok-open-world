@@ -88,24 +88,74 @@ export const pixelRatioFor = (level, base) => (level === 'good' ? Math.min(base,
 // again. `good` is given up only when frames take longer than 58 ms. Slow time is added up and quick frames take theirs away again, so a mostly slow
 // picture is found out even when a quick frame comes now and then.
 export const BEST_SLOW_MS = 40, GOOD_SLOW_MS = 58, BEST_SLOW_FOR = 1500, GOOD_SLOW_FOR = 3000, FAST_MS = 22, SKIP_FRAMES = 8;
+// Late frames can also mean the browser is holding the page back: a window behind another one, or a side panel that is not showing, gets a frame
+// only once a second though nothing is slow. So no level is given up on late frames alone. The caller is told to 'check': it leaves one frame undrawn
+// and says how long the next one took to come. An undrawn frame comes within one screen refresh on any computer, so when it too is late (over
+// IDLE_HELD_MS) the drawing was not to blame, and the count starts again.
+export const IDLE_HELD_MS = 100;
 export function createPace() {
-  let skip = SKIP_FRAMES, slowFor = 0, slow = 0, fast = 0, dropped = false, level = null;
-  const settle = (next) => { level = next; skip = SKIP_FRAMES; slowFor = slow = fast = 0; return next; };
+  let skip = SKIP_FRAMES, slowFor = 0, slow = 0, fast = 0, dropped = false, level = null, pending = null;
+  const clear = () => { skip = SKIP_FRAMES; slowFor = slow = fast = 0; };
+  const settle = (next) => { level = next; clear(); return next; };
   return {
     level: () => level,
-    // ms: how long the last frame took; current: the level it was drawn at. Returns the new level, or null when nothing changes.
+    // ms: how long the last frame took; current: the level it was drawn at. Returns 'best' (step up now), 'check' (leave the next frame undrawn,
+    // then call idle), or null when nothing changes.
     sample(ms, current) {
+      pending = null;
       if (current === 'plain' || !Number.isFinite(ms) || ms > 2000) return null; // over two seconds: the tab was asleep, not slow
       if (skip > 0) { skip--; return null; }   // the first frames after a change build shaders
       const best = current === 'best';
       if (ms > (best ? BEST_SLOW_MS : GOOD_SLOW_MS)) { slow++; slowFor += ms; }
       else { slowFor = Math.max(0, slowFor - ms); if (!slowFor) slow = 0; }
       fast = ms <= FAST_MS ? fast + 1 : 0;
-      if (slow >= 10 && slowFor >= (best ? BEST_SLOW_FOR : GOOD_SLOW_FOR)) { dropped = true; return settle(best ? 'good' : 'plain'); }
+      if (slow >= 10 && slowFor >= (best ? BEST_SLOW_FOR : GOOD_SLOW_FOR)) { pending = best ? 'good' : 'plain'; return 'check'; }
       if (fast >= 90 && current === 'good' && !dropped) return settle('best');
       return null;
     },
-    reset() { dropped = false; settle(null); },
+    // ms: how long the frame after the undrawn one took to come. Returns the level to step down to, or null when the browser was holding the page back.
+    idle(ms) {
+      const next = pending;
+      pending = null;
+      if (!next) return null;
+      if (!(ms <= IDLE_HELD_MS)) { clear(); return null; }
+      dropped = true;
+      return settle(next);
+    },
+    reset() { dropped = false; pending = null; settle(null); },
+  };
+}
+
+// Decides, frame by frame, what the pace above is told. The view's frame loop calls begin() at the start of every frame and drawn() after each
+// frame it draws. `sample` and `idle` are the pace's two questions (through the pipeline, which leaves them unasked when "Auto" is not in charge).
+// What is timed is how long the frame after a drawn one took to come. A frame is not judged when the scene's objects were put together again for
+// it or after it (an edit, a slider being dragged, the ground being dug): that work is the editing, not the drawing, and a few seconds of dragging
+// a slider must not switch the look off as "slow". `built` counts how many times the objects were put together again so far.
+export function createFrameWatch({ sample, idle }) {
+  let timed = null, checking = null, drawnBuild = -1;
+  return {
+    // now: this frame's time in ms; ok: false while recording or while the page is hidden. Returns { level, hold }: the level to change to (or
+    // null), and hold = true when this frame must be left undrawn so the next one shows the browser's own pace.
+    begin(now, built, ok = true) {
+      const fit = ok && built === drawnBuild;
+      if (checking !== null) {
+        const level = fit ? idle(now - checking) : null;
+        checking = timed = null;
+        return { level: level ?? null, hold: false };
+      }
+      if (timed === null) return { level: null, hold: false };
+      const level = fit ? sample(now - timed) : null;
+      timed = null;
+      if (level === 'check') { checking = now; return { level: null, hold: true }; }
+      return { level: level ?? null, hold: false };
+    },
+    // plain: the frame was drawn without the Look. A frame that carries newly made objects is not timed: sending them to the graphics chip is not
+    // the drawing either.
+    drawn(now, built, plain = false) {
+      const fresh = built !== drawnBuild;
+      drawnBuild = built;
+      timed = !plain && !fresh ? now : null;
+    },
   };
 }
 
