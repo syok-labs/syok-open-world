@@ -32,7 +32,7 @@ const USED_KEY = 'syok_film_sends';   // how many sends started a job in this ta
 const readUsed = () => { try { const n = Number(window.sessionStorage.getItem(USED_KEY)); return Number.isInteger(n) && n >= 0 ? n : 0; } catch { return 0; } };
 const writeUsed = (n) => { try { window.sessionStorage.setItem(USED_KEY, String(n)); } catch { /* storage blocked: the count then lives in this page only */ } };
 
-// Kept once MiniMax H3 has been refused here (the router or the person's app said so): new shots in this browser then start on Wan 2.2 A14B.
+// Kept once MiniMax H3 has been refused here (the router or the person's app said so): new shots in this browser then start on Wan 2.2.
 const H3_NOT_HERE_NAME = 'film-h3-not-here';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -213,7 +213,7 @@ export function mountFilmPanel({ app, say }) {
   const sentWith = (shotId, take, engineId) => { const s = shots.find((x) => x.id === shotId); if (s) replace(markSent(s, take, engineId)); };   // the take list names what was really sent
   let notHere = false;
   const startEngine = () => newShotEngine(notHere);
-  // MiniMax H3 was refused: a shot whose engine the page chose moves to Wan 2.2 A14B; a hand-picked one stays. Answers the one line to show. Nothing is sent.
+  // MiniMax H3 was refused: a shot whose engine the page chose moves to Wan 2.2; a hand-picked one stays. Answers the one line to show. Nothing is sent.
   function refusedHere(shotId, unsent = true) {
     notHere = true; h3Box.block(); Promise.resolve(app.keepPut(H3_NOT_HERE_NAME, '1')).catch(() => {});
     const s = shots.find((x) => x.id === shotId), next = afterH3Refusal(s, { unsent });
