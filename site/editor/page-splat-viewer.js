@@ -39,7 +39,7 @@ export function mountPage({ root, frame }) {
   const gizmoBtn = iconButton('sv-gizmo', 'gizmo', 'Axes marker: x red, y green, z blue', 'Shows coloured arrows for the three directions.', () => change({ gizmo: !view.gizmo }));
   const cropBtn = iconButton('sv-crop', 'lasso', 'Crop box: hide points outside a box', 'Hides stray points outside a box you set.', () => { change({ crop: view.crop ? null : structuredClone(WHOLE) }); });
   const shotBtn = iconButton('sv-shot', 'video', 'Save picture', 'Saves what you see as a picture file.', () => savePicture());
-  const resetBtn = iconButton('sv-reset', 'target', 'Reset the view to fit the splat', 'Moves the camera back to see the whole scan.', () => { stage.fit(); commit(); tell('View reset.'); });
+  const resetBtn = iconButton('sv-reset', 'target', 'Reset the view; press again to see the whole scan', 'Goes back to the first view; press again for everything.', () => reset());
   const fullBtn = iconButton('sv-full', 'expand', 'Full screen', 'Fills the whole screen with the view.', () => {
     if (document.fullscreenElement) return document.exitFullscreen();
     wrap.requestFullscreen?.().catch(() => tell('This browser did not allow full screen.'));
@@ -63,7 +63,7 @@ export function mountPage({ root, frame }) {
   }
   const flip = el('input', { id: 'sv-flip', type: 'checkbox' });
   flip.dataset.tip = 'Flips a scan that appears upside down.';
-  flip.addEventListener('change', () => { change({ flip: flip.checked }); stage.fit(); commit(); });
+  flip.addEventListener('change', () => { change({ flip: flip.checked }); stage.openView(); commit(); });
 
   const info = el('span', { id: 'sv-info' });
   const chip = el('div', { id: 'sv-chip', className: 'sv-panel sv-chip', hidden: true }, info, el('label', {}, flip, el('span', { textContent: ' Upside down' })));
@@ -103,7 +103,16 @@ export function mountPage({ root, frame }) {
     status.textContent = message; status.classList.remove('sv-quiet'); frame.say?.(message);
     clearTimeout(fade); fade = setTimeout(() => status.classList.add('sv-quiet'), 6000);   /* so it does not sit on top of the splat */
   };
-  const mark = () => { wrap.dataset.view = JSON.stringify(snapshot()); };
+  const mark = () => { wrap.dataset.view = JSON.stringify({ ...snapshot(), up: stage && file ? stage.up() : null }); };
+  /* First press: the view the scan opened with. Pressed while already there: the whole scan from outside. */
+  function reset() {
+    const before = snapshot();
+    stage.openView();
+    const there = JSON.stringify(snapshot()) === JSON.stringify(before);
+    if (there) stage.fit();
+    commit();
+    tell(there ? 'Showing the whole scan.' : 'View reset.');
+  }
   function commit() { history.push(snapshot()); mark(); buttons(); }
   function change(patch) { view = { ...view, ...patch }; apply(); commit(); }
   function step(state) {
@@ -201,13 +210,15 @@ export function mountPage({ root, frame }) {
     } catch (e) { root.dataset.state = file ? 'ready' : 'empty'; return tell(`Could not draw that file: ${e?.message ?? e}`); }
     file = opened; picked = f;
     view = { ...view, flip: false, crop: null };
-    apply(); stage.fit();
+    apply();
+    const inside = stage.level();
+    stage.openView();
     history.reset(snapshot()); mark();
     drop.hidden = true; chip.hidden = false; more.hidden = false;
     info.textContent = `${file.fileName} · ${file.count.toLocaleString('en-US')} points · ${sizeText(file.size)}`;
     root.dataset.state = 'ready'; root.dataset.count = String(file.count);
     crumb(); buttons(); setMode(mode);
-    tell(`Loaded ${file.fileName}. Drag to look around, scroll to zoom, right-drag to slide.`);
+    tell(inside ? `Loaded ${file.fileName}. You are inside it: drag to turn, scroll to move closer. Upside down? Tick the box.` : `Loaded ${file.fileName}. It is not wide and flat, so you see it whole. Drag to turn, scroll to zoom.`);
   }
   function unload() {
     loadRun++; stage?.remove();
