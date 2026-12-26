@@ -20,7 +20,7 @@ const answer = {
 };
 const fakeInit = (reply) => `
   window.__calls = []; window.__signedIn = true; window.__paid = true;
-  const fake = { signedIn: () => window.__signedIn, isPaid: () => window.__paid, signInUrl: () => "/app/", ready: async () => {}, account: () => null,
+  const fake = { signedIn: () => window.__signedIn, isPaid: () => window.__paid, signInUrl: (back) => "/app/?return=" + encodeURIComponent(back ?? "/syok-open-world/"), ready: async () => {}, account: () => null,
     api: async (path, o) => { window.__calls.push({ path, body: JSON.parse(o.body) }); return { text: ${JSON.stringify(JSON.stringify(reply))} }; } };
   Object.defineProperty(window, "SyokOpenWorldBridge", { get: () => fake, set: () => {}, configurable: true });
 `;
@@ -115,6 +115,8 @@ const steps = [
     await give(page, "third.png", "image/png", await street(page), /Nothing has been sent/);
     assert.match(await page.textContent("#picture-need"), /Sign in first/);
     assert.equal(await page.isVisible("#picture-signin"), true);
+    // after signing in, the app must bring the person back to this page: /open-world/ does not exist on the site
+    assert.equal(await page.getAttribute("#picture-signin", "href"), "/app/?return=" + encodeURIComponent("/syok-open-world/"));
     await page.click("#picture-colours");
     await page.waitForFunction(() => /Nothing was sent/.test(document.getElementById("picture-status").textContent));
     assert.equal((await calls(page)).length, 0);

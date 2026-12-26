@@ -52,7 +52,7 @@ export function mountPicturePanel({ app }) {
     const why = missing(), b = bridge();
     need.textContent = why ?? '';
     signIn.hidden = !(why && b && typeof b.signedIn === 'function' && !b.signedIn() && b.signInUrl);
-    if (!signIn.hidden) signIn.href = b.signInUrl('/open-world/');
+    if (!signIn.hidden) signIn.href = b.signInUrl('/syok-open-world/');
     send.disabled = !!why || !picked || busy;
     colours.disabled = !picked || busy;
     file.disabled = busy;
