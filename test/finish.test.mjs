@@ -282,7 +282,9 @@ test('glass throws no shadow, at any level; solid parts and tree wood do; moving
     const group = new THREE.Group();
     draw.itemsInto(group, buildScene(world).meshes, { finish: { style: 'film', level } });
     const of = (id) => group.children.filter((o) => o.userData.id === id);
-    assert.ok(of('g-1').length && of('g-1').every((o) => !castsShadow(o.material) && !o.castShadow && o.receiveShadow), level);
+    const glass = of('g-1').filter((o) => o.material.transparent || o.material.transmission > 0);   // the panes; a wall's solid footing does cast
+    assert.ok(glass.length && glass.every((o) => !o.castShadow && o.receiveShadow), level);
+    assert.ok(of('g-1').every((o) => o.castShadow === castsShadow(o.material)), level);
     assert.ok(of('w-1').some((o) => !o.castShadow), level);                              // the water sheet (the stone rim does cast)
     const tree = of('t-1');
     assert.ok(tree.length && tree.every((o) => o.castShadow === !o.userData.finishOnly), level);
