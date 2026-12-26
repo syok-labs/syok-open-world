@@ -30,7 +30,8 @@ export const CAPTURED_NOTICE = 'This world has a captured place: the link carrie
 export const hasCaptured = (world) => (world?.layers?.ground?.items ?? []).some((it) => it && it.kind === 'splat');
 // Imported models (src/glbimport.mjs): a link carries each model's id, name, size and place, never the file. Without the file the person sees a labelled box.
 export const MODEL_NOTICE = 'This world has imported 3D models: the link carries their names, ids and places only, NOT the model files. Whoever opens the link sees a labelled box until they pick the same file';
-export const hasModels = (world) => (world?.layers?.build?.items ?? []).some((it) => it && it.kind === 'model' && !!it.model);
+// A model with an origin is downloaded again by whoever opens the link, so it asks for no file.
+export const hasModels = (world) => (world?.layers?.build?.items ?? []).some((it) => it && it.kind === 'model' && !!it.model && !it.origin);
 // The one notice text for a world (map reminder, captured note, models note), or null when none applies. Map-only worlds get exactly MAP_NOTICE, as before.
 export const noticeFor = (world) => [hasMapData(world) ? MAP_NOTICE : null, hasCaptured(world) ? CAPTURED_NOTICE : null, hasModels(world) ? MODEL_NOTICE : null].filter(Boolean).join('. ') || null;
 

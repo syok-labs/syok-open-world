@@ -79,8 +79,8 @@ const SEAM_FILES = [
   // the Look check box
   'lookcheck-panel.js',
 
-  // the Free assets shelf
-  'assets-service.js', 'assets-actions.js', 'assets-panel.js', 'assets-panel.css',
+  // the free assets from Poly Haven: the shelf and things
+  'assets-service.js', 'assets-actions.js', 'assets-panel.js', 'assets-panel.css', 'assets-things.js',
 
   // tool book begin: hover descriptions and the tool opener
   'tip.js', 'toolopen.js',
