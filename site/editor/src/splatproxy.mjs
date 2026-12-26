@@ -9,7 +9,8 @@
 // Order of use: level the splat first (src/splatlevel.mjs), because the heights are measured in the world's y-up frame with the item's rotation, scale and position applied.
 import { parsePlyHeader, parseSplatSize, MAX_POINTS } from './splatlayer.mjs';
 import { toWorld } from './splatlevel.mjs';
-import { validateTerrain, TERRAIN_ID, TERRAIN_KIND, MATERIALS, MIN_HEIGHT, MAX_HEIGHT } from './terrain.mjs';
+import { validateTerrain, TERRAIN_ID, TERRAIN_KIND, MATERIALS } from './terrain.mjs';
+const MIN_HEIGHT = -100, MAX_HEIGHT = 100;   // a captured place is a room or a street: ground further than this from its origin means a wrong level or scale (the terrain itself allows mountains)
 
 export const MAX_READ = 200_000;        // points read from a file (a thinned sample above this)
 export const MAX_PROXY_SIZE = 129;      // grid points per side (the terrain item allows 513; a world file with that many heights would be far too big to save or share)

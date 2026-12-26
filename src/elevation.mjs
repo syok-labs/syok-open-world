@@ -117,7 +117,7 @@ export function zoomForCell(cell, lat) {
 // tiles: [{ z, x, y, size, heights }] (decodeTerrarium output plus the tile index). All tiles must share one zoom and size.
 // Output: { terrain, report }. terrain is a terrain.mjs height grid (label 'map_data').
 //   size x size vertices, sideMetres/(size-1) metres apart; vertex (i,j) is i cells east and j cells south of the north-west corner.
-//   mode 'relative' (default): metres minus the lowest valid sample, so a real city fits the ±100 m terrain range.
+//   mode 'relative' (default): metres minus the lowest valid sample, so the lowest ground of the area is at height 0.
 //   mode 'absolute': true metres above sea level. Either way heights are clamped to MIN_HEIGHT..MAX_HEIGHT and the number
 //   of clamped vertices is reported as `clipped`. Missing tiles and nodata pixels become `fill` (default 0) and are counted in
 //   `nodata`; nodata is never blended into valid neighbours. If no vertex has valid data this throws.

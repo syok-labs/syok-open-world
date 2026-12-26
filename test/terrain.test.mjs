@@ -51,10 +51,11 @@ test('falloff is 1 at the centre, decreases, and is 0 at the radius', () => {
 });
 test('heights clamp to the documented range however hard the brush', () => {
   let t = flat();
-  for (let n = 0; n < 40; n++) t = applyBrush(t, { tool: 'raise', x: 16, z: 16, radius: 5, strength: 1e9 });
+  // updated: more strokes (one stroke moves at most 10 m), because the range is now -500 to 9000 m; it was -100 to 100 m
+  for (let n = 0; n < 1000; n++) t = applyBrush(t, { tool: 'raise', x: 16, z: 16, radius: 5, strength: 1e9 });
   assert.equal(at(t, 16, 16), MAX_HEIGHT);
   assert.ok(t.heights.every((h) => h <= MAX_HEIGHT && h >= MIN_HEIGHT));
-  for (let n = 0; n < 60; n++) t = applyBrush(t, { tool: 'lower', x: 16, z: 16, radius: 5, strength: 1e9 });
+  for (let n = 0; n < 1000; n++) t = applyBrush(t, { tool: 'lower', x: 16, z: 16, radius: 5, strength: 1e9 });
   assert.equal(at(t, 16, 16), MIN_HEIGHT);
   assert.equal(validateTerrain(t), null);
 });

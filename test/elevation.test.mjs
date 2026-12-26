@@ -4,7 +4,7 @@ import {
   terrariumToMetres, metresToTerrarium, decodeTerrarium, latLonToTile, latLonToTileFloat, tileToLatLon, tilesForBounds,
   areaBounds, zoomForCell, resampleToTerrain, checkBounds, MAX_LAT, MIN_ELEVATION, ELEVATION_CREDIT,
 } from '../src/elevation.mjs';
-import { validateTerrain, sampleHeight, MAX_HEIGHT } from '../src/terrain.mjs';
+import { validateTerrain, sampleHeight, MAX_HEIGHT, MIN_HEIGHT } from '../src/terrain.mjs';
 
 // Build RGBA pixels from a metres function f(px,py) for a size*size tile.
 const pixelsOf = (size, f, alpha = 255) => {
@@ -166,22 +166,26 @@ test('resample: nodata pixels and missing tiles are filled and counted; nodata i
   assert.ok(big.report.nodata > 0 && big.terrain.heights.some((h) => h === 10));
   // default fill is 0, and fill is clamped to the terrain range
   assert.equal(resampleToTerrain([t], { ...AREA, size: 9, mode: 'absolute' }).terrain.heights[0], 0);
-  assert.equal(resampleToTerrain([t], { ...AREA, size: 9, mode: 'absolute', fill: -999 }).terrain.heights[0], -100);
+  assert.equal(resampleToTerrain([t], { ...AREA, size: 9, mode: 'absolute', fill: -999 }).terrain.heights[0], MIN_HEIGHT);   // updated: the lowest allowed height is MIN_HEIGHT (-500 m now, it was -100 m)
 });
 test('resample: nothing valid at all throws', () => {
   assert.throws(() => resampleToTerrain([tileOf(12, 3204, 2012, 4, () => null)], AREA), /no valid elevation/);
   assert.throws(() => resampleToTerrain([tileOf(12, 10, 10, 4, () => 1)], AREA), /no valid elevation/);
 });
-test('resample: relative mode clamps tall relief to the terrain range and reports it', () => {
-  const t = tileOf(12, 3204, 2012, 16, (x) => (x < 8 ? 0 : 500));
+// updated: the terrain range now holds real mountains (MIN_HEIGHT -500 m to MAX_HEIGHT 9000 m; it was -100 to 100 m), so the relief that is
+// clamped here is taller than that range, and a 500 m hill, which used to be cut flat at 100 m, must now come through whole.
+test('resample: relative mode clamps relief taller than the terrain range and reports it; a 500 m hill is kept whole', () => {
+  const t = tileOf(12, 3204, 2012, 16, (x) => (x < 8 ? -1000 : 8900));   // 9900 m from a deep sea floor to a peak: taller than the range
   const r = resampleToTerrain([t], { ...AREA, size: 9 });
   assert.equal(validateTerrain(r.terrain), null);
   assert.equal(Math.min(...r.terrain.heights), 0); assert.equal(Math.max(...r.terrain.heights), MAX_HEIGHT);
-  assert.ok(r.report.clipped > 0); assert.equal(r.report.maxMetres, 500); assert.equal(r.report.minMetres, 0);
-  const a = resampleToTerrain([tileOf(12, 3204, 2012, 16, () => 500)], { ...AREA, size: 9, mode: 'absolute' });
-  assert.ok(a.terrain.heights.every((h) => h === MAX_HEIGHT)); assert.equal(a.report.clipped, 81);
-  const low = resampleToTerrain([tileOf(12, 3204, 2012, 16, () => -300)], { ...AREA, size: 9, mode: 'absolute' });
-  assert.ok(low.terrain.heights.every((h) => h === -100));
+  assert.ok(r.report.clipped > 0); assert.equal(r.report.maxMetres, 8900); assert.equal(r.report.minMetres, -1000);
+  const hill = resampleToTerrain([tileOf(12, 3204, 2012, 16, (x) => (x < 8 ? 0 : 500))], { ...AREA, size: 9 });
+  assert.equal(Math.max(...hill.terrain.heights), 500); assert.equal(hill.report.clipped, 0);
+  const a = resampleToTerrain([tileOf(12, 3204, 2012, 16, () => 8999)], { ...AREA, size: 9, mode: 'absolute' });
+  assert.ok(a.terrain.heights.every((h) => h === 8999)); assert.equal(a.report.clipped, 0);
+  const low = resampleToTerrain([tileOf(12, 3204, 2012, 16, () => -700)], { ...AREA, size: 9, mode: 'absolute' });
+  assert.ok(low.terrain.heights.every((h) => h === MIN_HEIGHT)); assert.equal(low.report.clipped, 81);
 });
 test('resample: relative mode keeps shape: lowest vertex is exactly 0', () => {
   const t = tileOf(12, 3204, 2012, 16, (x) => 40 + x);
