@@ -190,7 +190,12 @@ const steps = [
     assert.equal(await page.locator("#assets-grid > *").count(), 0);
     assert.equal(await ofPoly(page), 0);
     assert.equal(log.length, before);
+    // updated: clearing the search box starts the shelf's short wait before it asks again. That wait is let run out here, with the switch still
+    // off, so the next step always starts from the plain line (it used to pass or fail by whether the wait ended before the switch was back on).
     await page.fill("#assets-search", "");
+    await page.waitForTimeout(700);
+    assert.match(await status(page), OFF_LINE);
+    assert.equal(log.length, before);
   } },
   { name: "switched back on, Try again fills the shelf", async run({ page, assert }) {
     await connection(page, false);

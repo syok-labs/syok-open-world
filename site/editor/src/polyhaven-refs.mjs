@@ -1,5 +1,5 @@
 // How a saved world names an asset from Poly Haven (polyhaven.com). Pure: no imports, so the world checks can use it without a loop.
-//   world.sky.picture = { from: 'polyhaven', id, size: '1k'|'2k'|'4k', turn?: degrees -180..180 }
+//   world.sky.picture = { from: 'polyhaven', id, size: '1k'|'2k'|'4k', turn?: degrees -180..180, ground?: true = things stand in the photo }
 //   a ground or build item's texture = 'ph:<id>'
 //   an imported-model item's origin = { from: 'polyhaven', id, size }
 // Only the name of the asset is saved, never its bytes. Service code: src/polyhaven.mjs.
@@ -20,12 +20,13 @@ const extraField = (v, allowed) => Object.keys(v).find((k) => !allowed.includes(
 // Each returns null when valid, otherwise a plain message.
 export function checkSkyPicture(p) {
   if (!isObject(p)) return 'sky.picture must be an object';
-  const extra = extraField(p, ['from', 'id', 'size', 'turn']);
+  const extra = extraField(p, ['from', 'id', 'size', 'turn', 'ground']);
   if (extra) return `sky.picture has unknown field "${extra}"`;
   if (p.from !== FROM) return `sky.picture.from must be "${FROM}"`;
   if (!isAssetId(p.id)) return 'sky.picture.id must be a Poly Haven name (letters, numbers, _ and -, at most 50)';
   if (!SKY_SIZES.includes(p.size)) return `sky.picture.size must be one of ${SKY_SIZES.join(', ')}`;
   if (p.turn !== undefined && !(Number.isFinite(p.turn) && p.turn >= -180 && p.turn <= 180)) return 'sky.picture.turn must be a number from -180 to 180';
+  if (p.ground !== undefined && typeof p.ground !== 'boolean') return 'sky.picture.ground must be true or false';
   return null;
 }
 export function checkOrigin(o) {

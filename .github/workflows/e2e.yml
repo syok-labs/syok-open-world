@@ -779,7 +779,28 @@ jobs:
         with:
           name: e2e-film-h3-screenshots
           path: test/e2e/out/*.png
-  # "Make it real" with MiniMax H3 on the person's own Modal app: a stand-in bridge, no network, no engine run.
+  e2e-assets-c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run Sky photo e2e (stand-in Poly Haven with a tiny made-up sky; backdrop at all three levels, sun from the bright spot, turn, no programs rebuilt, stand in the photo, save and load, recorded clip, failure line; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node assets-sky.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-assets-c-screenshots
+          path: test/e2e/out/*.png
   e2e-film-h3-modal:
     runs-on: ubuntu-latest
     timeout-minutes: 20

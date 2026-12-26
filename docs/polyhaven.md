@@ -8,8 +8,7 @@ Sky photos, materials and 3D things from [polyhaven.com](https://polyhaven.com).
 | The "Free assets" shelf | `site/editor/assets-panel.js` | Lists and searches sky photos, materials and things. What a pick does is registered in `site/editor/assets-actions.js`. |
 | Materials | `site/editor/assets-material.js` | Puts a material on the ground, roads, walls, roofs or the chosen thing, and fetches it again for a saved world. |
 | Things | `site/editor/assets-things.js` | Places a thing from the shelf or from a sentence, and downloads it again for a world opened where its file is not kept. |
-
-**Picking a sky photo does nothing yet** (the shelf says so), and nothing draws `sky.picture`.
+| Sky photos | `site/editor/sky-photo.js` | Sets a sky photo as the backdrop, the light and the reflections (set or cleared with `set_sky`), and can stand things on the ground in the photo. |
 
 ## The connection switch
 "Turn off the connection" in Settings > Advanced stops free assets too. While it is off, no method of the page's service (`assetsService()`) reaches Poly Haven or reads a kept list: each answers `{ ok: false, message, code: 'connections_off' }` with `ASSETS_OFF_MESSAGE` (`assetsBlocked` in `src/advsettings.mjs`), and the request function refuses as well. The shelf shows that line and no pictures, and clears them at once when the switch is applied (the `syok:connections` event); Try again works once it is back on. A thing whose file is already kept in the browser still opens; one that has to be downloaded again shows as a box with the reason. A surface of a saved world with a material shows its plain colour, with the reason.
@@ -78,15 +77,12 @@ Names are checked by `src/polyhaven-refs.mjs`; a world holds only the name, neve
 
 | Field | Value |
 |---|---|
-| `world.sky.picture` | `{ from: 'polyhaven', id, size: '1k'\|'2k'\|'4k', turn? }`, `turn` in degrees from -180 to 180. `set_sky` keeps it. |
+| `world.sky.picture` | `{ from: 'polyhaven', id, size: '1k'\|'2k'\|'4k', turn?, ground? }`, `turn` in degrees from -180 to 180, `ground: true` = things stand on the photo's own ground. `set_sky` keeps it. |
 | `texture` on a `ground` or `build` item | `'ph:<id>'`: the whole surface, or the walls of a building. Item kinds with a closed list of fields (dig blocks, captured places) refuse it. |
 | `roofTexture` on the same items | `'ph:<id>'`: the roof of a building. |
 | `origin` on an imported-model item | `{ from: 'polyhaven', id, size }`. `place_model` takes it (`origin: null` removes it); a different file without its own drops it. |
 
 A world naming an asset that cannot be fetched must still open and draw with today's look (plain sky, plain colour), with one plain status line.
-
-## Still to do by the screens
-- No operation sets or clears `sky.picture` yet, and picking a sky photo has no action.
 
 ## Materials on surfaces
 - Operation (internal): `{ op: 'set_texture', layer, id, texture: 'ph:<id>' | null, part?: 'roof' }`; one list of them is one Undo step. `set_material` takes a free material off again.

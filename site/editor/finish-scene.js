@@ -99,6 +99,7 @@ export function createSceneLook(THREE, renderer) {
 
   // the sky light: the dome's own colours, blurred once per change of sky
   let pmrem = null, envTarget = null, envKey = '';
+  let photoTarget = null, photoFrom = null;   // the sky light made from a sky photo (./sky-photo.js): its picture, not the drawn dome's
   const envScene = new THREE.Scene(), envDome = new THREE.Mesh(dome.geometry, dome.material);
   envDome.frustumCulled = false; envScene.add(envDome);
   function environment(colours) {
@@ -114,6 +115,15 @@ export function createSceneLook(THREE, renderer) {
     envDome.scale.setScalar(10);
     envTarget = pmrem.fromScene(envScene, 0, 0.1, 100);
     return envTarget.texture;
+  }
+  function photoEnvironment(texture) {
+    if (texture !== photoFrom) {
+      pmrem ||= new THREE.PMREMGenerator(renderer);
+      photoTarget?.dispose();
+      photoTarget = pmrem.fromEquirectangular(texture);   // the same size as the drawn sky's light, so no program is built again
+      photoFrom = texture;
+    }
+    return photoTarget.texture;
   }
   function setDome(c, sunDir, disc) {
     const u = dome.material.uniforms;
@@ -237,21 +247,23 @@ export function createSceneLook(THREE, renderer) {
   // Dresses `scene` for one drawing. Returns { exposure, sunDir, sunColour, screen: undo() }.
   function dress(scene, camera, { level }) {
     const sky = scene.userData.sky ?? { background: [0.42, 0.62, 0.92], elevationDeg: 60, direction: [0.3, 0.8, 0.5], sunColor: [1, 0.97, 0.9], sunIntensity: 1, weather: 'clear', amount: 1, hour: 12, fogDensity: 0.0005, ambient: [0.45, 0.55, 0.7] };
-    const colours = skyColours(THREE, sky), night = sky.elevationDeg <= 0;
+    const photo = scene.userData.skyPhoto ?? null;   // a sky photo is the backdrop (its own mesh), the sky light and the sun
+    const colours = skyColours(THREE, sky), night = !photo && sky.elevationDeg <= 0;
     const sun = scene.children.find((o) => o.isDirectionalLight), hemi = scene.children.find((o) => o.isHemisphereLight);
     const saved = {
-      background: scene.background, environment: scene.environment, envI: scene.environmentIntensity, fog: scene.fog,
+      background: scene.background, environment: scene.environment, envI: scene.environmentIntensity, envTurn: scene.environmentRotation.y, fog: scene.fog,
       sun: sun && { position: sun.position.clone(), target: sun.target.position.clone(), intensity: sun.intensity, color: sun.color.clone(), cast: sun.castShadow },
       hemi: hemi && { intensity: hemi.intensity, color: hemi.color.clone(), ground: hemi.groundColor.clone() },
     };
-    const env = environment(colours);          // before the dome is set for the picture: it shares the dome's material
+    const env = photo ? photoEnvironment(photo.light) : environment(colours);   // before the dome is set for the picture: it shares the dome's material
     const moon = night ? moonFor(sky) : null, direction = moon ? moon.direction : sky.direction;
     setDome(colours, night ? moon.direction : sky.direction, !night);
     const far = camera.far || 1000;
     dome.position.copy(camera.position); dome.scale.setScalar(far * 0.9);
-    scene.add(dome);
+    if (!photo) scene.add(dome);
     const ground = groundOf(scene);
-    if (!ground.grid) {
+    if (photo?.ground) { /* the ground is the photo's own: none is drawn around the world */ }
+    else if (!ground.grid) {
       land.material = groundMaterial(level);
       const falls = fallsFrom(sky);
       weather.uWet.value = falls === 'rain' ? amountOf(sky) : 0; weather.uSnow.value = falls === 'snow' ? amountOf(sky) : 0;
@@ -259,15 +271,20 @@ export function createSceneLook(THREE, renderer) {
       land.position.y = ground.low - 0.03;
       scene.add(land);
     }
-    const beside = ground.grid ? surround(scene, ground.grid) : null;
+    const beside = ground.grid && !photo?.ground ? surround(scene, ground.grid) : null;
     if (beside) scene.add(beside);
     scene.background = null;
     scene.environment = env;
-    scene.environmentIntensity = night ? 1.8 : 0.85;
-    scene.fog = new THREE.FogExp2(new THREE.Color().fromArray(colours.horizon), Math.max(sky.fogDensity ?? 0, 0) + 0.0022 * (sky.air ?? 1));   // sky.air: thinner haze over ground with a long view (src/sky.mjs)
+    scene.environmentIntensity = night ? 1.8 : photo ? 1 : 0.85;
+    // the haze never touches the photo's mesh; on the photo's own ground only real weather hazes the things.
+    // sky.air: thinner haze over ground with a long view (src/sky.mjs)
+    const air = 0.0022 * (sky.air ?? 1);
+    const haze = !photo ? Math.max(sky.fogDensity ?? 0, 0) + air : photo.ground ? (photo.clear ? 0 : sky.fogDensity) : (photo.clear ? 0 : sky.fogDensity) + air;
+    scene.fog = new THREE.FogExp2(new THREE.Color().fromArray(photo ? photo.horizon : colours.horizon), haze);
+    if (photo) scene.environmentRotation.y = photo.turn;
     if (hemi) {
       const dark = nightShare(sky.elevationDeg);
-      hemi.intensity = saved.hemi.intensity * 0.5;   // the sky light above does much of its work
+      hemi.intensity = photo ? 0 : saved.hemi.intensity * 0.5;   // the sky light above does much of its work (all of it, from a photo)
       if (dark > 0) {
         // the moon fill takes over from the day's ambient as the sun goes down; the weather and the Lighting page still dim it
         const fill = MOON_FILL * (sky.lightMultiplier ?? 1), total = hemi.intensity * (1 - dark) + fill * dark, share = (fill * dark) / total;
@@ -282,10 +299,10 @@ export function createSceneLook(THREE, renderer) {
     }
     shadowMeshes(scene);
     return {
-      exposure: exposureFor(sky.elevationDeg), sunDir: [...direction], sunColour: [...(sky.sunColor ?? [1, 1, 1])], ground: ground.grid ? 'own' : 'endless',
+      exposure: photo ? photo.exposure : exposureFor(sky.elevationDeg), sunDir: [...direction], sunColour: [...(sky.sunColor ?? [1, 1, 1])], ground: photo?.ground ? 'photo' : ground.grid ? 'own' : 'endless',
       undo() {
         scene.remove(dome); scene.remove(land); if (beside) scene.remove(beside);
-        scene.background = saved.background; scene.environment = saved.environment; scene.environmentIntensity = saved.envI; scene.fog = saved.fog;
+        scene.background = saved.background; scene.environment = saved.environment; scene.environmentIntensity = saved.envI; scene.environmentRotation.y = saved.envTurn; scene.fog = saved.fog;
         if (hemi) { hemi.intensity = saved.hemi.intensity; hemi.color.copy(saved.hemi.color); hemi.groundColor.copy(saved.hemi.ground); }
         if (sun) {
           sun.position.copy(saved.sun.position); sun.target.position.copy(saved.sun.target); sun.target.updateMatrixWorld();
@@ -296,6 +313,6 @@ export function createSceneLook(THREE, renderer) {
   }
   return {
     dress,
-    dispose() { around?.geometry.dispose(); around = null; envTarget?.dispose(); envTarget = null; envKey = ''; pmrem?.dispose(); pmrem = null; dome.geometry.dispose(); dome.material.dispose(); disc.dispose(); for (const m of grounds.values()) m.dispose(); grounds.clear(); },
+    dispose() { around?.geometry.dispose(); around = null; envTarget?.dispose(); envTarget = null; envKey = ''; photoTarget?.dispose(); photoTarget = null; photoFrom = null; pmrem?.dispose(); pmrem = null; dome.geometry.dispose(); dome.material.dispose(); disc.dispose(); for (const m of grounds.values()) m.dispose(); grounds.clear(); },
   };
 }
