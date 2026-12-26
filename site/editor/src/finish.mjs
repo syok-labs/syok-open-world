@@ -78,7 +78,7 @@ export const shadowRadiusFor = (distance) => clamp(distance * 0.75, 12, 60);
 // The weak cool light of the night: across the sky from the sun that has set, never lower than a third of the way up.
 export function moonFor(sky) {
   const [x = 0, y = -1, z = 0] = sky?.direction ?? [], up = Math.max(Math.abs(y), 0.45), n = Math.hypot(x, up, z);
-  return { direction: [-x / n, up / n, z / n], colour: [0.55, 0.66, 1], intensity: 0.6 * (sky?.lightMultiplier ?? 1) };
+  return { direction: [-x / n, up / n, z / n], colour: [0.55, 0.66, 1], intensity: 0.78 * (sky?.lightMultiplier ?? 1) };
 }
 // Pixels drawn per page pixel: `good` is held to 1.25 for small graphics chips. `base` is what the view uses without the Look.
 export const pixelRatioFor = (level, base) => (level === 'good' ? Math.min(base, 1.25) : level === 'best' ? Math.min(base, 2) : base);
