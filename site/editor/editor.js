@@ -49,6 +49,9 @@ import { withPicker } from './src/toolpick.mjs';
 import { withThings } from './assets-things.js';
 import { publicTools } from './src/toolbook.mjs';
 import { localStorageAdapter, memoryAdapter } from './src/storage.mjs';
+import { heightRange } from './src/terrain.mjs';
+import { saveWorld } from './src/world.mjs';
+import { readWorldText, worldFileName, MAX_WORLD_CHARS } from './src/viewmaker.mjs';
 import { startTemplate } from './src/workspace.mjs';
 import { mountSharePanel } from './share-panel.js';
 import { mountShell } from './shell.js';
@@ -115,6 +118,31 @@ ui.del.addEventListener('click', () => say(app.removeSelected()));
 for (const b of ui.move) b.addEventListener('click', () => { const [dx, dz] = b.dataset.move.split(',').map(Number); say(app.nudgeSelected(dx, dz)); });
 ui.save.addEventListener('click', async () => say(await app.save()));
 ui.load.addEventListener('click', async () => { const r = await app.load(); say(r); if (r.ok) picker.value = app.template(); });
+// ---- a world as a file on this computer: open one, or download the one on screen. The file is the world text itself (the format Save writes). ----
+// It is read in this page only and sent nowhere. A file that is not a world changes nothing; Undo does not bring the old world back, as with a template.
+const fileInput = $('open-file-input');
+$('open-file').addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', async () => {
+  const f = fileInput.files?.[0]; fileInput.value = '';
+  if (!f) return;
+  let text = null;
+  try { if (f.size <= MAX_WORLD_CHARS) text = await f.text(); } catch (e) { text = null; }
+  const r = readWorldText(text);
+  const done = r.ok ? app.openWorld(r.world) : { ok: false, message: f.size > MAX_WORLD_CHARS ? 'That file is too big to be a world, so nothing was opened.' : r.message };
+  say(done.ok ? { ok: true, message: `${done.message} It is not saved in this browser until you press Save world.` } : done);
+  appFrame.api.log({ task: 'Open a world file', status: done.ok ? 'Succeeded' : 'Failed', detail: done.ok ? f.name : `${f.name}: ${done.message}` });
+});
+$('save-file').addEventListener('click', () => {
+  let text;
+  try { text = saveWorld(app.nlStore().getWorld()); } catch (e) { say({ ok: false, message: `Could not make the file: ${e.message}` }); return; }
+  const name = `${worldFileName(app.worldName())}.world.json`;
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  say({ ok: true, message: `Downloaded ${name}. Open it again with "Open a world file".` });
+  appFrame.api.log({ task: 'Download world file', status: 'Succeeded', detail: name });
+});
 // ---- human heads: the model loads only when a cast person with a face needs it ----
 const faces = createFaces();
 faces.on((st) => {
@@ -227,13 +255,30 @@ if (!renderer) {
   let built = 0;      // how many times the scene's objects were put together again (the frame loop does not judge the computer by that work)
   const tickLook = (time) => draw.tick((ticking ||= draw.tickers(scene)), time, envFor(sky, finishNow().level));
 
+  // How far the view can see follows how far away it is looking: up to 500 metres nothing changes (0.1 to 2000 metres, as always). From further
+  // away, such as the whole of a loaded mountain, the far limit moves out so the land is not cut off, and the near limit moves out with it so
+  // distant ground and the roads lying on it are still told apart.
+  const fitDepth = () => {
+    const d = camera.position.distanceTo(controls.target), far = Math.max(2000, d * 4), near = far > 2000 ? Math.min(20, Math.max(0.1, d / 400)) : 0.1;
+    if (far === camera.far && near === camera.near) return;
+    camera.far = far; camera.near = near; camera.updateProjectionMatrix();
+    host.dataset.viewDepth = `${Math.round(near * 100) / 100},${Math.round(far)}`;   // lets a test read how far the view sees
+  };
+  controls.addEventListener('change', fitDepth);
   function frame() {
     const box = new THREE.Box3().setFromObject(group);
+    // The ground is drawn outside the group. Ground with more than 100 metres between its lowest and highest point (a mountain from map data)
+    // is part of what the view must show; lower ground is left out, so every world made before frames exactly as it did.
+    const t = app.terrain?.(), range = t ? heightRange(t) : null;
+    if (range && range.max - range.min > 100) {
+      const o = t.position ?? [0, 0, 0], e = (t.size - 1) * t.cell;
+      box.union(new THREE.Box3(new THREE.Vector3(o[0], o[1] + range.min, o[2]), new THREE.Vector3(o[0] + e, o[1] + range.max, o[2] + e)));
+    }
     if (box.isEmpty()) return;
     const c = box.getCenter(new THREE.Vector3()), r = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 10);
     controls.target.copy(c);
     camera.position.set(c.x + r * 0.9, c.y + r * 0.7, c.z + r * 1.1);
-    controls.update();
+    controls.update(); fitDepth();
   }
   // "Find a street" (area-panel.js) asks for a view of one point: the camera keeps its angle and moves there, in a short glide.
   let glide = 0;

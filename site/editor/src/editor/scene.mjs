@@ -13,8 +13,8 @@ import { isDigItem, validateDigItem, digSurface, ROCK_COLOUR } from '../dig.mjs'
 import { LAYERS } from '../world.mjs';
 import { buildKind, clampParams } from '../kinds.mjs';
 import { isAnimalKind } from '../kinds-animals.mjs';
-import { validateTerrain, terrainMesh, MATERIAL_COLOURS, MATERIALS, TERRAIN_KIND } from '../terrain.mjs';
-import { skyView } from '../sky.mjs';
+import { validateTerrain, terrainMesh, heightRange, MATERIAL_COLOURS, MATERIALS, TERRAIN_KIND } from '../terrain.mjs';
+import { skyView, longViewAir } from '../sky.mjs';
 import { ROUTE_POINT, ROUTE_SPEED, personLook } from './shoot-panel.mjs';
 import { castLooks, figureParts, figureScale } from '../look.mjs';
 import { validateFace, makeFace, headPlacement, headBoxCentre, headGlbParts } from '../face.mjs';
@@ -57,6 +57,7 @@ export function buildScene(world, selected = null) {
   const meshes = [];
   const looks = castLooks(world.layers.cast.items);
   let keep;   // what stands on the ground, in world places: the Look grows no grass there (../groundcover.mjs)
+  let air = 1;
   for (const layerName of LAYERS) {
     const layer = world.layers[layerName];
     for (const item of layer.items) {
@@ -76,7 +77,8 @@ export function buildScene(world, selected = null) {
       const rad = (rotY * Math.PI) / 180, c = Math.cos(rad), s = Math.sin(rad);
       if (item.kind === TERRAIN_KIND && !validateTerrain(item)) {
         // A valid height grid is one displaced mesh; the page and the GLB export build it with terrainMesh().
-        const e = (item.size - 1) * item.cell;
+        const e = (item.size - 1) * item.cell, range = heightRange(item);
+        air = Math.min(air, longViewAir(e, range.max - range.min));   // a mountain or a district is seen from far away: thinner haze (sky.mjs)
         meshes.push({
           key: `${layerName}/${item.id}#0`, layer: layerName, id: item.id, kind: item.kind, type: 'terrain', size: [e, 0, e],
           position: [r6(base[0]), r6(base[1]), r6(base[2])], rotation: [0, 0, 0], scale: [1, 1, 1], colour: MATERIAL_COLOURS[0], label, selected: isSel,
@@ -160,7 +162,7 @@ export function buildScene(world, selected = null) {
     if (pictures) for (const m of meshes) if (m.layer === layer && m.id === item.id) { m.pictures = pictures; if (m.item) m.item.pictures = pictures; }
   }
   const rays = world.finish?.rays;   // the Look's sun rays, only when the world sets their strength
-  return { name: world.name, sky: { ...skyView(world.sky), ...(rays === undefined ? {} : { rays }) }, meshes };
+  return { name: world.name, sky: { ...skyView(world.sky, air), ...(rays === undefined ? {} : { rays }) }, meshes };
 }
 
 // Scene -> parts for src/glb.mjs sceneToGlb. Round shapes use a unit shape (radius 0.5, height 1) stretched by size,

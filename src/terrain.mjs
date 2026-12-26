@@ -2,8 +2,11 @@
 // Pure functions, no DOM. Vertex (i,j) sits at world x = i*cell, z = j*cell.
 export const TERRAIN_ID = 'terrain';
 export const TERRAIN_KIND = 'heightgrid';
-export const MIN_HEIGHT = -100; // metres, heights are always clamped to [MIN_HEIGHT, MAX_HEIGHT]
-export const MAX_HEIGHT = 100;
+// Metres. Heights are always clamped to [MIN_HEIGHT, MAX_HEIGHT]. The range holds real land: below the Dead Sea shore to above Everest,
+// so a mountain loaded from map data keeps its true shape (it was -100..100 before, which cut every hill taller than 100 m flat).
+export const MIN_HEIGHT = -500;
+export const MAX_HEIGHT = 9000;
+export const MAX_AMPLITUDE = 100; // the hills createTerrain makes by itself stay as they were: at most this high
 export const MIN_SIZE = 2;      // vertices per side
 export const MAX_SIZE = 513;
 export const TOOLS = ['raise', 'lower', 'smooth', 'flatten', 'paint'];
@@ -27,11 +30,11 @@ function valueNoise(x, z, seed) {
   return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sz;
 }
 
-// amplitude 0 gives flat ground at height 0. Otherwise heights are in [-amplitude, amplitude].
+// amplitude 0 gives flat ground at height 0. Otherwise heights are in [-amplitude, amplitude], amplitude at most MAX_AMPLITUDE.
 export function createTerrain({ size = 33, cell = 1, seed = 0, amplitude = 0 } = {}) {
   if (!Number.isInteger(size) || size < MIN_SIZE || size > MAX_SIZE) throw new Error(`size must be an integer ${MIN_SIZE}..${MAX_SIZE}`);
   if (!(cell > 0) || !Number.isFinite(cell)) throw new Error('cell must be a positive number');
-  const amp = clamp(Number.isFinite(amplitude) ? amplitude : 0, 0, MAX_HEIGHT);
+  const amp = clamp(Number.isFinite(amplitude) ? amplitude : 0, 0, MAX_AMPLITUDE);
   const heights = new Array(size * size).fill(0);
   if (amp > 0) {
     for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {

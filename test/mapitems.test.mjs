@@ -70,7 +70,7 @@ test('extrusion checks refuse every bad field with a plain reason', () => {
   bad({ kind: 'box' }, /kind must be/); bad({ id: '' }, /id/); bad({ position: [1, 2] }, /position/); bad({ position: [1, NaN, 2] }, /position/);
   bad({ ring: [[0, 0], [1, 1]] }, /3\.\.200 corners/); bad({ ring: Array.from({ length: MAX_RING_POINTS + 1 }, (_, i) => [i, i % 7]) }, /corners/);
   bad({ ring: [[0, 0], [1, 'x'], [2, 2]] }, /\[dx, dz\]/); bad({ ring: [[0, 0], [1, 0], [2, 0]] }, /zero area/);
-  bad({ y0: 5, y1: 5 }, /above y0/); bad({ y0: NaN }, /y0 and y1/); bad({ y1: 9999 }, /y0 and y1/);
+  bad({ y0: 5, y1: 5 }, /above y0/); bad({ y0: NaN }, /y0 and y1/); bad({ y1: 10001 }, /y0 and y1/);   // updated: the limit is 10000 m now (ground may be a real mountain); it was 1500 m
   bad({ colour: 'red' }, /colour/); bad({ bottom: 1 }, /bottom/);
   assert.match(checkExtrusion(null), /not an object/);
   assert.throws(() => extrusionMesh({ ...ok, y1: 0 }), /above y0/);

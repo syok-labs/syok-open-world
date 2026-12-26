@@ -264,7 +264,7 @@ export function createSceneLook(THREE, renderer) {
     scene.background = null;
     scene.environment = env;
     scene.environmentIntensity = night ? 1.8 : 0.85;
-    scene.fog = new THREE.FogExp2(new THREE.Color().fromArray(colours.horizon), Math.max(sky.fogDensity ?? 0, 0) + 0.0022);
+    scene.fog = new THREE.FogExp2(new THREE.Color().fromArray(colours.horizon), Math.max(sky.fogDensity ?? 0, 0) + 0.0022 * (sky.air ?? 1));   // sky.air: thinner haze over ground with a long view (src/sky.mjs)
     if (hemi) {
       const dark = nightShare(sky.elevationDeg);
       hemi.intensity = saved.hemi.intensity * 0.5;   // the sky light above does much of its work

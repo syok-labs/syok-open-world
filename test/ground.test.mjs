@@ -73,7 +73,7 @@ test('a brush core is checked, heights stay inside the limits, only shaping mark
   assert.throws(() => applyBrush(flat(), { tool: 'raise', x: 1, z: 1, radius: 3, core: 3 }), /core/);
   assert.throws(() => applyBrush(flat(), { tool: 'raise', x: 1, z: 1, radius: 3, core: -1 }), /core/);
   let t = flat();
-  for (let k = 0; k < 15; k++) t = applyBrush(t, { tool: 'raise', x: 16, z: 16, radius: 5, strength: 10 });
+  for (let k = 0; k < 1000; k++) t = applyBrush(t, { tool: 'raise', x: 16, z: 16, radius: 5, strength: 10 });   // updated: more strokes, the highest allowed ground is 9000 m now (it was 100 m)
   assert.equal(at(t, 16, 16), MAX_HEIGHT);
   assert.equal(applyBrush(flat(), { tool: 'paint', x: 16, z: 16, radius: 5, material: 'sand' }).shaped, undefined);
   assert.equal(applyBrush(flat(), { tool: 'flatten', x: 16, z: 16, radius: 5 }).shaped, undefined, 'flattening flat ground changes nothing');
