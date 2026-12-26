@@ -58,10 +58,11 @@ async function say(page, text) {
   await reveal(page, "#nl-input"); await page.fill("#nl-input", text); await page.click("#nl-build");
 }
 // A new browser profile (nothing kept) that already has the saved world. It records its own problems.
-async function profile(page, url, envelope, problems) {
+async function profile(page, url, envelope, problems, settings) {
   const context = await page.context().browser().newContext({ viewport: { width: 1280, height: 640 } });
   await standIn(context);
   await context.addInitScript(([k, v]) => { localStorage.setItem("syok-open-world:entered", "1"); if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, [KEY, envelope]);
+  if (settings) await context.addInitScript((v) => localStorage.setItem("syok_open_world_advanced", v), JSON.stringify(settings));
   const other = await context.newPage();
   other.on("pageerror", (e) => problems.push(e.message));
   other.on("console", (m) => { if (m.type() === "error" && !/ERR_CONNECTION_FAILED/.test(m.text())) problems.push(m.text()); });
@@ -139,6 +140,16 @@ const steps = [
     assert.deepEqual(problems, []);
     await context.close();
     } finally { down = false; }
+  } },
+  { name: "with the connection switched off the world opens with a box and one plain line, and nothing is asked of Poly Haven", async run({ page, url, assert }) {
+    const problems = [], before = asked.length;
+    const { context, other } = await profile(page, url, envelope, problems, { connectionsOff: true, endpoints: [] });
+    await open(other);
+    await waitStates(other, ["missing"]);
+    assert.match(await statusOf(other, "glbimport-status"), /so a plain box stands in its place\. Free assets are turned off .* press Apply to use them\./);
+    assert.equal(asked.length, before);
+    assert.deepEqual(problems, []);
+    await context.close();
   } },
   { name: "the shelf's action places a thing the same way", async run({ page, assert }) {
     const r = await page.evaluate(async () => {

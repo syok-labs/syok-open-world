@@ -31,6 +31,8 @@ const BAD_NAME = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\u2028\u2
 export const OFF_NOTE = "the page's own calls to Syok are blocked, but the background sign-in renewal to the Syok router may still continue";
 // Map tile and area downloads (site/editor/mapload.js) are covered by the same switch. Shown when the owner presses "Load this area" while it is OFF.
 export const MAP_OFF_MESSAGE = 'Map downloads are turned off because the connection switch in Settings > Advanced is off. Turn the connection back on there and press Apply to load map tiles';
+// The free assets from Poly Haven (site/editor/assets-service.js) are covered by it too: nothing is asked of Poly Haven while it is OFF.
+export const ASSETS_OFF_MESSAGE = 'Free assets are turned off because the connection switch in Settings > Advanced is off. Turn the connection back on there and press Apply to use them.';
 export const UNREADABLE_MESSAGE = 'Saved settings could not be read; connection kept off until you apply new settings';
 
 // One endpoint -> { ok: true, value, warnings } or { ok: false, error } (plain words).
@@ -90,7 +92,7 @@ export function applyConfig(raw, { acknowledged } = {}) {
 // Plain sentences for "what Apply will change" (shown next to the tick box).
 export function describeChanges(before, after) {
   const out = [];
-  if (before.connectionsOff !== after.connectionsOff) out.push(after.connectionsOff ? 'Turn OFF the connection to Syok (words, voice and film sending stop working and map downloads are blocked until you turn it on again): ' + OFF_NOTE + '.' : 'Turn the connection to Syok back ON.');
+  if (before.connectionsOff !== after.connectionsOff) out.push(after.connectionsOff ? 'Turn OFF the connection to Syok (words, voice and film sending stop working, map downloads are blocked and free assets are blocked until you turn it on again): ' + OFF_NOTE + '.' : 'Turn the connection to Syok back ON.');
   if ((before.ltxOn === true) !== (after.ltxOn === true)) out.push(after.ltxOn === true ? 'Turn ON the optional LTX video engine: it is then listed under Film > Engine (it still needs your own endpoint named "LTX"; nothing is sent from this page).' : 'Turn OFF the optional LTX video engine: it disappears from the Film engine list.');
   if ((before.successorOn === true) !== (after.successorOn === true)) out.push(after.successorOn === true ? 'Turn ON the test entry for the planned VACE successor (Alibaba wan3.0-video, never run): it is then listed under Film > Engine, and Make it real sends to it only after you review the estimate and tick the confirm box; it has never been run.' : 'Turn OFF the successor test entry: it disappears from the Film engine list.');
   if ((before.splatOn === true) !== (after.splatOn === true)) out.push(after.splatOn === true ? 'Turn ON the optional "photos to splat" section of the Captured panel: it checks photos on this device and shows the job it would send (it still needs your own endpoint named "SPLAT"; nothing is sent from this page and nothing is spent).' : 'Turn OFF the optional "photos to splat" section of the Captured panel: it disappears.');
@@ -122,9 +124,12 @@ export function saveConfig(storage, config) {
 // for this visit); until then the saved config decides, and a saved text that cannot be read counts as OFF (never silently back on).
 let runtimeOff = null;
 export const setConnectionsOffRuntime = (v) => { runtimeOff = v === null || v === undefined ? null : v === true; };
-// -> MAP_OFF_MESSAGE when map downloads must be blocked, otherwise null. storage may be null (no saved config readable -> not blocked).
-export function mapDownloadBlocked(storage) {
-  if (runtimeOff !== null) return runtimeOff ? MAP_OFF_MESSAGE : null;
+// Is the switch OFF right now? storage may be null (no saved config readable -> not off).
+function switchedOff(storage) {
+  if (runtimeOff !== null) return runtimeOff;
   const st = loadConfigState(storage);
-  return st.unreadable || st.config.connectionsOff ? MAP_OFF_MESSAGE : null;
+  return st.unreadable || st.config.connectionsOff;
 }
+// Each -> its message when that kind of download must be blocked, otherwise null.
+export const mapDownloadBlocked = (storage) => (switchedOff(storage) ? MAP_OFF_MESSAGE : null);
+export const assetsBlocked = (storage) => (switchedOff(storage) ? ASSETS_OFF_MESSAGE : null);

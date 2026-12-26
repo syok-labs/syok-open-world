@@ -120,6 +120,9 @@ export function mountAssetsPanel({ service = assetsService } = {}) {
   search.addEventListener('input', () => { opened = true; asked += 1; clearTimeout(timer); timer = setTimeout(fill, PAUSE_MS); });
   search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fill(); } });
   again.addEventListener('click', fill);
+  // The connection switch was applied as OFF: pictures go at once (ones not yet loaded would still be asked for), and the service says why.
+  // Back ON, the line stays until Try again or a tab is pressed.
+  document.addEventListener('syok:connections', (e) => { if (e.detail?.off && opened) { grid.replaceChildren(); fill(); } });
   // Loading starts with the person: a press on the heading, or the words box bringing the shelf up (it unfolds the box, then focuses the heading).
   summary.addEventListener('click', () => { if (!box.open) load(); });
   summary.addEventListener('focus', () => { if (box.open) load(); });

@@ -151,6 +151,14 @@ const steps = [
     assert.deepEqual(await pictured(page), ["p:0", "r:0"]);
     assert.equal(await magenta(page), 0);
   } },
+  { name: "with the connection switched off a saved material stays plain with the reason, and nothing is asked of Poly Haven", async run({ page, assert, url }) {
+    await page.evaluate(() => localStorage.setItem("syok_open_world_advanced", JSON.stringify({ connectionsOff: true, endpoints: [] })));
+    const n = asked.length;
+    await open(page, url, "good", textured("cobble"));   // "cobble" is kept in the browser from the steps before: still not drawn from a new request
+    await page.waitForFunction(() => /^Free assets are turned off .* press Apply to use them\.$/.test(document.getElementById("status").textContent));
+    assert.deepEqual([await pictured(page), await magenta(page), asked.length], [["p:0", "r:0"], 0, n]);
+    await page.evaluate(() => localStorage.removeItem("syok_open_world_advanced"));
+  } },
   { name: "nothing left the page except to the stand-in", async run({ assert }) { assert.deepEqual(unexpected, []); } },
 ];
 const r = await runPage(steps, { beforeGoto, screenshot: "assets-d.png", expectedFailures: [/HTTP 404: https:\/\/dl\.polyhaven\.org/, /console error: Failed to load resource.*404/] });
