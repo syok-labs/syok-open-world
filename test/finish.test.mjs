@@ -222,7 +222,7 @@ test('seedOf is the same every time', () => {
 });
 
 // ---- the film pipeline's own numbers and sentences ----
-import { exposureFor, shadowRadiusFor, moonFor, pixelRatioFor, createPace, parseFinish as readLook, SKIP_FRAMES, IDLE_HELD_MS, castsShadow, surroundShape, nightShare } from '../src/finish.mjs';
+import { exposureFor, shadowRadiusFor, moonFor, pixelRatioFor, createPace, createFrameWatch, parseFinish as readLook, SKIP_FRAMES, IDLE_HELD_MS, castsShadow, surroundShape, nightShare } from '../src/finish.mjs';
 import { parseIntents, compileIntents } from '../src/director.mjs';
 import { pickTool } from '../src/toolpick.mjs';
 import { createWorld as newWorld } from '../src/world.mjs';
@@ -374,4 +374,70 @@ test('the land around a grid meets its edge and runs far out below it; the moon 
   }
   assert.equal(surroundShape(new Float32Array(15), 0), null);
   assert.equal(nightShare(40), 0); assert.equal(nightShare(-20), 1); assert.ok(nightShare(0) > 0 && nightShare(0) < 1);
+});
+
+// The view's frame loop, played out: every `refresh` ms the browser offers a frame; a frame that was drawn makes the next one come `cost` ms later
+// (never sooner than the refresh), and `edits` says on which frames the scene's objects are put together again (that frame then costs `editCost`).
+// With `held`, the browser offers a frame only every `held` ms whatever was drawn. Returns the levels moved through and how many frames were left undrawn.
+function playLoop({ start, cost, frames, refresh = 16.7, held = 0, edits = () => false, editCost = 130, ok = () => true }) {
+  const pace = createPace(), moves = [];
+  let level = start, built = 0, now = 0, undrawn = 0;
+  const watch = createFrameWatch({ sample: (ms) => pace.sample(ms, level), idle: (ms) => pace.idle(ms) });
+  watch.drawn(now, built, level === 'plain');
+  let last = typeof cost === 'function' ? cost(level) : cost;
+  for (let i = 0; i < frames; i++) {
+    now += held || Math.max(refresh, last);
+    const edited = edits(i);
+    if (edited) built++;
+    const r = watch.begin(now, built, ok(i));
+    if (r.level) { moves.push(level = r.level); built++; }                  // a new level draws the scene again
+    if (r.hold) { undrawn++; last = 0; continue; }
+    watch.drawn(now, built, level === 'plain');
+    last = edited ? editCost : typeof cost === 'function' ? cost(level) : cost;
+  }
+  return { moves, undrawn, level };
+}
+
+test('the frame loop: a slow computer steps down, a held-back page and editing work do not', () => {
+  // really slow at best (50 ms a frame), quick at good: one undrawn frame, then good, and it stays
+  const slow = playLoop({ start: 'best', cost: (l) => (l === 'best' ? 50 : 16.7), frames: 2000 });
+  assert.deepEqual(slow.moves, ['good']); assert.equal(slow.undrawn, 1);
+  // slow at every level: best, good, plain, one undrawn frame for each step down
+  const verySlow = playLoop({ start: 'best', cost: 120, frames: 2000 });
+  assert.deepEqual(verySlow.moves, ['good', 'plain']); assert.equal(verySlow.undrawn, 2);
+  // the browser offers one frame a second (pane not showing): nothing moves in twenty minutes, at either level
+  for (const start of ['best', 'good']) {
+    const r = playLoop({ start, cost: 16.7, held: 1000, frames: 1200 });
+    assert.deepEqual(r.moves, [], start); assert.ok(r.undrawn >= 20, `${start}: ${r.undrawn} checks`);
+  }
+  // a slider dragged for a minute: the objects are put together again on every frame (130 ms each). Nothing is judged, nothing moves.
+  const drag = playLoop({ start: 'good', cost: 16.7, edits: () => true, frames: 460 });
+  assert.deepEqual(drag.moves, []); assert.equal(drag.undrawn, 0);
+  // the same on a computer that is quick enough for best when left alone: editing on every other frame keeps best from being tried, and takes nothing away
+  const mixed = playLoop({ start: 'good', cost: 16.7, edits: (i) => i % 2 === 0, frames: 2000 });
+  assert.deepEqual(mixed.moves, []);
+  // while recording or hidden nothing is judged
+  assert.deepEqual(playLoop({ start: 'best', cost: 120, frames: 2000, ok: () => false }).moves, []);
+  // a quick computer left alone still gets best
+  assert.deepEqual(playLoop({ start: 'good', cost: 16.7, frames: 400 }).moves, ['best']);
+  // an edit in the middle of really slow drawing only delays the step down
+  const both = playLoop({ start: 'best', cost: 120, edits: (i) => i % 7 === 0, frames: 3000 });
+  assert.deepEqual(both.moves, ['good', 'plain']);
+});
+
+test('the frame watch times only a drawn frame that carried no new objects, and never the plain picture', () => {
+  const asked = [];
+  const watch = createFrameWatch({ sample: (ms) => { asked.push(['sample', ms]); return null; }, idle: (ms) => { asked.push(['idle', ms]); return 'good'; } });
+  assert.deepEqual(watch.begin(0, 0), { level: null, hold: false });           // nothing drawn yet
+  watch.drawn(0, 0); assert.deepEqual(watch.begin(20, 0), { level: null, hold: false }); assert.deepEqual(asked, []);   // the first frame carried the new scene
+  watch.drawn(20, 0); watch.begin(50, 0); assert.deepEqual(asked, [['sample', 30]]);
+  watch.begin(70, 0); assert.equal(asked.length, 1);                            // the frame before was not drawn: nothing to time
+  watch.drawn(70, 0); watch.begin(90, 1); assert.equal(asked.length, 1);        // objects were put together again after the timed frame
+  watch.drawn(90, 1); watch.begin(110, 1); assert.equal(asked.length, 1);       // and the frame that first drew them is not timed
+  watch.drawn(110, 1, true); watch.begin(130, 1); assert.equal(asked.length, 1); // the plain picture is never timed
+  const check = createFrameWatch({ sample: () => 'check', idle: (ms) => { asked.push(['idle', ms]); return 'good'; } });
+  check.drawn(0, 0); check.begin(10, 0); check.drawn(10, 0);
+  assert.deepEqual(check.begin(110, 0), { level: null, hold: true });           // asked to check: this frame is left undrawn
+  assert.deepEqual(check.begin(127, 0), { level: 'good', hold: false });        // 17 ms later the answer is passed on
+  assert.deepEqual(asked.at(-1), ['idle', 17]);
 });

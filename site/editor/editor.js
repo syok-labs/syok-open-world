@@ -30,7 +30,7 @@ import { mountAgentPanel } from './agent-panel.js';
 import { createWorldDraw } from './src/worlddraw.mjs';
 import { mountSway } from './sway-view.js';
 import { createFinish, registerPass } from './finish.js';
-import { finishOf, envFor } from './src/finish.mjs';
+import { finishOf, envFor, createFrameWatch } from './src/finish.mjs';
 import { registerRich, resetRich } from './src/richdraw.mjs';
 import { registerSurface, resetSurfaces } from './src/surfaces.mjs';
 import { mountRecorder } from './recorder.js';
@@ -218,6 +218,7 @@ if (!renderer) {
   const finishNow = () => ({ style: look.style, wear: look.wear, level: recordingLevel ?? pipe.level() });
   const stillMotion = () => document.documentElement.dataset.reduceMotion === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches;
   let ticking = null; // what moves by itself, listed once after each redraw (not by walking the scene on every frame)
+  let built = 0;      // how many times the scene's objects were put together again (the frame loop does not judge the computer by that work)
   const tickLook = (time) => draw.tick((ticking ||= draw.tickers(scene)), time, envFor(sky, finishNow().level));
 
   function frame() {
@@ -258,7 +259,7 @@ if (!renderer) {
     pipe.setFinish({ style: look.style });
     draw.itemsInto(group, desc.meshes, { finish: finishNow() });
     scene.add(group);
-    ticking = null;
+    ticking = null; built++;
     if (ev.reframe) frame();
     refreshButtons();
   }
@@ -270,7 +271,7 @@ if (!renderer) {
   scene.userData.finish = {
     now: finishNow,
     tick: tickLook,
-    changed() { ticking = null; }, // something outside rebuild() replaced objects (the ground)
+    changed() { ticking = null; built++; }, // something outside rebuild() replaced objects (the ground)
     // a pipeline for another renderer of this scene, at the level the scene is drawn at now
     pipeFor(other) { const p = createFinish(THREE, other); p.setFinish({ style: look.style, level: finishNow().level }); return p; },
     // the level for one recording, kept until the returned function is called; the scene is drawn again only when it differs from the view's
@@ -369,24 +370,19 @@ if (!renderer) {
   const resize = () => { if (!host.clientWidth) return; renderer.setSize(W(), H(), false); pipe.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };
   window.addEventListener('resize', resize);
   // The viewport is not drawn while the recorder draws the shoot (scene.userData.recording): two WebGL renderers drawing the same scene at once made each recorded frame take as long as the viewport's own redraws allowed, so the recording time depended on how busy the machine was.
-  let drawnAt = 0, timed = 0, checking = 0;
+  let drawnAt = 0;
   const told = new Set();   // each change of level is said once
-  // "Auto" picture quality: how long the frame after a drawn one took to come says whether this computer keeps up. Before a level is given up one
-  // frame is left undrawn (returns true): if that one is late too, the browser is holding the page back and the computer is not slow.
+  // "Auto" picture quality: the watch (src/finish.mjs) times the frame after a drawn one, leaves one frame undrawn before a level is given up,
+  // and does not judge frames that carry editing work. Returns true when this frame must be left undrawn.
+  const watch = createFrameWatch({ sample: (ms) => pipe.pace(ms), idle: (ms) => pipe.paceIdle(ms) });
   const keepPace = (now) => {
-    const fit = !scene.userData.recording && !document.hidden;
-    let level = null;
-    if (checking) { level = fit ? pipe.paceIdle(now - checking) : null; checking = 0; timed = 0; }
-    else if (timed) {
-      level = fit ? pipe.pace(now - timed) : null;
-      timed = 0;
-      if (level === 'check') { checking = now; return true; }
+    const { level, hold } = watch.begin(now, built, !scene.userData.recording && !document.hidden);
+    if (level) {
+      redraw();
+      if (!told.has(level)) say({ ok: true, message: level === 'best' ? 'Look: this computer is quick, so the picture now has a soft glow as well.' : level === 'good' ? 'Look: the glow is off to keep this computer quick.' : 'Look: the film look is off because this computer was slow with it.' });
+      told.add(level);
     }
-    if (!level) return false;
-    redraw();
-    if (!told.has(level)) say({ ok: true, message: level === 'best' ? 'Look: this computer is quick, so the picture now has a soft glow as well.' : level === 'good' ? 'Look: the glow is off to keep this computer quick.' : 'Look: the film look is off because this computer was slow with it.' });
-    told.add(level);
-    return false;
+    return hold;
   };
   document.addEventListener('syok:picture-quality', () => redraw()); // the Settings page
   (function loop(now = 0) {
@@ -405,7 +401,7 @@ if (!renderer) {
     // seam P3 begin
     views?.render(() => (multicam.active() ? multicam.draw() : finishNow().level === 'plain' ? renderer.render(scene, camera) : pipe.render(scene, camera, { time })));
     // seam P3 end
-    if (finishNow().level !== 'plain') timed = now;
+    watch.drawn(now, built, finishNow().level === 'plain');
   })();
 }
 say({ ok: true, message: 'Ready. Pick a template, click an object to move or delete it, then Save or Export.' + storageNote });

@@ -126,6 +126,39 @@ export function createPace() {
   };
 }
 
+// Decides, frame by frame, what the pace above is told. The view's frame loop calls begin() at the start of every frame and drawn() after each
+// frame it draws. `sample` and `idle` are the pace's two questions (through the pipeline, which leaves them unasked when "Auto" is not in charge).
+// What is timed is how long the frame after a drawn one took to come. A frame is not judged when the scene's objects were put together again for
+// it or after it (an edit, a slider being dragged, the ground being dug): that work is the editing, not the drawing, and a few seconds of dragging
+// a slider must not switch the look off as "slow". `built` counts how many times the objects were put together again so far.
+export function createFrameWatch({ sample, idle }) {
+  let timed = null, checking = null, drawnBuild = -1;
+  return {
+    // now: this frame's time in ms; ok: false while recording or while the page is hidden. Returns { level, hold }: the level to change to (or
+    // null), and hold = true when this frame must be left undrawn so the next one shows the browser's own pace.
+    begin(now, built, ok = true) {
+      const fit = ok && built === drawnBuild;
+      if (checking !== null) {
+        const level = fit ? idle(now - checking) : null;
+        checking = timed = null;
+        return { level: level ?? null, hold: false };
+      }
+      if (timed === null) return { level: null, hold: false };
+      const level = fit ? sample(now - timed) : null;
+      timed = null;
+      if (level === 'check') { checking = now; return { level: null, hold: true }; }
+      return { level: level ?? null, hold: false };
+    },
+    // plain: the frame was drawn without the Look. A frame that carries newly made objects is not timed: sending them to the graphics chip is not
+    // the drawing either.
+    drawn(now, built, plain = false) {
+      const fresh = built !== drawnBuild;
+      drawnBuild = built;
+      timed = !plain && !fresh ? now : null;
+    },
+  };
+}
+
 // The land drawn around a world's own height grid, so it is part of a larger land and not a square in the void. `positions` are the grid's points
 // (n x n, row by row, as the ground mesh has them). From each edge point the land slopes over `skirt` metres down to `level`, then runs flat out to
 // `far` metres from the middle. Returns { positions, indices, edge } (edge: the grid point each of the first ring's vertices sits on), or null.
