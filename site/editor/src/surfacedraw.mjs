@@ -194,6 +194,9 @@ export function nightTick(apply) {
   return tick;
 }
 
+// how strong one lamp's light is: enough for its pool to show on the ground over the moonlight
+const LAMP_POWER = 36;
+
 // Small real lights under the lamps nearest the camera, on only when it is dark. `objects` are the drawn things; a lamp is one whose material
 // says userData.lamp = '#rrggbb'. Returns one object to add to the group, or null when there is no lamp.
 export function lampRig(THREE, objects, ctx) {
@@ -220,12 +223,12 @@ export function lampRig(THREE, objects, ctx) {
     lights.forEach((light, i) => {
       const at = near[i], lamp = lamps[points.indexOf(at)];
       light.position.set(at[0], at[1] - 0.35, at[2]); light.color.set(lamp.colour);
-      light.intensity = 14 * dark; light.visible = dark > 0;
+      light.intensity = LAMP_POWER * dark; light.visible = dark > 0;
     });
   };
   rig.update = (camera) => { eye.setFromMatrixPosition(camera.matrixWorld); put([eye.x, eye.y, eye.z]); };
   rig.raycast = () => {};
-  rig.userData = { finishOnly: true, lampRig: lights.length, tick: nightTick((d) => { dark = d; for (const l of lights) { l.visible = d > 0; l.intensity = 14 * d; } }) };
+  rig.userData = { finishOnly: true, lampRig: lights.length, tick: nightTick((d) => { dark = d; for (const l of lights) { l.visible = d > 0; l.intensity = LAMP_POWER * d; } }) };
   put(points[0]);
   return rig;
 }

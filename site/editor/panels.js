@@ -70,10 +70,13 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
       ? 'This computer is drawing the quick way, so shadows and sky are off. To force them, set Picture quality to High in Settings.'
       : style === 'plain' ? '' : 'Sun rays show when you face a low sun; say “no sun rays” to turn them off. Recorded shots can also get soft corner shadows and lens blur.';
   }
+  // the Look check has its own box (./lookcheck-panel.js). This button sits under the Look box, not in it: the box holds only the three choices.
+  const checkLookButton = el('button', { type: 'button', id: 'look-check-open', textContent: 'Check the look', tip: 'Lists what looks fake in this world.' });
+  checkLookButton.addEventListener('click', () => document.dispatchEvent(new CustomEvent('syok:look-check')));
   app.subscribe(refreshLook);
   document.addEventListener('syok:picture-quality', () => setTimeout(refreshLook)); // after the view has been drawn again
   refreshLook();
-  root.append(lookBox, terrainBox, skyBox, matBox);
+  root.append(lookBox, el('div', { className: 'bar' }, checkLookButton), terrainBox, skyBox, matBox);
   mat.addEventListener('change', () => say(app.setMaterialSelected(mat.value === '' ? null : mat.value)));
   function refreshMaterial() {
     const sel = app.selectedItem();

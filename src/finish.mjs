@@ -83,9 +83,11 @@ export function moonFor(sky) {
 // Pixels drawn per page pixel: `good` is held to 1.25 for small graphics chips. `base` is what the view uses without the Look.
 export const pixelRatioFor = (level, base) => (level === 'good' ? Math.min(base, 1.25) : level === 'best' ? Math.min(base, 2) : base);
 
-// Watches how long drawn frames take and says when "Auto" should change level. A step down after three seconds of slow frames; a step up only after
-// a long run of quick ones, and never again once it has stepped down, so the picture does not flicker between two levels.
-export const SLOW_MS = 50, FAST_MS = 22, SKIP_FRAMES = 8;
+// Watches how long drawn frames take and says when "Auto" should change level. Frame times snap to the screen's refresh (16.7, 33.3, 50.0, 66.7 ms),
+// so no limit sits on one of those numbers. `best` is a trial: it is kept only while frames take 40 ms or less, and once given up it is not tried
+// again. `good` is given up only when frames take longer than 58 ms. Slow time is added up and quick frames take theirs away again, so a mostly slow
+// picture is found out even when a quick frame comes now and then.
+export const BEST_SLOW_MS = 40, GOOD_SLOW_MS = 58, BEST_SLOW_FOR = 1500, GOOD_SLOW_FOR = 3000, FAST_MS = 22, SKIP_FRAMES = 8;
 export function createPace() {
   let skip = SKIP_FRAMES, slowFor = 0, slow = 0, fast = 0, dropped = false, level = null;
   const settle = (next) => { level = next; skip = SKIP_FRAMES; slowFor = slow = fast = 0; return next; };
@@ -95,8 +97,11 @@ export function createPace() {
     sample(ms, current) {
       if (current === 'plain' || !Number.isFinite(ms) || ms > 2000) return null; // over two seconds: the tab was asleep, not slow
       if (skip > 0) { skip--; return null; }   // the first frames after a change build shaders
-      if (ms > SLOW_MS) { slow++; slowFor += ms; fast = 0; } else { slow = 0; slowFor = 0; fast = ms <= FAST_MS ? fast + 1 : 0; }
-      if (slow >= 10 && slowFor >= 3000) { dropped = true; return settle(current === 'best' ? 'good' : 'plain'); }
+      const best = current === 'best';
+      if (ms > (best ? BEST_SLOW_MS : GOOD_SLOW_MS)) { slow++; slowFor += ms; }
+      else { slowFor = Math.max(0, slowFor - ms); if (!slowFor) slow = 0; }
+      fast = ms <= FAST_MS ? fast + 1 : 0;
+      if (slow >= 10 && slowFor >= (best ? BEST_SLOW_FOR : GOOD_SLOW_FOR)) { dropped = true; return settle(best ? 'good' : 'plain'); }
       if (fast >= 90 && current === 'good' && !dropped) return settle('best');
       return null;
     },
@@ -104,7 +109,36 @@ export function createPace() {
   };
 }
 
-// ---- sentences, read with no model. Returns { style }, { wearStep }, { wear }, { rays }, { raysAtLeast }, { raysStep } or null (somebody else's). ----
+// The land drawn around a world's own height grid, so it is part of a larger land and not a square in the void. `positions` are the grid's points
+// (n x n, row by row, as the ground mesh has them). From each edge point the land slopes over `skirt` metres down to `level`, then runs flat out to
+// `far` metres from the middle. Returns { positions, indices, edge } (edge: the grid point each of the first ring's vertices sits on), or null.
+export function surroundShape(positions, level, far = 900, skirt = 14) {
+  const n = Math.round(Math.sqrt((positions?.length ?? 0) / 3));
+  if (n < 2 || n * n * 3 !== positions.length) return null;
+  const edge = [];
+  for (let i = 0; i < n - 1; i++) edge.push(i);                          // once round the grid's rim
+  for (let k = 0; k < n - 1; k++) edge.push(k * n + n - 1);
+  for (let i = n - 1; i > 0; i--) edge.push((n - 1) * n + i);
+  for (let k = n - 1; k > 0; k--) edge.push(k * n);
+  const m = edge.length, out = new Float32Array(m * 9), indices = [];
+  const x0 = positions[0], z0 = positions[2], x1 = positions[(n * n - 1) * 3], z1 = positions[(n * n - 1) * 3 + 2];
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, grow = Math.max(far / ((Math.min(x1 - x0, z1 - z0)) / 2 + skirt), 1.5);
+  edge.forEach((p, j) => {
+    const i = p % n, k = Math.floor(p / n), x = positions[p * 3], z = positions[p * 3 + 2];
+    const bx = x + (i === 0 ? -skirt : i === n - 1 ? skirt : 0), bz = z + (k === 0 ? -skirt : k === n - 1 ? skirt : 0);
+    out.set([x, positions[p * 3 + 1], z], j * 3);
+    out.set([bx, level, bz], (m + j) * 3);
+    out.set([cx + (bx - cx) * grow, level, cz + (bz - cz) * grow], (2 * m + j) * 3);
+    const next = (j + 1) % m;
+    for (const ring of [0, m]) indices.push(ring + j, ring + next, ring + m + j, ring + next, ring + m + next, ring + m + j);
+  });
+  return { positions: out, indices, edge };
+}
+
+// The moonlight that fills a night: how much of it there is at this height of the sun (0 by day, 1 once the sun is well down).
+export const nightShare = (elevationDeg) => clamp((4 - (Number.isFinite(elevationDeg) ? elevationDeg : 45)) / 10, 0, 1);
+
+// ---- sentences, read with no model. Returns { style }, { wearStep }, { wear }, { rays }, { raysAtLeast }, { raysStep } or null (the sentence is somebody else's). ----
 const IT = '(?:it|this|everything|(?:the )?(?:scene|world|picture))';
 const SENTENCES = [
   ['film', [`make ${IT} look (?:like (?:a )?(?:film|movie)|cinematic|real|realistic|more real)`, '(?:use (?:the )?)?film look', 'turn (?:on (?:the )?film look|(?:the )?film look (?:back )?on)']],

@@ -257,16 +257,6 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node finish.mjs
-      - name: Run film look e2e (soft shadows, sky and film colours at a forced level on tiny worlds, plain gives the old picture)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node film-look.mjs
-      - name: Run Look light e2e (soft corner shadows, sun rays and lens blur at a forced level, proved with pixels; the free view never blurs; the same shot recorded twice the same; sun-ray sentences with one Undo; software GL)
-        working-directory: test/e2e
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-        run: node light.mjs
       - name: Run Look ground e2e (forced level on a tiny ground, grass and natural colour, painting and one Undo, the rock picked, the same frames twice, snow, 390 px wide; software GL)
         working-directory: test/e2e
         env:
@@ -296,6 +286,40 @@ jobs:
         if: always()
         with:
           name: e2e-look-screenshots
+          path: test/e2e/out/*.png
+  # The picture pipeline of the Look (shadows, sky, film colours, light passes) and the Look check: a job of their own, because these tests draw
+  # the full film look on a software renderer and take minutes. A new test of the pipeline, a picture pass or the Look check goes here.
+  e2e-picture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run Look check e2e (a sentence opens it, ticked lines fixed in one Undo, fix by sentence, 390 px wide, descriptions, zero outside requests; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node lookcheck.mjs
+      - name: Run film look e2e (soft shadows, sky and film colours at a forced level on tiny worlds, plain gives the old picture)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node film-look.mjs
+      - name: Run Look light e2e (soft corner shadows, sun rays and lens blur at a forced level, proved with pixels; the free view never blurs; the same shot recorded twice the same; sun-ray sentences with one Undo; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node light.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-picture-screenshots
           path: test/e2e/out/*.png
   e2e-pages:
     runs-on: ubuntu-latest

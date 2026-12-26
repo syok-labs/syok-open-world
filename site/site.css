@@ -615,6 +615,14 @@ html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wra
 .play-help{margin:0;padding:7px 12px;border-radius:10px;background:var(--surface);color:var(--fg);text-align:center;font-size:14px}
 .play-pad{display:grid;grid-template-columns:repeat(4,56px);gap:8px}
 .play-pad button{width:56px;height:48px;font-size:22px;touch-action:none;user-select:none}
+/* Look check: the findings, one row each */
+.look-check-list{list-style:none;margin:8px 0;padding:0}
+.look-check-row{padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.look-check-row label{display:flex;gap:8px;align-items:flex-start}
+.look-check-row input{flex:none;margin-top:3px}
+.look-check-row span{display:block;min-width:0}
+.look-check-row .note{margin:2px 0 0}
+.look-check-fix-words{font-size:12px;margin-top:2px}
 
 
 /* The Look box (site/editor/panels.js): three equal choices, the one in use marked */

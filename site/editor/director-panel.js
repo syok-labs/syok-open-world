@@ -122,6 +122,12 @@ export function mountDirectorPanel({ app, nlCtl, walking = null }) {
       if (r.ok) input.value = '';
       return { ok: r.ok };
     }
+    if (local?.[0]?.do === 'lookcheck' && local[0].act === 'check' && app.lookCheck) {   // looking changes nothing: the box opens and lists
+      const n = app.lookCheck.open().length;
+      emit({ phase: 'done', message: n ? `Opened the Look check: ${n} ${n === 1 ? 'thing' : 'things'} to look at.` : 'Opened the Look check: nothing looks fake.', applied: 0 });
+      input.value = '';
+      return { ok: true, opened: true };
+    }
     if (local?.some((i) => i.do === 'fall')) {
       busy = true;
       emit({ phase: 'working', message: 'Getting the physics ready…', applied: 0 });
