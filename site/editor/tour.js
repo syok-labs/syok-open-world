@@ -48,6 +48,12 @@ export async function mountTour({ adapter, say }) {
     Object.assign(box.style, { top: `${p.top}px`, left: `${p.left}px` });
     box.dataset.placement = p.placement;
   }
+  // A button beside Tutorial in the header can change its width (the provider number arrives late), which moves Tutorial: the spotlight follows it.
+  let following = null;
+  function followHeader() {
+    const near = headerTutorial()?.parentElement;
+    if (near && near !== following && 'ResizeObserver' in window) { following = near; const seen = new ResizeObserver(place); for (const b of near.children) seen.observe(b); }
+  }
   function show() {
     const v = runView(run), step = inPage(v.step);
     reveal(v.step);
@@ -64,8 +70,8 @@ export async function mountTour({ adapter, say }) {
     run = null; spot.hidden = true; box.hidden = true; delete document.documentElement.dataset.tourOpen;
     document.dispatchEvent(new CustomEvent('syok:reveal-end'));
     state = how === 'finish' ? finishTour(state) : dismissTour(state); persist(); offer();
-    live.textContent = how === 'finish' ? 'Tour finished. Press Help to see it again.' : 'Tour closed. Press Help to see it again.';
     const header = headerTutorial();
+    live.textContent = `${how === 'finish' ? 'Tour finished' : 'Tour closed'}. Press ${header ? 'Tutorial' : 'Help'} to see it again.`;
     const back2 = opener && document.contains(opener) && !opener.hidden && (!header || opener.getClientRects().length) ? opener : header ?? help; opener = null; back2.focus();   // the first-run button hides itself once the tour is skipped, so Help gets the focus then
   }
   function open(e) {
@@ -76,6 +82,7 @@ export async function mountTour({ adapter, say }) {
     const r = startRun(available());
     if (!r.ids.length) { delete document.documentElement.dataset.tourOpen; say({ ok: false, message: 'The tour has nothing to point at yet.' }); return; }
     run = r; opener = e && e.currentTarget instanceof HTMLElement ? e.currentTarget : help; spot.hidden = false; box.hidden = false;
+    followHeader();
     show(); next.focus();   // opener is the button that was pressed, not whatever happened to have focus
   }
   const go = (r) => { if (r.done) close('finish'); else { run = r; show(); } };

@@ -136,8 +136,11 @@ const steps = [
     while ((await page.locator("#tour-next").textContent()) !== "Finish") await page.locator("#tour-next").click();
     assert.equal(await page.locator("#tour-box").getAttribute("data-step"), "help");
     assert.match(await page.locator("#tour-text").textContent(), /^Tutorial, at the top of the page/);
-    const spot = await rect(page, "#tour-spot"), tut = await rect(page, "#syhTut");
-    assert.ok(spot.x <= tut.x && spot.x + spot.w >= tut.x + tut.w, "the spotlight is on Tutorial");
+    // the spotlight glides for 0.15 s; it must come to rest exactly around the button, also after the header's right side changed its width
+    const around = () => page.waitForFunction(() => { const s = document.getElementById("tour-spot").getBoundingClientRect(), t = document.getElementById("syhTut").getBoundingClientRect(); return Math.abs(s.left - (t.left - 4)) < 1 && Math.abs(s.right - (t.right + 4)) < 1; }, null, { timeout: 5000 });
+    await around();
+    await page.evaluate(() => { document.querySelector("#syhProv").textContent = "a longer line about 100 providers and how many are healthy"; });
+    await around();
     await page.locator("#tour-next").click();
     assert.equal(await page.evaluate(() => document.activeElement.id), "syhTut");
   } },
