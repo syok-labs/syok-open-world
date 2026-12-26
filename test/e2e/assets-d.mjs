@@ -61,6 +61,7 @@ async function open(page, url, finish, w) {
   if (finish !== "plain") await page.waitForFunction(() => document.getElementById("viewport").dataset.warmed !== undefined, null, { timeout: 30000 });   // only the film looks build programs ahead
   await page.waitForTimeout(300);
 }
+const draws = (page) => page.evaluate(() => Number(document.querySelector("#viewport canvas").dataset.draws) || 0);
 const frames = (page, n = 4) => page.evaluate(async (k) => { for (let i = 0; i < k; i++) await new Promise((r) => requestAnimationFrame(r)); }, n);
 // for every drawn surface that takes a material: "item:ready"
 const pictured = (page) => page.evaluate(() => window.SyokOpenWorldFinishTest.objects().filter((o) => o.material.userData?.pictures).map((o) => `${o.userData.id}:${o.material.userData.pictures.uPhReady.value}`).sort());
@@ -99,8 +100,12 @@ const steps = [
     assert.deepEqual(await pictured(page), ["p:0", "r:0"]);
     assert.equal(await magenta(page), 0, "plain colour while the pictures are on the way");
     const before = await page.evaluate(() => ({ ...window.__gl }));
+    const drawsBefore = await draws(page);
     open_();
     await ready(page, ["p:1", "r:1"]);
+    // The arrival itself asks for a new drawing (editor.js: onPictures -> invalidate). Two drawings are waited for, so the picture measured is one
+    // made after the arrival; the amount asked for is unchanged. Without that request a still scene is only drawn again every half second.
+    await page.waitForFunction((n) => Number(document.querySelector("#viewport canvas").dataset.draws) >= n + 2, drawsBefore, { timeout: 30000 });
     assert.ok(await magenta(page) > 150, "the material is drawn");
     assert.deepEqual(await page.evaluate(() => ({ ...window.__gl })), before, "no program built or deleted when the pictures arrived");
     assert.equal(pictureRequests("cobble"), 3, "colour, normal and arm, once each");
