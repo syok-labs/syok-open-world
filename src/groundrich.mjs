@@ -12,6 +12,7 @@ import { materialFor } from './materials.mjs';
 
 const GRASS = Object.freeze({ colour: '#ffffff', kind: 'grass' });
 const STONE = Object.freeze({ colour: '#ffffff', roughness: 0.95, metalness: 0 });
+const ROCK = Object.freeze({ ...STONE, texture: 'stone' });   // one rock: the stone pattern and signs of age of surfaces.mjs on top of its own colours
 const cover = (shape, instances, surface = GRASS) => ({ ...shape, instances, surface, castShadow: false, finishOnly: true });
 
 // the copies of one flower list shared between the four petal colours, patch by patch
@@ -104,7 +105,7 @@ export const rockDrawer = {
   build(item, ctx) {
     const { radius, flatten } = item.params, preset = materialFor(item.material);
     const shape = stoneShape({ radius, height: radius * 2 * flatten, seed: ctx.seed | 0, detail: ctx.level === 'best' ? 3 : 2, sink: 0.25, colour: preset?.colour ?? '#9d978c' });
-    return { meshes: [{ ...shape, surface: preset ? { colour: '#ffffff', roughness: preset.roughness, metalness: preset.metalness } : STONE, castShadow: true }] };
+    return { meshes: [{ ...shape, surface: preset ? { colour: '#ffffff', roughness: preset.roughness, metalness: preset.metalness } : ROCK, castShadow: true }] };
   },
 };
 

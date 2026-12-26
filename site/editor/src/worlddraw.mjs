@@ -15,6 +15,7 @@ import { isAnimalKind } from './kinds-animals.mjs';
 import { richFor, seedOf } from './richdraw.mjs';
 import { surfaceMaterial, partGeometry, partSurface } from './surfaces.mjs';
 import { DEFAULT_STYLE, DEFAULT_WEAR } from './finish.mjs';
+import { lampRig } from './surfacedraw.mjs';
 import './richkinds.mjs';
 
 export const CAST_COLOURS = Object.freeze({ vehicle: 0xffb000, crowd: 0x7cff4f, selected: 0xff2d55 });
@@ -154,6 +155,9 @@ export function createWorldDraw(THREE) {
       group.add(mesh);
     }
     items.end();
+    // the Look: a few small real lights under the nearest lamps at night (surfacedraw.mjs)
+    const rig = rich ? lampRig(THREE, group.children, lookOf(finish)) : null;
+    if (rig) group.add(rig);
   }
 
   // ---- the height grid ----
@@ -204,8 +208,9 @@ export function createWorldDraw(THREE) {
   // Runs the ticks of everything in `group` (or in a list from tickers) for this time. Returns how many ran (0 = nothing moves).
   function tick(group, time, env) {
     const list = Array.isArray(group) ? group : tickers(group);
-    for (const o of list) o.userData.tick(time, env);
-    return list.length;
+    let n = 0;
+    for (const o of list) { o.userData.tick(time, env); if (!o.userData.tick.still) n++; }   // a `still` tick only follows the sky
+    return n;
   }
 
   // ---- sun, sky colour and fog ----
