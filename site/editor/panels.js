@@ -67,7 +67,8 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
     const { style } = finishOf(app.nlStore().getWorld());
     lookButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(LOOKS[i][0] === style)));
     lookNote.textContent = style !== 'plain' && scene.userData.finish?.now().level === 'plain'
-      ? 'This computer is drawing the quick way, so shadows and sky are off. To force them, set Picture quality to High in Settings.' : '';
+      ? 'This computer is drawing the quick way, so shadows and sky are off. To force them, set Picture quality to High in Settings.'
+      : style === 'plain' ? '' : 'Sun rays show when you face a low sun; say “no sun rays” to turn them off. Recorded shots can also get soft corner shadows and lens blur.';
   }
   // the Look check has its own box (./lookcheck-panel.js). This button sits under the Look box, not in it: the box holds only the three choices.
   const checkLookButton = el('button', { type: 'button', id: 'look-check-open', textContent: 'Check the look', tip: 'Lists what looks fake in this world.' });

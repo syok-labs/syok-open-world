@@ -68,7 +68,7 @@ export function mountRecorder({ app, scene }) {
         cam.userData.weatherTime = s.t;   // rain and snow (weather-view.js) follow the clip's time, so a recording repeats exactly
         scene.userData.finish?.tick(s.t); // and so do wind and water of the Look
         if (depth || !pipe) renderer.render(scene, cam);
-        else pipe.render(scene, cam, { time: s.t, recording: true, shot: s });
+        else pipe.render(scene, cam, { time: s.t, recording: true, shot: { ...s, aperture: shootCam.aperture } }); // the aperture: lens blur
       },
       done() {
         scene.overrideMaterial?.dispose?.();
