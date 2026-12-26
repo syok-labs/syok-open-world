@@ -43,7 +43,7 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   // the Look's ground: grass, flowers, stones, ground colour
   'groundcover.mjs', 'groundshapes.mjs', 'groundsurfaces.mjs', 'groundrich.mjs',
   // the Look: buildings and street things, piece by piece
-  'richbuildings.mjs', 'buildkit.mjs', 'buildsurfaces.mjs', 'build-houses.mjs', 'build-towers.mjs', 'build-street.mjs',
+  'richbuildings.mjs', 'buildkit.mjs', 'buildsurfaces.mjs', 'build-houses.mjs', 'build-towers.mjs', 'build-street.mjs', 'flagsurface.mjs',
   'surfacekinds.mjs',   // Look: glass, windows, glow (imported for its effect only, which the copier does not follow)
   // Look: water
   'water.mjs', 'water-surface.mjs',
