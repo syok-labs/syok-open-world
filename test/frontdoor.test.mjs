@@ -65,7 +65,7 @@ test('privacy list matches the code: network calls exist only in bridge.js, mapl
   const walk = (rel) => readdirSync(new URL('site/' + rel, repo), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(rel + e.name + '/') : [rel + e.name]));
   const own = walk('').filter((f) => !f.startsWith('vendor/') && f.endsWith('.js') || f.endsWith('.mjs') && !f.startsWith('vendor/'));
   const callers = own.filter((f) => /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/.test(read('site/' + f).replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''))).filter((f) => !f.startsWith('editor/src/') && !/^editor\/(faces|docread|ocr|captured-panel)\.js$/.test(f));
-  assert.deepEqual(callers.filter((f) => f !== 'editor/film-panel.js').sort(), ['bridge.js', 'editor/assets-service.js', 'editor/mapload.js'], 'only these call the network'); // updated: assets-service.js hands window.fetch to the Poly Haven service
+  assert.deepEqual(callers.filter((f) => f !== 'editor/film-panel.js').sort(), ['bridge.js', 'editor/assets-service.js', 'editor/film-h3.js', 'editor/mapload.js'], 'only these call the network'); // updated: film-h3.js downloads a finished MiniMax H3 video (PRIVACY id video); assets-service.js hands window.fetch to the Poly Haven service
   for (const h of ['api.polyhaven.com', 'dl.polyhaven.org', 'cdn.polyhaven.com']) assert.ok(PRIVACY.find((p) => p.id === 'assets').text.includes(h), h);
   const b = read('site/bridge.js');
   assert.match(b, /setInterval\(function \(\) \{ if \(getTokens\(\)\.accessToken && !tokenFresh\(\)\) ensureFreshToken\(\); \}, 60000\)/);

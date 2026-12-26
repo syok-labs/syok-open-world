@@ -756,6 +756,29 @@ jobs:
         with:
           name: e2e-picture-providers-screenshots
           path: test/e2e/out/*.png
+  # "Make it real" with the two MiniMax H3 engines: a stand-in bridge, no network, no engine run.
+  e2e-film-h3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run MiniMax H3 engines e2e (no key sends nothing, tick before any send, one send, polled into the Library; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node film-h3.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-film-h3-screenshots
+          path: test/e2e/out/*.png
   e2e-assets-c:
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -24,6 +24,8 @@ import { libraryChoices } from './film-library.js';
 import { MODAL_ID, MODAL_SIZES } from './src/filmsend-modal.mjs';
 import { createFramesBox } from './film-frames.js';
 import { keepClip } from './clip-keeper.js';
+import { H3_IDS, H3_FAL_ID, h3Engine, h3Refused } from './src/filmsend-h3.mjs';
+import { createH3Box } from './film-h3.js';
 
 
 const USED_KEY = 'syok_film_sends';   // how many sends started a job in this tab and did not fail (a count shown to the person, not a limit; no key, token or link is ever stored)
@@ -129,12 +131,14 @@ export function mountFilmPanel({ app, say }) {
     el('div', { className: 'bar' }, el('label', { textContent: 'Public link to the clip ' }, clipLink)));
   // Shared by every engine that can send: the estimate and tick, the job line, and the finished clip.
   const saveResult = btn('film-result-save', 'Save clip', 'Saves the finished video to your computer.', { hidden: true });
-  const runBox = el('div', { id: 'film-run-box', hidden: true }, el('div', { className: 'bar' }, stopBtn), taskNote, resultNote, el('div', { className: 'bar' }, playBtn, saveResult), resultVideo);
+  const h3Box = createH3Box({ onChange: () => { unstage(); draw(); } });
+  const runBox = el('div', { id: 'film-run-box', hidden: true }, el('div', { className: 'bar' }, stopBtn), taskNote, resultNote, el('div', { className: 'bar' }, playBtn, saveResult, h3Box.link), resultVideo);
   const real = btn('film-real', 'Make it real', { className: 'primary', disabled: true }); real.setAttribute('aria-describedby', 'film-real-note film-send-missing');   // the one button: first press shows the estimate, the second (after the tick) sends
   real.dataset.tip = 'Shows the price first, then makes a realistic video.';
   const realNote = el('p', { id: 'film-real-note', className: 'note' });
   const framesBox = createFramesBox({ onChange: () => { unstage(); draw(); }, say: (ok, message) => tell(ok, message) });
   const depthBox = createDepthBox({ onChange: () => { unstage(); draw(); } });
+  const credits = new Map();   // `shot#take` -> the credits Magic Hour said it charged
   // A paid video that is still being made, or finished and not yet in the Library, is remembered in this browser; this line shows it, whatever shot is picked.
   const keptNote = el('p', { id: 'film-kept-note', className: 'note', role: 'status' }); keptNote.setAttribute('aria-live', 'polite');
   const keptAgain = btn('film-kept-again', 'Check again', 'Asks whether the earlier video is ready now.'), keptForget = btn('film-kept-forget', 'Forget this video', 'Stops remembering this earlier video job.'), keptSave = btn('film-kept-save', 'Save the video to this computer', 'Downloads the finished earlier video.', { hidden: true });
@@ -195,7 +199,7 @@ export function mountFilmPanel({ app, say }) {
     el('div', { className: 'bar' }, el('label', { textContent: 'Engine ' }, engine), el('label', { textContent: 'Retakes you expect ' }, retakeCount)),
     el('label', { textContent: 'Prompt text ' }, prompt), engineNote, estimate,
     checksNote, checksList, overrideBox,
-    framesBox.node, depthBox.node, confirmBox, el('div', { className: 'bar' }, real), realNote, missing, runBox,
+    framesBox.node, h3Box.node, depthBox.node, confirmBox, el('div', { className: 'bar' }, real), realNote, missing, runBox,
     el('div', { className: 'bar' }, make, approve, retake, drop), clipBox, takesList, sendBox, out);
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Film: shots to finished video' }),
     el('p', { className: 'note', textContent: 'One shot per camera, or one per cut once there is a cut list. Press Make it real to see the estimate. Tick the box and press it again to send; nothing goes to an engine before that. Every send needs both; a failed send is not counted. Make draft only builds the package.' }),
@@ -243,6 +247,11 @@ export function mountFilmPanel({ app, say }) {
         const first = q ? `US$${q.usd.toFixed(2)}, your router's price for the file it measured (${Math.round(q.measured.seconds * 100) / 100} s, ${q.measured.width} by ${q.measured.height}). An estimate, not a bill.` : v.text;
         estimate.textContent = `${first}${retakes ? ` With ${retakes} retake${retakes === 1 ? '' : 's'}: about US$${(usdNow * (1 + retakes)).toFixed(2)}.` : ''} ${ESTIMATE_EXPLAIN}`;
         estimate.dataset.label = ESTIMATE_LABEL;
+      }
+      else if (h3Engine(s.engine)) {
+        h3Box.show(s.engine);
+        const v = adapterFor(s.engine).estimate(s, { resolution: h3Box.resolution(), retakes });
+        estimate.textContent = `${v.text} ${ESTIMATE_EXPLAIN}`; estimate.dataset.label = v.label;
       }
       else if (wan30(s)) { fillResolutions(SEND_ENGINE_WAN30); const v = successorEstimate({ seconds: s.seconds, resolution: resolutionPick.value, retakes }); estimate.textContent = `US$${v.lowUsd.toFixed(2)} for ${v.billedSeconds} billed s of drafts at ${v.resolution} (${ESTIMATE_LABEL}). ${SUCCESSOR_RATE_NOTE} ${v.note} ${ESTIMATE_EXPLAIN}`; estimate.dataset.label = v.label; }
       else if (videoedit(s)) { fillResolutions(SEND_ENGINE_VIDEOEDIT); const v = videoeditEstimate({ seconds: s.seconds, resolution: resolutionPick.value, retakes }); estimate.textContent = `US$${v.lowUsd.toFixed(2)} for ${v.billedSeconds} billed s of drafts at ${v.resolution} (${ESTIMATE_LABEL}). ${RATE_NOTE} ${ESTIMATE_EXPLAIN}`; estimate.dataset.label = v.label; }
@@ -312,13 +321,14 @@ export function mountFilmPanel({ app, say }) {
     const a = adapterFor(s.engine, route()); if (!a) throw new Error(`Nothing can be sent with this engine. ${buildJobPackage(s).send.missing.join(' ')}`);
     const pkg = buildJobPackage(s, { world: world() });
     if (a.depth) return a.buildRequest(s, { ...depthContext(s), pkg });
+    if (a.h3) return a.buildRequest(s, { pkg, ...framesBox.pictures(s.id), resolution: h3Box.resolution(), connected: h3Box.connected(a.id) });
     if (a.id === MODAL_ID) return a.buildRequest(s, { pkg, ...framesBox.pictures(s.id), aspect: cameraOf(s)?.aspect, resolution: framesBox.resolution() });
     return a.buildRequest(s, { pkg, link: clipLink.value, control: controlPick.value, resolution: resolutionPick.value, refImage: refImage.value });
   }
   // What stops a send of this shot, apart from the estimate and the tick. [] = it may be reviewed.
   function problemsFor(s) {
     const a = adapterFor(s.engine, route()); if (!a) return buildJobPackage(s).send.missing;
-    const problems = [...a.canSend(a.depth ? { ...depthContext(s), pkg: buildJobPackage(s, { world: world() }) } : { shot: s, clip, link: clipLink.value, ...framesBox.pictures(s.id) }).reasons];
+    const problems = [...a.canSend(a.depth ? { ...depthContext(s), pkg: buildJobPackage(s, { world: world() }) } : { shot: s, clip, link: clipLink.value, ...framesBox.pictures(s.id), ...(a.h3 ? { signedIn: signedIn(), connected: h3Box.connected(a.id) } : {}) }).reasons];
     if (results[`${s.id}#${s.takes.length}`]) problems.push('This take already has its result. Retake it and make a new draft to send again.');
     return problems;
   }
@@ -330,10 +340,10 @@ export function mountFilmPanel({ app, say }) {
     return { shot: s, signedIn: signedIn(), offered: depthBox.offered(), clip: lib ?? shotClipFor(s), fromShot: !lib, clipTags: lib?.tags, look: depthBox.look(), resolution: depthBox.resolution() };
   }
   // ---- a paid job is remembered until its video is in the Library (Modal and the depth-guided engines: their video is gone if the page forgets the job) ----
-  const keeps = (engineId) => engineId === MODAL_ID || DEPTH_IDS.includes(engineId);
+  const keeps = (engineId) => engineId === MODAL_ID || DEPTH_IDS.includes(engineId) || H3_IDS.includes(engineId);
   const held = new Map();        // `shot#take` -> the finished video's bytes, in this page only
   let keptJob = null, resumed = '', delivering = '';
-  const storedJob = async () => readJob(await app.keepGet(JOB_KEY), [MODAL_ID, ...DEPTH_IDS]);
+  const storedJob = async () => readJob(await app.keepGet(JOB_KEY), [MODAL_ID, ...DEPTH_IDS, ...H3_IDS]);
   async function rememberJob(rec) { keptJob = rec; await app.keepPut(JOB_KEY, jobText(rec)); }
   async function forgetJob(job) { if (keptJob?.job === job) keptJob = null; if ((await storedJob())?.job === job) await app.keepPut(JOB_KEY, ''); }   // never another tab's job
   async function forgetPending(id) { if (keptJob?.requestId === id) keptJob = null; if ((await storedJob())?.requestId === id) await app.keepPut(JOB_KEY, ''); }
@@ -368,7 +378,7 @@ export function mountFilmPanel({ app, say }) {
     const blob = keptJob && held.get(`${keptJob.shotId}#${keptJob.take}`); if (!blob) return;
     const url = URL.createObjectURL(blob), a = el('a', { tip: 'Saves the finished video.', href: url, download: 'Finished clip.mp4' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 20000);
   });
-  // A finished video from Modal (it came as data) or a depth-guided engine (fetched through the router): show it, check it, keep it in the Library.
+  // A finished video from Modal (it came as data), a depth-guided engine (fetched through the router) or MiniMax H3 (a link on the service's file host): show it, check it, keep it in the Library.
   async function deliver(a, request, done) {
     const key = `${done.shotId}#${done.take}`;
     const mine = keptJob && keptJob.job === done.job ? keptJob : null;
@@ -379,12 +389,13 @@ export function mountFilmPanel({ app, say }) {
         const other = await storedJob();
         if (mine && app.lasting() && other?.job !== mine.job) { keptJob = null; tell(true, 'Another tab already brought this video to your Library.'); return; }
         blob = await depthBox.finishedVideo(bridge(), done.job);
-      } else if (isDataClip(done.resultUrl)) blob = clipBlob(done.resultUrl);
+      } else if (a.h3) blob = await h3Box.download(done.resultUrl);
+      else if (isDataClip(done.resultUrl)) blob = clipBlob(done.resultUrl);
       else { await forgetJob(done.job); return; }   // a plain link: the page may not read it, so it is only shown
       held.set(key, blob);
       const s = shots.find((x) => x.id === done.shotId);
       let checked = null;   // the clip check says its piece first, so what happened to the video is the line that stays
-      if (s) { const size = a.depth ? null : MODAL_SIZES[request.resolution]?.[request.aspect]; checked = Promise.resolve(runClipCheck(blob, 'Finished clip', false, s, size ? { seconds: request.duration, aspect: size[0] / size[1] } : null)).catch(() => {}); }
+      if (s) { const size = a.depth || a.h3 ? null : MODAL_SIZES[request.resolution]?.[request.aspect]; checked = Promise.resolve(runClipCheck(blob, 'Finished clip', false, s, size ? { seconds: request.duration, aspect: size[0] / size[1] } : a.h3 ? { seconds: request.duration } : null)).catch(() => {}); }
       try {
         const rec = finishedRecord(mine ?? { engine: a.id, title: s?.cameraName ?? 'Shot', prompt: request.prompt, resolution: request.resolution }, a.label);
         await keepClip(libraryStore, { ...rec, blob });
@@ -393,7 +404,10 @@ export function mountFilmPanel({ app, say }) {
         await checked;
         tell(true, `${a.provider} finished the video. It is in your Library as "${rec.title}".`);
       } catch (e) { await checked; tell(false, `The video is finished and here, but the Library could not keep it: ${e.message} Save it to your computer.`); }
-    } catch (e) { tell(false, `The video is finished but could not be brought here yet: ${e.message} Press Check again.`); }
+    } catch (e) {
+      tell(false, a.h3 ? `${a.provider} finished the video, but this page could not bring it in: ${e.message} Use "Open the finished MiniMax H3 video" and save it soon${mine ? ', or press Check again' : ''}.`
+        : `The video is finished but could not be brought here yet: ${e.message} Press Check again.`);
+    }
     finally { delivering = ''; draw(); }
   }
 
@@ -401,19 +415,22 @@ export function mountFilmPanel({ app, say }) {
     try { const c = await libraryChoices(libraryStore); depthBox.setLibrary(c); framesBox.setLibrary(c.pictures); draw(); } catch { /* no Library in this browser: the pickers stay empty */ }
   }
   document.addEventListener('syok:library', readLibrary);
+  window.addEventListener('focus', () => { const s = cur(); if (s && h3Engine(s.engine)) h3Box.ask(bridge(), s.engine); });   // a key saved in another tab is picked up on return
   window.addEventListener('focus', () => { const s = cur(); if (s && depthEngine(s.engine)) depthBox.ask(bridge()); });   // a key added in another tab is picked up on return
 
   let sending = false, realBusy = false, askedFor = '';
   function drawSend(s) {
     const w30 = s.engine === SUCCESSOR_ID, alibaba = s.engine === SEND_ENGINE || w30;   // both Alibaba shot engines have a send box; the successor one is the test entry
-    const modal = s.engine === MODAL_ID, depth = !!depthEngine(s.engine), sendable = alibaba || modal || depth;
+    const modal = s.engine === MODAL_ID, depth = !!depthEngine(s.engine), h3 = !!h3Engine(s.engine), sendable = alibaba || modal || depth || h3;
     sendBox.hidden = !alibaba;
     runBox.hidden = !sendable;
-    framesBox.node.hidden = !modal; framesBox.show(s.id);
+    framesBox.node.hidden = !modal && !h3; framesBox.forEngine(s.engine); framesBox.show(s.id);
+    h3Box.node.hidden = !h3; if (h3) h3Box.show(s.engine);
     depthBox.node.hidden = !depth;
     if (askedFor !== s.engine) {   // once per pick: read what the Library holds, and ask the router what it offers (neither starts anything)
       askedFor = s.engine;
-      if (modal || depth) readLibrary();
+      if (modal || depth || h3) readLibrary();
+      if (h3) h3Box.ask(bridge(), s.engine);
       if (depth) depthBox.ask(bridge());
     }
     for (const o of sendEngine.options) o.disabled = o.value === SEND_ENGINE_WAN30 ? !w30 : w30;   // wan30 only for the successor entry; the other two only for the vace entry
@@ -423,7 +440,7 @@ export function mountFilmPanel({ app, say }) {
     if (alibaba) fillResolutions(route() === SEND_ENGINE_WAN30 ? SEND_ENGINE_WAN30 : SEND_ENGINE_VIDEOEDIT);
     controlPick.disabled = ve; controlWhy.textContent = why; resolutionLabel.hidden = !ve; resolutionLabel.style.display = ve ? '' : 'none'; refLabel.hidden = !ve; refLabel.style.display = ve ? '' : 'none';   // the page's label rule would otherwise beat the hidden attribute
     lengthNote.textContent = `Longest shot for this route: ${maxSecondsFor(route())} s${ve ? ` (shortest ${minSecondsFor(route())} s)` : ''}.${w30 ? ` ${SUCCESSOR_RATE_NOTE} This route has never been run.` : (ve ? ` ${RATE_NOTE}` : '')}`;
-    root.dataset.sendEngine = modal ? 'modal' : depth ? s.engine : route();
+    root.dataset.sendEngine = modal ? 'modal' : depth || h3 ? s.engine : route();
     root.dataset.sends = String(gate.state().used);
     const running = sending || active();
     if (staged && staged.shotId !== s.id) unstage();
@@ -445,6 +462,7 @@ export function mountFilmPanel({ app, say }) {
     realNote.textContent = !sendable ? `Make it real cannot use this engine: ${buildJobPackage(s).send.missing.join(' ')} Pick another under Engine.`
       : locked ? `This shot is ${s.status}, so it is not sent again. Pick another shot.`
       : modal ? 'The first press draws this shot\'s first and last frame.'
+      : h3 ? 'The first press checks your key and draws this shot\'s frames. Nothing is sent to MiniMax H3.'
       : depth ? 'The first press records this shot only, or takes the Library video you chose, lends it to your router and asks for the price. Nothing goes to the engine.'
       : 'The first press records this shot only and saves it in Alibaba\'s temporary storage for 48 hours under your own Alibaba key (no charge, no job).';
     if (alibaba) drawUpload();
@@ -462,6 +480,7 @@ export function mountFilmPanel({ app, say }) {
   }
   // The finished clip. A link plays from its own host, a clip that came as data plays from memory; either way only when Play is pressed.
   let resultUrl = '', localUrl = '';
+  const h3Results = new Map();   // `shot#take` -> the service that made this MiniMax H3 result
   const inLibrary = new Set();   // `shot#take` whose finished video the Library took
   const clipBlob = (url) => { const bin = atob(url.slice(url.indexOf(',') + 1)), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return new Blob([bytes], { type: 'video/mp4' }); };
   // A result is a public link, a clip that came as data, or (depth-guided engines) bytes this page fetched: `held:shot#take`.
@@ -471,10 +490,13 @@ export function mountFilmPanel({ app, say }) {
     const url = r ? String(r.url) : '', data = isDataClip(url), depthDone = url === DEPTH_DONE, mine = depthDone ? held.get(key) : null;
     const kept_ = inLibrary.has(key) ? ' It is also kept in this browser\'s Library; press Save clip for a copy on your device.' : ' Press Save clip for a copy on your device.';
     resultNote.hidden = !r;
-    resultNote.textContent = !r ? '' : data ? `Finished clip from your Modal account (${(dataClipBytes(url) / 1048576).toFixed(1)} MB).${kept_}`
+    const h3Done = r && h3Results.has(key) ? h3Results.get(key) : null, got = h3Done ? held.get(key) : null;
+    h3Box.link.hidden = !h3Done; if (h3Done) h3Box.link.href = url; else h3Box.link.removeAttribute('href');
+    const charged = credits.has(key) ? ` Magic Hour charged ${credits.get(key)} credits.` : '';
+    resultNote.textContent = !r ? '' : h3Done ? (got ? `Finished MiniMax H3 clip from your ${h3Done} account (${(got.size / 1048576).toFixed(1)} MB).${charged}${kept_}` : `Finished MiniMax H3 video on your ${h3Done} account.${charged} It is not on this page: open the link and save it soon.`) : data ? `Finished clip from your Modal account (${(dataClipBytes(url) / 1048576).toFixed(1)} MB).${kept_}`
       : depthDone ? (mine ? `Finished clip from your own engine account (${(mine.size / 1048576).toFixed(1)} MB).${kept_}` : 'The engine says the clip is finished; it is not on this page yet.')
       : `Finished clip link (Alibaba keeps it for about 24 hours, so save it soon): ${url}`;
-    const next = data || url.toLowerCase().startsWith('https:') ? url : mine ? `held:${key}` : '';
+    const next = got ? `held:${key}` : data || url.toLowerCase().startsWith('https:') ? url : mine ? `held:${key}` : '';
     if (next !== resultUrl) {
       if (localUrl) URL.revokeObjectURL(localUrl);
       localUrl = ''; resultUrl = next; resultVideo.removeAttribute('src'); resultVideo.hidden = true;
@@ -518,6 +540,8 @@ export function mountFilmPanel({ app, say }) {
     const done = { ...task };
     if (done.state === 'done') {
       try { results = addResult(results, done); } catch { /* already recorded */ }
+      if (a.h3) h3Results.set(resultKey(done), h3Engine(a.id).service);
+      if (a.h3 && Number.isFinite(done.credits)) credits.set(resultKey(done), done.credits);
     } else {
       gate.failed(); writeUsed(gate.state().used);
       if (done.reason === 'engine' && keptJob && keptJob.job === done.job) forgetJob(done.job);   // the engine itself said no: nothing is left to bring in
@@ -534,12 +558,13 @@ export function mountFilmPanel({ app, say }) {
       let answer = null, failure = null;
       try { const call = a.pollCall(task); answer = a.parseStatus(await bridge().api(call.path, call.init)); } catch (e) { failure = e; }
       if (!task || task.taskId !== mine.taskId || isTerminal(task)) break;   // stopped (or replaced) while the call was in flight: a stopped task stays stopped and its message is not overwritten
-      if (failure && a.finalError(failure)) task = { ...task, state: 'failed', error: failure.message, reason: 'engine' };
+      if (failure && a.finalError(failure)) task = { ...task, state: 'failed', error: `${a.h3 ? `${a.provider}: ` : ''}${failure.message}`, reason: 'engine' };
       else task = failure ? applyPollError(task, failure.message || 'no answer', Date.now(), a.pollOptions) : applyPoll(task, answer, Date.now(), a.pollOptions);
       if (answer && answer.job && answer.job !== task.job) {   // the Modal route hands out a new job code with each answer
         const old = task.job; task = { ...task, job: answer.job };
         if (keptJob && keptJob.job === old) { keptJob = { ...keptJob, job: answer.job }; if ((await storedJob())?.job === old) await app.keepPut(JOB_KEY, jobText(keptJob)); if (task.taskId !== mine.taskId || isTerminal(task)) break; }
       }
+      if (a.h3 && answer && Number.isFinite(answer.credits)) task = { ...task, credits: answer.credits };
       if (isTerminal(task)) finish(a, request);
       draw();
       if (isTerminal(task)) break;
@@ -568,21 +593,24 @@ export function mountFilmPanel({ app, say }) {
         const other = await storedJob();
         if (other) { keptJob = other; throw new Error(`A video for "${other.title}" is still waiting (see the line above the shot list). Bring it in, or press Forget this video, before you send another.`); }
       }
-      const call = a.start(request);
+      // Magic Hour reads the picture from its own storage: put it there first (free, no job), then start the one job.
+      const lent = a.h3 && a.id !== H3_FAL_ID ? { ...request, filePath: await h3Box.upload(b, request.startPicture) } : request;
+      const call = a.start(lent);
       called = true;
       const started = a.parseStart(await b.api(call.path, call.init));
       gate.started(); writeUsed(gate.state().used);
       if (keeps(a.id) && !started.done) await rememberJob({ engine: a.id, job: started.job, shotId: request.shotId, take: request.take, title: s.cameraName, prompt: request.prompt, resolution: request.resolution, aspect: request.aspect ?? '', duration: request.duration ?? 0, startedAt: Date.now() });
       task = { ...createTask({ shotId: request.shotId, take: request.take, taskId: started.taskId, now: Date.now() }), job: started.job, provider: a.provider };
-      tell(true, 'Started. Checking for the result.'); announce('Started', shownEstimate);
+      tell(true, `${a.h3 ? `${a.provider}: started` : 'Started'}. Checking for the result.`); announce('Started', shownEstimate);
       sending = false;
+      if (a.h3 && Number.isFinite(started.credits)) task = { ...task, credits: started.credits };
       if (started.done) { task = applyPoll(task, started.done, Date.now(), a.pollOptions); finish(a, request); }
       else poll(task, a, request);
       draw();
     } catch (e) {
-      const why = e.message || 'The send failed.';
+      const why = `${a.h3 ? `${a.provider}: ` : ''}${e.message || 'The send failed.'}`;
       // A clear "no" from the router (4xx) started nothing. A dropped connection, a server error or an answer with no job may have: it is never sent again by itself.
-      const unsure = called && !(e.status >= 400 && e.status < 500) && !/may have started/.test(why);
+      const unsure = called && !(e.status >= 400 && e.status < 500) && !(a.h3 && h3Refused(e)) && !/may have started/.test(why);
       sending = false; announce('Failed', `${shownEstimate}. ${why}`);
       tell(false, `${why} This failed send is not counted.${unsure ? ` It may have started, so look in ${a.pollOptions.where ?? "Alibaba's console"} before you send again.` : ''}`); draw();
     }
@@ -694,7 +722,8 @@ export function mountFilmPanel({ app, say }) {
       if (s.status === 'retaken' || s.takes.length === 0) { s = transition(s, 'make_draft'); replace(s); pkg = buildJobPackage(s, { world: world() }); draw(); }
       const a = adapterFor(s.engine, route()); if (!a) throw new Error(buildJobPackage(s).send.missing.join(' '));
       const key = shotKey(s);
-      if (a.id === MODAL_ID) {
+      if (a.h3) await h3Box.ask(bridge(), a.id);
+      if (a.id === MODAL_ID || a.h3) {
         if (!framesBox.hasFrames(s.id, key)) {
           try { framesBox.setFrames(s.id, key, await renderShot(s, 'ends')); }
           catch (e) { tell(false, `The whitebox frames could not be drawn (${e.message}).`); }

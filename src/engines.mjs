@@ -7,6 +7,7 @@
 import { ENGINE_IDS, DEFAULT_ENGINE, engineInfo, PROMPT_LIMIT } from './film.mjs';
 import { sendProblems, buildSendRequest, sendEstimate, confirmSummary, buildStartCall, buildPollCall, parseStart, parsePoll, checkResultVideo, shotEngineFor, maxSecondsFor, minSecondsFor, resolutionsFor, SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, MAX_CLIP_BYTES, SEND_RULE } from './filmsend.mjs';
 import { DEPTH_ENGINES, depthClipProblem, lookProblem, depthPromptProblem, depthEstimate, depthStartCall, depthBody, depthEstimateCall, quoteText, parseDepthStart, depthJobCall, parseDepthJob, offerProblem, DEPTH_PROMPT_MAX, DEPTH_DONE, DEPTH_POLL_FOR_MS, MAX_SEND_BYTES } from './filmsend-depth.mjs';
+import { H3_ENGINES, H3_FAL_ID, H3_MAX_SECONDS, H3_PROMPT_MAX, H3_POLL_FOR_MS, h3Problems, h3Estimate, buildH3Request, falStart, falPoll, parseFal, parseFalStart, falFinalError, mhStart, parseMhStart, mhPoll, parseMhPoll, h3ResultProblem } from './filmsend-h3.mjs';
 import { MODAL_ID, DEPTH_GUIDED_ID, DEPTH_GUIDED_LABEL, DEPTH_GUIDED_WHY, MODAL_MAX_SECONDS, MODAL_PROMPT_MAX, MODAL_RESOLUTIONS, MODAL_SIZES, GPU_RATE, modalProblems, modalEstimate, buildModalRequest, buildModalStart, parseModalStart, buildModalPoll, parseModalPoll, modalFinalError, durationFor } from './filmsend-modal.mjs';
 
 const verdict = (reasons) => ({ ok: reasons.length === 0, reasons });
@@ -102,6 +103,34 @@ function depth(e) {
     ],
   });
 }
+// MiniMax H3 through a hosted service on the person's own key (./filmsend-h3.mjs). ctx: { shot, signedIn, connected, startPicture, endPicture }
+// Magic Hour needs the picture uploaded first, so its start() takes the request plus the uploaded file's name (filePath).
+function h3(e) {
+  const fal = e.id === H3_FAL_ID;
+  return Object.freeze({
+    id: e.id, engine: e.id, route: null, label: e.label, provider: e.says, built: true, h3: true,
+    needs: { account: 'Syok AI sign-in', key: e.key },
+    limits: { minSeconds: 0, maxSeconds: H3_MAX_SECONDS, wholeSeconds: false, sizes: [...e.resolutions], promptChars: H3_PROMPT_MAX, accepts: { clip: false, depth: false, firstFrame: true, lastFrame: e.lastPicture, pictures: 0 } },
+    resultKinds: ['https-mp4'],
+    canSend: (ctx) => verdict([...signIn(ctx), ...h3Problems({ ...ctx, engine: e.id })]),
+    estimate: (shot, options = {}) => h3Estimate({ engine: e.id, seconds: shot.seconds, resolution: options.resolution, retakes: options.retakes }),
+    buildRequest: (shot, ctx) => buildH3Request({ engine: e.id, shot, prompt: ctx.pkg?.prompt, startPicture: ctx.startPicture, endPicture: ctx.endPicture, resolution: ctx.resolution, connected: ctx.connected }),
+    start: fal ? falStart : (request) => mhStart(request, request.filePath),
+    parseStart: fal ? parseFalStart : parseMhStart,
+    pollCall: (task) => (fal ? falPoll : mhPoll)(task.job),
+    parseStatus: fal ? parseFal : parseMhPoll,
+    finalError: fal ? falFinalError : () => false,
+    pollOptions: { provider: e.says, where: e.where, timeoutMs: H3_POLL_FOR_MS, check: h3ResultProblem },
+    confirmLines: (request, sent) => [
+      `Make one ${request.duration} s clip${request.duration === request.seconds ? '' : ` (your shot is ${request.seconds} s; at least 5 whole seconds are made)`} with ${e.says} on your own ${e.service} key, through your own Syok router, at ${request.resolution}.`,
+      `${request.endPicture ? 'Your start picture, your end picture' : 'Your start picture'} and the words below are sent to ${e.service}. The camera move is not guaranteed.`,
+      `Words sent: ${request.prompt}`,
+      `Cost: ${h3Estimate({ engine: e.id, seconds: request.seconds, resolution: request.resolution }).text}`,
+      `${e.service} charges your own account for it. Nothing is spent until you tick the box and press Make it real again.`,
+      `${SEND_RULE} Sends that started a job in this tab and did not fail: ${sent}. A failed send is not counted.`,
+    ],
+  });
+}
 // Listed so it is visible what is missing. It cannot be picked, built or sent.
 const depthGuided = Object.freeze({
   id: DEPTH_GUIDED_ID, engine: null, route: null, label: DEPTH_GUIDED_LABEL, provider: 'Modal', built: false, disabledReason: DEPTH_GUIDED_WHY,
@@ -119,6 +148,7 @@ export const ADAPTERS = Object.freeze([
   alibaba(SEND_ENGINE_VIDEOEDIT, 'Alibaba wan2.7-videoedit', { clip: true, depth: false, firstFrame: false, lastFrame: false, pictures: 1 }),
   alibaba(SEND_ENGINE_WAN30, 'Alibaba wan3.0-video (successor test entry)', { clip: true, depth: false, firstFrame: false, lastFrame: false, pictures: 1 }),
   ...DEPTH_ENGINES.map(depth),
+  ...H3_ENGINES.map(h3),
   depthGuided,
 ]);
 export const adapterById = (id) => ADAPTERS.find((a) => a.id === id) ?? null;
@@ -128,8 +158,10 @@ export function adapterFor(shotEngine, route) {
   return mine.find((a) => a.route === route) ?? mine[0] ?? null;
 }
 export const canEverSend = (shotEngine) => adapterFor(shotEngine) !== null;
-// The engine a new shot gets: the data layer's default when it can send, else the Modal one (the cheapest), else the first that can.
-export const firstSendable = (ids = ENGINE_IDS) => [DEFAULT_ENGINE, MODAL_ID, ...ids].find((id) => ids.includes(id) && canEverSend(id)) ?? ids[0];
+// The engine a new shot gets: the data layer's default when it can send, else NEW_SHOT_ENGINE (Modal, the cheapest), else the first that can.
+// Changing the default for new shots is this one line (the owner's decision).
+export const NEW_SHOT_ENGINE = MODAL_ID;
+export const firstSendable = (ids = ENGINE_IDS) => [DEFAULT_ENGINE, NEW_SHOT_ENGINE, ...ids].find((id) => ids.includes(id) && canEverSend(id)) ?? ids[0];
 // The Engine list: the ones that can send first, then the ones that cannot (with why in their name), then the disabled entries.
 export function engineOptions(ids = ENGINE_IDS) {
   const real = [...ids].sort((a, b) => (canEverSend(b) - canEverSend(a)) || ((b === firstSendable(ids)) - (a === firstSendable(ids))));
