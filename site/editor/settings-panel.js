@@ -1,6 +1,7 @@
 // Settings > Advanced panel (browser layer, DOM only). Logic and checks are in ./src/advsettings.mjs.
 // Today ONE thing changes what this page does: "Turn off the connection to Syok" replaces the page bridge's api and apiRaw with functions that refuse
-// (so words, voice, clip upload and film sending stop) and map tile and area downloads are blocked too (site/editor/mapload.js reads the same switch). The owner's endpoints (AI provider, cloud GPU such as Modal / RunPod / Beam, API, MCP) are
+// (so words, voice, clip upload and film sending stop), and map tile and area downloads (site/editor/mapload.js) and the free assets
+// (site/editor/assets-service.js) read the same switch and are blocked too. The owner's endpoints (AI provider, cloud GPU such as Modal / RunPod / Beam, API, MCP) are
 // saved on this device only and are NOT called by the page yet; the panel says so. No key, token or password is asked for, held or sent here.
 // Nothing changes until Apply, and Apply stays disabled until the risk box is ticked. Mounts into <div id="settings-panel">.
 import { setLtxRuntime, ltxStatus, LTX_ENDPOINT_NAME, LTX_LICENCE } from './src/ltx.mjs';
@@ -14,7 +15,8 @@ const OFF_MESSAGE = 'The page\'s own calls to Syok are turned off in Settings > 
 
 // Replace (or restore) the bridge's two network functions. The originals are kept on the bridge object so turning it back on restores exactly them.
 export function enforceConnections(bridge, off) {
-  setConnectionsOffRuntime(off === true);                        // map tile and area downloads (mapload.js) read the same switch
+  setConnectionsOffRuntime(off === true);                        // map downloads (mapload.js) and free assets (assets-service.js) read the same switch
+  if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent('syok:connections', { detail: { off: off === true } }));   // the free assets shelf listens
   if (!bridge || typeof bridge !== 'object') return false;
   for (const name of ['api', 'apiRaw']) {
     if (typeof bridge[name] !== 'function' && typeof bridge['__orig_' + name] !== 'function') continue;
@@ -68,7 +70,7 @@ export function mountSettingsPanel({ say } = {}) {
 
   const box = el('details', { id: 'adv-box', className: 'panel' }, el('summary', { tip: 'Opens settings for connecting your own services.', textContent: 'Advanced' }),
     el('p', { className: 'note', textContent: 'For technical users. These choices can cost credits or tokens, break things, or send your work somewhere you did not mean. Nothing changes until you tick the box and press Apply. Keys are never typed here: keep them in your own Syok account.' }),
-    el('div', { className: 'bar' }, el('label', {}, off, ' Turn off the connection to Syok (the page\'s own words, voice, upload, film sending and map downloads stop; background sign-in renewal to the router may continue)')), state,
+    el('div', { className: 'bar' }, el('label', {}, off, ' Turn off the connection to Syok (the page\'s own words, voice, upload, film sending, map downloads and free assets stop; background sign-in renewal to the router may continue)')), state,
     el('p', { className: 'note', textContent: 'Your own endpoints: AI provider, cloud GPU, API or MCP server. They are saved on this device only. This page does not call them yet; today only the switch above changes what the page does.' }),
     list,
     el('div', { className: 'bar' }, name, kind, url, add),

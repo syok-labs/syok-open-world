@@ -1,7 +1,7 @@
 // e2e: the "Free assets" shelf. Poly Haven's three hosts are answered by a stand-in from the trimmed recorded lists in
 // test/fixtures/polyhaven/ with a tiny made-up picture, so CI needs no internet and no real Poly Haven picture is used.
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
-import { main, OUT, goRoute } from "./page.mjs";
+import { main, OUT, goRoute, openAdvanced } from "./page.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fx = (f) => JSON.parse(fs.readFileSync(path.join(here, "../fixtures/polyhaven", f), "utf8"));
@@ -28,6 +28,16 @@ async function beforeGoto(page, srv) {
 }
 
 const open = (page) => page.evaluate(() => document.getElementById("assets-box").open && document.getElementById("side-panel").dataset.open === "true");
+// Settings > Advanced: the connection switch, ticked and applied as a person would, then back to the Scene Builder.
+const connection = async (page, off) => {
+  await openAdvanced(page);
+  await page.setChecked("#adv-connections-off", off);
+  await page.check("#adv-consent"); await page.click("#adv-apply");
+  await page.waitForFunction((o) => document.getElementById("settings-panel").dataset.connectionsOff === String(o), off);
+};
+const toShelf = async (page) => { await goRoute(page, "scene-builder"); await page.click("#rail-more"); await page.click("#more-assets"); };
+const ofPoly = (page) => page.$$eval("img", (n) => n.filter((i) => /polyhaven/i.test(i.src)).length);
+const OFF_LINE = /^Free assets are turned off because the connection switch in Settings > Advanced is off\./;
 const names = (page) => page.$$eval("#assets-grid .assets-card span", (n) => n.map((s) => s.textContent));
 const cards = (page) => page.waitForSelector("#assets-grid .assets-card", { state: "visible" });
 const status = (page) => page.textContent("#assets-status");
@@ -150,6 +160,47 @@ const steps = [
     await fits(page, assert, `${width}`);
     await page.screenshot({ path: path.join(OUT, `assets-shelf-${width}.png`) });
   } })),
+  { name: "switching the connection off with the shelf open clears the pictures at once and asks Poly Haven for nothing", async run({ page, assert }) {
+    await page.setViewportSize({ width: 1280, height: 640 });
+    await toShelf(page);
+    await cards(page);
+    assert.ok(await ofPoly(page) > 0);
+    // counted at the moment Apply is pressed, so nothing after it can slip through
+    await page.evaluate(() => document.getElementById("adv-apply").addEventListener("click", () => { window.__after = document.querySelectorAll("#assets-grid img").length; }));
+    const before = log.length;
+    await connection(page, true);
+    assert.equal(await page.evaluate(() => window.__after), 0, "gone as soon as Apply has run");
+    await toShelf(page);
+    await page.waitForSelector("#assets-again", { state: "visible" });
+    assert.match(await status(page), OFF_LINE);
+    assert.equal(await page.locator("#assets-grid > *").count(), 0, "no list");
+    assert.equal(await ofPoly(page), 0);
+    assert.equal(log.length, before);
+  } },
+  { name: "with the connection off a fresh visit shows only the plain line: no list, no picture, no request, through tabs, search and Try again", async run({ page, assert, url }) {
+    const before = log.length;
+    await page.goto("about:blank");
+    await page.goto(url + "#/scene-builder/free-assets", { waitUntil: "load" });
+    await page.waitForSelector("#assets-again", { state: "visible" });
+    assert.match(await status(page), OFF_LINE);
+    for (const press of ["#assets-tab-material", "#assets-tab-thing", "#assets-again"]) await page.click(press);
+    await page.fill("#assets-search", "arm"); await page.press("#assets-search", "Enter");
+    await page.waitForTimeout(700);
+    assert.match(await status(page), OFF_LINE);
+    assert.equal(await page.locator("#assets-grid > *").count(), 0);
+    assert.equal(await ofPoly(page), 0);
+    assert.equal(log.length, before);
+    await page.fill("#assets-search", "");
+  } },
+  { name: "switched back on, Try again fills the shelf", async run({ page, assert }) {
+    await connection(page, false);
+    await toShelf(page);
+    await page.waitForSelector("#assets-again", { state: "visible" });
+    await page.click("#assets-again");
+    await cards(page);
+    assert.equal(await status(page), "");
+    assert.ok(await ofPoly(page) > 0);
+  } },
   { name: "no request went anywhere else", async run({ assert }) { assert.deepEqual(unexpected, []); } },
 ];
 
