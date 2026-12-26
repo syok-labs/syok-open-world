@@ -97,7 +97,11 @@ async function draw({ job: j, width, height, qualities, target }) {
   const camera = new THREE.PerspectiveCamera(fov, width / height, 0.05, 5000);
   camera.position.set(...view.position); camera.lookAt(...view.target);
   d.applySky(j.scene.sky, { scene, sun, hemi, centre: new THREE.Vector3(...view.target) });
-  if (scene.fog) scene.fog.density = Math.min(scene.fog.density, 0.4 / view.distance);   // a small picture of a big place must not fade away
+  // A small picture of a big place must not fade away. The film look makes its own fog for each drawing from the sky kept on the scene,
+  // so the template's fog is held down there; the look's own thin haze stays, as it does in Scene Builder.
+  const farFog = 0.4 / view.distance;
+  if (scene.fog) scene.fog.density = Math.min(scene.fog.density, farFog);
+  if (scene.userData.sky) scene.userData.sky = { ...scene.userData.sky, fogDensity: Math.min(scene.userData.sky.fogDensity ?? 0, farFog) };
   d.tick(scene, 0, envFor(j.scene.sky, finish.level));   // wind and water at the first moment, the same every time
   pipe.render(scene, camera, { time: 0 });
   const url = save(renderer.domElement);
