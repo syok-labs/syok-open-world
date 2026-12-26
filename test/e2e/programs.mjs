@@ -65,8 +65,11 @@ for (const [id, level] of [["village", "good"], ["cliff_coast_path", "good"], ["
     await open(page, url, level, hashOf(id));
     const made = await page.evaluate(() => window.__gl.link);
     assert.ok(made >= 10, `the look's own programs were built once at the start (${made})`);   // so a count of 0 below is not an empty page
+    const warms = () => page.$eval("#viewport", (v) => Number(v.dataset.warms) || 0), before = await warms();
     none(assert, await during(page, "redraw"), "the scene put together again");
     none(assert, await during(page, "hour"), "the time of day moved an hour");
+    await page.waitForTimeout(1300);   // the building ahead comes 0.9 s after a change: it must find nothing new to do after these six
+    assert.equal(await warms(), before, "nothing was built ahead again after changes that brought no new program");
   } });
 }
 for (const id of ["village", "cliff_coast_path"]) {
