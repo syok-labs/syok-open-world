@@ -66,16 +66,16 @@ test('Wan: the estimates use only the read prices and the stated times', () => {
   assert.match(buildJobPackage(shot('wan-modal')).needs.join(), /start picture/);
 });
 
-test('default: a new shot gets MiniMax H3 on the own Modal, or Wan 2.2 A14B once H3 was refused', () => {   // updated: the fallback is now A14B
+test('default: a new shot gets MiniMax H3 on the own Modal, or Wan 2.2 once H3 was refused', () => {   // updated: the fallback is Wan 2.2 again (the owner's decision)
   assert.equal(newShotEngine(false), 'h3-modal');
-  assert.equal(newShotEngine(true), 'wanhd-modal');   // updated: the fallback is now Wan 2.2 A14B (the cheaper one smeared people)
-  assert.equal(H3_FALLBACK_ENGINE, 'wanhd-modal');   // updated: same reason
+  assert.equal(newShotEngine(true), 'wan-modal');   // updated: the fallback is Wan 2.2 again (the owner's decision, 27 Dec 2026)
+  assert.equal(H3_FALLBACK_ENGINE, 'wan-modal');   // updated: same reason
 });
 
-test('refusal: a shot the page chose moves to Wan 2.2 A14B; a hand-picked or other one is left alone', () => {
-  assert.equal(H3_SWITCH_LINE, 'MiniMax H3 is not available where you are, so this shot now uses Wan 2.2 A14B, which has no such limit. It is slower and costs more: read the estimate.');   // updated: the fallback is now A14B
+test('refusal: a shot the page chose moves to Wan 2.2; a hand-picked or other one is left alone', () => {
+  assert.equal(H3_SWITCH_LINE, 'MiniMax H3 is not available where you are, so this shot now uses Wan 2.2, which has no such limit.');   // updated: the fallback is Wan 2.2 again (the owner's decision)
   const auto = { ...shot('h3-modal'), auto: true }, next = afterH3Refusal(auto);
-  assert.equal(next.engine, 'wanhd-modal'); assert.equal(next.takes[0].engine, 'wanhd-modal'); assert.equal(next.takeLog[0].engine, 'wanhd-modal'); assert.equal(next.auto, true);   // updated: the fallback is now A14B
+  assert.equal(next.engine, 'wan-modal'); assert.equal(next.takes[0].engine, 'wan-modal'); assert.equal(next.takeLog[0].engine, 'wan-modal'); assert.equal(next.auto, true);   // updated: the fallback is Wan 2.2 again (the owner's decision)
   assert.equal(afterH3Refusal(auto, { unsent: false }).takes[0].engine, 'h3-modal', 'a clip that was made keeps its record');
   const hand = pickEngine(auto, 'h3-modal');
   assert.equal('auto' in hand, false); assert.equal(afterH3Refusal(hand), null);
