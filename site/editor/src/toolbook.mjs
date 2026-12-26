@@ -28,7 +28,7 @@ export const TOOLS_BOOK = Object.freeze([
     'Shows your world from above, so you can add, drag and tidy things like on a plan.', { ops: ['add_item', 'move_item', 'rotate_item', 'set_params', 'remove_item'] }),
   tool('picture-maker', 'Picture Maker', page('picture-maker'), 'Describe a picture in words and get it made for you.',
     ['make a picture of this', 'make a picture', 'make an image', 'draw me a picture', 'generate an image', 'create a poster picture', 'improve this picture', 'open the picture maker'],
-    'Makes or changes a picture from your words, after showing what it costs.', { spends: true }),
+    'Makes a picture from your words with a free maker, or your own providers after showing the cost.', { spends: true }),
   tool('lighting', 'Lighting', page('lighting'), 'Change the light: sun, lamps, time of day and mood.',
     ['relight the scene', 'change the lighting', 'add a lamp light', 'add a spotlight', 'adjust the sun and shadows', 'light my model', 'open lighting'],
     'Lights a scene or a 3D scan with a sun and lamps, and saves a picture of it.'),

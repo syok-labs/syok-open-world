@@ -23,6 +23,7 @@ const mock = http.createServer((req, res) => {
     log.push({ method: req.method, url: req.url, body });
     const send = (o, code = 200) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
     if (req.method === "GET" && req.url === "/v1/qwen/status") return send({ hasKey: state.hasKey });
+    if (req.method === "GET" && req.url === "/v1/keys/free-only") return send({ ok: true, pictures: true });   // updated: the page opens on the free engine, which asks this first
     if (req.method === "POST" && req.url === "/v1/qwen/image") {
       state.images += 1;
       if (state.failAt && state.images >= state.failAt) return send({ error: "Alibaba is rate-limiting this key for a moment. Try again in a few seconds.", status: 429 }, 502);
@@ -73,6 +74,7 @@ const steps = [
   { name: "the page opens from the sidebar with its start state; without a key Generate is off and says why", async run({ page, assert }) {
     await page.locator('a[href="#/picture-maker"]:visible, [data-route="picture-maker"]:visible:not(section)').first().click();
     await page.waitForSelector(`${R} #pm-prompt`);
+    await page.selectOption("#pm-engine", "alibaba");   // updated: Alibaba is no longer the only engine nor the default; this file tests that engine
     assert.equal(await text(page, "#pm-empty h2"), "Start with a place");
     assert.equal(await page.locator(`${R} .pm-card`).count(), 4);
     assert.equal(await page.getAttribute("#pm-count-4", "aria-pressed"), "true");
