@@ -97,6 +97,8 @@ const steps = [
   } },
   { name: "with no action registered a pick says so; a registered action is called once, however often it is pressed", async run({ page, assert }) {
     const chair = '#assets-grid [data-id="ArmChair_01"]';
+    // updated: things now have a real action (assets-things.js), so "no action" is made by taking it away first; the check itself is unchanged
+    await page.evaluate(async () => { const { registerAssetAction } = await import(new URL("editor/assets-actions.js", location.href).href); registerAssetAction("thing", null); });
     await page.click(chair);
     assert.equal(await status(page), "This kind cannot be used yet.");
     await page.evaluate(async () => {
