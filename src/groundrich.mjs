@@ -9,6 +9,7 @@ import { groundSurface, patchSurface, grassSurface } from './groundsurfaces.mjs'
 import { GROUND_TONES } from './kinds-urban.mjs';
 import { buildKind } from './kinds.mjs';
 import { materialFor } from './materials.mjs';
+import { colourName, grassShade } from './surfacerules.mjs';
 
 const GRASS = Object.freeze({ colour: '#ffffff', kind: 'grass' });
 const STONE = Object.freeze({ colour: '#ffffff', roughness: 0.95, metalness: 0 });
@@ -56,7 +57,7 @@ function quadsMesh(quads) {
   quads.forEach(([a, b, c, d, n], i) => { positions.push(...a, ...b, ...c, ...d); normals.push(...n, ...n, ...n, ...n); indices.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); });
   return { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices) };
 }
-const patch = (colour, texture) => ({ colour, texture, kind: 'groundpatch' });
+const patch = (colour, texture) => ({ colour: colourName(colour) === 'grass' ? grassShade(colour) : colour, texture, kind: 'groundpatch' });
 
 export const cityGroundDrawer = {
   id: 'ground-patch',
@@ -76,7 +77,7 @@ export const raisedGroundDrawer = {
     // sides: the block under the top slab, then the slab's own thin edge and face
     const meshes = [
       { ...quadsMesh(slab(w, d, h - top.size[1], h - top.size[1]).slice(1)), surface: patch(preset ?? side.colour, 'stain'), castShadow: true },
-      { ...quadsMesh(slab(w, d, h, top.size[1])), surface: patch(preset ?? top.colour, ['paving', 'lawn', 'soil'][tone] ?? 'stain'), castShadow: true },
+      { ...quadsMesh(slab(w, d, h, top.size[1])), surface: patch(preset ?? (tone === 1 ? GROUND_TONES[0] : top.colour), ['paving', 'lawn', 'soil'][tone] ?? 'stain'), castShadow: true },
     ];
     if (tone === 1 && !preset) {
       // grass on a grass terrace, as on the ground

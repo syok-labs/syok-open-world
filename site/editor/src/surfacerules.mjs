@@ -28,6 +28,18 @@ export const COLOUR_NAMES = Object.freeze({
 });
 export const colourName = (hex) => COLOUR_NAMES[String(hex).toLowerCase()] ?? 'other';
 
+// The Look's grass is darker and less yellow than the flat colours, which under its light read as a lime toy lawn. Every green of grass the Look
+// draws goes through this one step (ground paint, mounds, lawns, tufts), so they stay matched. The plain look, exports and the map never use it.
+// The numbers are how much of the red, green and blue light is kept.
+export const GRASS_SHADE = Object.freeze([0.55, 0.46, 0.4]);
+export function grassShade(hex) {
+  const bytes = GRASS_SHADE.map((keep, i) => {
+    const v = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255, lin = (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) * keep;
+    return Math.round((lin <= 0.0031308 ? lin * 12.92 : 1.055 * lin ** (1 / 2.4) - 0.055) * 255);
+  });
+  return `#${bytes.map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
 const S = (texture, roughness, metalness = 0, wear = {}) => ({ texture, roughness, metalness, wear: { dirt: 1, streak: 1, fade: 1, moss: 0, rust: 0, ...wear } });
 // What a word is drawn as.
 export const SURFACES = Object.freeze({

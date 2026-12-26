@@ -3,13 +3,14 @@
 // no clock, no Math.random.
 import { MATERIALS, MATERIAL_COLOURS } from './terrain.mjs';
 import { rand, noise2, hash32 } from './groundcover.mjs';
+import { grassShade } from './surfacerules.mjs';
 
 export const srgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 export const linear = (hex) => srgb(hex).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));   // colours as three.js lights them
 
 // Each ground colour (same order as MATERIALS) is broken up between a darker and a lighter cousin. bump = how strong the fine bumps look.
 export const GROUND_LOOK = Object.freeze([
-  { dark: '#3f7a34', light: '#83ab4c', bump: 0.55 },   // grass
+  { dark: grassShade('#3f7a34'), light: grassShade('#83ab4c'), bump: 0.55 },   // grass
   { dark: '#6e5137', light: '#a5875f', bump: 0.8 },    // dirt
   { dark: '#c6ae74', light: '#e8d8a6', bump: 0.35 },   // sand
   { dark: '#64676d', light: '#a6a49d', bump: 1.3 },    // rock
@@ -60,7 +61,7 @@ export const TUFT_HEIGHT = 0.24;
 // One tuft: a few bent blades that start at one spot. Each blade is 3 triangles, drawn from both sides (lit as if it faced up, like the ground).
 export function tuftShape(level = 'good', seed = 3) {
   const b = builder(), { blades } = TUFT[level] ?? TUFT.good;
-  const low = linear('#47782f'), high = linear('#9fbf52');
+  const low = linear(grassShade('#47782f')), high = linear(grassShade('#9fbf52'));
   for (let k = 0; k < blades; k++) {
     const turn = (k / blades + rand(k, 1, seed) * 0.12) * Math.PI * 2, dx = Math.cos(turn), dz = Math.sin(turn);
     const h = TUFT_HEIGHT * (0.45 + 0.65 * rand(k, 2, seed)), lean = 0.04 + 0.11 * rand(k, 3, seed), from = 0.02 + 0.12 * rand(k, 4, seed), w = 0.009 + 0.007 * rand(k, 5, seed);
@@ -141,7 +142,7 @@ export function stoneShape({ radius, height, seed = 1, detail = 1, colour = '#99
 // The hill marker: a grassy mound of the kind's own size (radius across, height tall, standing on the ground), with soft patches of colour.
 export function moundShape({ radius, height, seed = 1, level = 'good' }) {
   const b = builder(), rings = level === 'best' ? 24 : 14, around = level === 'best' ? 64 : 36, look = GROUND_LOOK[0];
-  const dark = linear(look.dark), light = linear(look.light), base = linear(MATERIAL_COLOURS[0]), half = height / 2;
+  const dark = linear(look.dark), light = linear(look.light), base = linear(grassShade(MATERIAL_COLOURS[0])), half = height / 2;
   for (let i = 0; i <= rings; i++) {
     const v = (i / rings) * Math.PI, y = Math.cos(v), ring = Math.sin(v);   // the same ellipsoid as the plain ball
     for (let k = 0; k <= around; k++) {
