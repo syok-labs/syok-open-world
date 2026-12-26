@@ -65,7 +65,7 @@ test('privacy list matches the code: network calls exist only in bridge.js and m
   const walk = (rel) => readdirSync(new URL('site/' + rel, repo), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(rel + e.name + '/') : [rel + e.name]));
   const own = walk('').filter((f) => !f.startsWith('vendor/') && f.endsWith('.js') || f.endsWith('.mjs') && !f.startsWith('vendor/'));
   const callers = own.filter((f) => /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/.test(read('site/' + f).replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''))).filter((f) => !f.startsWith('editor/src/') && !/^editor\/(faces|docread|ocr|captured-panel)\.js$/.test(f));
-  assert.deepEqual(callers.filter((f) => f !== 'editor/film-panel.js').sort(), ['bridge.js', 'editor/mapload.js'], 'only these call the network');
+  assert.deepEqual(callers.filter((f) => f !== 'editor/film-panel.js').sort(), ['bridge.js', 'editor/assets-service.js', 'editor/mapload.js'], 'only these call the network');
   const b = read('site/bridge.js');
   assert.match(b, /setInterval\(function \(\) \{ if \(getTokens\(\)\.accessToken && !tokenFresh\(\)\) ensureFreshToken\(\); \}, 60000\)/);
   assert.match(b, /if \(!t\.refreshToken\) return/);

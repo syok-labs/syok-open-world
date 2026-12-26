@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
 import { mountPanels } from './panels.js';
+import { mountSkyPhoto } from './sky-photo.js';
 import { mountWeatherView } from './weather-view.js';
 import { mountEffectsView } from './effects-view.js';
 import { mountEffectsPanel } from './effects-panel.js';
@@ -220,7 +221,7 @@ if (!renderer) {
   const stillMotion = () => document.documentElement.dataset.reduceMotion === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches;
   let ticking = null; // what moves by itself, listed once after each redraw (not by walking the scene on every frame)
   let built = 0;      // how many times the scene's objects were put together again (the frame loop does not judge the computer by that work)
-  const tickLook = (time) => draw.tick((ticking ||= draw.tickers(scene)), time, envFor(sky, finishNow().level));
+  const tickLook = (time) => draw.tick((ticking ||= draw.tickers(scene)), time, envFor(scene.userData.skyPhoto ? scene.userData.sky : sky, finishNow().level));
 
   function frame() {
     const box = new THREE.Box3().setFromObject(group);
@@ -358,6 +359,7 @@ if (!renderer) {
   mountSettingsPanel({ say });
   mountAgentPanel({ app, say });
   mountRecorder({ app, scene });
+  mountSkyPhoto({ app, scene, draw, sun: dl, hemi, controls, invalidate, say }); // after the Sky panel and the views that wrap the drawing
   // seam P1 begin
   mountActionsPanel({ app, say });
   // seam P1 end

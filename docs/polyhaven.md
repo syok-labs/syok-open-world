@@ -2,7 +2,7 @@
 
 Sky photos, materials and 3D things from [polyhaven.com](https://polyhaven.com). All are CC0. The service needs no key.
 
-This is the foundation: the service code, and the three fields a saved world may carry. **No screen uses it yet and nothing draws the fields yet.**
+This is the foundation: the service code, and the three fields a saved world may carry. **Sky photos are drawn (`site/editor/sky-photo.js`); materials and the shelf screen are built on top.**
 
 ## Rules for every screen that uses it
 - **Credit.** Anything that shows Poly Haven content shows the words `Free assets from Poly Haven` (`CREDIT`), without suggesting Poly Haven endorses us. Do not use their logo.
@@ -66,14 +66,14 @@ Names are checked by `src/polyhaven-refs.mjs`; a world holds only the name, neve
 
 | Field | Value |
 |---|---|
-| `world.sky.picture` | `{ from: 'polyhaven', id, size: '1k'\|'2k'\|'4k', turn? }`, `turn` in degrees from -180 to 180. `set_sky` keeps it. |
+| `world.sky.picture` | `{ from: 'polyhaven', id, size: '1k'\|'2k'\|'4k', turn?, ground? }`, `turn` in degrees from -180 to 180, `ground: true` = things stand on the photo's own ground. `set_sky` keeps it. |
 | `texture` on a `ground` or `build` item | `'ph:<id>'`. Item kinds with a closed list of fields (dig blocks, captured places) refuse it. |
 | `origin` on an imported-model item | `{ from: 'polyhaven', id, size }`. `place_model` takes it (`origin: null` removes it); a different file without its own drops it. |
 
 A world naming an asset that cannot be fetched must still open and draw with today's look (plain sky, plain colour), with one plain status line.
 
 ## Still to do by the screens
-- No operation sets or clears `sky.picture` or `texture` yet.
+- No operation sets or clears `texture` yet. `set_sky` sets or clears the sky photo (`picture`, or `picture: null`).
 - `texture` is not part of the drawing cache key in `src/worlddraw.mjs`; add it when it is drawn.
 - A link's notice for imported models (`src/share.mjs`) still says the file must be picked again; a model with `origin` can be downloaded instead.
 - The privacy list in `src/frontdoor.mjs` must say that opening the shelf asks Poly Haven.

@@ -71,7 +71,7 @@ export function skyState(hour, weather = 'clear', amount = 1) {
 export const DEFAULT_SKY = { hour: 12, weather: 'clear', amount: 1 };
 
 // Returns an error string, or null when `sky` is a valid world.sky: { hour 0..24, weather in WEATHER, amount 0..1 }.
-// Optional: wind -1..1, and picture = a sky photo from Poly Haven (src/polyhaven-refs.mjs); nothing draws the picture yet.
+// Optional: wind -1..1, and picture = a sky photo from Poly Haven (src/polyhaven-refs.mjs; site/editor/sky-photo.js draws it).
 export function checkSky(sky) {
   if (!sky || typeof sky !== 'object' || Array.isArray(sky)) return 'sky must be an object';
   for (const k of Object.keys(sky)) if (!['hour', 'weather', 'amount', 'wind', 'picture'].includes(k)) return `sky has unknown field "${k}"`;

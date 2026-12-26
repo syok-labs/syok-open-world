@@ -322,6 +322,9 @@ Three.js 0.188.0 addon TransformControls (MIT, three.js authors, site/vendor/thr
 Three.js 0.188.0 addons (MIT, three.js authors, site/vendor/three/LICENSE), unmodified from the npm package: GLTFLoader, BufferGeometryUtils, SkeletonUtils,
 RectAreaLightUniformsLib and RectAreaLightTexturesLib (site/vendor/three/addons/). Used by the Lighting page.
 
+Three.js 0.188.0 addons (MIT, three.js authors, site/vendor/three/LICENSE), unmodified from the npm package: HDRLoader (site/vendor/three/addons/loaders/) and
+GroundedSkybox (site/vendor/three/addons/objects/). The sky photos of the Scene Builder.
+
 Three.js 0.188.0 addons (MIT, three.js authors, site/vendor/three/LICENSE), unmodified from the npm package: EffectComposer, RenderPass, ShaderPass, MaskPass, OutputPass,
 UnrealBloomPass, CopyShader, OutputShader and LuminosityHighPassShader (site/vendor/three/addons/). The picture passes of the Look (the glow and the film colours).
 
