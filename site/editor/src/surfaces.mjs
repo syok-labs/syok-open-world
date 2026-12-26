@@ -11,7 +11,7 @@
 // Each call of a factory returns a material of its own (the page disposes it when the world is drawn again).
 import { PATTERN_NAMES } from './surfacepatterns.mjs';
 import { partShape } from './surfaceshapes.mjs';
-import { ruleFor, wearAmounts, SURFACES } from './surfacerules.mjs';
+import { ruleFor, wearAmounts, grassShade, SURFACES } from './surfacerules.mjs';
 import { dress, nightTick, skyTexture } from './surfacedraw.mjs';
 
 const factories = new Map();
@@ -105,6 +105,7 @@ export function partSurface(part, ctx) {
   const d = [0, 1, 2].map((i) => part.position[i] - at[i]);
   const spec = {
     ...basic,
+    ...(rule.is === 'grass' ? { colour: grassShade(part.colour) } : {}),
     roughness: part.material ? part.material.roughness : rule.roughness,
     metalness: part.material ? part.material.metalness : rule.metalness,
     size: [...part.size], offset: [d[0] * c - d[2] * sn, d[1], d[0] * sn + d[2] * c],

@@ -58,6 +58,7 @@ const colour = (page, data, points) => page.evaluate(async ([data, points]) => {
 }, [data, points]);
 const SAME_GROUND = 18;   // how far apart (of 255, in each of red, green and blue) the mound's top and the ground beside it may be on average
 const NIGHT_FLOOR = 30, ROAD_FLOOR = 18;   // mean brightness (0 to 255) the moonlit ground, and dark road stone, must keep
+const GRASS_NOON = [[105, 140], [140, 172], [62, 100]];   // red, green and blue (0 to 255) the top of a grassy mound must have at noon, film look
 const outside = [];
 const watch = async (page, srv) => { page.on("request", (r) => { if (!r.url().startsWith(new URL(srv.url).origin) && !/^(data|blob):/.test(r.url())) outside.push(r.url()); }); };
 
@@ -224,6 +225,10 @@ const steps = [
     const said = `mound ${top.map((v) => v.toFixed(0))}, ground ${beside.map((v) => v.toFixed(0))}`;
     console.log(`     ${said}`);
     assert.ok(top.every((v, k) => Math.abs(v - beside[k]) <= SAME_GROUND), said);
+    // the grass reads as real grass, not as a lime toy lawn (it was 172, 208, 128)
+    const [red, green, blue] = top;
+    assert.ok(GRASS_NOON.every(([lo, hi], k) => top[k] >= lo && top[k] <= hi), said);
+    assert.ok(green > red && red > blue, said);
   } },
   { name: "Picture quality in Settings: High draws the look here, Auto goes back to plain", async run({ page, assert, url }) {
     await open(page, url, "", hashes.bare);

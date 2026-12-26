@@ -7,7 +7,7 @@ import { MATERIALS, MATERIAL_COLOURS } from './src/terrain.mjs';
 import { fallsFrom, amountOf } from './src/weather.mjs';
 
 // The moonlit night: a cool light from the whole sky, so ground, roofs and walls can be made out with the sun gone.
-const MOON_SKY = [0.42, 0.56, 1], MOON_GROUND = [0.2, 0.26, 0.42], MOON_FILL = 1.05;
+const MOON_SKY = [0.42, 0.56, 1], MOON_GROUND = [0.2, 0.26, 0.42], MOON_FILL = 1.35;   // raised from 1.05 with the darker grass, so a night still reads as moonlit on a small screen
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -263,7 +263,7 @@ export function createSceneLook(THREE, renderer) {
     if (beside) scene.add(beside);
     scene.background = null;
     scene.environment = env;
-    scene.environmentIntensity = night ? 1.4 : 0.85;
+    scene.environmentIntensity = night ? 1.8 : 0.85;
     scene.fog = new THREE.FogExp2(new THREE.Color().fromArray(colours.horizon), Math.max(sky.fogDensity ?? 0, 0) + 0.0022);
     if (hemi) {
       const dark = nightShare(sky.elevationDeg);
