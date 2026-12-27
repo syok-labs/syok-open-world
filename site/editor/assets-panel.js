@@ -134,6 +134,14 @@ export function mountAssetsPanel({ service = assetsService } = {}) {
   document.addEventListener('syok:route', (e) => byAddress(e.detail?.route, e.detail?.sub));
   const [, route, sub] = location.hash.split('/');
   setTimeout(() => byAddress(route, sub), 0);
+  // the words box asked for something on the shelf ("find a wooden table"): the right tab, the words in the box, and the search
+  document.addEventListener('syok:assets-search', (e) => {
+    const next = KINDS.find((k) => k.id === e.detail?.kind) ?? KINDS[0];
+    box.open = true; opened = true; kind = next; marks();
+    search.value = String(e.detail?.words ?? '').slice(0, 80);
+    grid.replaceChildren(); fill();
+    box.scrollIntoView({ block: 'nearest' });
+  });
   marks();
   return { open: () => more?.click() };
 }

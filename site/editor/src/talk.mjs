@@ -2,8 +2,8 @@
 // The page (site/editor/talk-panel.js) sends events in and carries out the effects that come back.
 //   step(state, event) -> { state, effects }
 // Phases: off, listening, waiting (the page is busy, so it does not listen), building, speaking.
-// Events: start {busy}, busy, idle, heard {text}, nothing, mic_error {message}, built {result}, spoken {busy}, stop.
-// Effects: listen, abort_listen, build {text}, undo, speak {text}, status {text, error}, end.
+// Events: start {busy}, busy, idle, heard {text}, nothing, mic_error {message}, built {result}, spoken {busy}, stop {cancel}.
+// Effects: listen, abort_listen, build {text}, undo, speak {text}, status {text, error}, cancel (stop the build in progress), end.
 
 export const MAX_ANSWER_WORDS = 15;
 export const MAX_SILENT_TURNS = 3;
@@ -32,14 +32,16 @@ export function shortAnswer(message, fallback) {
   return first && count(first) <= MAX_ANSWER_WORDS ? first : fallback;
 }
 
+// What the brief's Keep list left out is always said whole, however long it is.
+const kept = (message) => typeof message === 'string' && /(?:^| )Kept .+ your brief says to keep/.test(message);
 // result: { kind: 'done', applied } | { kind: 'asked', question } | { kind: 'failed' | 'left' | 'opened', message } | { kind: 'undone', ok } | { kind: 'busy' }
 export function answerText(result) {
   switch (result?.kind) {
     case 'opened': return result.message;   // "Opened <tool>: <what it does>", said whole
     case 'done': return result.message || `Done: ${result.applied} ${result.applied === 1 ? 'change' : 'changes'}.`;   // the message is what really changed
     case 'asked': return shortAnswer(result.question, 'I have one question. Please read it on screen.');
-    case 'failed': return shortAnswer(result.message, 'That did not work. The reason is on screen.');
-    case 'left': return shortAnswer(result.message, 'Nothing was changed.');
+    case 'failed': return kept(result.message) ? result.message : shortAnswer(result.message, 'That did not work. The reason is on screen.');
+    case 'left': return kept(result.message) ? result.message : shortAnswer(result.message, 'Nothing was changed.');
     case 'undone': return result.ok ? 'Undone.' : 'Nothing to undo.';
     case 'busy': return 'The page is still working. Please say it again.';
     default: return 'That did not work.';
@@ -66,7 +68,13 @@ export function step(state, event) {
 
   if (event.type === 'start') { if (s.phase === 'off') { Object.assign(s, initialState()); listen(event.busy); } return done(); }
   if (s.phase === 'off') return done();
-  if (event.type === 'stop') { s.ending = false; off(); return done(); }
+  if (event.type === 'stop') {
+    s.ending = false;
+    const cancel = event.cancel && s.phase === 'building';   // a build in progress is stopped too, not only the listening
+    off();
+    if (cancel) { out.push({ do: 'cancel' }); status('Stopped. That change was cancelled.'); }
+    return done();
+  }
 
   if (s.phase === 'waiting') { if (event.type === 'idle') listen(false); return done(); }
   if (s.phase === 'listening') {

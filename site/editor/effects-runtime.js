@@ -39,12 +39,12 @@ function loadRuntime() {
   return runtime;
 }
 
-export function createRuntimePlayer({ invalidate, say }) {
+export function createRuntimePlayer({ invalidate, say, host: element = null }) {
   const contexts = new Map();   // renderer -> { ctx, effects: Map, playing: Map, waiting: Map }
   const own = new Map();        // file key -> Map of lower-case file name -> Blob
   const missing = new Map();    // file key -> Set of names the effect asked for and nobody gave
   let told = false;
-  const host = () => document.getElementById('viewport');
+  const host = () => element ?? document.getElementById('viewport');
   const trouble = () => { host().dataset.effectRuntime = 'failed'; if (!told) { told = true; say({ ok: false, message: BROKEN }); } };
 
   // The runtime asks this for every picture, model and sound an effect names. Sounds are not used: it gets an empty one, or it waits for ever.
@@ -149,13 +149,13 @@ export function createRuntimePlayer({ invalidate, say }) {
 
   return {
     // Called after three.js has drawn the scene. timeOf(item) is the scene time that item is shown at.
-    draw(renderer, camera, items, timeOf) {
+    draw(renderer, camera, items, timeOf, { count = true } = {}) {
       const state = contexts.get(renderer);
       if (!state) { contextFor(renderer).then(() => invalidate(), trouble); return; }
       for (const item of items) load(renderer, state, item);
       for (const [id, rec] of state.playing) if (!items.some((i) => i.id === id)) { rec.handle.stop(); state.playing.delete(id); }
       for (const item of items) step(state, item, timeOf(item));
-      host().dataset.effectHandles = String(state.playing.size);
+      if (count) host().dataset.effectHandles = String(state.playing.size);
       if (!state.playing.size) return;
       state.ctx.setProjectionMatrix(camera.projectionMatrix.elements);
       state.ctx.setCameraMatrix(camera.matrixWorldInverse.elements);

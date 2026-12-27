@@ -106,7 +106,7 @@ test('what is not drawn is said plainly', () => {
   w.sky = { hour: 12, weather: 'snow', amount: 1 };
   w.layers.ground.items.push({ id: 's', kind: 'splat', position: [0, 0, 0] });
   w.layers.build.items.push({ id: 'm', kind: 'model', position: [0, 0, 0], model: { hash: 'a'.repeat(64), name: 'm.glb', size: 1 } });
-  assert.equal(notDrawn(w), 'Not drawn here: 1 imported model, the captured splat, falling snow.');
+  assert.equal(notDrawn(w), 'Not drawn here: 1 imported model, the captured splat.');   // updated: View Maker now draws falling rain and snow
 });
 test('frameBox: every corner is inside the picture, seen from above and to the side', () => {
   for (const box of [{ min: [-30, 0, -20], max: [30, 8, 20] }, { min: [-0.3, 0, -0.3], max: [0.3, 1.8, 0.3] }, { min: [100, 0, 100], max: [101, 60, 101] }]) {
@@ -163,7 +163,9 @@ test('world drawing: items, height grid, sun and cast become three.js objects', 
   const made = buildCastPlan(w).map((e) => { const o = draw.castObject(e, { own: (m) => m }); draw.poseCast(e, o.object, o.rig, 0); return o.object; });
   assert.equal(made.length, 3);
   assert.deepEqual(made[0].position.toArray().map((v) => Math.round(v) + 0), [1, 0, 2]);
-  assert.equal(made[2].count, 3);
+  // updated: a crowd is no longer one capsule each; it is three whole figures, drawn as instanced pieces
+  assert.equal(made[2].userData.people, 3);
+  assert.ok(made[2].children.every((m) => m.isInstancedMesh) && made[2].children.reduce((n, m) => n + m.count, 0) >= 3 * 15);
   const scene = new THREE.Scene(), { hemi, sun } = draw.makeLights();
   draw.applySky(desc.sky, { scene, sun, hemi, centre: new THREE.Vector3() });
   assert.equal(`#${scene.background.getHexString()}`, desc.sky.backgroundHex);

@@ -181,7 +181,7 @@ const steps = [
     assert.equal(d.mode, "blueprint"); assert.equal(d.colours, "false"); assert.equal(d.lineSets, "[50]"); assert.equal(d.extended, "0");
     assert.equal(await page.locator("#lb-bp-lineOpacity").inputValue(), "50");
   } },
-  { name: "Export layout file downloads the world, Download GLB downloads a valid glTF binary, View replay is off with its reason", async run({ page, assert }) {
+  { name: "Export layout file downloads the world, Download GLB downloads a valid glTF binary, View replay is offered", async run({ page, assert }) {
     const w = await exported(page);
     assert.equal(w.format, "syok-open-world"); assert.ok(itemsOf(w).length > 10);
     const glb = await downloadText(page, () => menu(page, "#lb-m-glb"));
@@ -190,8 +190,9 @@ const steps = [
     const json = JSON.parse(glb.bytes.toString("utf8", 20, 20 + glb.bytes.readUInt32LE(12)));
     assert.ok(json.meshes.length > 0);
     await menu(page);
-    assert.equal(await page.locator("#lb-m-replay").isDisabled(), true);
-    assert.match(await page.locator("#lb-m-replay").textContent(), /Not built yet/);
+    // updated: View replay is built (test/e2e/deadcontrols.mjs presses it), so the entry is on and gives no reason for being off.
+    assert.equal(await page.locator("#lb-m-replay").isDisabled(), false);
+    assert.doesNotMatch(await page.locator("#lb-m-replay").textContent(), /Not built yet/);
     for (const id of ["#lb-m-home", "#lb-m-new", "#lb-m-browse", "#lb-m-import", "#lb-m-settings", "#lb-m-send", "#lb-m-manage"]) assert.equal(await page.locator(id).isVisible(), true, id);
     await page.press("#lb-m-home", "Escape");
     assert.equal(await page.locator("#lb-scenemenu").isHidden(), true);

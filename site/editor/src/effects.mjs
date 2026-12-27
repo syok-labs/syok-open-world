@@ -197,3 +197,65 @@ export function effectIntent(sentence) {
   if (bare) { out.prep = prep; out.place = bare; }
   return { effect, ...out };
 }
+
+// ---------- words that change or remove an effect that is already there: "put out the fire", "make the smoke bigger" ----------
+// [ids it can mean (null = every effect), the words, sure]. `sure` words can only mean an effect, so with none in the world the answer says so;
+// the others ("fountain", "torch", "campfire") can also be a built thing, and are left alone unless such an effect is there.
+const EDIT_NOUNS = [
+  [['campfire'], 'camp ?fires?|bonfires?', false],
+  [['torch'], 'torch(?:es)?(?: flames?| fire)?', false],
+  [['campfire', 'torch'], 'fires?|flames?|blaze', true],
+  [['chimney_smoke'], 'chimney smoke', true],
+  [['thick_smoke'], '(?:thick|black|dark|heavy) smoke', true],
+  [['thick_smoke', 'chimney_smoke'], 'smoke|smoking', true],
+  [['sparks'], '(?:welding )?sparks?', true],
+  [['big_explosion'], '(?:big|huge|large) (?:explosions?|blasts?)', true],
+  [['explosion', 'big_explosion'], 'explosions?|blasts?', true],
+  [['fountain'], 'fountain spray|water spray|spray of water|fountain', false],
+  [['splash'], '(?:water )?splash(?:es)?|splash of water', false],
+  [['steam'], 'steam', true],
+  [['leaves'], 'falling (?:autumn )?leaves|(?:autumn )?leaves (?:from )?falling', true],
+  [['dust'], 'dust puffs?|puff of dust|dust clouds?|cloud of dust|dust', false],
+  [['fireflies'], 'fireflies|firefly', false],
+  [['sparkle'], '(?:magic(?:al)? )?sparkles?|magic', false],
+  [['portal'], '(?:glowing |magic )?portal(?: ring)?', false],
+  [['efk_laser1', 'efk_laser2'], 'sample lasers?|lasers?', false],
+  [['efk_ring1'], 'sample rings', false],
+  [null, 'effects?|special effects', true],
+];
+const EN = `(${EDIT_NOUNS.map((n) => n[1]).join('|')})(?: effects?)?`;
+const DET = '(?:(?:all (?:of )?(?:the |my )?|every |the |that |this |those |these |my |a |an ))?';
+const AT = `(?: (?:${PREP}) ([a-z0-9' -]{1,40}?))?`;
+const AMOUNT = '(?:(much|a lot|a bit|a little|slightly|even|way) )?';
+const FORMS = [
+  ['remove', new RegExp(`^(put out|extinguish|remove|delete|take away|take out|get rid of|stop|end|turn off|switch off|clear away|clear|no more) ${DET}${EN}${AT}(?: (?:burning|falling|smoking))?$`), (m) => ({ verb: m[1], noun: m[2], place: m[3] })],
+  ['remove', new RegExp(`^(put|turn|switch|take) ${DET}${EN}${AT} (out|off|away)$`), (m) => ({ verb: `${m[1]} ${m[4]}`, noun: m[2], place: m[3] })],
+  ['size', new RegExp(`^make ${DET}${EN}${AT} ${AMOUNT}(bigger|larger|smaller)$`), (m) => ({ noun: m[1], place: m[2], factor: sizeFactor(m[4], m[3]) })],
+  ['size', new RegExp(`^make ${DET}${EN}${AT} (twice as big|double the size|half as big|half the size)$`), (m) => ({ noun: m[1], place: m[2], factor: /half/.test(m[3]) ? 0.5 : 2 })],
+  ['size', new RegExp(`^(enlarge|grow|shrink) ${DET}${EN}${AT}$`), (m) => ({ noun: m[2], place: m[3], factor: m[1] === 'shrink' ? 1 / 1.5 : 1.5 })],
+  ['size', new RegExp(`^(?:a )?${AMOUNT}(bigger|larger|smaller) ${EN}${AT}$`), (m) => ({ noun: m[3], place: m[4], factor: sizeFactor(m[2], m[1]) })],
+  ['length', new RegExp(`^make ${DET}${EN}${AT} last (?:for )?${SECONDS}$`), (m) => ({ noun: m[1], place: m[2], seconds: Number(m[3]) })],
+  ['longer', new RegExp(`^make ${DET}${EN}${AT} last (longer|shorter)$`), (m) => ({ noun: m[1], place: m[2], factor: m[3] === 'longer' ? 2 : 0.5 })],
+  ['start', new RegExp(`^make ${DET}${EN}${AT} start (?:after|at) ${SECONDS}$`), (m) => ({ noun: m[1], place: m[2], seconds: Number(m[3]) })],
+  ['loop', new RegExp(`^(?:keep ${DET}${EN}${AT} going|make ${DET}(?:${EN})${AT} (?:loop|repeat|keep going))$`), (m) => ({ noun: m[1] ?? m[3], place: m[2] ?? m[4], loop: true })],
+  ['loop', new RegExp(`^make ${DET}${EN}${AT} (?:happen |go off )?(?:only once|just once|once)$`), (m) => ({ noun: m[1], place: m[2], loop: false })],
+];
+function sizeFactor(word, amount) {
+  const k = amount === 'much' || amount === 'a lot' || amount === 'way' ? 2 : amount === 'a bit' || amount === 'a little' || amount === 'slightly' ? 1.2 : 1.5;
+  return word === 'smaller' ? 1 / k : k;
+}
+// Returns { change, ids, noun, sure, place?, factor?, seconds?, loop? } or null.
+export function effectEditIntent(sentence) {
+  if (typeof sentence !== 'string' || sentence.length > 140) return null;
+  const text = sentence.toLowerCase().replace(/[’]/g, "'").replace(/[.!]+$/g, '').replace(/\s+/g, ' ').trim()
+    .replace(/^(?:(?:please|now|can you|could you) )+/, '').replace(/ (?:please|now)$/, '');
+  for (const [change, re, read] of FORMS) {
+    const m = re.exec(text);
+    if (!m) continue;
+    const { verb, noun, place, ...rest } = read(m);
+    const [ids, , sure] = EDIT_NOUNS.find(([, pattern]) => new RegExp(`^(?:${pattern})$`).test(noun));
+    const where = place?.replace(/^(?:the|a|an|my|that|this) /, '').trim();
+    return { change, ids: ids && [...ids], noun, sure: sure || verb === 'put out' || verb === 'extinguish', ...rest, ...(where ? { place: where } : {}) };
+  }
+  return null;
+}

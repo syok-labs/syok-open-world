@@ -124,7 +124,6 @@ export function notDrawn(world) {
   const out = [];
   if (models) out.push(`${models} imported model${models === 1 ? '' : 's'}`);
   if (splats) out.push('the captured splat');
-  if (world.sky?.weather === 'rain' || world.sky?.weather === 'snow') out.push(`falling ${world.sky.weather}`);
   return out.length ? `Not drawn here: ${out.join(', ')}.` : '';
 }
 

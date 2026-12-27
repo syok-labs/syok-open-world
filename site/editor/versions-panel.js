@@ -3,6 +3,8 @@
 // Restore replaces the world as ONE undo step (app.restoreWorld). No network. Mounts into <div id="versions-panel">.
 import { parseVersions, serializeVersions, saveVersion, deleteVersion, restoreVersion, listVersions, capturedText, diffWorlds, VERSIONS_NAME, MAX_VERSIONS, MAX_NAME } from './src/versions.mjs';
 import { logRow } from './log-row.js';
+import { bundleOf, download, missingWords } from './bundle-actions.js';
+import { worldFileName } from './src/viewmaker.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
@@ -19,7 +21,7 @@ export function mountVersionsPanel({ app, say }) {
   const list = el('ul', { id: 'versions-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Saved versions');
   const diff = el('p', { id: 'versions-diff', className: 'note', role: 'status', tabIndex: 0, tip: 'Tells you what differs from the chosen version.' }); diff.setAttribute('aria-live', 'polite');
   root.append(el('details', { id: 'versions-box', className: 'panel' }, el('summary', { tip: 'Shows the copies of this world you saved.', textContent: 'Versions of this world' }),
-    el('p', { className: 'note', textContent: `Save the world as it is now under a name (up to ${MAX_VERSIONS}). Kept on this device only; nothing is uploaded. Restore puts a version back as one step, and Undo brings your world back. A captured place (a splat) is kept as its label, file name, scale, levelling and credit only: the splat file is never kept in a version, so after a restore pick the same file again in the Captured panel.` }),
+    el('p', { className: 'note', textContent: `Save the world as it is now under a name (up to ${MAX_VERSIONS}). Kept on this device only; nothing is uploaded. Restore puts a version back as one step, and Undo brings your world back. A captured place (a splat) is kept as its label, file name, scale, levelling and credit only: the splat file is never kept in a version, so after a restore pick the same file again in the Captured panel, unless this browser still keeps it (the last 3 scans), when it comes back by itself.` }),
     el('div', { className: 'bar' }, el('label', { textContent: 'Name ' }, name), save), list, diff, status));
 
   const write = async (next) => {
@@ -38,6 +40,8 @@ export function mountVersionsPanel({ app, say }) {
       for (const [act, text] of [['compare', 'Changes since'], ['restore', 'Restore'], ['delete', 'Delete']]) {
         const b = el('button', { type: 'button', textContent: text, tip: `${text} the saved version called ${r.name}.`, id: `versions-${act}-${r.id}` }); b.dataset.act = act; b.dataset.id = r.id; b.setAttribute('aria-label', `${text} ${r.name}`); li.append(b);
       }
+      // the version with its imported models and scan, as one file that "Open a world file" opens complete
+      const whole = el('button', { type: 'button', textContent: 'World file', tip: `Downloads ${r.name} with its models and scan.`, id: `versions-file-${r.id}` }); whole.dataset.act = 'file'; whole.dataset.id = r.id; whole.setAttribute('aria-label', `World file of ${r.name}`); li.append(whole);
       list.append(li);
     }
     root.dataset.count = String(store.versions.length);
@@ -56,6 +60,11 @@ export function mountVersionsPanel({ app, say }) {
     try {
       const id = b.dataset.id;
       if (b.dataset.act === 'compare') { const d = diffWorlds(restoreVersion(store, id), world()); diff.textContent = `Since ${id}: ${d.summary}`; diff.dataset.summary = d.summary; return; }
+      if (b.dataset.act === 'file') {
+        const w = restoreVersion(store, id), made = await bundleOf(w), file = `${worldFileName(w.name)}-${id}.world.zip`;
+        download(made.bytes, file);
+        tell(true, `Downloaded ${file}${made.words ? ` with ${made.words}` : ''}.${missingWords(made.missing)}`); return;
+      }
       if (b.dataset.act === 'restore') { const w = restoreVersion(store, id), r = app.restoreWorld(w); logRow(app, { task: 'Version restored', status: r.ok ? 'Succeeded' : 'Failed', detail: r.ok ? id : r.message, route: 'activity' }); const cap = (w.layers.ground?.items ?? []).find((x) => x && x.kind === 'splat'); tell(r.ok, r.ok ? `Restored ${id}. Your earlier world is one Undo away.${cap ? ` It has a captured place, but the splat file is not in a version: pick "${cap.fileName}" again to draw it.` : ''}` : r.message); return; }
       await write(deleteVersion(store, id)); render(); tell(true, `Deleted ${id}.`);
     } catch (err) { tell(false, err.message); }

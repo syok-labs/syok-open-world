@@ -4,10 +4,18 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs', 'worlddraw.mjs', 'editor/app.mjs', 'editor/store.mjs', 'editor/selection.mjs', 'editor/scene.mjs', 'editor/ui-nl.mjs', 'editor/guide.mjs', 'editor/keys.mjs', 'editor/panels.mjs', 'editor/shoot-panel.mjs', 'nl.mjs', 'nl-bridge.mjs', 'voice.mjs', 'templates.mjs', 'glb.mjs', 'storage.mjs', 'world.mjs', 'recorder-ui.mjs', 'zip.mjs', 'city-search.mjs', 'film.mjs', 'filmsend.mjs', 'share.mjs', 'library.mjs', 'editexport.mjs', 'charsheet.mjs', 'shotcheck.mjs', 'clipupload.mjs', 'soundplan.mjs', 'soundshots.mjs', 'soundgen.mjs', 'levelexport.mjs', 'capturegate.mjs', 'advsettings.mjs', 'versions.mjs', 'bible.mjs', 'animate.mjs', 'shotchecks.mjs', 'clarify.mjs', 'videoedit.mjs', 'clipcheck.mjs', 'agentapi.mjs', 'tour.mjs', 'bibleref.mjs', 'splatlayer.mjs', 'frontdoor.mjs', 'splatjob.mjs', 'streetsearch.mjs', 'entrygate.mjs', 'editor/shell.mjs', 'activity.mjs', 'editor/frame.mjs', 'editor/viewtools.mjs', 'picturemaker.mjs', 'viewmaker.mjs', 'lighting.mjs', 'meshmaker.mjs', 'splatview.mjs', 'scanview.mjs', 'workspace.mjs', 'layoutbuilder.mjs', 'keepclear.mjs', 'timeline.mjs', 'engines.mjs', 'filmjob.mjs',
+export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs', 'worlddraw.mjs', 'editor/app.mjs', 'editor/store.mjs', 'editor/selection.mjs', 'editor/scene.mjs', 'editor/ui-nl.mjs', 'editor/guide.mjs', 'editor/keys.mjs', 'editor/panels.mjs', 'editor/shoot-panel.mjs', 'nl.mjs', 'nl-bridge.mjs', 'voice.mjs', 'templates.mjs', 'glb.mjs', 'storage.mjs', 'world.mjs', 'recorder-ui.mjs', 'zip.mjs', 'city-search.mjs', 'film.mjs', 'filmsend.mjs', 'share.mjs', 'library.mjs', 'editexport.mjs', 'charsheet.mjs', 'shotcheck.mjs', 'clipupload.mjs', 'soundplan.mjs', 'soundshots.mjs', 'soundgen.mjs', 'levelexport.mjs', 'capturegate.mjs', 'advsettings.mjs', 'versions.mjs', 'bible.mjs', 'animate.mjs', 'shotchecks.mjs', 'clarify.mjs', 'videoedit.mjs', 'clipcheck.mjs', 'agentapi.mjs', 'tour.mjs', 'bibleref.mjs', 'splatlayer.mjs', 'frontdoor.mjs', 'splatjob.mjs', 'streetsearch.mjs', 'entrygate.mjs', 'editor/shell.mjs', 'activity.mjs', 'editor/frame.mjs', 'editor/viewtools.mjs', 'picturemaker.mjs', 'viewmaker.mjs', 'lighting.mjs', 'meshmaker.mjs', 'splatview.mjs', 'scanview.mjs', 'workspace.mjs', 'layoutbuilder.mjs', 'keepclear.mjs', 'timeline.mjs', 'engines.mjs', 'filmjob.mjs', 'systemstatus.mjs',
   'skyphoto.mjs',
+  // saving a captured place as .spz or .ply
+  'splatsave.mjs',
+  // fallen positions and camera moves for exports
+  'exportrest.mjs',
+  // keep and share: world files with everything, the person's own storage, files for friends
+  'worldbundle.mjs', 'cloudworlds.mjs', 'livefiles.mjs',
   // the brief and Check my world
   'brief.mjs', 'worldcheck.mjs',
+  // the words box: finding, links and files; lines the AI suggests; director defaults; the AI's look at the view
+  'wordsinput.mjs', 'briefguess.mjs', 'filmworld.mjs', 'lookvision.mjs',
   // seam P1 begin
   'actions.mjs',
   // seam P1 end
@@ -43,12 +51,13 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   // View Maker's three starts: a 3D place made on the person's own account
   'scanjob.mjs',
   'glbmerge.mjs',
+  'modelfiles.mjs',
   'weather.mjs',
   'picturebuild.mjs',
   // seam P5 end
 
   // seam P8 begin
-  'scenesound.mjs', 'soundmake.mjs', 'soundfilm.mjs', 'musicengines.mjs',
+  'scenesound.mjs', 'soundmake.mjs', 'soundfilm.mjs',
   // seam P8 end
 
   // the Look: how a world is drawn (styles, levels, detailed shapes and surfaces)
@@ -58,13 +67,19 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   // the Look's ground: grass, flowers, stones, ground colour
   'groundcover.mjs', 'groundshapes.mjs', 'groundsurfaces.mjs', 'groundrich.mjs',
   // the Look: buildings and street things, piece by piece
-  'richbuildings.mjs', 'buildkit.mjs', 'buildsurfaces.mjs', 'build-houses.mjs', 'build-towers.mjs', 'build-street.mjs', 'flagsurface.mjs',
+  'richbuildings.mjs', 'buildkit.mjs', 'buildsurfaces.mjs', 'build-houses.mjs', 'build-towers.mjs', 'build-street.mjs', 'build-car.mjs', 'flagsurface.mjs',
   'surfacekinds.mjs',   // Look: glass, windows, glow (imported for its effect only, which the copier does not follow)
   // Look: water
   'water.mjs', 'water-surface.mjs',
 
   // sway: loose parts lag and settle
   'sway.mjs', 'swaywords.mjs',
+  // animals' legs, wings and tails while they walk
+  'gait.mjs',
+  // vehicles keep to the roads
+  'drive.mjs',
+  // clothes and hair by a typed sentence
+  'lookwords.mjs',
   // effects picker
   'effects.mjs', 'dig.mjs', 'effects-particles.mjs',
   // real trees: the three extra kinds, their sentences, their shapes and how they are drawn
@@ -104,6 +119,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'placesearch.mjs',
   // Draw the area on a small map
   'drawarea.mjs',
+  // later P7: film (imported by the browser layer only)
+  'longshot.mjs', 'aimark.mjs', 'spendcap.mjs',
 ];
 const root = new URL('../', import.meta.url);
 

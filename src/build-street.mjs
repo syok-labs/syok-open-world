@@ -1,5 +1,6 @@
 // Detailed bridges, piers, fences, walls, street lamps, benches, stairs, signs and flags. Pure. Same rules as src/build-houses.mjs.
 import { place, clamp, shade } from './buildkit.mjs';
+import { car } from './build-car.mjs';
 import { COL, surf, wood, stone, metal, paint, glass, glow, body, flagCloth } from './buildsurfaces.mjs';
 
 const spread = (n, len) => Array.from({ length: n }, (_, i) => -len / 2 + ((i + 0.5) * len) / n);
@@ -260,4 +261,4 @@ function flag(K, p, { item, best, rand }) {
   }
 }
 
-export const STREET_BUILDERS = Object.freeze({ bridge, pier, fence, wall, lamp_post: lampPost, bench, stairs, sign, flag });
+export const STREET_BUILDERS = Object.freeze({ bridge, pier, fence, wall, lamp_post: lampPost, bench, stairs, sign, flag, car });

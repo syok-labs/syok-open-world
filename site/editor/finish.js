@@ -48,8 +48,10 @@ class SceneCopyPass extends Pass {
   dispose() { this.material.dispose(); this.quad.dispose(); }
 }
 
-export function createFinish(THREE, renderer) {
-  const device = deviceOf(renderer), pace = createPace(), baseRatio = renderer.getPixelRatio();
+// ownsRatio false: a second pipeline on a canvas another one already sizes (the Multicam tiles), which must leave its pixel ratio alone.
+export function createFinish(THREE, renderer, { ownsRatio = true } = {}) {
+  const device = deviceOf(renderer), pace = createPace();
+  let baseRatio = renderer.getPixelRatio();
   let style = DEFAULT_STYLE, level = 'plain';
   const quality = () => { const q = stored(QUALITY_KEY); return QUALITIES.includes(q) ? q : 'auto'; };
   const decide = (recording) => {
@@ -64,6 +66,7 @@ export function createFinish(THREE, renderer) {
   const show = () => { const h = host(); if (h) { h.dataset.finishLevel = level; h.dataset.finishStyle = style; if (level === 'plain') delete h.dataset.finishGround; } };
   const size = new THREE.Vector2();
   function applyRatio() {
+    if (!ownsRatio) return;
     const want = pixelRatioFor(level, baseRatio);
     if (renderer.getPixelRatio() === want) return;
     renderer.getSize(size); renderer.setPixelRatio(want); renderer.setSize(size.x, size.y, false);
@@ -77,8 +80,8 @@ export function createFinish(THREE, renderer) {
     chain.composer.dispose(); chain.target.dispose();
     chain = null;
   }
-  function chainFor(scene, camera, samples) {
-    const w = renderer.domElement.width, h = renderer.domElement.height;
+  function chainFor(scene, camera, samples, fixed = null) {   // fixed: [w, h] when only a part of the canvas is drawn
+    const w = fixed?.[0] ?? renderer.domElement.width, h = fixed?.[1] ?? renderer.domElement.height;
     const key = `${level} ${style} ${samples} ${passList().map((p) => p.id).join(',')}`;
     if (chain && chain.key !== key) drop();
     if (!chain) {
@@ -106,7 +109,7 @@ export function createFinish(THREE, renderer) {
   function draw(scene, camera, info) {
     look ||= createSceneLook(THREE, renderer);
     // effects drawn after the scene (scene.userData.drawsAfter) would be lost in a multisampled buffer
-    const c = chainFor(scene, camera, scene.userData.drawsAfter ? 0 : level === 'best' ? 4 : 2);
+    const c = chainFor(scene, camera, scene.userData.drawsAfter ? 0 : level === 'best' ? 4 : 2, info.size);
     const before = { tone: renderer.toneMapping, exposure: renderer.toneMappingExposure, shadows: renderer.shadowMap.enabled, type: renderer.shadowMap.type, target: renderer.getRenderTarget() };
     let dressed = null;
     try {
@@ -199,6 +202,11 @@ export function createFinish(THREE, renderer) {
     recordLevel: () => decide(true),
     device: () => ({ ...device }),
     setSize() {}, // the chain follows the canvas by itself
+    // The screen's pixel ratio changed (the browser was zoomed, or the window moved to another screen).
+    rebase(ratio) {
+      if (ratio === baseRatio) return;
+      baseRatio = ratio; applyRatio();
+    },
     render(scene, camera, info = {}) {
       // a captured splat draws its own screen colours: it is shown as it is
       if (level === 'plain' || scene.userData.splatShown?.()) { renderer.render(scene, camera); return; }

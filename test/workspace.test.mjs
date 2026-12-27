@@ -28,8 +28,9 @@ test('library: references are uploads, every other kind is an output; every sort
 });
 test('settings and developer addresses', () => {
   assert.equal(SETTINGS_SECTIONS[0], 'profile');
-  assert.equal(SETTINGS_SECTIONS.length, 10);   // updated: Settings now has the Logbook section
-  assert.equal(sectionLabel('members'), 'Members and roles');
+  assert.equal(SETTINGS_SECTIONS.length, 9);   // updated: Settings now has the Logbook section; updated: the empty Members section is gone
+  assert.equal(sectionLabel('members'), '');   // updated: there are no member accounts, so no section
+  assert.equal(subRoute('#/settings/members', 'settings', SETTINGS_SECTIONS), 'profile');
   assert.equal(subRoute('#/settings', 'settings', SETTINGS_SECTIONS), 'profile');
   assert.equal(subRoute('#/settings/usage', 'settings', SETTINGS_SECTIONS), 'usage');
   assert.equal(subRoute('#/settings/nope', 'settings', SETTINGS_SECTIONS), 'profile');

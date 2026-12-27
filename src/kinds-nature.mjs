@@ -1,7 +1,7 @@
 // Hidden kinds for the nature templates (src/templates/nature.mjs) and for jungle and camp scenes. Same shapes and definition format as src/kinds.mjs, which registers them.
 // Hidden: valid in add_item, templates, the scene and the GLB, but NOT in KINDS, so the words prompt does not grow. Every part is above the ground and inside BOUND.
 const P = (name, min, def, max) => ({ name, min, default: def, max });
-const C = { wood: '#8a5a33', stone: '#8d9096', dark: '#3b3f45', leaf: '#3f7d3a', water: '#3a78b5', white: '#f2f2f2', red: '#c0392b', yellow: '#e8c547', metal: '#6c7a89', blue: '#2e5fa8', cane: '#7fa348', cactus: '#4f8a4a', bark: '#5a4330', deep: '#2f6030', moss: '#7fa348', cut: '#c49a6c', char: '#23262b', flame: '#c0392b' };
+const C = { wood: '#8a5a33', stone: '#8d9096', dark: '#3b3f45', leaf: '#3f7d3a', water: '#3a78b5', white: '#f2f2f2', red: '#c0392b', yellow: '#e8c547', metal: '#6c7a89', blue: '#2e5fa8', cane: '#7fa348', cactus: '#4f8a4a', bark: '#5a4330', deep: '#2f6030', moss: '#7fa348', cut: '#c49a6c', char: '#23262b', flame: '#c0392b', pink: '#f2a7c3' };
 const clampN = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const part = (shape, size, offset, colour) => ({ shape, size, offset, colour });
 const box = (w, h, d, x, y, z, c) => part('box', [w, h, d], [x, y + h / 2, z], c);          // y = bottom
@@ -65,6 +65,23 @@ export const NATURE_KINDS = Object.freeze([
     build: (p) => { const r = p.radius, parts = [oval(r * 0.7, r * 0.7, r * 0.7, 0, 0, 0, C.deep)];
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) parts.push(oval(dx ? r : r * 0.35, r * 0.3, dz ? r : r * 0.35, dx * r * 0.5, r * 0.35, dz * r * 0.5, C.leaf));
       return parts.map((c, i) => (i ? { ...c, loose: 'top', hinge: [0, r * 0.3, 0] } : c)); } },
+  { name: 'stream', description: 'Narrow running water along x with stones on both banks.', params: [P('length', 4, 16, 60), P('width', 1, 2, 8)],
+    build: (p) => { const L = p.length, half = p.width / 2, parts = [box(L, 0.1, p.width, 0, 0, 0, C.water)];
+      const n = Math.min(60, Math.max(3, Math.round(L / 1.1)));
+      for (const side of [-1, 1]) for (let i = 0; i < n; i++) {
+        const k = (i * 7 + (side > 0 ? 3 : 0)) % 5, size = 0.28 + k * 0.035, x = -L / 2 + ((i + 0.5) * L) / n;
+        parts.push(oval(size * 1.5, size * 0.75, size, clampN(x + (k - 2) * 0.06, -L / 2 + size, L / 2 - size), 0, side * (half - size / 2), k % 2 ? C.stone : C.dark));
+      }
+      return parts; } },
+  { name: 'lily_pads', description: 'A patch of round lily pads with a few pink flowers, for a pond.', params: [P('radius', 0.3, 1.2, 4)],
+    build: (p) => { const R = p.radius, parts = [], n = Math.round(clampN(4 + R * 7, 5, 30));
+      for (let i = 0; i < n; i++) {
+        const a = i * 2.399963, d = R * 0.82 * Math.sqrt((i + 0.4) / n), size = Math.min(R * 0.36, 0.34 + ((i * 3) % 4) * 0.05);
+        const x = Math.cos(a) * d, z = Math.sin(a) * d;
+        parts.push(cyl(size, 0.025, x, 0.13 + (i % 3) * 0.004, z, i % 3 ? C.leaf : C.moss));
+        if (i % 5 === 2) parts.push(oval(size * 0.45, size * 0.3, size * 0.45, x, 0.15, z, C.pink), oval(size * 0.14, size * 0.14, size * 0.14, x, 0.15 + size * 0.24, z, C.yellow));
+      }
+      return parts; } },
 ].map((k) => Object.freeze(k)));
 export const NATURE_KIND_NAMES = Object.freeze(NATURE_KINDS.map((k) => k.name));
 // For the shot checks (src/shotchecks.mjs): a camera inside these is a mistake; the others are flat or open and may be passed over or under.

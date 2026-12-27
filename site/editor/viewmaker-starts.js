@@ -4,6 +4,7 @@
 // Nothing is ever sent again by itself. A paid run is remembered in this browser until its place is kept here, so "Stop waiting", a reload
 // or a failed save never needs a second paid send.
 import * as S from './src/scanjob.mjs';
+import { spend, spendBlock, spendNote } from './spend-gate.js';
 import * as P from './src/picturemaker.mjs';
 import { laplacianVariance, fitLongSide } from './src/splatjob.mjs';
 import { putAsset, getAsset, removeClip } from './clipstore.js';
@@ -92,6 +93,8 @@ export function createStarts({ frame, open, showStart, log }) {
   async function send() {
     const job = staged;
     unstage();   // the tick is used up by this press, whatever happens next
+    const over = spendBlock(null);
+    if (over) { tell(false, over); return; }
     const other = S.readScanJob(await read(S.SCAN_JOB_KEY));
     if (other) { kept = other; tell(false, 'An earlier place is not here yet. Press Check again, or Forget this run.'); return; }
     url = '';
@@ -391,6 +394,8 @@ export function createStarts({ frame, open, showStart, log }) {
     try {
       const no = await refusalFor(job.engine);
       if (no) { say(false, no); return; }
+      const paid = P.ENGINES[job.engine].spends ? spend(job.engine === 'alibaba' ? P.PRICE.usd : null) : null;
+      if (paid && !paid.ok) { say(false, paid.line); return; }
       const answer = await bridge().api(P.routeOf(job.engine), { method: 'POST', body: JSON.stringify(job.body) });
       const address = job.engine === 'alibaba' ? P.parseAnswer(answer) : P.parseMedia(answer).url;
       let blob;
@@ -419,7 +424,7 @@ export function createStarts({ frame, open, showStart, log }) {
     if (!no && id === 'providers') { try { keys = P.pictureKeys(await bridge().api(P.KEYS_ROUTE)); } catch { keys = null; } }
     painting = false;
     if (no) { say(false, no); drawText(); return; }
-    pending = job; price.textContent = id === 'alibaba' ? P.estimateText(1) : P.providersEstimateText(1, keys);
+    pending = job; price.textContent = [id === 'alibaba' ? P.estimateText(1) : P.providersEstimateText(1, keys), spendNote(id === 'alibaba' ? P.PRICE.usd : null)].filter(Boolean).join(' ');
     picTickText.textContent = ` ${P.TICK_TEXT[id]}`; priceBox.hidden = false; say(true, ''); drawText();
   });
   picSend.addEventListener('click', () => { if (pending && picTick.checked && !painting) fetchPicture(pending); });

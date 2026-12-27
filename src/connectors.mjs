@@ -30,6 +30,8 @@ export function cleanText(v, max = 2000) {
   return v.slice(0, max * 2).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, max);
 }
 const oneLine = (v, max) => cleanText(v, max).replace(/\s+/g, ' ').trim();
+/* What a person is asked to agree to is shown in full: a character that cannot be seen, or that turns the reading order round, is written out as its code. */
+export const visible = (text) => String(text).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 function httpsUrl(v) {
   if (typeof v !== 'string' || v.length > 4000) return null;
   try { const u = new URL(v); return u.protocol === 'https:' && !u.username && !u.password ? u : null; } catch { return null; }

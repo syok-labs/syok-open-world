@@ -9,9 +9,21 @@ import { levelFromPoints, levelFromUp, withScale, rotationOf, matrixFromEuler, M
 import { readCentres, buildProxy, proxyIsCurrent, CELL_CHOICES, MODES, MAX_PROXY_SIZE, MAX_READ } from './src/splatproxy.mjs';
 import { arriveUpright, madeByScan, standingView } from './src/scanview.mjs';
 import { readSplatCentres } from './src/meshmaker.mjs';
+import { getAsset, putAsset, removeClip } from './clipstore.js';
+import { makeSaved, savedName } from './src/splatsave.mjs';
 import { getSplatRuntime, buildSplatJob, describeJob, splatMissing, laplacianVariance, fitLongSide, MAX_PHOTOS, MIN_PHOTOS, ITERATIONS, LONG_SIDE, MATCHERS, DEFAULT_MATCHER, SPLAT_ENDPOINT_NAME } from './src/splatjob.mjs';
 
 const SPARK = '../vendor/spark/spark.module.min.js';
+// The scan's file is kept in this browser's own database (as View Maker keeps its places), so it is there again after a reload. Only the last
+// few are kept, because a scan is large. The key says which file of which world item it is.
+const KEPT = 'splat-kept', KEEP_LAST = 3;
+const keyOf = (item) => `splat:${item.format}:${item.count}:${item.fileName}`;
+async function keepSplat(key, bytes) {
+  const list = JSON.parse((await getAsset(KEPT).catch(() => undefined)) ?? '[]').filter((k) => k !== key);
+  while (list.length >= KEEP_LAST) await removeClip(list.shift()).catch(() => {});
+  await putAsset(key, new Blob([bytes]));
+  await putAsset(KEPT, JSON.stringify([...list, key]));
+}
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
 export function mountCapturedPanel({ app, scene, camera, controls, renderer, host, say }) {
@@ -29,7 +41,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
 
   const status = el('p', { id: 'captured-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
   const info = el('p', { id: 'captured-info', className: 'note' });
-  const file = el('input', { tip: 'Choose a 3D scan of a real place.', id: 'captured-file', type: 'file', accept: '.ply,.splat,.spz' }); file.setAttribute('aria-label', 'Captured place file (.ply, .splat or .spz)');
+  const file = el('input', { tip: 'Choose a 3D scan of a real place.', id: 'captured-file', type: 'file', accept: '.ply,.splat,.spz,.ksplat' }); file.setAttribute('aria-label', 'Captured place file (.ply, .splat, .spz or .ksplat)');
   const source = el('input', { tip: 'Type who made this scan.', id: 'captured-source', type: 'text', value: DEFAULT_CREDIT.source, maxLength: 300 }); source.setAttribute('aria-label', 'Credit: who captured it');
   const licence = el('input', { tip: 'Type what you are allowed to do with it.', id: 'captured-licence', type: 'text', value: DEFAULT_CREDIT.licence, maxLength: 300 }); licence.setAttribute('aria-label', 'Credit: licence or terms');
   const pick = el('button', { tip: 'Click two spots whose real distance you know.', id: 'captured-pick', type: 'button', textContent: 'Pick two points', disabled: true });
@@ -48,11 +60,15 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
   const proxyBtn = el('button', { tip: 'Builds an invisible solid shape of the place.', id: 'captured-proxy', type: 'button', textContent: 'Make collision proxy', disabled: true });
   const proxyRemove = el('button', { tip: 'Removes the invisible solid shape.', id: 'captured-proxy-remove', type: 'button', textContent: 'Remove proxy', disabled: true });
   const proxyInfo = el('p', { id: 'captured-proxy-info', className: 'note' });
+  const saveSpz = el('button', { tip: 'Downloads the scan as a small file.', id: 'captured-save-spz', type: 'button', textContent: 'Save as SPZ', disabled: true });
+  const savePly = el('button', { tip: 'Downloads the scan for other 3D programs.', id: 'captured-save-ply', type: 'button', textContent: 'Save as PLY', disabled: true });
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Captured place (ground layer)' }),
-    el('p', { className: 'note', textContent: 'Pick a splat file (.ply, .splat or .spz) from your own device. It is read in this page and not sent anywhere. The world file remembers its name, point count, scale and credit, but NOT the splat itself: after you reload the page, pick the same file again. Untested on real phone captures.' }),
+    el('p', { className: 'note', textContent: 'Pick a splat file (.ply, .splat, .spz or .ksplat) from your own device. It is read in this page and not sent anywhere. The world file remembers its name, point count, scale and credit, but NOT the splat itself. This browser keeps a copy of the last 3 scans, so they come back after a reload. On another device, or after clearing this site\'s data, pick the same file again. Untested on real phone captures.' }),
+    el('p', { id: 'captured-limits', className: 'note', textContent: 'A scan can be up to 500 MB and 3,000,000 points.' }),
     el('p', { id: 'captured-brush-help', className: 'note', textContent: 'No splat yet? The default way to make one from photos without renting a GPU is Brush, a free Apache-2.0 trainer by Arthur Brussee that runs in the browser on your own graphics chip (WebGPU: Chrome or Edge, its readme says Chrome 134 or newer on Windows and macOS). It needs photos AND their camera positions, as COLMAP data or a Nerfstudio dataset, so run COLMAP on your photos first; photos alone are not enough. Open the Brush web demo, load the dataset (a folder or a zip), train, export the result as a .ply file if it offers that, then pick that file here. Nothing in this page talks to Brush, and nobody has run this route with Syok Open World yet, so the time, the quality and whether your computer can hold it are unknown. Scale is not set by Brush: set it here afterwards.' }),
     el('div', { className: 'bar' }, el('label', { textContent: 'File ' }, file), el('label', { textContent: 'Captured by ' }, source), el('label', { textContent: 'Licence ' }, licence)),
     el('div', { className: 'bar' }, pick, el('label', { textContent: 'Real distance (m) ' }, known), apply, measuredOut, el('label', {}, hide, ' Hide'), remove),
+    el('div', { className: 'bar' }, saveSpz, savePly, el('span', { className: 'note', textContent: 'Saved with its level, size and place. To cut stray points away too, open it in Splat Viewer, set the crop box and save there.' })),
     el('p', { className: 'note', textContent: `Level the ground (one Undo step): either click at least ${MIN_CLICKS} points on flat ground (up to ${MAX_CLICKS}, at most ${TILT_MAX} degrees from level) and press the button, or type which way is up in the file's own axes (for example 0, 1, 0). The ground is then put at height 0, and stays there when you change the scale. The typed route needs a .ply or .splat (it reads the points; .spz cannot be read here).` }),
     el('div', { className: 'bar' }, lvPick, lvPoints, el('span', { textContent: 'up:' }), ...up, lvUp, lvOut),
     el('p', { className: 'note', textContent: `Collision proxy (one Undo step): a coarse ground height grid made from where the splat's points sit, up to ${MAX_PROXY_SIZE} x ${MAX_PROXY_SIZE} points, from at most ${MAX_READ.toLocaleString('en-US')} sampled points. One height per cell: no walls, ceilings or overhangs. Level first. It is saved in the world, drawn as a wire, labelled captured, and "Export level" writes it as the ground. Measured only on synthetic shapes (docs/phase6-captured-places.md), never on a real capture.` }),
@@ -104,7 +120,8 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
   // Follows the world file: item gone -> hidden; item there and the picked file matches -> scale and visibility from the item.
   function reconcile() {
     const item = app.captured(), proxy = app.capturedProxy();
-    const have = !!mesh && !!item && item.fileName === loadedName;
+    if (item && loadedKey !== keyOf(item)) bringBack(item);
+    const have = !!mesh && !!item && item.fileName === loadedName && loadedKey === keyOf(item);
     if (mesh) {
       mesh.visible = have && !item.hidden;
       if (have) { mesh.scale.setScalar(item.scale); mesh.rotation.set(...rotationOf(item).map((d) => (d * Math.PI) / 180)); mesh.position.set(...item.position); mesh.updateMatrixWorld(true); }
@@ -124,7 +141,9 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
     root.dataset.proxy = !proxy ? 'none' : proxyIsCurrent(proxy, item) ? 'current' : 'stale';
     root.dataset.proxySize = proxy ? String(proxy.size) : ''; root.dataset.proxyCell = proxy ? String(proxy.cell) : ''; root.dataset.proxyUnknown = proxy ? String(proxy.proxy.unknownCells ?? 0) : '';
     if (have) { try { root.dataset.extent = String(mesh.getBoundingBox(true).getSize(new THREE.Vector3()).x * mesh.scale.x); } catch (e) { root.dataset.extent = ''; } }
+    saveSpz.disabled = savePly.disabled = !have;
     info.textContent = !item ? 'No captured place yet.' : have ? describeItem(item) : `${describeItem(item)} The file itself is not saved in the world: pick "${item.fileName}" again to draw it.`;
+    // (a copy kept in this browser is fetched first; this line shows only while that runs, or when there is none)
     proxyInfo.textContent = !proxy ? (item && have && !centres ? `No collision proxy. ${centresNote || 'The points of this file could not be read.'}` : item && !item.levelled ? 'No collision proxy yet. Level the ground first.' : 'No collision proxy yet: nothing can stand on the captured place or hide behind it.')
       : `Collision proxy: ${proxy.size} x ${proxy.size} points, cell ${proxy.cell} m, ${proxy.proxy.mode === 'floor' ? 'lowest surface' : 'top surface'}, from ${proxy.proxy.points.toLocaleString('en-US')} points. ${proxyIsCurrent(proxy, item) ? 'It matches the place as it is now.' : 'OUT OF DATE: the scale, rotation or height changed after it was made. Make it again.'} Coarse: one height per cell, no walls or ceilings. Saved in the world; the splat file is not.`;
     if (item && !item.hidden && mesh && (picks.length || levelPts.length) && pickedSig !== null && pickedSig !== sig(item)) clearPicks(); // the placement changed (scale, level or Undo), so the old points no longer mean the same thing
@@ -132,25 +151,86 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
   const levelCount = () => levelPts.length;
   app.subscribe(reconcile);
 
+  // How the world holds a scan of this name and size, for saving it: its turn, size and place. null when the world holds another one.
+  root.placementFor = (fileName, count) => {
+    const item = app.captured();
+    if (!item || item.fileName !== fileName || item.count !== count) return null;
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotationOf(item).map((d) => (d * Math.PI) / 180)));
+    return { quaternion: q.toArray(), scale: item.scale, position: [...item.position] };
+  };
+  async function saveScan(to) {
+    const item = app.captured(), source = root.splatFile;
+    if (!item || !source || !root.sparkModule) return;
+    saveSpz.disabled = savePly.disabled = true;
+    tell(true, `Making the .${to} file…`);
+    try {
+      const made = await makeSaved(root.sparkModule.transcodeSpz, { bytes: new Uint8Array(await source.arrayBuffer()), fileName: item.fileName, to, place: root.placementFor(item.fileName, item.count) });
+      const name = savedName(item.fileName, to), url = URL.createObjectURL(new Blob([made.bytes])), a = el('a', { href: url, download: name });
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+      tell(true, `Saved ${name}: ${made.count.toLocaleString('en-US')} points, with its level, size and place.`);
+    } catch (e) { tell(false, `Could not save it: ${e?.message ?? e}`); }
+    reconcile();
+  }
+  saveSpz.addEventListener('click', () => saveScan('spz'));
+  savePly.addEventListener('click', () => saveScan('ply'));
+
+  // ---- reading a scan: picked by the person, or brought back from this browser ----
+  // Centre points from the drawn scan itself, for the one layout (.ksplat) that has no reader of its own here.
+  function centresOfMesh(m) {
+    const out = [], n = m.numSplats ?? m.packedSplats?.numSplats ?? 0, every = Math.max(1, Math.ceil(n / MAX_READ));
+    m.forEachSplat?.((i, center, scales, quaternion, opacity) => { if (i % every === 0 && opacity >= 0.1) out.push(center.x, center.y, center.z); });
+    return out.length >= 300 ? new Float32Array(out) : null;
+  }
+  async function makeMesh(bytes, r) {
+    // .spz is read by the reader the Splat Viewer uses, so a .spz place can be levelled and get its collision proxy like the others.
+    const rc = r.format === 'ksplat' ? null : await (r.format === 'spz' ? readSplatCentres : readCentres)({ fileName: r.fileName, bytes, format: r.format });
+    await ensureSpark();
+    const next = new SplatMesh({ fileBytes: bytes.slice(), fileName: r.fileName });
+    await next.initialized;
+    const own = rc ? null : centresOfMesh(next);
+    centres = rc?.ok ? rc.centres : own; centresNote = rc && !rc.ok ? rc.message : '';
+    root.dataset.centres = centres ? String(rc?.ok ? rc.read : centres.length / 3) : '0';
+    if (mesh) { scene.remove(mesh); mesh.dispose?.(); }
+    mesh = next; loadedName = r.fileName; loadedKey = keyOf(r);
+    mesh.visible = false; scene.add(mesh);
+  }
+  // The world names a scan that is not drawn: if this browser kept its file, it comes back by itself. Nothing in the world changes.
+  let loadedKey = null, busy = false, everShown = false;
+  const asked = new Set();
+  async function bringBack(item) {
+    const key = keyOf(item);
+    if (busy || loadedKey === key || asked.has(key)) return;
+    asked.add(key); busy = true;
+    try {
+      const blob = await getAsset(key);
+      if (!blob || !app.captured() || keyOf(app.captured()) !== key) return;
+      root.dataset.state = 'reading';
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const r = await inspectSplat({ fileName: item.fileName, head: bytes.subarray(0, HEADER_BYTES), size: bytes.length, ksplat: true });
+      if (!r.ok || keyOf(r) !== key) return;
+      await makeMesh(bytes, r);
+      root.splatFile = new File([blob], item.fileName);
+      if (!everShown) frameSplat();
+      everShown = true; root.dataset.state = 'ready'; root.dataset.restored = 'true';
+      busy = false; reconcile();
+      tell(true, `${item.fileName} is back: this browser had kept it.`);
+    } catch (e) { root.dataset.state = 'failed'; tell(false, `The kept copy of ${item.fileName} could not be opened (${e?.message ?? e}). Pick the file again.`); }
+    finally {
+      busy = false; asked.delete(key);
+      if (loadedKey !== key && app.captured() && keyOf(app.captured()) === key) asked.add(key);   // none kept: do not ask again and again
+    }
+  }
+
   file.addEventListener('change', async () => {
     const f = file.files?.[0]; if (!f) return;
-    root.dataset.state = 'reading';
+    root.dataset.state = 'reading'; delete root.dataset.restored; busy = true;
     try {
       const head = new Uint8Array(await f.slice(0, HEADER_BYTES).arrayBuffer());
-      const r = await inspectSplat({ fileName: f.name, head, size: f.size });
+      const r = await inspectSplat({ fileName: f.name, head, size: f.size, ksplat: true });
       if (!r.ok) { file.value = ''; return tell(false, r.message); }
       tell(true, `Loading ${r.message} Loading the splat renderer the first time (about 2.8 MB, from this site).`);
       const bytes = new Uint8Array(await f.arrayBuffer());
-      // .spz is read by the reader the Splat Viewer uses, so a .spz place can be levelled and get its collision proxy like the others.
-      const rc = await (r.format === 'spz' ? readSplatCentres : readCentres)({ fileName: r.fileName, bytes, format: r.format });
-      centres = rc.ok ? rc.centres : null; centresNote = rc.ok ? '' : rc.message;
-      root.dataset.centres = rc.ok ? String(rc.read) : '0';
-      await ensureSpark();
-      const next = new SplatMesh({ fileBytes: bytes, fileName: r.fileName });
-      await next.initialized;
-      if (mesh) { scene.remove(mesh); mesh.dispose?.(); }
-      mesh = next; loadedName = r.fileName;
-      mesh.visible = false; scene.add(mesh);
+      await makeMesh(bytes, r);
       frameSplat();
       clearPicks();
       const flipped = file.dataset.flip === 'true'; delete file.dataset.flip;   // set by the Splat Viewer's "Open in my world"
@@ -162,9 +242,16 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
       const stood = same ? '' : await standUp({ item, flipped, up });
       reconcile();
       root.splatFile = f; // the picked file itself, so the Layout Builder page can draw the same splat in this visit (nothing is stored or sent)
+      everShown = true;
+      const told = same ? `Loaded ${r.fileName} again; your saved scale (${item.scale}) and credit are kept.` : `Loaded ${r.fileName}: ${r.count.toLocaleString('en-US')} points, labelled captured. The size is a guess until you set the real scale below.${stood || ' Undo takes it back.'}`;
+      tell(true, told);   // the scan is on screen: say so before the copy is written
+      let kept = ' It is kept in this browser, so it comes back after a reload.';
+      try { await keepSplat(keyOf(item), bytes); } catch (e) { kept = ` It could not be kept in this browser (${e.message}), so after a reload pick the file again.`; }
+      root.dataset.kept = String(kept.startsWith(' It is'));
       root.dataset.state = 'ready';
-      tell(true, same ? `Loaded ${r.fileName} again; your saved scale (${item.scale}) and credit are kept.` : `Loaded ${r.fileName}: ${r.count.toLocaleString('en-US')} points, labelled captured. The size is a guess until you set the real scale below.${stood || ' Undo takes it back.'}`);
+      tell(true, told + kept);
     } catch (e) { root.dataset.state = 'failed'; tell(false, `Could not load that file: ${e?.message ?? e}`); }
+    finally { busy = false; }
   });
 
   pick.addEventListener('click', () => { clearPicks(); picking = 'scale'; reconcile(); tell(true, 'Click the first point on the captured place, then the second. Pick two points whose real distance you know (a doorway width, a wall).'); });

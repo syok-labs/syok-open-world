@@ -2,6 +2,7 @@
 // It is deliberately shy. A sentence only counts when it says (nearly) nothing but one tool's phrase, so an ordinary build sentence such as
 // "add a house by the road" matches nothing and goes on to the words box as before. Nothing here opens, presses or spends anything.
 import { TOOLS_BOOK, toolById, toolForRoute } from './toolbook.mjs';
+import { assetQuery } from './wordsinput.mjs';
 
 const MAX_CHARS = 80;
 // words that carry no meaning for the choice
@@ -77,6 +78,7 @@ export function withPicker(ctl, { route, open }) {
   let own = null;   // the last message the picker itself gave, until the words controller says something newer
   const picked = (sentence) => {
     const text = typeof sentence === 'string' ? sentence.trim() : '';
+    if (text && assetQuery(text)) return { tool: toolById('free-assets'), score: 100 };   // "find a wooden chair": the free shelf, searched
     if (!text || ctl.handles?.(text)) return null;   // a request the director already does is left to the director
     return pickTool(text, { route: route() });
   };

@@ -9,7 +9,7 @@ import { ROUTES, ROUTE_IDS, UNVERIFIED, soundGate, planSound, describeEstimate, 
 import { decodeSeconds } from './audio-length.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
-const NOT_WIRED = 'Audio is made only when you press Make sound, read the estimate and press Confirm. Only free routes of your own Syok account are used, any payment stops it, and the audio stays in this tab. Music and ambience cannot be made yet (no free route): they stay text cues. How it sounds and the real free limits are not verified.';
+const NOT_WIRED = 'Audio is made only when you press Make sound, read the estimate and press Confirm. Only free routes of your own Syok account are used, any payment stops it, and the audio stays in this tab. Music and ambience stay text cues in this panel: the Film Editor can make background sounds and a temp music track on your device. How it sounds and the real free limits are not verified.';
 const LABEL = { dialogue: 'Spoken line', music: 'Music', ambience: 'Ambience' };
 
 export function mountSoundPanel({ app, say }) {

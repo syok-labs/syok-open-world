@@ -18,6 +18,7 @@ export const MIN_STREET = 5;                                          // metres
 export const MIN_CLEAR = 15;                                          // metres: a shorter clear stretch of a longer street is not handed over
 export const SHIFTS = Object.freeze([0, 1, -1, 2, -2, 3, -3]);        // metres to the side that are tried when the middle of the street is blocked
 export const SHORT_CLIP_SECONDS = 15;                                 // the longest clip "Make it real" can send
+export const LENGTHS = Object.freeze(['short', 'whole']);             // 15 seconds, or the whole street
 const SPACING = Object.freeze({ walk: 4, drive: 6 });                 // metres between keyframes
 const AHEAD = 10, MAX_KEYS = 400, FOCAL = 24;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -89,8 +90,17 @@ const boxed = (solid) => { const xs = solid.ring.map((p) => p[0]), zs = solid.ri
 
 // street: { name, pieces }. Returns { ok: false, message } (and nothing to change), or
 // { ok: true, ops, cameraId, start, end, metres, parts, shift, message }: apply ops with store.apply for ONE Undo step.
-export function streetCamera(world, street, { direction = 'this', pace = 'walk', look = 'ahead' } = {}) {
-  if (!DIRECTIONS.includes(direction) || !Object.hasOwn(PACES, pace) || !LOOKS.includes(look)) return refuse('Choose a direction, a pace and a way to look. Nothing was changed.');
+// A walk of at most `seconds`: the keyframes up to there, and one more exactly at that moment.
+function firstSeconds(keys, seconds) {
+  const end = keys[0].t + seconds, i = keys.findIndex((k) => k.t > end + 1e-9);
+  if (i < 1) return keys;
+  const a = keys[i - 1], b = keys[i], u = (end - a.t) / (b.t - a.t), mix = (p, q) => p.map((v, n) => r3(v + (q[n] - v) * u));
+  const last = { t: r3(end), position: mix(a.position, b.position), target: mix(a.target, b.target), focalLength: FOCAL, at: a.at + (b.at - a.at) * u };
+  return last.t > a.t ? [...keys.slice(0, i), last] : keys.slice(0, i);
+}
+
+export function streetCamera(world, street, { direction = 'this', pace = 'walk', look = 'ahead', length = 'whole' } = {}) {
+  if (!DIRECTIONS.includes(direction) || !Object.hasOwn(PACES, pace) || !LOOKS.includes(look) || !LENGTHS.includes(length)) return refuse('Choose a direction, a pace and a way to look. Nothing was changed.');
   const name = typeof street?.name === 'string' ? street.name : 'That street';
   const runs = joinPieces(street?.pieces);
   if (!runs.length) return refuse(`${name} has no line to follow in the loaded map (it may only be a tunnel). Nothing was changed.`);
@@ -120,7 +130,8 @@ export function streetCamera(world, street, { direction = 'this', pace = 'walk',
     return refuse(`A camera cannot get along ${name}: ${hit ? `"${hit.solid.name}"` : 'something solid'} is in the way, also up to 3 m to either side. Move or remove it, or pick another street. Nothing was changed.`);
   }
 
-  const first = chosen.keys[0], inTime = chosen.keys.filter((k) => k.t - first.t <= room + 1e-9);
+  const wanted = length === 'short' ? firstSeconds(chosen.keys, SHORT_CLIP_SECONDS) : chosen.keys;
+  const first = wanted[0], inTime = wanted.filter((k) => k.t - first.t <= room + 1e-9);
   if (inTime.length < 2 || inTime[inTime.length - 1].t - first.t < LIMITS.minShotSeconds) return refuse(`There is too little room left in the clip (${r3(room)} s) for a walk. Make a cut shorter first. Nothing was changed.`);
   const keyframes = inTime.map(({ t, position, target, focalLength }) => ({ t: r3(start + t - first.t), position, target, focalLength }));
   const end = keyframes[keyframes.length - 1].t, metres = inTime[inTime.length - 1].at - first.at;
@@ -139,10 +150,11 @@ export function streetCamera(world, street, { direction = 'this', pace = 'walk',
   const notes = [`Made the camera "Street: ${name}": ${pace === 'walk' ? 'a walk' : 'a drive'} of ${m(metres)} towards the ${way}, ${Math.round(end - start)} s.`];
   if (runs.length > 1) notes.push(`${name} is in ${runs.length} separate parts here, so the longest one (${m(run.length)}) is used.`);
   if (!chosen.whole) notes.push(`Only ${m(chosen.length)} of its ${m(run.length)} can be passed without going through something, so the camera covers that stretch.`);
-  if (inTime.length < chosen.keys.length) notes.push(`The clip can hold ${MAX_DURATION} s in all, so only the first ${m(metres)} are used.`);
+  if (wanted.length && wanted[wanted.length - 1].at < chosen.keys[chosen.keys.length - 1].at - 1e-6) notes.push(`It stops after ${SHORT_CLIP_SECONDS} s, ready for "Make it real"; choose "Whole street" to go all the way.`);
+  if (inTime.length < wanted.length) notes.push(`The clip can hold ${MAX_DURATION} s in all, so only the first ${m(metres)} are used.`);
   if (chosen.shift) notes.push(`It keeps ${Math.abs(chosen.shift)} m to the ${chosen.shift > 0 ? 'right' : 'left'} of the middle to stay clear.`);
   for (const c of failed) notes.push(c.message);
-  if (end - start > SHORT_CLIP_SECONDS) notes.push(`"Make it real" sends up to ${SHORT_CLIP_SECONDS} s at a time, so cut this shorter before sending it.`);
+  if (end - start > SHORT_CLIP_SECONDS + 1e-6) notes.push(`"Make it real" sends up to ${SHORT_CLIP_SECONDS} s at a time: press "Cut into 15 s shots" under Film shots before sending it.`);
   notes.push('Undo takes it back.');
   return { ok: true, ops, cameraId, start, end, metres, parts: runs.length, shift: chosen.shift, message: notes.join(' ') };
 }
@@ -161,15 +173,16 @@ export function parseStreetSentence(sentence) {
   if (typeof sentence !== 'string' || sentence.length > 200) return null;
   const hit = SENTENCE.exec(sentence.replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, ''));
   if (!hit) return null;
-  let rest = hit[3], direction = 'this', look = 'ahead', pace = /drive/i.test(hit[1] ?? hit[2]) ? 'drive' : 'walk';
+  let rest = hit[3], direction = 'this', look = 'ahead', pace = /drive/i.test(hit[1] ?? hit[2]) ? 'drive' : 'walk', whole = false;
   for (let before = ''; before !== rest;) {
     before = rest;
     rest = rest.replace(/,? (?:going |the )?other way(?: round)?$/i, () => { direction = 'other'; return ''; })
       .replace(/,? (?:and )?(?:looking|facing)(?: to the| on the)? (left|right|ahead|forward)(?: side)?$/i, (_, w) => { look = /left|right/i.test(w) ? w.toLowerCase() : 'ahead'; return ''; })
+      .replace(/,? (?:for |along )?(?:the )?whole (?:street|road|way|length)(?: of it)?$/i, () => { whole = true; return ''; })
       .replace(/,? (?:at )?(?:a )?(walking|driving) (?:pace|speed)$/i, (_, w) => { pace = /driv/i.test(w) ? 'drive' : 'walk'; return ''; });
   }
   rest = rest.trim();
-  return rest && !GENERIC.test(rest) ? { street: rest, pace, direction, look } : null;
+  return rest && !GENERIC.test(rest) ? { street: rest, pace, direction, look, ...(whole ? { length: 'whole' } : {}) } : null;
 }
 // The street a typed name means: an exact name, else the only one that contains it. Also allows a leading "the".
 export function findStreet(streets, text) {

@@ -53,7 +53,7 @@ export async function openSplatFile(file) {
     if (!info.ok) return info;
     const bytes = new Uint8Array(await file.arrayBuffer());
     const c = await readSplatCentres({ fileName: info.fileName, bytes, format: info.format });
-    return { ok: true, bytes, fileName: info.fileName, format: info.format, count: info.count, size: file.size, centres: c.ok ? c.centres : null, read: c.ok ? c.read : 0, centresNote: c.ok ? '' : c.message };
+    return { ok: true, bytes, fileName: info.fileName, format: info.format, count: info.count, size: file.size, centres: c.ok ? c.centres : null, colours: c.ok ? (c.colours ?? null) : null, read: c.ok ? c.read : 0, centresNote: c.ok ? '' : c.message };
   } catch (e) { return { ok: false, message: `Could not read that file: ${e?.message ?? e}` }; }
 }
 
@@ -165,5 +165,5 @@ export function createStage(host) {
     setCrop(null); setAxes(false);
     splat = null; raw = null; flipped = false; upright = null; turned = null;
   }
-  return { THREE, renderer, scene, camera, controls, canvas, render, show, remove, fit, level, openView, up, bounds, centres: centresNow, setFlip, setAxes, setCrop, get splat() { return splat; }, get flipped() { return flipped; } };
+  return { THREE, renderer, scene, camera, controls, canvas, render, show, remove, fit, level, openView, up, bounds, centres: centresNow, setFlip, setAxes, setCrop, get splat() { return splat; }, get flipped() { return flipped; }, get spark() { return sparkModule; } };
 }

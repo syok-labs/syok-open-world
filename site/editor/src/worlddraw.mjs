@@ -5,22 +5,26 @@
 //    With no `finish`, or level 'plain', everything is drawn exactly as before.
 //  - cast comes from buildCastPlan (editor/shoot-panel.mjs): castObject makes one member, poseCast places it at a time.
 import { isPanelItem, poseAt } from './editor/shoot-panel.mjs';
-import { terrainMesh, MATERIAL_COLOURS } from './terrain.mjs';
+import { terrainMesh, paintedMesh, MATERIAL_COLOURS } from './terrain.mjs';
 import { buildKind } from './kinds.mjs';
-import { figureParts, figureScale, limbPivots, strideOf, LIMBS } from './look.mjs';
+import { figureParts, figureScale, limbPivots, strideOf, castLooks, LIMBS } from './look.mjs';
 import { animatePose, poseAngles, phaseOf } from './animate.mjs';
 import { BODY_HEIGHT, NECK_Y, HEAD_CENTRE, DEFAULT_SKIN } from './face.mjs';
 import { createSway, animalChains, personChains, scaleChains, phaseOf as windPhase, angleOf, SWAY_DEFAULT } from './sway.mjs';
 import { isAnimalKind } from './kinds-animals.mjs';
+import { gaitOf, gaitAngles, wriggleAt } from './gait.mjs';
 import { richFor, seedOf } from './richdraw.mjs';
 import { surfaceMaterial, partGeometry, partSurface } from './surfaces.mjs';
 import { DEFAULT_STYLE, DEFAULT_WEAR, castsShadow } from './finish.mjs';
 import { lampRig } from './surfacedraw.mjs';
 import './richkinds.mjs';
+import { Kit } from './buildkit.mjs';
+import { car, CAR_COLOURS } from './build-car.mjs';
 import { pictureSet, claimPictures, dressWithPictures, chooseParts, areaOf, wallsAndRoof, hideWhenDrawn } from './assetsurfaces.mjs';
 
-export const CAST_COLOURS = Object.freeze({ vehicle: 0xffb000, crowd: 0x7cff4f, selected: 0xff2d55 });
-const HEIGHT = 1.7, RADIUS = 0.25;   // one person of a crowd
+export const CAST_COLOURS = Object.freeze({ vehicle: 0xffb000, selected: 0xff2d55 });
+// The look of each person of a crowd: from their place in it, so the same crowd is always dressed the same, and neighbours differ.
+export const crowdLooks = (id, count) => [...castLooks(Array.from({ length: count }, (_, i) => ({ id: `${id}:${i}`, kind: 'person' }))).values()];
 
 export function createWorldDraw(THREE) {
   const deg = Math.PI / 180;
@@ -31,6 +35,7 @@ export function createWorldDraw(THREE) {
     cone: new THREE.ConeGeometry(0.5, 1, 24),
     sphere: new THREE.SphereGeometry(0.5, 24, 16),
     plane: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    ceiling: new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2),
   };
   // ---- items ----
   // One BufferGeometry per distinct mesh: the scene gives the same arrays back while an item is unchanged, so edits elsewhere do not rebuild them.
@@ -134,7 +139,7 @@ export function createWorldDraw(THREE) {
       if (isPanelItem(m.layer, m)) continue;
       if (m.type === 'trimesh') { // a loaded building or road
         const road = m.kind === 'ribbon';
-        const tm = new THREE.Mesh(trimeshGeometry(m.trimesh), new THREE.MeshStandardMaterial({ color: m.colour, roughness: 0.9, polygonOffset: road, polygonOffsetFactor: -1, polygonOffsetUnits: -1, flatShading: !!m.flat }));
+        const tm = new THREE.Mesh(trimeshGeometry(m.trimesh), new THREE.MeshStandardMaterial({ color: m.colour, roughness: m.material?.roughness ?? 0.9, metalness: Math.min(m.material?.metalness ?? 0, 0.35), polygonOffset: road, polygonOffsetFactor: -1, polygonOffsetUnits: -1, flatShading: !!m.flat }));
         tm.position.set(...m.position);
         if (m.rotation) tm.rotation.set(m.rotation[0] * Math.PI / 180, m.rotation[1] * Math.PI / 180, m.rotation[2] * Math.PI / 180);
         tm.userData = { layer: m.layer, id: m.id };
@@ -156,7 +161,10 @@ export function createWorldDraw(THREE) {
         if (done.get(key)) continue;
       }
       let geometry = GEO[m.type] ?? GEO.box, made, spec = null;
-      if (rich) {
+      if (m.ceiling) {   // one face that looks down: seen from inside the room, not from above it
+        geometry = GEO.ceiling;
+        made = { material: new THREE.MeshStandardMaterial({ color: m.colour, roughness: 0.95, emissive: m.colour, emissiveIntensity: 0.25, side: THREE.FrontSide }) };
+      } else if (rich) {
         const ctx = { ...lookOf(finish), seed: seedOf(m.id) };
         geometry = partGeometry(THREE, m, ctx) ?? geometry;
         spec = partSurface(m, ctx);
@@ -166,8 +174,8 @@ export function createWorldDraw(THREE) {
       mesh.position.set(...m.position);
       mesh.rotation.set(m.rotation[0] * deg, m.rotation[1] * deg, m.rotation[2] * deg);
       mesh.scale.set(m.size[0] || 1, m.type === 'plane' ? 1 : m.size[1], m.size[2] || 1);
-      mesh.receiveShadow = true; mesh.castShadow = castsShadow(made.material); // only drawn with shadows above 'plain'
-      mesh.userData = { layer: m.layer, id: m.id, ...(made.tick ? { tick: made.tick } : {}) };
+      mesh.receiveShadow = true; mesh.castShadow = !m.ceiling && castsShadow(made.material); // only drawn with shadows above 'plain'; a ceiling must not black out the room
+      mesh.userData = { layer: m.layer, id: m.id, ...(m.ceiling ? { ceiling: true } : {}), ...(made.tick ? { tick: made.tick } : {}) };
       group.add(mesh);
       taker(m, { object: mesh, name: spec?.texture, kind: spec?.kind, colour: spec?.colour, round: !!spec?.round });
     }
@@ -209,15 +217,17 @@ export function createWorldDraw(THREE) {
   const colours = MATERIAL_COLOURS.map((h) => new THREE.Color(h));
   // m is the scene mesh of type 'terrain'. Above level 'plain' its material is the surface of kind 'ground' (vertex colours).
   function terrainObject(m, { finish } = {}) {
-    const mesh = terrainMesh({ kind: 'heightgrid', ...m.terrain });
+    // the paint's borders are drawn smoothly (a wire proxy of a scan keeps its plain squares)
+    const mesh = (m.label === 'captured' ? terrainMesh : paintedMesh)({ kind: 'heightgrid', ...m.terrain }), paint = mesh.paint ?? m.terrain.materials;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(mesh.positions, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(mesh.normals, 3));
-    const col = new Float32Array(m.terrain.materials.length * 3);
-    m.terrain.materials.forEach((mi, k) => { col[k * 3] = colours[mi].r; col[k * 3 + 1] = colours[mi].g; col[k * 3 + 2] = colours[mi].b; });
+    const col = new Float32Array(paint.length * 3);
+    paint.forEach((mi, k) => { col[k * 3] = colours[mi].r; col[k * 3 + 1] = colours[mi].g; col[k * 3 + 2] = colours[mi].b; });
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setIndex(mesh.indices);
     g.computeBoundingSphere();
+    g.userData.gridPoints = m.terrain.materials.length;   // the grid's own points come first
     const made = isRich(finish)
       ? surfaceMaterial(THREE, { colour: '#ffffff', roughness: 0.95, kind: 'ground' }, { ...lookOf(finish), vertexColors: true, instanced: false, sway: false })
       : { material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }) };
@@ -284,8 +294,6 @@ export function createWorldDraw(THREE) {
   }
 
   // ---- cast ----
-  const wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.25, 14).rotateZ(Math.PI / 2);
-  const capsule = new THREE.CapsuleGeometry(RADIUS, HEIGHT - 2 * RADIUS, 4, 10).translate(0, HEIGHT / 2, 0);
   const PART_GEO = { box: boxGeo, cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 16), cone: new THREE.ConeGeometry(0.5, 1, 20), sphere: new THREE.SphereGeometry(0.5, 16, 12) };
   const lambert = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 });
   // ---- the real head of a person with a face, from the GNM model: a box until the model is loaded. Loading it (faces.ensure) is the caller's choice ----
@@ -312,12 +320,25 @@ export function createWorldDraw(THREE) {
     for (const p of geos) g.add(new THREE.Mesh(p.geometry, own(new THREE.MeshStandardMaterial({ color: p.name === 'skin' ? skin : p.colour, roughness: p.roughness, metalness: 0 }))));
     return g;
   }
+  // A vehicle of the cast is the same car as the shelf's detailed one (src/build-car.mjs), turned so its front is +z (heading 0).
+  let carMeshes = null;
   function vehicle(colour, own) {
-    const g = new THREE.Group(), body = own(lambert(colour)), dark = own(lambert(0x222222));
-    const hull = new THREE.Mesh(boxGeo, body); hull.scale.set(1.8, 0.7, 4.2); hull.position.y = 0.35 + 0.35;
-    const cabin = new THREE.Mesh(boxGeo, body); cabin.scale.set(1.6, 0.6, 2.0); cabin.position.set(0, 1.4 + 0.0, -0.2);
-    g.add(hull, cabin);
-    for (const [x, z] of [[-0.9, 1.4], [0.9, 1.4], [-0.9, -1.4], [0.9, -1.4]]) { const wh = new THREE.Mesh(wheelGeo, dark); wh.position.set(x, 0.35, z); g.add(wh); }
+    if (!carMeshes) {
+      const K = new Kit();
+      car(K, { length: 4.2, width: 1.8, bodyColour: 0 }, { best: false });
+      carMeshes = K.finish().meshes.map((m) => {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(m.positions, 3)); geometry.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3)); geometry.setIndex(new THREE.BufferAttribute(m.indices, 1));
+        geometry.rotateY(-Math.PI / 2); geometry.computeBoundingSphere();
+        return { geometry, colour: m.surface.colour, painted: m.surface.colour === CAR_COLOURS[0] };
+      });
+    }
+    const g = new THREE.Group(), mats = new Map();
+    for (const m of carMeshes) {
+      const c = m.painted ? colour : m.colour;
+      if (!mats.has(c)) mats.set(c, own(lambert(c)));
+      g.add(new THREE.Mesh(m.geometry, mats.get(c)));
+    }
     return g;
   }
   // Loose parts (sway.mjs): each segment's meshes go into a group that turns about its joint. At rest the groups do nothing at all.
@@ -359,8 +380,39 @@ export function createWorldDraw(THREE) {
       m.scale.set(...p.size); m.position.set(...p.offset); object.add(m); meshes.push(m);
     }
     object.scale.setScalar(e.scale);
-    const chains = isAnimalKind(e.kind) ? animalChains(list) : [];
-    return { object, rig: chains.length ? { loose: { chains, groups: hang(object, meshes, chains) } } : null };
+    const chains = isAnimalKind(e.kind) ? animalChains(list) : [], gait = isAnimalKind(e.kind) ? gaitOf(e.kind, list) : null;
+    const rig = {};
+    if (chains.length) rig.loose = { chains, groups: hang(object, meshes, chains) };
+    if (gait) rig.gait = limbRig(object, meshes, list, gait, rig.loose);
+    return { object, rig: rig.loose || rig.gait ? rig : null };
+  }
+  // An animal's moving parts (gait.mjs): each leg, arm or wing in a group at its joint, and a swimmer's tail in one more group at its hinge.
+  function limbRig(object, meshes, list, gait, loose) {
+    const groups = {};
+    for (const l of gait.limbs) {
+      const g = groups[l.name] = new THREE.Group(); g.position.set(...l.joint); object.add(g);
+      for (const i of l.parts) { const m = meshes[i]; m.position.set(m.position.x - l.joint[0], m.position.y - l.joint[1], m.position.z - l.joint[2]); g.add(m); }
+    }
+    const tail = gait.style === 'swim' ? loose?.chains.findIndex((c) => c.name === 'tail') : -1;
+    if (tail >= 0) {
+      const first = loose.groups[tail][0], g = groups.tail = new THREE.Group();
+      g.position.copy(first.position); object.add(g); g.add(first); first.position.set(0, 0, 0);
+    }
+    const body = gait.style === 'slither' ? meshes.map((m) => ({ mesh: m, x: m.position.x, z: m.position.z })) : null;
+    return { ...gait, groups, body };
+  }
+  // Moves them for `time`; returns the angles by name, in degrees (and the snake's bend in centimetres at its head).
+  function stepGait(e, gait, time) {
+    const moving = animatePose(e, time).moving;
+    const a = gaitAngles(gait, { moving, speed: e.route?.speed, t: time, phase: phaseOf(e.id), scale: e.scale });
+    for (const [name, g] of Object.entries(gait.groups)) {
+      if (name === 'tail') g.rotation[gait.tail === 'side' ? 'y' : 'x'] = a.tail;
+      else g.rotation[name.startsWith('wing') ? 'z' : 'x'] = a[name];
+    }
+    let head = 0;
+    for (const b of gait.body ?? []) { b.mesh.position.x = b.x + (moving ? wriggleAt(a.wriggle, b.z) : 0); if (Math.abs(b.mesh.position.x - b.x) > Math.abs(head)) head = b.mesh.position.x - b.x; }
+    if (gait.body) return { bend: Math.round(head * 1000) / 10 };
+    return Object.fromEntries(Object.entries(a).map(([k, v]) => [k, Math.round((v * 1800) / Math.PI) / 10]));
   }
   // One entry of buildCastPlan -> { object, rig }. own(material) lets the caller dispose it later.
   function castObject(e, { own, faces = null, selected = false }) {
@@ -372,10 +424,33 @@ export function createWorldDraw(THREE) {
     if (e.kind === 'vehicle') { const object = vehicle(selected ? CAST_COLOURS.selected : CAST_COLOURS.vehicle, own); object.scale.setScalar(e.scale); return { object, rig: null }; }
     if (e.kind === 'person') return person(e, faces, own);
     if (e.kind !== 'crowd') return figure(e, own);
-    const object = new THREE.InstancedMesh(capsule, own(lambert(selected ? CAST_COLOURS.selected : CAST_COLOURS.crowd)), e.people.length);
-    object.frustumCulled = false; // instances move; the bounding sphere is not kept up to date
-    return { object, rig: null };
+    return crowdObject(e, own, selected);
   }
+  // A crowd: everyone is a figure like a cast person (look.mjs), drawn together: one instanced mesh for each shape, coloured piece by piece.
+  function crowdObject(e, own, selected) {
+    const object = new THREE.Group(), shapes = new Map(), colour = new THREE.Color();
+    object.userData.people = e.people.length;
+    const looks = crowdLooks(e.id, e.people.length);
+    looks.forEach((look, person) => {
+      const pivots = limbPivots(look);
+      for (const p of figureParts(look)) {
+        const at = p.limb === 'body' ? [0, 0, 0] : pivots[p.limb];
+        const local = new THREE.Matrix4().compose(new THREE.Vector3(p.offset[0] - at[0], p.offset[1] - at[1], p.offset[2] - at[2]),
+          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), p.tilt * deg), new THREE.Vector3(...p.size));
+        if (!shapes.has(p.shape)) shapes.set(p.shape, []);
+        shapes.get(p.shape).push({ person, limb: p.limb, local, colour: p.colour });
+      }
+    });
+    const material = own(lambert(selected ? CAST_COLOURS.selected : 0xffffff)), meshes = [];
+    for (const [shape, list] of shapes) {
+      const mesh = new THREE.InstancedMesh(PART_GEO[shape], material, list.length);
+      mesh.frustumCulled = false; // instances move; the bounding sphere is not kept up to date
+      if (!selected) list.forEach((q, i) => mesh.setColorAt(i, colour.set(q.colour)));
+      object.add(mesh); meshes.push({ mesh, list });
+    }
+    return { object, rig: { crowd: { looks, meshes, pivots: looks.map(limbPivots) } } };
+  }
+  const limbM = new THREE.Matrix4(), partM = new THREE.Matrix4(), turnX = new THREE.Quaternion(), right = new THREE.Vector3(1, 0, 0), one = new THREE.Vector3(1, 1, 1), lp = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3();
   // Where the whole member is at time t: what its loose parts hang from.
   const rootOf = (e) => (t) => {
@@ -403,16 +478,28 @@ export function createWorldDraw(THREE) {
     if (e.kind === 'crowd') {
       const lead = animatePose(e, time); // procedural walk or idle (animate.mjs): same time, same pose, also while recording
       // e.walk (./crowdwalk.mjs, set by the page once the walking map is there): everyone's own place at this time. Without it the crowd moves as one block.
-      const each = e.walk?.(time) ?? null, mid = [0, p.position[1], 0];
-      e.people.forEach((c, i) => {
-        const own = each?.[i];
-        const bob = poseAngles({ moving: own ? own.moving : lead.moving, speed: e.route?.speed, t: time, phase: phaseOf(`${e.id}:${i}`) }).bob;
-        const x = own ? own.x : p.position[0] + c.dx, z = own ? own.z : p.position[2] + c.dz;
-        q.setFromAxisAngle(up, (own ? own.heading : c.heading) * deg); pos.set(x, p.position[1] + bob * e.scale, z); sc.setScalar(e.scale);
-        object.setMatrixAt(i, m4.compose(pos, q, sc));
+      const each = e.walk?.(time) ?? null, mid = [0, p.position[1], 0], { looks, meshes, pivots } = rig.crowd;
+      const bodies = e.people.map((c, i) => {
+        const own = each?.[i], look = looks[i];
+        const a = poseAngles({ moving: own ? own.moving : lead.moving, speed: e.route?.speed, t: time, phase: phaseOf(`${e.id}:${i}`) });
+        const x = own ? own.x : p.position[0] + c.dx, z = own ? own.z : p.position[2] + c.dz, k = e.scale * figureScale(look);
+        q.setFromAxisAngle(up, (own ? own.heading : c.heading) * deg); pos.set(x, (e.ground ? e.ground(x, z) : p.position[1]) + a.bob * e.scale, z); sc.setScalar(k);
         mid[0] += x / e.people.length; mid[2] += z / e.people.length;
+        const stride = strideOf(look), swing = { legL: -a.legL * stride, legR: -a.legR * stride, armL: -a.armL, armR: -a.armR };
+        return { matrix: m4.compose(pos, q, sc).clone(), swing };
       });
-      object.instanceMatrix.needsUpdate = true;
+      for (const { mesh, list } of meshes) {
+        list.forEach((part, k) => {
+          const body = bodies[part.person];
+          if (part.limb === 'body') partM.multiplyMatrices(body.matrix, part.local);
+          else {
+            limbM.compose(lp.set(...pivots[part.person][part.limb]), turnX.setFromAxisAngle(right, body.swing[part.limb]), one);
+            partM.multiplyMatrices(body.matrix, limbM).multiply(part.local);
+          }
+          mesh.setMatrixAt(k, partM);
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+      }
       return { position: each ? mid : p.position, anim: null };
     }
     if (e.kind === 'person') {
@@ -421,9 +508,9 @@ export function createWorldDraw(THREE) {
       rig.legL.rotation.x = -a.legL * rig.stride; rig.legR.rotation.x = -a.legR * rig.stride; rig.armL.rotation.x = -a.armL; rig.armR.rotation.x = -a.armR;
       return { position: p.position, anim: a, ...(rig.loose ? { sway: swing(e, rig, time) } : {}) };
     }
-    const bob = e.kind === 'vehicle' ? 0 : animatePose(e, time).bob * e.scale; // an animal walks its path with a small bob; its legs do not swing
+    const bob = e.kind === 'vehicle' ? 0 : animatePose(e, time).bob * e.scale; // an animal walks its path with a small bob; its legs swing too (gait.mjs)
     object.position.set(p.position[0], p.position[1] + bob, p.position[2]); object.rotation.set(0, p.heading * deg, 0);
-    return { position: p.position, anim: null, ...(rig?.loose ? { sway: swing(e, rig, time) } : {}) };
+    return { position: p.position, anim: null, ...(rig?.loose ? { sway: swing(e, rig, time) } : {}), ...(rig?.gait ? { gait: stepGait(e, rig.gait, time) } : {}) };
   }
   return { itemsInto, terrainObject, terrainExtras, tickers, tick, makeLights, applySky, castObject, poseCast };
 }

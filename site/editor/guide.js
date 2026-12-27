@@ -60,6 +60,7 @@ export async function mountGuide({ app, adapter, say }) {
     if (act.type === 'undo') say(app.undo() ? { ok: true, message: 'Undid the last change.' } : { ok: false, message: 'Nothing to undo.' });
     else if (act.type === 'redo') say(app.redo() ? { ok: true, message: 'Redid the change.' } : { ok: false, message: 'Nothing to redo.' });
     else if (act.type === 'delete') say(app.removeSelected());
+    else if (act.type === 'duplicate') say(app.duplicateSelected());
     else say(app.nudgeSelected(act.dx, act.dz));
   });
   render();

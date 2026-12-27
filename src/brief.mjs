@@ -3,6 +3,8 @@
 // The rule is only for changes the AI makes (typed or spoken sentences, the director, building from a picture). What the person does by hand is never checked.
 import { applyOperations } from './ops.mjs';
 import { shapesIn, isDigItem } from './dig.mjs';
+import { kindDef, buildKind } from './kinds.mjs';
+import { materialFor } from './materials.mjs';
 
 export const BRIEF_PROMPT_MAX = 400;
 
@@ -47,11 +49,92 @@ export function namedThings(world) {
 }
 
 // True when this Keep line names this thing: its name or id as whole words in the line, or the whole line as words of its name.
+const byName = (line, thing) => { const text = norm(line), only = bare(line); return thing.full.some((n) => has(text, n) || (only.length >= 3 && has(n, only))); };
 export function lineNames(line, thing) {
-  const text = norm(line), only = bare(line);
-  return thing.full.some((n) => has(text, n) || (only.length >= 3 && has(n, only))) || thing.stems.some((n) => has(text, n, true));
+  return byName(line, thing) || thing.stems.some((n) => has(norm(line), n, true));
 }
-export const isKept = (world, thing) => keepLines(world).some((line) => lineNames(line, thing));
+
+// ---- a thing described rather than named: "the tall white tower" ----
+const COLOURS = { white: 'white', black: 'black', grey: 'grey', gray: 'grey', silver: 'grey', red: 'red', orange: 'orange', brown: 'brown', yellow: 'yellow', green: 'green', blue: 'blue', purple: 'purple', pink: 'pink', cream: 'cream', beige: 'cream', sandy: 'cream', tan: 'cream' };
+const SIZES = { tall: 'tall', high: 'tall', short: 'short', low: 'short', big: 'big', large: 'big', huge: 'big', small: 'small', little: 'small', tiny: 'small' };
+// words that also mean other kinds: a lighthouse is a tower to the person looking at it
+const ALSO = { tower: ['lighthouse'], house: ['cottage', 'cabin'], home: ['house'], car: ['taxi'], ship: ['boat'], post: ['lamp post'] };
+
+export function colourName(hex) {
+  const m = /^#([0-9a-f]{6})$/i.exec(String(hex));
+  if (!m) return '';
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  const sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  if (l >= 0.85) return 'white';
+  if (l <= 0.2) return 'black';
+  if (sat < 0.2) return 'grey';
+  const h = (60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4)) % 360;
+  if (h >= 15 && h < 65 && l >= 0.65) return 'cream';
+  if (h < 15 || h >= 345) return 'red';
+  if (h < 45) return l < 0.5 ? 'brown' : 'orange';
+  if (h < 70) return 'yellow';
+  if (h < 170) return 'green';
+  if (h < 260) return 'blue';
+  return h < 300 ? 'purple' : 'pink';
+}
+
+// The colours a thing is seen as (its largest parts, or its material) and its height and bulk. null when this page cannot tell.
+function seen(t) {
+  if (t.layer === 'cast' || !kindDef(t.item.kind)) return null;
+  const parts = buildKind(t.item.kind, t.item.params), s = t.item.scale ?? 1;
+  const vol = (p) => (p.shape === 'cone' ? 0.33 : 1) * p.size[0] * Math.max(0.02, p.size[1]) * p.size[2];
+  const big = Math.max(...parts.map(vol));
+  const material = materialFor(t.item.material);
+  const colours = new Set((material ? [material.colour] : parts.filter((p) => vol(p) >= big * 0.35).map((p) => p.colour)).map(colourName));
+  const height = s * Math.max(...parts.map((p) => p.offset[1] + p.size[1] / 2));
+  const wide = (axis) => Math.max(...parts.map((p) => p.offset[axis] + p.size[axis] / 2)) - Math.min(...parts.map((p) => p.offset[axis] - p.size[axis] / 2));
+  return { colours, height, bulk: s * s * height * wide(0) * Math.max(0.1, wide(2)) };
+}
+const kindWords = (t) => norm(t.item.kind);
+const isA = (t, noun) => kindWords(t) === noun || (ALSO[noun] ?? []).includes(kindWords(t)) || t.stems.includes(noun) || (t.item.name && norm(t.item.name).split(' ').includes(noun));
+
+// The descriptions in a line: [{ words: ['tall','white'], noun: 'tower' }].
+function described(line, things) {
+  const list = norm(line).split(' '), out = [];
+  const nouns = new Set([...things.flatMap((t) => [kindWords(t), ...t.stems]), ...Object.keys(ALSO)]);
+  for (let i = 0; i < list.length; i++) {
+    const noun = [`${list[i]} ${list[i + 1] ?? ''}`.trim(), list[i]].map((w) => [w, w.replace(/s$/, ''), w.replace(/es$/, '')].find((x) => nouns.has(x))).find(Boolean);
+    if (!noun) continue;
+    let from = i;
+    while (from > 0 && (Object.hasOwn(COLOURS, list[from - 1]) || Object.hasOwn(SIZES, list[from - 1]))) from--;
+    if (from < i) out.push({ words: list.slice(from, i), noun });
+  }
+  return out;
+}
+
+// Which things one Keep line means: Map(thing -> { how: 'name' | 'meant' | 'every', said }).
+//   name: its name, id or kind is in the line.  meant: the only one(s) that fit the description.  every: nothing fitted the description, so all of that kind.
+export function keepTargets(world, line, things = namedThings(world)) {
+  const out = new Map(), text = norm(line);
+  for (const t of things) if (byName(line, t)) out.set(t, { how: 'name' });
+  const spoken = new Set();
+  for (const d of described(line, things)) {
+    const all = things.filter((t) => isA(t, d.noun));
+    if (!all.length || all.some((t) => out.has(t) && t.item.name && has(text, norm(t.item.name)) && norm(t.item.name).includes(d.words.join(' ')))) continue;
+    spoken.add(d.noun);
+    const looks = new Map(all.map((t) => [t, seen(t)]));
+    const known = [...looks.values()].filter(Boolean);
+    const top = (key) => Math.max(...known.map((v) => v[key])), least = (key) => Math.min(...known.map((v) => v[key]));
+    const fits = (t) => { const v = looks.get(t); return !!v && d.words.every((w) => {
+      if (COLOURS[w]) return v.colours.has(COLOURS[w]);
+      if (SIZES[w] === 'tall') return v.height >= top('height') * 0.8;
+      if (SIZES[w] === 'short') return v.height <= least('height') * 1.25;
+      if (SIZES[w] === 'big') return v.bulk >= top('bulk') * 0.6;
+      return v.bulk <= least('bulk') * 1.6;
+    }); };
+    const hit = all.filter(fits), said = `${d.words.join(' ')} ${d.noun}`;
+    for (const t of hit.length ? hit : all) if (!out.has(t)) out.set(t, { how: hit.length ? 'meant' : 'every', said });
+  }
+  for (const t of things) if (!out.has(t) && t.stems.some((n) => !spoken.has(n) && has(text, n, true))) out.set(t, { how: 'name' });
+  return out;
+}
+export const isKept = (world, thing) => keepLines(world).some((line) => [...keepTargets(world, line).keys()].some((t) => t.layer === thing.layer && t.id === thing.id));
 
 // What to call a thing in the one plain line.
 const called = (t) => {
@@ -67,6 +150,17 @@ export function keptLine(names) {
   return `Kept ${words}, because your brief says to keep ${list.length > 1 ? 'them' : 'it'}.`;
 }
 
+// Where a thing stands, in words.
+const where = (p) => { const [x, , z] = p ?? [0, 0, 0]; return [z < -2 ? 'back' : z > 2 ? 'front' : '', x < -2 ? 'left' : x > 2 ? 'right' : ''].filter(Boolean).join(' ') || 'middle'; };
+// For a line that described a thing instead of naming it: one sentence saying what it was taken to mean.
+function tookToMean(things, meant) {
+  const by = new Map();
+  for (const t of things) { const why = meant.get(t); if (why?.said) by.set(why.said, { how: why.how, list: [...(by.get(why.said)?.list ?? []), t] }); }
+  return [...by].slice(0, 2).map(([said, { how, list }]) => (how === 'every'
+    ? `I could not tell which you meant by “${said}”, so every one is kept.`
+    : `I took “${said}” to mean ${list.slice(0, 2).map((t) => `${called(t)} at the ${where(t.item.position)}`).join(' and ')}.`));
+}
+
 // Takes out of an AI's list of operations whatever would remove or rename a kept thing. The rest stays, in order.
 // Returns { ops, kept: [names], line }. With nothing to keep, `ops` is the very list that came in.
 export function guardKeep(world, ops) {
@@ -76,7 +170,9 @@ export function guardKeep(world, ops) {
   const things = namedThings(world);
   const kept = new Map();                  // thing -> true
   const find = (id, layer) => things.find((t) => t.id === id && (layer === undefined || t.layer === layer));
-  const protectedThing = (t) => !!t && lines.some((line) => lineNames(line, t));
+  const meant = new Map();                 // thing -> how the first line that means it does so
+  for (const line of lines) for (const [t, why] of keepTargets(world, line, things)) if (!meant.has(t)) meant.set(t, why);
+  const protectedThing = (t) => !!t && meant.has(t);
   const gone = new Set();                  // ids whose removal was refused: the replacement that came with it is dropped too
   const renames = (o, t) => o.name !== undefined && String(o.name ?? '').trim() !== String(t.item.name ?? '');
   const out = [];
@@ -112,7 +208,7 @@ export function guardKeep(world, ops) {
     try { w = applyOperations(w, [o], { internal: true }); usable.push(o); } catch { /* depended on what was refused */ }
   }
   const names = [...kept.keys()].map(called);
-  return { ops: usable, kept: names, line: keptLine(names) };
+  return { ops: usable, kept: names, line: [keptLine(names), ...tookToMean([...kept.keys()], meant)].join(' ') };
 }
 
 // ---- the offer to use a first sentence as the brief ----

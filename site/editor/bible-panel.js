@@ -41,6 +41,21 @@ export function mountBiblePanel({ app, say }) {
     ...LISTS.flatMap(([key, , label]) => [el('h4', { textContent: label }), boxes[key], adds[key]]),
     el('label', { textContent: 'First ten seconds ' }, briefFirst));
   const brief = () => (draft.brief ??= {});
+  // the AI proposes lines from "In your words"; each is marked "guessed" and nothing is saved until Save Bible
+  const guess = btn('bible-brief-guess', 'Suggest lines from my words', 'Sends your words to Syok AI, which proposes lines.');
+  const guessStatus = el('p', { id: 'bible-brief-guess-status', className: 'note', role: 'status' });
+  if (app.suggestBrief) briefWords.parentElement.after(guess, el('p', { className: 'note', textContent: 'Only “In your words” is sent, to your Syok account (paid plan), when you press.' }), guessStatus);
+  guess.addEventListener('click', async () => {
+    const words = draft.brief?.words ?? '';
+    if (!words.trim()) { guessStatus.textContent = 'Type something in “In your words” first.'; briefWords.focus(); return; }
+    guess.disabled = true; guessStatus.textContent = 'Asking Syok AI…';
+    try {
+      const r = await app.suggestBrief(words, () => draft.brief ?? {});
+      if (!r.ok) guessStatus.textContent = 'The answer could not be read. Nothing was added.';
+      else if (!r.added) guessStatus.textContent = 'It had no new line to suggest. Nothing was added.';
+      else { draft.brief = r.brief; dirty = true; drawBrief(); drawState(); guessStatus.textContent = `${r.added} line${r.added === 1 ? '' : 's'} added, marked “guessed”. Change or remove any, then press Save Bible.`; }
+    } catch (e) { guessStatus.textContent = e.message; } finally { guess.disabled = false; }
+  });
   function drawBrief() {
     if (briefWords.value !== (draft.brief?.words ?? '')) briefWords.value = draft.brief?.words ?? '';
     if (briefFirst.value !== (draft.brief?.first ?? '')) briefFirst.value = draft.brief?.first ?? '';
@@ -84,12 +99,12 @@ export function mountBiblePanel({ app, say }) {
       const body = r.kind === 'text'
         ? el('details', {}, el('summary', { tip: 'Opens the words read from this file.', textContent: 'Show text' }), el('pre', { className: 'note', textContent: r.text.slice(0, 2000) + (r.text.length > 2000 ? '\n(first 2000 characters shown)' : '') }))
         : el('img', { src: `data:${r.mime};base64,${r.data}`, alt: r.name, className: 'refthumb' });
-      return el('div', { id: `bible-ref-${r.id}`, className: 'bar' }, el('strong', { textContent: r.name }), el('span', { className: 'note', textContent: `${r.kind}, ${size}` }), body, del);
+      const script = r.kind === 'text' ? btn(`bible-${r.id}-screenplay`, 'Use this reference as screenplay', `Reads ${r.name.length > 30 ? 'this file' : r.name} for people and places, like a pasted script.`) : null;
+      script?.addEventListener('click', () => { paste.value = r.text.slice(0, MAX_INPUT); read.click(); scenes.scrollIntoView({ block: 'nearest' }); });
+      return el('div', { id: `bible-ref-${r.id}`, className: 'bar' }, el('strong', { textContent: r.name }), el('span', { className: 'note', textContent: `${r.kind}, ${size}` }), body, ...(script ? [script] : []), del);
     }));
   }
-  refFile.addEventListener('change', async () => {
-    const f = refFile.files && refFile.files[0]; refFile.value = '';
-    if (!f) return;
+  async function attach(f) {
     const limit = refFileLimit(f.name);
     if (f.size > limit) return tell(false, `${f.name} is too big to attach (over ${Math.round(limit / 1000)} KB).`);
     let bytes; try { bytes = new Uint8Array(await f.arrayBuffer()); } catch { return tell(false, `Could not read ${f.name}.`); }
@@ -102,6 +117,21 @@ export function mountBiblePanel({ app, say }) {
     const r = addReference(refList(), read);
     if (!r.ok) return tell(false, r.message);
     draft.references = r.references; dirty = true; drawRefs(); drawState(); tell(true, r.message);
+    return true;
+  }
+  refFile.addEventListener('change', () => { const f = refFile.files && refFile.files[0]; refFile.value = ''; if (f) attach(f); });
+  // a document attached in the words box: kept as a reference and, when nothing else here is unsaved, saved at once (one Undo step)
+  document.addEventListener('syok:bible-attach', async (e) => {
+    const d = e.detail;
+    d.taken = true;
+    const clean = !dirty;
+    addChar.focus();   // focusing opens the panel that holds the Bible (shell.js)
+    if (!await attach(d.file)) return d.done(status.textContent);
+    refs.lastElementChild?.scrollIntoView({ block: 'nearest' });
+    const where = `${d.file.name} went to the Story bible, under Reference files.`;
+    if (!clean) return d.done(`${where} Press Save Bible there to keep it with your other changes.`);
+    commit();
+    d.done(dirty ? status.textContent : `${where} It is saved; Undo takes it back.`);
   });
   ocrFile.addEventListener('change', () => {
     const f = ocrFile.files && ocrFile.files[0];
@@ -174,13 +204,14 @@ export function mountBiblePanel({ app, say }) {
     const m = mergeImport({ ...draft, style: style.value }, p); draft = m.bible; dirty = true; style.value = draft.style; drawRows(); drawState();
     tell(true, `Read ${p.scenes.length} scene${p.scenes.length === 1 ? '' : 's'}${p.truncated ? ' (text was cut at the limit)' : ''}: added ${m.addedCharacters} character${m.addedCharacters === 1 ? '' : 's'} and ${m.addedLocations} location${m.addedLocations === 1 ? '' : 's'}, skipped ${m.skipped} already there or over the limit. Not saved yet.`);
   });
-  save.addEventListener('click', () => {
+  function commit() {
     const b = normalizeBible({ ...draft, style: style.value });
     const e = checkBible(b); if (e) return tell(false, e);
     const done = app.setBible({ op: 'set_bible', bible: b });
     if (!done.ok) return tell(false, done.message);
     load(); tell(true, done.message);
-  });
+  }
+  save.addEventListener('click', commit);
   revert.addEventListener('click', () => { load(); tell(true, 'Changes discarded.'); });
   app.subscribe(() => { if (!dirty) { try { load(); } catch (e) { tell(false, e.message); } } else drawRows(); });
   load();

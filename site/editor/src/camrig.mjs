@@ -1,12 +1,14 @@
 // Camera feel (Scene Builder): where a camera really is at time t. Keyframes, then "follow a person", then handheld shake or gimbal smoothing.
 // rigPose(camera, world, t) is the ONE place this is worked out: the live view, the recorded colour clip, the depth pass, the camera path file
 // and the shot checks all use it, so they agree exactly. Pure: no DOM, no three.js, no network, no clock and no random numbers.
-// World file: an optional `rig` on a camera item: { follow?: cast person id, size?, side?, mode?, shake?, shakeSpeed?, smoothing?, seed? }.
+// World file: an optional `rig` on a camera item: { follow?: cast person, animal or vehicle id, size?, side?, mode?, shake?, shakeSpeed?, smoothing?, seed? }.
 // A camera without `rig` behaves as before. This module must not import shoot.mjs or ops.mjs (both import it).
 import { checkRoute, sampleRoute, headingOf, MAX_SPEED } from './routes.mjs';
 import { castLooks, FIGURE_HEIGHT } from './look.mjs';
 import { faceScale } from './face.mjs';
-import { shapedGround } from './walkgrid.mjs';
+import { shapedGround, standY } from './walkgrid.mjs';
+import { isAnimalKind, animalHeight } from './kinds-animals.mjs';
+import { buildKind } from './kinds.mjs';
 
 export const RIG_MODES = Object.freeze(['tripod', 'handheld', 'gimbal']);
 export const RIG_SIZES = Object.freeze(['wide', 'medium', 'closeup']);
@@ -87,6 +89,16 @@ function smoothedKeys(camera, t, tau) {
 // ---- the followed person (same route rules as the Shoot panel's buildCastPlan and poseAt; a test holds them together) ----
 const FRAMING = { // cover = how much of the person's height fills the picture top to bottom; aim = where the camera looks, as a fraction of height
   wide: { cover: 1.8, aim: 0.6, lift: 0.1 }, medium: { cover: 0.8, aim: 0.72, lift: 0 }, closeup: { cover: 0.36, aim: 0.9, lift: 0 } };
+// An animal or a vehicle is often longer than it is tall: its whole size counts, and a close-up keeps more of it than of a person.
+const THING_FRAMING = { wide: { cover: 1.8, aim: 0.55, lift: 0.15 }, medium: { cover: 1.1, aim: 0.65, lift: 0.1 }, closeup: { cover: 0.7, aim: 0.75, lift: 0.05 } };
+export const VEHICLE_HEIGHT = 1.7, VEHICLE_LENGTH = 4.2;   // the whitebox vehicle (worlddraw.mjs)
+export const canFollow = (kind) => kind === 'person' || kind === 'vehicle' || isAnimalKind(kind);
+const lengths = new Map();
+function lengthOf(kind) {
+  if (kind === 'vehicle') return VEHICLE_LENGTH;
+  if (!lengths.has(kind)) { const z = buildKind(kind).flatMap((p) => [p.offset[2] - p.size[2] / 2, p.offset[2] + p.size[2] / 2]); lengths.set(kind, Math.max(...z) - Math.min(...z)); }
+  return lengths.get(kind);
+}
 const SIDE_DEGREES = { front: 0, left: 90, behind: 180, right: -90 };   // added to the way the person faces
 const TURN_SECONDS = 0.75;   // the camera takes this long, either side of a corner, to swing round with the person
 
@@ -119,17 +131,18 @@ function headingAround(route, t, half) {
   return sum / (2 * half);
 }
 
-// The person a rig follows: { id, height (metres), position(t) -> feet [x,y,z], heading(t, halfWindow) -> degrees }, or null
+// Who a rig follows (a person, an animal or a vehicle): { id, kind, height (metres), length? (animals and vehicles), position(t) -> feet [x,y,z], heading(t, halfWindow) -> degrees }, or null
 // (no follow, or that person has been removed: then the camera behaves as if it followed nobody).
 export function followed(world, id) {
   const cast = world?.layers?.cast?.items ?? [];
-  const m = id ? cast.find((i) => i.id === id && i.kind === 'person') : null;
+  const m = id ? cast.find((i) => i.id === id && canFollow(i.kind)) : null;
   if (!m) return null;
   const route = routeFor(world, id);
-  const ground = route && !m.position[1] ? shapedGround(world) : null;
-  const tall = m.face ? FIGURE_HEIGHT * faceScale(m) : castLooks(cast).get(id).height;
-  return { id, height: tall * (m.scale ?? 1),
-    position: (t) => { if (!route) return [...m.position]; const s = sampleRoute(route.points, route.speed, t - route.start); return [s.position[0], ground ? ground(s.position[0], s.position[1]) : m.position[1], s.position[1]]; },
+  const ground = !m.position[1] ? shapedGround(world) : null;
+  const person = m.kind === 'person';
+  const tall = !person ? (m.kind === 'vehicle' ? VEHICLE_HEIGHT : animalHeight(m.kind)) : m.face ? FIGURE_HEIGHT * faceScale(m) : castLooks(cast).get(id).height;
+  return { id, kind: m.kind, height: tall * (m.scale ?? 1), ...(person ? {} : { length: lengthOf(m.kind) * (m.scale ?? 1) }),
+    position: (t) => { if (!route) return [m.position[0], standY(ground, m.position), m.position[2]]; const s = sampleRoute(route.points, route.speed, t - route.start); return [s.position[0], ground ? ground(s.position[0], s.position[1]) : m.position[1], s.position[1]]; },
     heading: (t, half = TURN_SECONDS) => (route ? headingAround(route, t - route.start, half) : (m.heading ?? 0)) };
 }
 
@@ -168,9 +181,11 @@ export function rigPose(camera, world, t) {
   let pose = smoothedKeys(camera, t, tau);
   const who = followed(world, rig.follow);
   if (who) {
-    const frame = FRAMING[rig.size ?? RIG_DEFAULTS.size], first = camera.keyframes[0];
+    const size = rig.size ?? RIG_DEFAULTS.size, frame = (who.length ? THING_FRAMING : FRAMING)[size], first = camera.keyframes[0];
     const lens = fovDegrees(camera.sensorWidth / camera.aspect, first.focalLength);
-    const distance = Math.max(0.5, (frame.cover * who.height) / (2 * Math.tan((lens * RAD) / 2)));
+    const framed = who.length ? Math.max(who.height, who.length * 0.7) : who.height;
+    // never inside it: at least half its length and a little more
+    const distance = Math.max(who.length ? who.length / 2 + 0.7 : 0.5, (frame.cover * framed) / (2 * Math.tan((lens * RAD) / 2)));
     const facing = (who.heading(t, Math.max(TURN_SECONDS, 2 * tau)) + SIDE_DEGREES[rig.side ?? RIG_DEFAULTS.side]) * RAD;
     const aim = add(who.position(t), [0, frame.aim * who.height, 0]);
     const position = add(add(aim, [Math.sin(facing) * distance, frame.lift * distance, Math.cos(facing) * distance]), sub(pose.position, first.position));
@@ -192,6 +207,6 @@ export function applySetRig(w, o, i) {
   const cam = w.layers.shoot.items.find((x) => x.id === o.id && x.kind === 'camera');
   if (!cam) throw new Error(`operation ${i}: no camera "${o.id}"`);
   if (o.rig === null) { delete cam.rig; return; }
-  if (o.rig.follow && !w.layers.cast.items.some((x) => x.id === o.rig.follow && x.kind === 'person')) throw new Error(`operation ${i}: there is no person "${o.rig.follow}" to follow`);
+  if (o.rig.follow && !w.layers.cast.items.some((x) => x.id === o.rig.follow && canFollow(x.kind))) throw new Error(`operation ${i}: there is no person "${o.rig.follow}" (or animal or vehicle) to follow`);
   cam.rig = { ...o.rig };
 }

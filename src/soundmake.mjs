@@ -9,8 +9,9 @@ export const SURFACES = Object.freeze(['pavement', 'wood', 'grass', 'gravel', 's
 export const SOUNDS = Object.freeze({
   rain: 'Rain', wind: 'Wind', waves: 'Sea waves', water: 'Water lapping', crowd: 'Crowd murmur', city: 'City hum', room: 'Quiet room',
   footsteps: 'Footsteps', door: 'Door', whoosh: 'Whoosh',
+  fire: 'Crackling fire', blast: 'Explosion', splash: 'Splash',
 });
-export const SHORT_SECONDS = Object.freeze({ door: 1.4, whoosh: 1.1, footsteps: 4 });
+export const SHORT_SECONDS = Object.freeze({ door: 1.4, whoosh: 1.1, footsteps: 4, blast: 2.6, splash: 1.3 });
 export const MOOD_MODES = Object.freeze(['major', 'minor']);
 export const MIN_BPM = 50, MAX_BPM = 150, DEFAULT_BPM = 80;
 
@@ -125,6 +126,20 @@ export function soundRecipe(kind, { seconds, seed = 1, surface = 'pavement', tim
     for (let i = 0; i < 5; i++) out.tones.push({ t: r4(i * 0.1), dur: 0.12, gain: 0.12, wave: 'sawtooth', freq: r4(190 + next() * 90 + i * 25), endFreq: r4(260 + next() * 90 + i * 25), attack: 0.03, release: 0.05, lowpass: 1100 });
     out.hits.push(hit(0.02, 0.05, 0.5, 'white', 'bandpass', 2200, 2), hit(0.82, 0.3, 1, 'brown', 'lowpass', 280, 1.2), hit(0.83, 0.05, 0.6, 'white', 'bandpass', 1500, 2));
     out.peak = 0.5;
+  } else if (kind === 'fire') {
+    // a low roar that flickers, and dry cracks at uneven moments
+    out.beds.push(bed('brown', s(), { type: 'lowpass', freq: 420, q: 0.7 }, wander(next, long, 0.35, 0.35, 0.8)), bed('pink', s(), { type: 'bandpass', freq: 1100, q: 0.6 }, wander(next, long, 0.5, 0.02, 0.14)));
+    for (let t = 0.05 + next() * 0.2; t < long - 0.05; t += 0.03 + next() * next() * 0.5) out.hits.push(hit(t, 0.008 + next() * 0.03, 0.15 + next() * next() * 0.85, 'white', 'bandpass', 1500 + next() * 3500, 1.5 + next() * 3, { attack: 0.001, offset: r4(next() * 8) }));
+    out.peak = 0.3;
+  } else if (kind === 'blast') {
+    out.hits.push(hit(0, Math.min(0.12, long), 1, 'white', 'lowpass', 3500, 0.7, { attack: 0.002 }), hit(0.01, long * 0.95, 1, 'brown', 'lowpass', 900, 0.9, { attack: 0.01, sweepTo: 90 }), hit(0.05, long * 0.6, 0.5, 'pink', 'bandpass', 500, 0.6, { attack: 0.02, offset: r4(next() * 5) }));
+    for (let t = 0.15; t < long * 0.7; t += 0.04 + next() * 0.12) out.hits.push(hit(t, 0.02 + next() * 0.05, 0.35 * (1 - t / long), 'white', 'bandpass', 700 + next() * 2200, 2, { offset: r4(next() * 8) }));
+    out.tones.push({ t: 0, dur: r4(long * 0.7), gain: 0.5, wave: 'sine', freq: 70, endFreq: 30, attack: 0.005, release: r4(long * 0.55) });
+    out.peak = 0.6;
+  } else if (kind === 'splash') {
+    out.hits.push(hit(0, Math.min(0.18, long), 0.9, 'white', 'bandpass', 900, 0.7, { attack: 0.005 }), hit(0.03, long * 0.7, 0.8, 'pink', 'highpass', 1600, 0.6, { attack: 0.08, offset: r4(next() * 5) }));
+    for (let t = 0.2; t < long * 0.9; t += 0.025 + next() * 0.09) out.tones.push({ t: r4(t), dur: 0.05, gain: r4(0.2 * (1 - t / long)), wave: 'sine', freq: r4(600 + next() * 900), endFreq: r4(1300 + next() * 1200), attack: 0.003, release: 0.03 });
+    out.peak = 0.45;
   } else {                                   // whoosh
     out.hits.push(hit(0, long * 0.95, 1, 'pink', 'bandpass', 260, 1.4, { attack: long * 0.55, sweepTo: 2600, offset: r4(next() * 5) }));
     out.peak = 0.5;

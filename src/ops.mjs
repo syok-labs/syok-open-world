@@ -8,6 +8,7 @@ import { checkSkyPicture } from './polyhaven-refs.mjs';
 import { makeCastMember } from './cast.mjs';
 import { FACE_DEFAULTS, FACE_FIELDS, makeFace, validateFace } from './face.mjs';
 import { LOOK_FIELDS, validateLook } from './look.mjs';
+import { checkKeptSheet } from './charsheet.mjs';
 import { createCamera, addKeyframe, MAX_DURATION, MAX_FPS } from './shoot.mjs';
 import { createTerrain, applyBrush, checkBrush, validateTerrain, TERRAIN_ID, TERRAIN_KIND } from './terrain.mjs';
 import { validateSoundItem, MAX_CUES } from './soundplan.mjs';
@@ -28,8 +29,10 @@ import { checkPlaceModel, applyPlaceModel } from './glbimport.mjs';
 import { checkSetLoose, applySetLoose, checkSetMotion, applySetMotion } from './motion.mjs';
 import { checkSetSway, applySetSway } from './sway.mjs';
 import { checkAddEffect, checkSetEffect, checkRemoveEffect, applyAddEffect, applySetEffect, applyRemoveEffect } from './effects.mjs';
-import { checkAddDig, checkSetDig, applyAddDig, applySetDig } from './dig.mjs';
+import { checkAddDig, checkSetDig, applyAddDig, applySetDig, isDigItem } from './dig.mjs';
 import { checkSetFinish, applySetFinish } from './finish.mjs';
+import { fitSites } from './sitefit.mjs';
+import { checkCopy, applyCopy } from './duplicate.mjs';
 
 // Each check returns true (ok), false (generic "bad fields") or a string (specific reason, fed back to the model).
 // Parameter policy (same style as clampParams / terrain amplitude): a number outside a documented range is CLAMPED
@@ -135,7 +138,13 @@ const checkSetTexture = (o) => {
   if (o.part !== undefined && o.part !== 'roof') return 'part must be "roof", or left out';
   return o.texture === null || textureId(o.texture) ? null : 'texture must look like ph:<asset name> (or null to remove it)';
 };
-const INTERNAL_OPS = { set_texture: checkSetTexture, set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, set_bible: checkSetBible, furnish_room: checkFurnishRoom,
+// set_sheet: INTERNAL like set_look. A cast member's reference sheet (charsheet.mjs): { op, id, sheet } or { op, id, sheet: null } to take it away.
+const checkSetSheet = (o) => {
+  if (!isStr(o.id)) return 'set_sheet needs id (a cast member)';
+  const u = unknownMsg(o, ['sheet']); if (u) return u;
+  return o.sheet === null ? null : checkKeptSheet(o.sheet);
+};
+const INTERNAL_OPS = { set_sheet: checkSetSheet, set_texture: checkSetTexture, set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, set_bible: checkSetBible, furnish_room: checkFurnishRoom,
   // Scene Builder packages: each check and apply function lives in the package's own module.
   set_actions: checkSetActions, set_rig: checkSetRig, place_model: checkPlaceModel, set_take: checkSetTake,
   // falling and colliding (src/motion.mjs)
@@ -146,8 +155,10 @@ const INTERNAL_OPS = { set_texture: checkSetTexture, set_name: checkSetName, set
   add_dig: checkAddDig, set_dig: checkSetDig,
   set_sway: checkSetSway,
   // the Look (src/finish.mjs): internal too
-  set_finish: checkSetFinish };
-const PACKAGE_APPLY = { set_actions: applySetActions, set_rig: applySetRig, place_model: applyPlaceModel, set_take: applySetTake, set_loose: applySetLoose, set_motion: applySetMotion, add_effect: applyAddEffect, set_effect: applySetEffect, remove_effect: applyRemoveEffect, add_dig: applyAddDig, set_dig: applySetDig, set_sway: applySetSway, set_finish: applySetFinish };
+  set_finish: checkSetFinish,
+  // Duplicate (src/duplicate.mjs): internal too
+  copy_item: checkCopy };
+const PACKAGE_APPLY = { set_actions: applySetActions, set_rig: applySetRig, place_model: applyPlaceModel, set_take: applySetTake, set_loose: applySetLoose, set_motion: applySetMotion, add_effect: applyAddEffect, set_effect: applySetEffect, remove_effect: applyRemoveEffect, add_dig: applyAddDig, set_dig: applySetDig, set_sway: applySetSway, set_finish: applySetFinish, copy_item: applyCopy };
 // A removed cast member takes their spoken lines and action rows with them, however they were removed (one undo step). Otherwise a new
 // member that gets the same id would inherit the old one's words.
 const dropCastText = (w, id) => { const ev = w.layers.events; ev.items = ev.items.filter((x) => !((x.kind === 'sound_dialogue' || x.kind === ACTION_ROW) && x.cast === id));
@@ -378,6 +389,13 @@ function applyAll(world, ops, opts, at) {
       }
       continue;
     }
+    if (o.op === 'set_sheet') {
+      const items = w.layers.cast.items;
+      const at = items.indexOf(castFor(w, o.id, i));
+      const { sheet: _old, ...rest } = items[at];
+      items[at] = o.sheet === null ? rest : tryMake(i, () => makeCastMember({ ...rest, sheet: structuredClone(o.sheet) }));
+      continue;
+    }
     if (o.op === 'set_face') {
       const items = w.layers.cast.items;
       const at = items.indexOf(castFor(w, o.id, i));
@@ -418,7 +436,7 @@ function applyAll(world, ops, opts, at) {
     if (o.op === 'set_material') {
       const it = w.layers[o.layer].items.find((x) => x.id === o.id);
       if (!it) throw new Error(`operation ${i}: no item "${o.id}"`);
-      if (!kindOf(it.kind)) throw new Error(`operation ${i}: "${o.id}" (kind "${it.kind}") cannot take a material; only objects made from the object kinds can`);
+      if (!kindOf(it.kind) && !isDigItem(it)) throw new Error(`operation ${i}: "${o.id}" (kind "${it.kind}") cannot take a material; only objects made from the object kinds can`);
       if (o.material === null) delete it.material; else it.material = o.material;
       delete it.texture; delete it.roofTexture;   // a plain material chosen now replaces a free one
       continue;
@@ -505,6 +523,7 @@ function applyAll(world, ops, opts, at) {
   at.op = null;
   dropOrphanRoutes(w, new Set(castBefore));
   dropOrphanFollows(w, new Set(castBefore));
+  fitSites(world, w, ops);   // a building put on a slope gets a level pad, a moved rock block settles (sitefit.mjs), in this same step
   const errors = validateWorld(w);
   if (errors.length) throw new Error('result invalid: ' + errors.join('; '));
   return w;

@@ -7,7 +7,10 @@
 // manifest = {
 //   format: 'syok-level', version: 1, name, units: 'metres', up: 'y',
 //   spawns:    [{ id, kind: 'person'|'vehicle'|'crowd', name?, position:[x,y,z], heading, scale, count?, route?: { points:[[x,z]...], speed } }],
-//   cameras:   [{ id, name, position:[x,y,z], target:[x,y,z], focalLength, hfov, vfov, aspect, near, far }],   // first keyframe, or a default view
+//   cameras:   [{ id, name, position:[x,y,z], target:[x,y,z], focalLength, hfov, vfov, aspect, near, far,       // first keyframe, or a default view
+//                 interpolation?, keyframes?: [{ t, position, target, focalLength }] }],                          // the whole move, when there is one
+//   spawns also carry look: { height, build, top, bottom, bottomColour, head, headColour, skin, carry } for a person; a collider of a thing
+//   that fell or was pushed is the box around it where it comes to rest (approximate, fallen: true)
 //   colliders: [{ id, source: 'layer/itemId', shape: 'box', center:[x,y,z], size:[w,h,d], rotationY, approximate? }
 //              | { id, source, shape: 'heightfield', origin:[x,y,z], size:[n,n], cell, minHeight, maxHeight, label?: 'captured', approximate?: true }],  // terrain: heights stay in the GLB mesh; label captured = a coarse proxy from a splat's points (src/splatproxy.mjs)
 //   walkable:  [{ id, y, polygon:[[x,z]...] (counter-clockwise seen from above, open), holes:[[[x,z]...]...], flat: boolean,
@@ -31,6 +34,9 @@ import { localBoxes, blocksWalker, AGENT } from './colliderkinds.mjs';
 import { slopeData } from './walkgrid.mjs';
 import { isModelItem, validateModelItem } from './glbimport.mjs';
 import { isActionRow, validateActionRow } from './actions.mjs';
+import { restPoses } from './exportrest.mjs';
+import { castLooks } from './look.mjs';
+import { shapedGround, standY } from './walkgrid.mjs';
 
 export const FORMAT = 'syok-level';
 export const VERSION = 1;
@@ -118,13 +124,16 @@ export function levelManifest(world) {
     const name = typeof world.name === 'string' && world.name ? world.name : 'Untitled';
 
     // ---- spawns (cast) ----
-    let spawns = [];
+    let spawns = [], looks = new Map();
+    try { looks = castLooks(items(world, 'cast')); } catch { /* damaged cast: written without looks */ }
+    const ground = shapedGround(world);
     for (const m of items(world, 'cast')) {
       if (!m || !isCastKind(m.kind) || typeof m.id !== 'string' || !vec3(m.position)) { if (m?.id) skippedList.push(`cast/${m.id}`); continue; }
-      const s = { id: m.id, kind: m.kind, position: m.position.map(r4), heading: isNum(m.heading) ? r4(((m.heading % 360) + 360) % 360) : 0, scale: isNum(m.scale) ? r4(m.scale) : 1 };
+      const s = { id: m.id, kind: m.kind, position: [m.position[0], standY(ground, m.position), m.position[2]].map(r4), heading: isNum(m.heading) ? r4(((m.heading % 360) + 360) % 360) : 0, scale: isNum(m.scale) ? r4(m.scale) : 1 };
       if (typeof m.name === 'string' && m.name) s.name = m.name.slice(0, 60);
       if (m.kind === 'crowd' && Number.isInteger(m.count)) s.count = m.count;
       const route = routeOfCast(world, m.id); if (route) s.route = route;
+      if (m.kind === 'person' && looks.has(m.id)) s.look = { ...looks.get(m.id) };   // build, height and clothes, as drawn in the editor
       spawns.push(s);
     }
     spawns = capList(spawns, CAPS.spawns, 'spawns', truncated, warnings);
@@ -136,8 +145,11 @@ export function levelManifest(world) {
       const k = Array.isArray(c.keyframes) && c.keyframes.length ? c.keyframes[0] : null;
       const position = k && vec3(k.position) ? k.position : [0, 1.6, 10], target = k && vec3(k.target) ? k.target : [0, 1.6, 0];
       const fl = isNum(c.focalLength) ? c.focalLength : 35;
+      const move = Array.isArray(c.keyframes) && c.keyframes.length > 1
+        ? { interpolation: c.interpolation === 'ease' ? 'ease' : 'linear', keyframes: c.keyframes.filter((f) => f && isNum(f.t) && vec3(f.position) && vec3(f.target)).map((f) => ({ t: r4(f.t), position: f.position.map(r4), target: f.target.map(r4), focalLength: r4(isNum(f.focalLength) ? f.focalLength : fl) })) } : {};
       cameras.push({ id: c.id, name: typeof c.name === 'string' && c.name ? c.name : c.id, position: position.map(r4), target: target.map(r4), focalLength: r4(fl),
         hfov: isNum(c.hfov) ? r4(c.hfov) : null, vfov: isNum(c.vfov) ? r4(c.vfov) : null, aspect: isNum(c.aspect) ? r4(c.aspect) : null, near: isNum(c.near) ? c.near : 0.1, far: isNum(c.far) ? c.far : 1000,
+        ...move,
         ...(c.rig && typeof c.rig === 'object' ? { rig: structuredClone(c.rig) } : {}) });   // follow and hand-held settings: position and target above are before them
     }
     cameras = capList(cameras, CAPS.cameras, 'cameras', truncated, warnings);
@@ -206,6 +218,26 @@ export function levelManifest(world) {
       colliders.push({ id: `col-${source}`, source, shape: 'box', center: b.center, size: b.size, rotationY: b.rotationY });
       obstacles.push({ source, polygon: rectPoly(b.center[0], b.center[2], b.size[0], b.size[2], b.rotationY) });
     }
+    // ---- things that fall or are pushed: their boxes and footprints where they come to rest ----
+    let rests = new Map();
+    try { rests = restPoses(world); } catch { warnings.push('The fallen positions could not be read, so things are written where they were placed.'); }
+    if (rests.size) {
+      const stood = new Set(obstacles.map((o) => o.source)), floor = terrain ? baseOf(terrain)[1] : 0;
+      for (let i = obstacles.length - 1; i >= 0; i--) if (rests.has(obstacles[i].source)) obstacles.splice(i, 1);
+      for (const c of colliders) {
+        const rest = rests.get(c.source); if (!rest) continue;
+        const corners = [];
+        for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+          const [x, z] = rotXZ(sx * c.size[0] / 2, sz * c.size[2] / 2, c.rotationY);
+          corners.push(rest.move([c.center[0] + x, c.center[1] + sy * c.size[1] / 2, c.center[2] + z]));
+        }
+        const lo = [0, 1, 2].map((k) => Math.min(...corners.map((p) => p[k]))), hi = [0, 1, 2].map((k) => Math.max(...corners.map((p) => p[k])));
+        Object.assign(c, { center: lo.map((v, k) => r4((v + hi[k]) / 2)), size: lo.map((v, k) => r4(hi[k] - v)), rotationY: 0, approximate: true, fallen: true });
+        if (stood.has(c.source) && lo[1] < floor + AGENT.height) obstacles.push({ source: c.source, polygon: rectPoly(c.center[0], c.center[2], c.size[0], c.size[2], 0) });
+      }
+      warnings.push(`${rests.size} thing${rests.size === 1 ? ' that falls is' : 's that fall are'} written where ${rests.size === 1 ? 'it comes' : 'they come'} to rest, as a box around it.`);
+    }
+
     const splat = items(world, 'ground').find((x) => x && x.kind === 'splat');
     if (terrain) {
       const o = baseOf(terrain), { min, max } = heightRange(terrain);

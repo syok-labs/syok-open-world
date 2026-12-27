@@ -17,6 +17,9 @@ export const SIZES = Object.freeze([
   { id: 'square-1080', label: 'Square 1080 by 1080', width: 1080, height: 1080 },
 ]);
 export const MAX_TRACKS = 16, MAX_ITEMS = 500, MAX_MINUTES = 15, MAX_TEXT = 500, MAX_NAME = 120, MAX_VOLUME = 2;
+export const MIN_SPEED = 0.25, MAX_SPEED = 4;        // a video or a sound may play slower or faster; its length on the layer follows
+export const SPEEDS = Object.freeze([0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4]);
+export const DISSOLVE_SECONDS = 1;                   // how long a cross-dissolve starts as
 export const STILL_SECONDS = 3;                      // how long a picture or a title starts as
 export const FONTS = Object.freeze(['Inter', 'Lora']);
 const PICTURE_KINDS = ['video', 'image', 'title'];
@@ -28,7 +31,10 @@ const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const num = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const maxFrames = (film) => film.fps * 60 * MAX_MINUTES;
-
+export const speedOf = (it) => it.speed ?? 1;
+// Every frame an item shows has to start inside its file: offset + (length - 1) * speed < sourceLength. At speed 1 this is offset + length <= sourceLength.
+const fitsFile = (it) => it.offset + (it.length - 1) * speedOf(it) < it.sourceLength - 1e-6;
+const longestFor = (it, offset = it.offset) => Math.ceil((it.sourceLength - offset) / speedOf(it) - 1e-6);
 export function createFilm({ width = 1280, height = 720, fps = 24 } = {}) {
   const t = (id, kind, name) => ({ id, kind, name, muted: false, hidden: false });
   return { format: FILM_FORMAT, version: FILM_VERSION, width, height, fps, items: [], tracks: [
@@ -46,7 +52,10 @@ export function checkItem(it) {
   if (!int(it.start, 0, 1e7) || !int(it.length, 1, 1e7) || !int(it.offset, 0, 1e7)) return `${it.id}: times must be whole frames`;
   if (!int(it.fadeIn, 0, it.length) || !int(it.fadeOut, 0, it.length) || it.fadeIn + it.fadeOut > it.length) return `${it.id}: the fades are longer than the item`;
   const timed = it.kind === 'video' || it.kind === 'audio';
-  if (timed && (!int(it.sourceLength, 1, 1e8) || it.offset + it.length > it.sourceLength)) return `${it.id}: it runs past the end of its file`;
+  if (it.speed !== undefined && (!timed || !num(it.speed, MIN_SPEED, MAX_SPEED))) return `${it.id}: speed must be ${MIN_SPEED} to ${MAX_SPEED} times`;
+  if (it.span !== undefined && (!timed || !num(it.span, 1, 1e8))) return `${it.id}: bad speed record`;
+  if (it.dissolve !== undefined && (it.kind === 'audio' || !int(it.dissolve, 1, it.length))) return `${it.id}: the cross-dissolve is longer than the item`;
+  if (timed && (!int(it.sourceLength, 1, 1e8) || !fitsFile(it))) return `${it.id}: it runs past the end of its file`;
   if (timed && !num(it.volume, 0, MAX_VOLUME)) return `${it.id}: volume must be 0 to ${MAX_VOLUME * 100} percent`;
   if (it.kind !== 'title' && !isClipId(it.asset)) return `${it.id}: it must point at a kept file`;
   if (it.kind !== 'audio' && (!num(it.x, -100, 200) || !num(it.y, -100, 200))) return `${it.id}: the position is out of range`;
@@ -115,15 +124,63 @@ export function picturesAt(film, frame, { guides = false } = {}) {
   for (const t of [...film.tracks].reverse()) {
     if (t.kind !== 'picture' || t.hidden || (t.guide && !guides)) continue;
     const item = film.items.find((i) => i.track === t.id && frame >= i.start && frame < endOf(i));
-    if (item) out.push({ item, opacity: opacityAt(item, frame), time: (item.offset + frame - item.start + 0.5) / film.fps, ...(t.guide ? { guide: true } : {}) });
+    if (!item) continue;
+    const mark = t.guide ? { guide: true } : {}, before = beforeOf(film, item), n = item.dissolve && before ? item.dissolve : 0;
+    const into = frame - item.start, after = afterOf(film, item);
+    // a cross-dissolve: the item before stays in sight (its file runs on, or holds its last frame) while this one comes in over it
+    if (into < n) out.push({ item: before, opacity: 1, time: secondAt(film, before, frame), tail: true, ...mark });
+    // where two items dissolve into each other, neither also fades through black
+    const fades = { ...item, fadeIn: n ? 0 : item.fadeIn, fadeOut: after?.dissolve ? 0 : item.fadeOut };
+    out.push({ item, opacity: opacityAt(fades, frame) * (into < n ? (into + 1) / (n + 1) : 1), time: secondAt(film, item, frame), ...mark });
   }
   return out;
+}
+// The second of its own file an item shows on a film frame (the middle of the frame). Past its end (the tail of a cross-dissolve) the file runs on, then holds.
+export function secondAt(film, it, frame) {
+  const s = speedOf(it), at = it.offset + (frame - it.start) * s + 0.5 * s;
+  return (it.sourceLength === undefined ? at : Math.min(at, it.sourceLength - 0.5)) / film.fps;
+}
+// The item that ends exactly where this one starts, or begins exactly where it ends, on the same layer.
+export const beforeOf = (film, it) => film.items.find((i) => i.track === it.track && endOf(i) === it.start) ?? null;
+export const afterOf = (film, it) => film.items.find((i) => i.track === it.track && i.start === endOf(it)) ?? null;
+// How many frames past its own end an item is still shown, because the next one dissolves over it.
+export const tailOf = (film, it) => afterOf(film, it)?.dissolve ?? 0;
+// One press: the cross-dissolve where this item meets its neighbour on the same layer, on or off. `id` may be either of the two.
+export function crossDissolve(film, id) {
+  const it = must(film, id);
+  if (it.kind === 'audio') fail('A cross-dissolve is for pictures and videos. Sounds use Fade in and Fade out.');
+  const into = beforeOf(film, it) ? it : afterOf(film, it);
+  if (!into) fail('Put it right next to another picture on the same layer first (drag it until the two touch), then press Cross-dissolve.');
+  const { dissolve, ...rest } = into;
+  if (dissolve) return { film: withItem(film, rest), id, on: false };
+  const other = beforeOf(film, into), n = Math.max(1, Math.min(Math.round(DISSOLVE_SECONDS * film.fps), into.length, other.length));
+  return { film: withItem(film, { ...rest, dissolve: n }), id, on: true };
+}
+// Plays a video or a sound slower or faster. The same part of the file is used, so the item gets longer or shorter; what would be covered moves along
+// (and what was touching it keeps touching it).
+export function setSpeed(film, id, speed) {
+  const it = must(film, id);
+  if (it.sourceLength === undefined) fail('Only videos and sounds have a speed.');
+  if (!num(speed, MIN_SPEED, MAX_SPEED)) fail(`Speed must be ${MIN_SPEED} to ${MAX_SPEED} times.`);
+  const span = it.span ?? it.length * speedOf(it), { speed: old, span: kept, ...rest } = it;
+  let next = { ...rest, ...(speed === 1 ? {} : { speed }) };
+  next.length = Math.max(1, Math.min(Math.round(span / speed), longestFor(next)));
+  if (speed !== 1 && Math.abs(next.length * speed - span) > 1e-9) next.span = span;   // remembered, so going back to the old speed gives the old length
+  next = fitFades(fitDissolve(next));
+  const touching = afterOf(film, it), need = endOf(next) - (touching ? endOf(it) : itemsOn(film, it.track).find((i) => i.start >= endOf(it))?.start ?? Infinity);
+  const by = touching ? endOf(next) - endOf(it) : Math.max(0, need);
+  return checked({ ...film, items: film.items.map((i) => (i.id === id ? next : i.track === it.track && i.start >= endOf(it) ? { ...i, start: i.start + by } : i)) });
 }
 // Everything that makes a sound, in seconds. A video's own sound counts too, unless its layer is muted or its volume is 0.
 export function soundPlan(film) {
   const loud = new Set(film.tracks.filter((t) => !t.muted).map((t) => t.id)), f = film.fps;
   return film.items.filter((i) => (i.kind === 'video' || i.kind === 'audio') && i.volume > 0 && loud.has(i.track))
-    .map((i) => ({ id: i.id, asset: i.asset, name: i.name, start: i.start / f, length: i.length / f, offset: i.offset / f, fadeIn: i.fadeIn / f, fadeOut: i.fadeOut / f, volume: i.volume }));
+    .map((i) => {
+      // under a cross-dissolve the two sounds cross too: the new one comes in while the old one goes out
+      const inOver = i.dissolve && beforeOf(film, i) ? i.dissolve : 0, outOver = tailOf(film, i);
+      const fadeIn = Math.min(i.length, Math.max(i.fadeIn, inOver)), fadeOut = Math.min(i.length - fadeIn, Math.max(i.fadeOut, outOver));
+      return { id: i.id, asset: i.asset, name: i.name, start: i.start / f, length: i.length / f, offset: i.offset / f, fadeIn: fadeIn / f, fadeOut: fadeOut / f, volume: i.volume, ...(speedOf(i) === 1 ? {} : { speed: speedOf(i) }) };
+    });
 }
 // The loudness line of one planned sound from `from` seconds into it: [[seconds into it, loudness], ...]. Straight lines join the points.
 export function loudnessFrom(s, from = 0) {
@@ -155,6 +212,8 @@ const nextId = (film) => `item-${film.items.reduce((n, i) => Math.max(n, Number(
 const withItem = (film, item) => checked({ ...film, items: film.items.map((i) => (i.id === item.id ? item : i)) });
 const must = (film, id) => findItem(film, id) ?? fail('That item is not in the film any more.');
 const mustTrack = (film, id) => film.tracks.find((t) => t.id === id) ?? fail('That layer is not in the film any more.');
+const fitDissolve = (it) => { if (!it.dissolve || it.dissolve <= it.length) return it; return { ...it, dissolve: it.length }; };
+const withoutDissolve = ({ dissolve, ...it }) => it;
 const fitFades = (it) => { const fadeIn = Math.min(it.fadeIn, it.length); return { ...it, fadeIn, fadeOut: Math.min(it.fadeOut, it.length - fadeIn) }; };
 
 // The free place nearest to `start` on a layer for something `length` frames long.
@@ -188,20 +247,21 @@ export function moveItem(film, id, start, trackId = null) {
 }
 // Pulls one end ('start' or 'end') to `frame`, as far as the file and the neighbours allow. The rest of the item stays where it is in time.
 export function trimItem(film, id, side, frame) {
-  const it = must(film, id), row = itemsOn(film, it.track), n = row.findIndex((i) => i.id === id), timed = it.sourceLength !== undefined, f = Math.round(frame);
+  const it = must(film, id), row = itemsOn(film, it.track), n = row.findIndex((i) => i.id === id), timed = it.sourceLength !== undefined, f = Math.round(frame), s = speedOf(it);
+  const { span, ...plain } = it;   // a trim chooses a new part of the file
   if (side === 'start') {
-    const low = Math.max(n > 0 ? endOf(row[n - 1]) : 0, timed ? it.start - it.offset : 0), start = clamp(f, low, endOf(it) - 1), by = start - it.start;
-    return withItem(film, fitFades({ ...it, start, length: it.length - by, offset: timed ? it.offset + by : 0 }));
+    const low = Math.max(n > 0 ? endOf(row[n - 1]) : 0, timed ? it.start - Math.floor(it.offset / s + 1e-6) : 0), start = clamp(f, low, endOf(it) - 1), by = start - it.start;
+    return withItem(film, fitFades(fitDissolve({ ...plain, start, length: it.length - by, offset: timed ? Math.max(0, Math.floor(it.offset + by * s + 1e-6)) : 0 })));
   }
-  const high = Math.min(row[n + 1]?.start ?? maxFrames(film), timed ? it.start + it.sourceLength - it.offset : Infinity);
-  return withItem(film, fitFades({ ...it, length: clamp(f, it.start + 1, high) - it.start }));
+  const high = Math.min(row[n + 1]?.start ?? maxFrames(film), timed ? it.start + longestFor(it) : Infinity);
+  return withItem(film, fitFades(fitDissolve({ ...plain, length: clamp(f, it.start + 1, high) - it.start })));
 }
 // Cuts an item in two at `frame`. Returns { film, id } with the id of the second part.
 export function splitItem(film, id, frame) {
   const it = must(film, id), k = Math.round(frame) - it.start;
   if (k < 1 || k >= it.length) fail('Move the red line onto the item you want to split.');
-  const newId = nextId(film), timed = it.sourceLength !== undefined;
-  const left = fitFades({ ...it, length: k, fadeOut: 0 }), right = fitFades({ ...it, id: newId, start: it.start + k, length: it.length - k, offset: timed ? it.offset + k : 0, fadeIn: 0 });
+  const newId = nextId(film), timed = it.sourceLength !== undefined, { span, ...plain } = it;
+  const left = fitFades(fitDissolve({ ...plain, length: k, fadeOut: 0 })), right = fitFades(withoutDissolve({ ...plain, id: newId, start: it.start + k, length: it.length - k, offset: timed ? Math.floor(it.offset + k * speedOf(it) + 1e-6) : 0, fadeIn: 0 }));
   return { film: checked({ ...film, items: [...film.items.map((i) => (i.id === id ? left : i)), right] }), id: newId };
 }
 // closeGap: everything after it on the same layer moves left by its length.
@@ -210,7 +270,7 @@ export function deleteItem(film, id, closeGap = false) {
   return checked({ ...film, items: film.items.filter((i) => i.id !== id).map((i) => (closeGap && i.track === it.track && i.start >= endOf(it) ? { ...i, start: i.start - it.length } : i)) });
 }
 export function duplicateItem(film, id) {
-  const it = must(film, id), copy = { ...it, id: nextId(film), start: freePlace(film, it.track, endOf(it), it.length) };
+  const it = must(film, id), copy = { ...withoutDissolve(it), id: nextId(film), start: freePlace(film, it.track, endOf(it), it.length) };
   return { film: checked({ ...film, items: [...film.items, copy] }), id: copy.id };
 }
 const EDITABLE = ['name', 'volume', 'fadeIn', 'fadeOut', 'text', 'size', 'color', 'font', 'backing', 'x', 'y', 'scale'];

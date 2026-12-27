@@ -11,6 +11,9 @@ import { mountEffectsView } from './effects-view.js';
 import { mountEffectsPanel } from './effects-panel.js';
 import { mountDigPanel } from './dig-panel.js';
 import { mountPicturePanel } from './picture-panel.js';
+import { mountWordsAttach } from './words-attach.js';
+import { withLinks } from './src/wordsinput.mjs';
+import { guessMessages, addGuesses } from './src/briefguess.mjs';
 import { mountAreaPanel } from './area-panel.js';
 import { mountStreetCamera } from './street-camera.js';
 import { withStreetWalk } from './src/streetcamera.mjs';
@@ -26,6 +29,7 @@ import { mountTour } from './tour.js';
 import { mountFrontDoor } from './front-door.js';
 import { mountShootPanel } from './shoot-panel.js';
 import { mountFilmPanel } from './film-panel.js';
+import { mountOverlayPanel } from './overlay-panel.js';
 import { mountSoundPanel } from './sound-panel.js';
 import { mountInteriorsPanel } from './interiors-panel.js';
 import { mountBiblePanel } from './bible-panel.js';
@@ -48,7 +52,7 @@ import { createNl } from './src/nl.mjs';
 import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { createVoice } from './src/voice.mjs';
 import { createNlController } from './src/editor/ui-nl.mjs';
-import { reportWords, trackStore, changeNote } from './ai-changes.js';
+import { reportWords, trackStore, changeNote, aiInput } from './ai-changes.js';
 import { mountClarify } from './clarify-panel.js';
 import { mountTalk } from './talk-panel.js';
 import { createToolOpener } from './toolopen.js';
@@ -64,6 +68,7 @@ import { mountSharePanel } from './share-panel.js';
 import { mountShell } from './shell.js';
 import { mountAssetsPanel } from './assets-panel.js';
 import { mountFrame } from './frame.js';
+import { mountStatus } from './status-sheet.js';
 import { mountViewTools } from './viewtools.js';
 import { createWalking } from './walking.js';
 // seam P1 begin
@@ -88,6 +93,9 @@ import { mountCamrigPanel } from './camrig-panel.js';
 import { mountGlbimportPanel, withModels } from './glbimport-panel.js';
 // seam P5 end
 
+import { mountStoragePanel, mountStorageLinks } from './storage-panel.js';
+import { bundleOf, openBundle, missingWords, download } from './bundle-actions.js';
+import { needsBundle, isZip, sizeWords, MAX_BUNDLE_BYTES } from './src/worldbundle.mjs';
 // seam P9b begin
 import { mountLivePanel } from './live-panel.js';
 import { mountPhonecamPanel } from './phonecam-panel.js';
@@ -108,6 +116,7 @@ const app = createEditorApp({ adapter, template: startTemplate(chosen, templateC
 mountGuide({ app, adapter, say }); // first-run tour + keyboard shortcuts; wraps app actions before any button is wired
 const appFrame = mountFrame({ adapter, bridge: window.SyokOpenWorldBridge ?? null }); // sidebar, top bar, routes and menus
 appFrame.setApp(app);
+const systemStatus = mountStatus({ app }); // account menu > System status
 mountFrontDoor({ adapter }); // first-view entry screen: three ways in, the facts, the privacy list; closed once, remembered, never over the editor
 mountTour({ adapter, say }); // spotlight tour of the page: offered in the first-run box, re-opened from the Help button
 
@@ -117,13 +126,14 @@ app.setWalking(walking);
 const picker = $('template');
 for (const t of templateChoices()) picker.append(Object.assign(document.createElement('option'), { value: t.id, textContent: t.label }));
 picker.value = app.template();
-const ui = { undo: $('undo'), redo: $('redo'), save: $('save'), load: $('load'), exp: $('export'), expLevel: $('export-level'), expGodot: $('export-godot'), del: $('delete'), move: [...document.querySelectorAll('[data-move]')], start: $('start-template') };
+const ui = { undo: $('undo'), redo: $('redo'), save: $('save'), load: $('load'), exp: $('export'), expLevel: $('export-level'), expGodot: $('export-godot'), expLod: $('export-lod'), del: $('delete'), move: [...document.querySelectorAll('[data-move]')], start: $('start-template') };
 ui.start.addEventListener('click', () => say(app.newFromTemplate(picker.value)));
 ui.undo.addEventListener('click', () => app.undo());
 ui.redo.addEventListener('click', () => app.redo());
 ui.del.addEventListener('click', () => say(app.removeSelected()));
 for (const b of ui.move) b.addEventListener('click', () => { const [dx, dz] = b.dataset.move.split(',').map(Number); say(app.nudgeSelected(dx, dz)); });
-ui.save.addEventListener('click', async () => say(await app.save()));
+const storage = mountStoragePanel({ app, say }); // "My Syok storage" in the Share menu; nothing is sent before a press or the person's tick
+ui.save.addEventListener('click', async () => { const r = await app.save(); say(r); await storage.afterSave(r); });
 ui.load.addEventListener('click', async () => { const r = await app.load(); say(r); if (r.ok) picker.value = app.template(); });
 // ---- a world as a file on this computer: open one, or download the one on screen. The file is the world text itself (the format Save writes). ----
 // It is read in this page only and sent nowhere. A file that is not a world changes nothing; Undo does not bring the old world back, as with a template.
@@ -132,6 +142,13 @@ $('open-file').addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', async () => {
   const f = fileInput.files?.[0]; fileInput.value = '';
   if (!f) return;
+  // a world file with everything in it (.world.zip), told by its first bytes
+  if (isZip(new Uint8Array(await f.slice(0, 4).arrayBuffer()))) {
+    const got = f.size > MAX_BUNDLE_BYTES ? { ok: false, message: 'That file is too big to be a world, so nothing was opened.' } : await openBundle(app, new Uint8Array(await f.arrayBuffer()));
+    say(got.ok ? { ok: true, message: `${got.message} It is not saved in this browser until you press Save world.` } : got);
+    appFrame.api.log({ task: 'Open a world file', status: got.ok ? 'Succeeded' : 'Failed', detail: got.ok ? f.name : `${f.name}: ${got.message}` });
+    return;
+  }
   let text = null;
   try { if (f.size <= MAX_WORLD_CHARS) text = await f.text(); } catch (e) { text = null; }
   const r = readWorldText(text);
@@ -139,7 +156,18 @@ fileInput.addEventListener('change', async () => {
   say(done.ok ? { ok: true, message: `${done.message} It is not saved in this browser until you press Save world.` } : done);
   appFrame.api.log({ task: 'Open a world file', status: done.ok ? 'Succeeded' : 'Failed', detail: done.ok ? f.name : `${f.name}: ${done.message}` });
 });
-$('save-file').addEventListener('click', () => {
+// A world with imported models or a captured scan downloads as one .world.zip that carries them; any other world is the plain text file.
+$('save-file').addEventListener('click', async () => {
+  const world = app.nlStore().getWorld();
+  if (needsBundle(world)) {
+    try {
+      const r = await bundleOf(world), name = `${worldFileName(app.worldName())}.world.zip`;
+      download(r.bytes, name);
+      say({ ok: true, message: `Downloaded ${name} (${sizeWords(r.bytes.length)})${r.words ? ` with ${r.words}` : ''}. Open it again with "Open a world file".${missingWords(r.missing)}` });
+      appFrame.api.log({ task: 'Download world file', status: 'Succeeded', detail: name });
+    } catch (e) { say({ ok: false, message: `Could not make the file: ${e.message}` }); }
+    return;
+  }
   let text;
   try { text = saveWorld(app.nlStore().getWorld()); } catch (e) { say({ ok: false, message: `Could not make the file: ${e.message}` }); return; }
   const name = `${worldFileName(app.worldName())}.world.json`;
@@ -156,10 +184,16 @@ faces.on((st) => {
   const message = st === 'loading' ? 'Loading the human head model (about 32 MB, once)...' : st === 'ready' ? 'Head model ready.' : `The head model could not be loaded (${faces.error()}), so heads show as plain boxes.`;
   say({ ok: st !== 'failed', message });
 });
-const downloadGlb = async (godot) => {
+const SIMPLIFIER = '../vendor/meshoptimizer/meshopt_simplifier.js';   // loaded only when far copies are asked for
+const downloadGlb = async (godot, farCopies = false) => {
   if (app.needsHeads()) await faces.ensure();
-  const r = await withModels(app, app.exportGlb({ headPieces: (f) => faces.pieces(f), godot })); say(r); // withModels: imported models go in with their textures
-  appFrame.api.log({ task: godot ? 'Export for Godot' : 'Export GLB', status: r.ok ? 'Succeeded' : 'Failed', detail: r.message });
+  let lod = null;
+  if (farCopies) {
+    try { const { MeshoptSimplifier } = await import(SIMPLIFIER); await MeshoptSimplifier.ready; lod = MeshoptSimplifier.simplify; }
+    catch (e) { say({ ok: false, message: `The part that makes lighter copies could not be loaded (${e.message}). Nothing was downloaded.` }); return; }
+  }
+  const r = await withModels(app, app.exportGlb({ headPieces: (f) => faces.pieces(f), godot, lod })); say(r); // withModels: imported models go in with their textures
+  appFrame.api.log({ task: godot ? 'Export for Godot' : farCopies ? 'Export with far copies' : 'Export GLB', status: r.ok ? 'Succeeded' : 'Failed', detail: r.message });
   if (!r.ok) return;
   const url = URL.createObjectURL(new Blob([r.bytes], { type: 'model/gltf-binary' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: r.filename });
@@ -168,6 +202,7 @@ const downloadGlb = async (godot) => {
 };
 ui.exp.addEventListener('click', () => downloadGlb(false));
 ui.expGodot.addEventListener('click', () => downloadGlb(true));
+ui.expLod.addEventListener('click', () => downloadGlb(false, true));
 ui.expLevel.addEventListener('click', () => {
   const r = app.exportLevel(); say(r);
   appFrame.api.log({ task: 'Export level', status: r.ok ? 'Succeeded' : 'Failed', detail: r.message });
@@ -191,6 +226,8 @@ mountInteriorsPanel({ app, say });
 mountPlacePanel({ app }); // About this place: what the world's record says about its map data
 mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
 const streetCam = mountStreetCamera({ app, say }); // "Walk the camera down a street", in the Find a street box
+// My brief, "Suggest lines from my words": one request through the person's own Syok account, only on a press
+app.suggestBrief = async (words, brief) => { const reply = await createBridgeComplete(window.SyokOpenWorldBridge, { maxTokens: 600 })(guessMessages(words)); return addGuesses(brief(), reply); };
 mountPicturePanel({ app }); // "Start from a picture": nothing is sent before its button is pressed
 app.lookCheck = mountLookCheck({ app, say }); // "Look check": lists what looks fake; nothing changes until a press
 let goTo = null;   // set below, once the tool opener exists
@@ -201,14 +238,20 @@ const physics = mountPhysics({ app, say });   // falling and colliding: subscrib
 app.physics = physics;
 const wordsStore = trackStore(physics.storeForWords(app.nlStore())); // remembers the world before and after, so the line says what really changed
 const wordsCtl = physics.wordsController(reportWords(createNlController({
-  nl: createNl({ store: wordsStore, complete: createBridgeComplete(window.SyokOpenWorldBridge) }),
+  nl: createNl({ store: wordsStore, complete: createBridgeComplete(window.SyokOpenWorldBridge, { stop: () => aiInput.signal() }) }),
   voice: createVoice({ root: window }),
 }), { app, store: wordsStore }));
 // seam P2 begin
 const directorCtl = mountDirectorPanel({ app, say, nlCtl: wordsCtl, walking });
 // seam P2 end
 // a sentence that clearly asks for another tool opens it (./src/toolpick.mjs); every other sentence goes on as before
-const opener = createToolOpener({ frame: appFrame.api });
+const opener = createToolOpener({ frame: appFrame.api, special: { 'system-status': () => systemStatus.open(), 'view-replay': () => openReplay() } });
+// View replay lives in the Layout Builder's scene menu: go there, wait for the plan to be drawn, and press it
+function openReplay(tries = 60) {
+  if (document.documentElement.dataset.route !== 'layout-builder') appFrame.api.navigate('layout-builder');
+  const button = document.getElementById('lb-canvas')?.dataset.ready === 'true' ? document.getElementById('lb-m-replay') : null;   // made by that page, not in index.html
+  if (button) button.click(); else if (tries > 0) setTimeout(() => openReplay(tries - 1), 100);
+}
 // Sway's slider sits in the Inspector, which starts closed: open it first, so the opener has something to show
 const openTool = (tool, sentence) => { if (tool.id === 'sway' && $('toggle-inspector').getAttribute('aria-pressed') !== 'true') $('toggle-inspector').click(); const opened = opener.open(tool, sentence);
   // Check my world runs at once, and its summary line joins the line that names the tool
@@ -218,7 +261,9 @@ goTo = ({ route, panel, shot }) => {
   opener.go({ where: route ? { route } : { route: 'scene-builder', control: shot && $(`film-select-${shot}`) ? `film-select-${shot}` : panel } });
   if (shot) $(`film-select-${shot}`)?.click();
 };
-const nlCtl = withStreetWalk(withPicker(withThings(directorCtl, { app }), { route: () => appFrame.api.current().route, open: openTool }), { walk: streetCam.walk });
+// outermost: a sentence with a web link is explained and goes nowhere (./src/wordsinput.mjs)
+const nlCtl = withLinks(withStreetWalk(withPicker(withThings(directorCtl, { app }), { route: () => appFrame.api.current().route, open: openTool }), { walk: streetCam.walk }));
+mountWordsAttach(); // Attach: a picture or a document goes to the tool that takes it
 const nlInput = $('nl-input'), nlBuild = $('nl-build'), nlMic = $('nl-mic'), nlStatus = $('nl-status');
 nlMic.hidden = !nlCtl.voiceSupported;
 nlCtl.subscribe((st) => {
@@ -351,6 +396,16 @@ if (!renderer) {
   app.subscribe(rebuild);
   rebuild({ reframe: true });
   mountAssetMaterials({ app, say, lookLevel: () => finishNow().level }); // the free-asset shelf's materials
+  // a small JPEG of the view as it is now, for "Ask the AI to look" (lookcheck-panel.js). Made only when asked; nothing is sent here.
+  app.viewPicture = () => {
+    pipe.render(scene, camera, { time: 0 }); // drawn and read in the same turn, so the picture is not yet cleared
+    const from = renderer.domElement, k = Math.min(1, 1024 / Math.max(from.width, from.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(from.width * k)); c.height = Math.max(1, Math.round(from.height * k));
+    c.getContext('2d').drawImage(from, 0, 0, c.width, c.height);
+    invalidate();
+    return c.toDataURL('image/jpeg', 0.85);
+  };
   onPictures(() => invalidate()); // a material's pictures have arrived: draw now, not at the next idle redraw (up to half a second later)
 
   const redraw = () => { rebuild(); scene.userData.redrawTerrain?.(); invalidate(); };
@@ -362,7 +417,7 @@ if (!renderer) {
     // materials that something outside rebuild() took out of the scene (the ground's): let go by the keeper, not at once
     retire(materials) { keeper.retire(materials); invalidate(); },
     // a pipeline for another renderer of this scene, at the level the scene is drawn at now
-    pipeFor(other) { const p = createFinish(THREE, other); p.setFinish({ style: look.style, level: finishNow().level }); return p; },
+    pipeFor(other, options) { const p = createFinish(THREE, other, options); p.setFinish({ style: look.style, level: finishNow().level }); return p; },
     // the level for one recording, kept until the returned function is called; the scene is drawn again only when it differs from the view's
     beginRecording() {
       const level = testRecordLevel ?? pipe.recordLevel(), differs = level !== finishNow().level;
@@ -411,11 +466,12 @@ if (!renderer) {
   const swayView = mountSway({ app, scene, say });
   scene.userData.poseMotion = (time) => { physics.pose(group, time); swayView.poseItems(group, time); scene.userData.poseModels?.(time); };
   scene.userData.prepareMotion = () => physics.ensure();
+  scene.userData.playMotion = (time) => { swayView.poseItems(group, time); scene.userData.poseModels?.(time); }; // Play moves the loose things itself
   mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces });
   streetCam.useView({ scene, camera, controls, host, invalidate }); // so its Preview can look through the new camera
   // effects: fire, smoke, water and the rest, in the view and in the recording, and the box that places them
   const effectsView = mountEffectsView({ app, scene, invalidate, say });
-  mountEffectsPanel({ app, scene, say, player: effectsView.player, renderer });
+  mountEffectsPanel({ app, scene, say, player: effectsView.player, renderer, clock: effectsView.clock });
   // rock blocks: caves, tunnels and overhangs, carved by hand on the view or by a ready shape
   mountDigPanel({ app, THREE, scene, camera, renderer, host, say, invalidate, group: () => group });
   scene.userData.beforeRecord = async () => {
@@ -425,6 +481,7 @@ if (!renderer) {
     if (app.needsHeads()) await faces.ensure(); // heads must be real before frames are drawn
   };
   mountFilmPanel({ app, say });
+  mountOverlayPanel({ app });
   mountSoundPanel({ app, say });
   mountBiblePanel({ app, say });
   mountCapturedPanel({ app, scene, camera, controls, renderer, host, say });
@@ -454,13 +511,13 @@ if (!renderer) {
   mountLivePanel({ app, say, camera, renderer, host });
   // seam P9b end
   views?.attach({ scene, camera, controls, renderer, invalidate, groups: () => group });
-  mountPlay({ app, scene, camera, controls, renderer, invalidate, say }); // walk the scene at eye height
+  mountPlay({ app, scene, camera, controls, renderer, invalidate, say, groups: () => group }); // walk the scene at eye height
   walking.attachView({ scene, invalidate });
   controls.addEventListener('change', invalidate);
   app.subscribe(invalidate);
   for (const type of ['pointerdown', 'pointerup', 'wheel', 'keydown', 'input', 'change', 'click', 'syok:fly-to', 'syok-film-changed', 'syok:route']) document.addEventListener(type, invalidate, { capture: true, passive: true });
   faces.on(invalidate);
-  const resize = () => { if (!host.clientWidth) return; renderer.setSize(W(), H(), false); pipe.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };
+  const resize = () => { if (!host.clientWidth) return; pipe.rebase(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(W(), H(), false); pipe.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };
   window.addEventListener('resize', resize);
   // the view also changes size with no window resize (the sidebar collapsing, a panel opening): the picture must be drawn again at the new shape, not stretched
   if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(host);
@@ -490,11 +547,12 @@ if (!renderer) {
     if (scene.userData.recording) { invalidate(); return; }
     if (hold) return; // this frame is left undrawn so the next one tells the browser's own pace
     if (pipe.probing(now)) invalidate(); // the Look was switched off as too slow: a short burst of plain frames now and then shows whether to try it again
-    if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < (weatherView.animating() || effectsView.animating() || moving ? 33 : 500)) return;
+    if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < (weatherView.animating() || effectsView.animating() || moving || scene.userData.modelsMoving?.() ? 33 : 500)) return;
     if (stale) stale--;
     drawnAt = now;
     const time = stillMotion() ? 0 : now / 1000;
     moving = tickLook(time) > 0 && !stillMotion(); // something in the Look moves by itself (wind, water)
+    scene.userData.idleModels?.(stillMotion() ? null : now / 1000); // a brought-in model's own movement
     // seam P3 begin
     views?.render(() => (multicam.active() ? multicam.draw() : finishNow().level === 'plain' ? renderer.render(scene, camera) : pipe.render(scene, camera, { time })));
     // seam P3 end
@@ -514,4 +572,5 @@ if (!renderer) {
 say({ ok: true, message: 'Ready. Pick a template, click an object to move or delete it, then Save or Export.' + storageNote });
 
 // Share and remix links: opens a world from the address fragment (#world=...) and makes links. Last, so every panel already listens for world changes.
-mountSharePanel({ app, say });
+mountSharePanel({ app, say, storage });
+mountStorageLinks({ app, say }); // a link to a world kept in somebody's storage asks before it downloads

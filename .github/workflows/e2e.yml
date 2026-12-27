@@ -6,6 +6,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# a newer push to the same pull request stops the tests of the older one; main is always tested to the end
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
 # Jobs run side by side so each stays well inside its limit (aim for 6 to 8 minutes; over 10, move steps or add a job).
 # e2e-editor: the long Captured panel file and the export files. e2e-film: the other editor files (record, shoot, film, sound, map).
@@ -1021,6 +1025,226 @@ jobs:
         if: always()
         with:
           name: e2e-view-starts-screenshots
+          path: test/e2e/out/*.png
+  e2e-living:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run living things e2e (animals' legs, follow camera, a car round a house, a look by sentence, check shots; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node living.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-living-screenshots
+          path: test/e2e/out/*.png
+  e2e-play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run live Play e2e (routes walked, weather and flags move, a loose crate is picked up, put down and kept only on request, touch help, short window and tour, software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node playlive.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-play-screenshots
+          path: test/e2e/out/*.png
+  e2e-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run files in and out e2e (OBJ, STL, FBX and hostile files; a model's own movement; a captured place kept and saved again; exports; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node files.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-files-screenshots
+          path: test/e2e/out/*.png
+  e2e-ground-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run ground and building e2e (level pad and one Undo, Dig Bigger, Smaller and Fill back, material on rock, stream and lily pads by typing, room ceiling, castle and paths; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node ground-build.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-ground-build-screenshots
+          path: test/e2e/out/*.png
+  e2e-dead-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run controls that now work e2e (Duplicate, System status, View replay, removed switched-off controls; software GL, fake bridge, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node deadcontrols.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-dead-controls-screenshots
+          path: test/e2e/out/*.png
+  e2e-looks-sheets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run looks and sheets e2e (reference sheets with a stand-in bridge, the Look in Multicam, mesh colours, lighter copies; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node looks-sheets.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-looks-sheets-screenshots
+          path: test/e2e/out/*.png
+  e2e-words-ai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run words and AI manners e2e (free-shelf search, links, attach, screenplay, guessed lines, look check, director defaults, phone width; stand-in bridge and shelf, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node wordsai.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-words-ai-screenshots
+          path: test/e2e/out/*.png
+  e2e-p7-film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run film later-list e2e (speed, cross-dissolve, AI mark, match by eye, cut long shot, monthly limit, Wan 3 s, two remembered paid videos; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node p7film.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-p7-film-screenshots
+          path: test/e2e/out/*.png
+  e2e-keepshare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run keep and share e2e (world file with model and scan, opened complete; stand-in storage; carry link asks first; friend gets files and chats; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node keepshare.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-keepshare-screenshots
+          path: test/e2e/out/*.png
+  e2e-effects-weather:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run effects and weather e2e (rain stops at roofs and in rooms, snow on roads, effects changed by sentence and kept out of buildings, sounds after a tick, moving sample tiles, View Maker draws them; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node effects-weather.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-effects-weather-screenshots
           path: test/e2e/out/*.png
   e2e-every-button-1:
     runs-on: ubuntu-latest

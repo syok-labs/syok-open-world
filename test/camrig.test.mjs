@@ -169,3 +169,22 @@ test('the shot words name who the rigged camera sees: following somebody brings 
   assert.equal(visibleCast(w, shot).length, 0);
   assert.equal(visibleCast(rigged(w, { follow: 'person-1' }), shot).length, 1);
 });
+
+test('a camera can follow an animal or a vehicle, keeps outside it, and stays with it along its path', () => {
+  for (const [kind, min] of [['animal_horse', 1.9], ['animal_dog', 1.1], ['vehicle', 2.8], ['animal_crocodile', 2.4]]) {
+    let w = apply(createWorld('t'), [{ op: 'add_cast', id: 'it-1', kind, position: [0, 0, 0] },
+      { op: 'add_item', layer: 'events', id: 'route~it-1~0', kind: 'route_point', position: [0, 0, 0] },
+      { op: 'add_item', layer: 'events', id: 'route~it-1~1', kind: 'route_point', position: [0, 0, 20] },
+      { op: 'add_item', layer: 'events', id: 'route~it-1~speed', kind: 'route_speed', position: [2, 0, 0] },
+      { op: 'add_camera', id: 'c', focalLength: 35, keyframes: [kf(0, [0, 2, 8], [0, 1, 0])] }]);
+    for (const size of ['wide', 'closeup']) {
+      w = apply(w, [{ op: 'set_rig', id: 'c', rig: { follow: 'it-1', size, side: 'left' } }]);
+      for (const t of [0, 3, 7]) {
+        const p = rigPose(cam(w), w, t), who = followed(w, 'it-1');
+        assert.ok(Math.abs(p.target[2] - who.position(t)[2]) < 0.01, `${kind}: it looks at where the ${kind} is at ${t} s`);
+        assert.ok(Math.hypot(p.position[0] - p.target[0], p.position[2] - p.target[2]) >= min - 0.01, `${kind} ${size}: never inside it`);
+      }
+    }
+  }
+  assert.throws(() => apply(apply(createWorld('t'), [{ op: 'add_cast', id: 'crowd-1', kind: 'crowd', count: 5, position: [0, 0, 0] }, { op: 'add_camera', id: 'c', keyframes: [kf(0, [0, 2, 8], [0, 1, 0])] }]), [{ op: 'set_rig', id: 'c', rig: { follow: 'crowd-1' } }]), /no person/);
+});

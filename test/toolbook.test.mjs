@@ -37,14 +37,17 @@ test('every route exists, every page has an entry, and every op named exists', (
 test('every control named in the book is in the page markup or made by an editor file', () => {
   const dir = new URL('../site/', import.meta.url);
   const html = readFileSync(new URL('index.html', dir), 'utf8');
-  const js = ['weather-view', 'panels', 'area-panel', 'cities-box', 'interiors-panel', 'captured-panel', 'bible-panel', 'glbimport-panel', 'effects-panel', 'picture-panel', 'shoot-panel', 'actions-panel', 'director-panel', 'camrig-panel', 'multicam-panel', 'phonecam-panel', 'live-panel', 'film-panel', 'sound-panel', 'filmsound-panel', 'share-panel', 'recorder', 'settings-panel', 'talk-panel', 'page-film-editor', 'sky-photo', 'picturemesh-box', 'page-view-maker']
+  const js = ['weather-view', 'panels', 'area-panel', 'cities-box', 'interiors-panel', 'captured-panel', 'bible-panel', 'glbimport-panel', 'effects-panel', 'picture-panel', 'shoot-panel', 'actions-panel', 'director-panel', 'camrig-panel', 'multicam-panel', 'phonecam-panel', 'live-panel', 'film-panel', 'sound-panel', 'filmsound-panel', 'share-panel', 'storage-panel', 'live-chat', 'recorder', 'settings-panel', 'talk-panel', 'page-film-editor', 'sky-photo', 'picturemesh-box', 'page-view-maker']
     .map((f) => readFileSync(new URL(`editor/${f}.js`, dir), 'utf8')).join('\n');
   for (const t of TOOLS_BOOK) if (t.where.control) assert.ok(html.includes(`id="${t.where.control}"`) || js.includes(`'${t.where.control}'`), `${t.id}: no control #${t.where.control}`);
 });
 
 // [sentence, tool id]
 const REACH = [
+  ['export a model with far copies', 'export'],
+  ['make a reference sheet', 'reference-sheet'], ['make a character sheet', 'reference-sheet'], ['prop reference sheet', 'reference-sheet'],
   ['give me a real sky', 'free-assets'], ['find a wooden table', 'free-assets'], ['make the road cobblestone', 'free-assets'], ['free assets', 'free-assets'], ['poly haven', 'free-assets'],
+  ['save my world to my storage', 'my-storage'], ['keep my world in the cloud', 'my-storage'], ['open a world from my storage', 'my-storage'], ['back up my world', 'my-storage'],
   ['show me what you changed', 'logbook'], ['what did you change', 'logbook'], ['open the logbook', 'logbook'],
   ['relief view', 'relief'], ['show the relief', 'relief'], ['show the hills', 'relief'], ['show contour lines', 'relief'], ['show how high the ground is', 'relief'],
   ['change the look', 'look'], ['turn on shadows', 'look'], ['make it prettier', 'look'],
@@ -69,6 +72,7 @@ const REACH = [
   ['i want to speak', 'talk'], ['use my voice', 'talk'],
   ['show me templates', 'templates'], ['open templates', 'templates'],
   ['terrain tools', 'terrain'], ['show the ground brush', 'terrain'],
+  ['ask the ai to look at the picture', 'look-ai'], ['attach a document', 'attach'],
   ['change the weather', 'weather'], ['weather settings', 'weather'],
   ['stand things in the photo', 'sky-photo'], ['turn the sky photo', 'sky-photo'], ['remove the sky photo', 'sky-photo'],
   ['load a real place', 'area'], ['find a street', 'area'],
@@ -81,7 +85,7 @@ const REACH = [
   ['open the story bible', 'story-bible'],
   ['open my brief', 'my-brief'], ['what must stay', 'my-brief'],
   ['check my world', 'world-check'], ['is my world ready', 'world-check'], ['is my world ready to film?', 'world-check'],
-  ['add fire', 'effects'], ['make an explosion', 'effects'], ['add a campfire', 'effects'], ['open effects', 'effects'], ['smoke', 'effects'],
+  ['hear the effects', 'effects'], ['play effect sounds', 'effects'], ['add fire', 'effects'], ['make an explosion', 'effects'], ['add a campfire', 'effects'], ['open effects', 'effects'], ['smoke', 'effects'],
   ['open dig', 'dig'], ['dig a cave', 'dig'], ['make a tunnel', 'dig'], ['carve the rock', 'dig'],
   ['bring in a model', 'glb-import'], ['import my glb', 'glb-import'],
   ['start from a picture', 'start-picture'], ['build from a photo', 'start-picture'],
@@ -92,6 +96,7 @@ const REACH = [
   ['turn on gravity', 'falling'], ['add physics', 'falling'],
   ['walk around my scene', 'play'], ['first person view', 'play'], ['explore it on foot', 'play'],
   ['make the tail move', 'sway'], ['sway settings', 'sway'], ['make it less floppy', 'sway'], ['turn off sway', 'sway'],
+  ['change clothes', 'clothes-and-hair'], ['dress my person', 'clothes-and-hair'], ['clothes and hair', 'clothes-and-hair'],
   ['show all cameras at once', 'multicam'], ['switch between cameras', 'multicam'],
   ['record a video', 'record'], ['record a clip', 'record'],
   ['use my phone as a camera', 'phone-camera'], ['connect my phone', 'phone-camera'],
@@ -106,6 +111,11 @@ const REACH = [
   ['add a real object', 'real-thing'], ['bring in a real object', 'real-thing'],
   ['what can you do', 'what-can-i-do'], ['what tools are there', 'what-can-i-do'], ['help', 'what-can-i-do'], ['What can I do here?', 'what-can-i-do'],
   ['walk the camera down a street', 'street-camera'],
+  ['save the captured place', 'save-scan'], ['export my scan as ply', 'save-scan'],
+  ['view replay', 'view-replay'], ['replay how i built it', 'view-replay'],
+  ['system status', 'system-status'], ['is everything working', 'system-status'],
+  ['how do i duplicate something', 'duplicate'], ['copy an object', 'duplicate'],
+  ['lay a video over the view', 'match-by-eye'], ['match a shot by eye', 'match-by-eye'], ['speed up my clip', 'film-editor'], ['cross dissolve two clips', 'film-editor'], ['set a spending limit', 'spending-cap'],
 ];
 
 test('every entry says truthfully what it can do to the world', () => {

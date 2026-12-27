@@ -46,6 +46,10 @@ const rec = (fields, may) => { const spec = new Map(Object.entries(fields)); ret
 const sel = orNull(rec({ layer: str(20), id: str(200) }));
 const at = orNull((v) => Array.isArray(v) && v.length === 3 && v.every(num));
 const person = rec({ id: peer, name: str(48), canEdit: bool });
+// Text chat, and the owner's imported models and scans (src/livefiles.mjs). A page that does not know these kinds ignores them.
+const hash = (v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+const said = str(500);
+const fileInfo = rec({ hash, kind: (v) => v === 'model' || v === 'scan', name: str(200), size: count });
 const change = rec({ at: (v) => v === 'item' || v === 'layer' || v === 'world', layer: str(20), id: str(400), field: str(40), was: any, now: any, index: count }, ['layer', 'id', 'field', 'was', 'now', 'index']);
 
 // One table per direction: kind -> the check for the rest of the message.
@@ -56,6 +60,8 @@ export const TO_OWNER = table({
   undo: [{ rid: count }], redo: [{ rid: count }],
   group: [{ on: bool }],
   sel: [{ sel, at }],
+  chat: [{ text: said }],
+  need: [{ hashes: (v) => list(v) && v.length <= 64 && v.every(hash) }],
 });
 export const TO_GUEST = table({
   welcome: [{ you: person, seq: count, world: text, h: short }],
@@ -68,6 +74,9 @@ export const TO_GUEST = table({
   refused: [{ rid: count, error: short }],
   perm: [{ canEdit: bool }],
   toobig: [{}],
+  chat: [{ id: peer, name: str(48), text: said }],
+  files: [{ files: (v) => list(v) && v.length <= 64 && v.every(fileInfo), left: (v) => list(v) && v.length <= 64 && v.every(str(200)) }],
+  part: [{ hash, i: count, n: count, data: str(100000) }],
 });
 export const FROM_PHONE = table({
   pose: [{ a: num, b: num, g: num, s: num, f: num, r: num }],

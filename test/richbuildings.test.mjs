@@ -36,8 +36,8 @@ function eachVertex(rich, fn) {
 }
 const item = (kind, params, more = {}) => ({ id: 'x', layer: 'build', kind, params: clampParams(kind, params), ...more });
 
-test('all 21 building and street kinds have a detailed shape', () => {
-  assert.deepEqual([...BUILDING_LOOK_KINDS].sort(), ['arch', 'bench', 'bridge', 'column', 'door', 'fence', 'flag', 'gazebo', 'house', 'lamp_post', 'lighthouse', 'pier', 'roof', 'shop', 'sign', 'stairs', 'tower', 'tower_block', 'wall', 'warehouse', 'window_frame']);
+test('all 22 building, street and car kinds have a detailed shape'   /* updated: the car has a detailed shape now */, () => {
+  assert.deepEqual([...BUILDING_LOOK_KINDS].sort(), ['arch', 'bench', 'bridge', 'car', 'column', 'door', 'fence', 'flag', 'gazebo', 'house', 'lamp_post', 'lighthouse', 'pier', 'roof', 'shop', 'sign', 'stairs', 'tower', 'tower_block', 'wall', 'warehouse', 'window_frame']);
 });
 
 test('nothing changes at level plain, and other kinds are left alone', () => {

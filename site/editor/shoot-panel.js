@@ -1,12 +1,12 @@
 // Shoot panel (browser layer): draws cast and cameras in the 3D view and lets you add, select, delete and edit them without typing JSON.
 // Browser only: three.js and the DOM. All logic and every world change is in ./src/editor/shoot-panel.mjs and goes through
 // store.apply (operations), so one click is one Undo step. Mounts into <div id="shoot-panel">.
-//  - Cast: person = a small figure of simple shapes, each with its own look (./src/look.mjs; a `face` setting puts a real human head from the GNM model on it, see ./faces.js), vehicle = box with four wheels, crowd = one instanced capsule mesh laid out by generateCrowd.
+//  - Cast: person = a small figure of simple shapes, each with its own look (./src/look.mjs; a `face` setting puts a real human head from the GNM model on it, see ./faces.js), vehicle = box with four wheels, crowd = figures like the people, each dressed differently, drawn together and laid out by generateCrowd.
 //  - Cameras: small camera glyph with a frustum outline. Glyphs, route lines and waypoint markers sit in groups flagged
 //    userData.helper, which recorder.js hides while it draws (the same rule it uses for lines and the grid). So do the name labels above people and the ring under the selected one. Cast is NOT hidden.
 //  - The recorder calls scene.userData.setCastTime(t) before each frame so cast positions follow their routes; Preview uses the same function.
 import * as THREE from 'three';
-import { castList, cameraList, previewDuration, addCastOps, removeCastOps, buildCastPlan, poseAt, routeOf, addWaypointOps, removeLastWaypointOps, clearRouteOps, setSpeedOps, DEFAULT_SPEED, MAX_CROWD, MAX_SPEED, MAX_POINTS, addCameraOps, removeCameraOps, keyframeOps, cameraViews, cutRows, cutOps, MAX_DURATION } from './src/editor/shoot-panel.mjs';
+import { castList, cameraList, previewDuration, addCastOps, clearSpot, removeCastOps, buildCastPlan, poseAt, routeOf, addWaypointOps, removeLastWaypointOps, clearRouteOps, setSpeedOps, DEFAULT_SPEED, MAX_CROWD, MAX_SPEED, MAX_POINTS, addCameraOps, removeCameraOps, keyframeOps, cameraViews, cutRows, cutOps, MAX_DURATION } from './src/editor/shoot-panel.mjs';
 import { isAnimalKind } from './src/kinds-animals.mjs';
 import { BUILDS, BOTTOMS, HEADS, CARRIES, MIN_HEIGHT, MAX_HEIGHT, FIGURE_HEIGHT } from './src/look.mjs';
 import { createWorldDraw, CAST_COLOURS } from './src/worlddraw.mjs';
@@ -127,15 +127,17 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   }
   function placeCast(time) {
     let posed = false;
-    const swung = {};
+    const swung = {}, stepped = {};
     for (const { entry: e, object, rig, name } of objs.values()) {
-      const { position, anim, sway } = draw.poseCast(e, object, rig, time);
+      const { position, anim, sway, gait } = draw.poseCast(e, object, rig, time);
+      if (gait) stepped[e.id] = gait;
       if (sway) swung[e.id] = sway;
       if (e.walk) root.dataset.crowd = JSON.stringify({ id: e.id, t: time, people: e.walk(time).map((c) => [Math.round(c.x * 100) / 100, Math.round(c.z * 100) / 100]) });
       if (!name) continue;
       if (e.kind === 'person' && !posed) { posed = true; root.dataset.pose = JSON.stringify({ id: e.id, t: time, ...anim }); } // first person only: lets a test read the pose
       name.position.set(position[0], position[1] + (e.kind === 'person' ? (FIGURE_HEIGHT + 0.32) * object.scale.y : (e.height + 0.25) * e.scale), position[2]);
     }
+    root.dataset.gait = JSON.stringify({ t: time, items: stepped });   // the same for animals' legs, wings and tails
     root.dataset.sway = JSON.stringify({ t: time, items: swung });   // lets a test read how far the loose parts have turned, in degrees
   }
 
@@ -243,7 +245,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
       const wait = num('shoot-start', 'Starts at (seconds)', 'Set how long they wait before walking.', { min: 0, max: MAX_DURATION, step: 0.5, value: r?.start ?? 0 });
       wait.input.disabled = !n;
       wait.input.addEventListener('change', () => { try { if (run(setSpeedOps(world(), m.id, r.speed, Number(wait.input.value)), 'Start time changed.')) return; } catch (e) { tell(false, e.message); } refresh(); });
-      const info = el('p', { id: 'shoot-route-info', className: 'note', textContent: n === 0 ? `${label(m)} has no route. It stands still.` : n === 1 ? `${label(m)} has 1 waypoint. Add a second one and it walks.` : `${label(m)}${r.start ? ` waits until ${r.start} s, then` : ''} walks ${n} waypoints at ${r.speed} m/s, then stops at the last one.` });
+      const info = el('p', { id: 'shoot-route-info', className: 'note', textContent: n === 0 ? `${label(m)} has no route. It stands still.` : n === 1 ? `${label(m)} has 1 waypoint. Add a second one and it ${m.kind === 'vehicle' ? 'drives' : 'walks'}.` : `${label(m)}${r.start ? ` waits until ${r.start} s, then` : ''} ${m.kind === 'vehicle' ? 'drives' : 'walks'} ${n} waypoints at ${r.speed} m/s, then stops at the last one.` });
       detail.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: `Route of ${label(m)}` }),
         el('div', { className: 'bar' }, field(speed.label, speed.input), field(wait.label, wait.input), draw), el('div', { className: 'bar' }, field(x.label, x.input), field(z.label, z.input), addWp, undoWp, clear), info));
       if (m.kind === 'person') detail.append(lookBox(m));
@@ -300,7 +302,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
 
   // ---- Check shots: the checks live in ./src/shotcheck.mjs; this only lists them ----
   checkBtn.addEventListener('click', () => {
-    const results = [...checkShots(world()), ...walkWarnings(world())];
+    const results = [...checkShots(world(), { prepare: (p) => scene.userData.walking?.attachCrowds(world(), p, () => {}) }), ...walkWarnings(world())];
     checkList.replaceChildren(...results.map((r) => { const li = el('li', { className: 'note', textContent: `${r.level === 'block' ? 'Fix first' : 'Warning'}: ${r.message}` }); li.dataset.level = r.level; li.dataset.code = r.code; return li; }));
     root.dataset.checked = String(results.length);
     tell(!results.some((r) => r.level === 'block'), summarise(results));
@@ -313,7 +315,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   addVehicle.addEventListener('click', () => addCast('vehicle'));
   addFace.addEventListener('click', () => {
     try {
-      const r = addFacePersonOps(world(), { at: aim() });
+      const r = addFacePersonOps(world(), { at: clearSpot(world(), aim()) });
       if (!run(r.ops, `Added ${r.id} with a face. The camera moved to look at it.`)) return;
       selected = { type: 'cast', id: r.id }; refresh();
       const m = plan.find((x) => x.id === r.id), c = [m.base.position[0], m.base.position[1] + (BODY_HEIGHT - NECK_Y + HEAD_CENTRE[1]) * m.scale, m.base.position[2]];
@@ -340,7 +342,10 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
 
   // ---- preview ----
   scene.userData.previewPlaying = () => playing; // the view keeps drawing while the preview runs
-  scene.userData.previewTime = () => (playing || t > 0 ? t : null); // effects show the moment the preview is at
+  scene.userData.previewTime = () => (!document.documentElement.dataset.playing && (playing || t > 0) ? t : null); // effects show the moment the preview is at; in Play they run on their own
+  // Play (play-panel.js): the preview stops, then everyone is placed at Play's own time. Returns the cast plan, for walking among them.
+  scene.userData.stopPreview = () => { if (playing) play.click(); };
+  scene.userData.playCast = (time) => { placeCast(time); return plan; };
   scrub.addEventListener('input', () => {
     t = Number(scrub.value); if (!scene.userData.recording) applyPreview();
     scene.userData.prepareMotion?.();   // loose things with no motion yet get it now

@@ -67,12 +67,15 @@ const steps = [
     await page.click('#effects-tiles button[data-effect="campfire"]');
     await page.click("#effects-add");
     await particles(page, 1);
-    assert.match(await page.locator("#effects-status").textContent(), /^Added a campfire in the middle of your view\. Undo reverses it\.$/);
+    // updated: the middle of this camp's view falls in the house, and an effect nobody pointed anywhere is now put just outside it
+    assert.match(await page.locator("#effects-status").textContent(), /^Added a campfire in the middle of your view, just outside the house so it is not inside\. Undo reverses it\.$/);
     await page.waitForFunction(() => Number(document.getElementById("viewport").dataset.effectParticles) > 50);
     assert.ok(!before.equals(await viewShot(page)), "the view changed");
     const w = await saved(page);
     assert.equal(effects(w).length, 1);
     assert.equal(effects(w)[0].effect, "campfire");
+    const [fx, , fz] = effects(w)[0].position;
+    assert.ok(!(fx > -13 && fx < -5 && fz > -7 && fz < -1), `not inside the house: ${fx},${fz}`);
     await undo(page);
     assert.deepEqual(await saved(page), start);
     await particles(page, 0);

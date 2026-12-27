@@ -95,7 +95,7 @@ a.agent-pill[hidden]{display:none}
 #route-settings > .panels,#route-library > .panels,#route-activity > .panels{max-width:860px}
 
 /* ===== Scene Builder: the canvas and the groups floating on it ===== */
-#editor{position:absolute;inset:0;overflow:hidden;border:1px solid var(--line);border-radius:18px;background-color:var(--surface);background-image:linear-gradient(var(--tile-2) 1px,transparent 1px),linear-gradient(90deg,var(--tile-2) 1px,transparent 1px);background-size:48px 48px}
+#editor{position:absolute;inset:0;overflow:clip;border:1px solid var(--line);border-radius:18px;background-color:var(--surface);background-image:linear-gradient(var(--tile-2) 1px,transparent 1px),linear-gradient(90deg,var(--tile-2) 1px,transparent 1px);background-size:48px 48px}
 .viewport{position:absolute;inset:0;z-index:0;overflow:hidden}
 .viewport canvas{display:block;width:100%;height:100%}
 .viewport.nogl{padding:80px 120px 120px 200px}
@@ -277,7 +277,7 @@ html[data-sidebar="collapsed"] #menu-more{left:100px}
 .street-box{position:relative;margin:10px 0 0;max-width:100%}
 .street-box label{display:flex;flex-direction:column;gap:4px;max-width:100%}
 .street-box input{width:100%}
-#film-package,#film-upscale-recipe{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--tile);border:1px solid var(--line);border-radius:8px;padding:8px;font-family:var(--font-mono);font-size:12px}#film-prompt{width:100%}
+#film-package{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--tile);border:1px solid var(--line);border-radius:8px;padding:8px;font-family:var(--font-mono);font-size:12px}#film-prompt{width:100%}
 .refthumb{max-width:120px;max-height:90px;border:1px solid var(--line);border-radius:4px;background:var(--surface)}
 .captured-badge{position:absolute;top:64px;left:152px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;pointer-events:none}
 .tour-spot{position:fixed;z-index:50;border-radius:8px;pointer-events:none;box-shadow:0 0 0 3px var(--accent),0 0 0 9999px rgba(20,20,19,.45)}
@@ -423,6 +423,8 @@ html[data-door-open="true"] .route[data-sheet="true"] .view-menu,html[data-door-
   .captured-badge{left:52px;top:112px}
 }
 @media (max-width:520px){#nl-form{flex-wrap:wrap}#nl-form #nl-input{flex:1 1 100%}}
+/* a phone: Attach is a plus sign, so there is still room to type */
+@media (max-width:520px){#nl-form #nl-attach,#editor #nl-form #nl-attach{font-size:0;padding:4px 11px}#editor #nl-form #nl-attach::after{content:"+";font-size:20px;line-height:1}#editor #nl-form button{padding-left:7px;padding-right:7px}}
 /* phone with a bottom sheet open: the prompt box becomes one row under the sheet, so the sheet never covers it. The status card stays readable for screen readers. */
 @media (max-width:700px){
   #editor[data-panel="open"] #nl-form,#editor[data-inspector="open"] #nl-form,#editor[data-outline="open"] #nl-form{flex-wrap:nowrap}
@@ -612,8 +614,20 @@ html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wra
 .play-help{margin:0;padding:7px 12px;border-radius:10px;background:var(--surface);color:var(--fg);text-align:center;font-size:14px}
 .play-pad{display:grid;grid-template-columns:repeat(4,56px);gap:8px}
 .play-pad button{width:56px;height:48px;font-size:22px;touch-action:none;user-select:none}
+.play-acts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.play-acts:empty{display:none}
+@media (hover:none),(pointer:coarse){.play-key{display:none}}
+/* a short window (a phone on its side): the controls sit low in two tight rows, so most of the view stays free */
+@media (max-height:520px){
+  .play-hud{bottom:6px;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:6px;width:min(780px,calc(100% - 16px))}
+  .play-help{flex-basis:100%;padding:3px 8px;font-size:12px}
+  .play-pad{grid-template-columns:repeat(4,48px);gap:6px}
+  .play-pad button{width:48px;height:40px}
+}
 /* Look check: the findings, one row each */
 .look-check-list{list-style:none;margin:8px 0;padding:0}
+#look-ai-picture{display:block;max-width:100%;border:1px solid var(--line);border-radius:6px}
+.look-ai-words{white-space:pre-wrap;overflow-wrap:anywhere}
 .look-check-row{padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .look-check-row label{display:flex;gap:8px;align-items:flex-start}
 .look-check-row input{flex:none;margin-top:3px}
@@ -757,3 +771,38 @@ html.syh-on .live-card{max-height:calc(100dvh - 116px)}
 .world-check-list { list-style: none; margin: 0; padding: 0; }
 .world-check-row { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-top: 1px solid rgba(0, 0, 0, 0.1); align-items: flex-start; }
 #bible-brief > label { display: flex; flex-direction: column; gap: 2px; align-items: stretch; }
+
+/* System status sheet (site/editor/status-sheet.js) */
+.status-rows { list-style: none; margin: 0 0 12px; padding: 0; }
+.status-rows li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.status-rows small { grid-column: 1 / -1; color: var(--muted); }
+.status-state { font-weight: 600; }
+.status-rows li[data-state="ok"] .status-state { color: #2e7d32; }
+.status-rows li[data-state="problem"] .status-state { color: #b3402a; }
+.status-rows li[data-state="unknown"] .status-state { color: var(--muted); }
+/* reference sheets */
+.sheet-dialog{width:min(640px,calc(100% - 24px))}
+.sheet-dialog label{display:block;margin:8px 0}
+.sheet-dialog textarea,.sheet-dialog select,.sheet-dialog input[type="text"]{display:block;width:100%;box-sizing:border-box}
+.sheet-views{display:flex;flex-wrap:wrap;gap:4px 14px}
+.sheet-dialog .sheet-views label,.sheet-dialog #sheet-confirm label{margin:0}
+.sheet-words{white-space:pre-wrap;font-size:12px}
+.sheet-pictures{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.sheet-pictures img{width:100%;border:1px solid var(--line);border-radius:10px}
+
+/* keep and share: the chat box beside the live room, and the storage list */
+/* the line over the view sits below the row of steps, which covered it (its Leave and Chat buttons could not be pressed) */
+.live-chip{top:64px}
+.live-chat{position:absolute;top:108px;left:50%;transform:translateX(-50%);z-index:12;width:min(300px,calc(100% - 20px));padding:8px;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);font-size:13px}
+.live-chat[hidden]{display:none}
+.live-chat ul{list-style:none;margin:0 0 6px;padding:0;max-height:min(180px,30vh);overflow:auto;overflow-wrap:anywhere}
+.live-chat li{margin:2px 0}
+.live-chat input{flex:1 1 8rem;min-width:0}
+.live-chat button{margin:0}
+#storage-panel [hidden],#share-panel .bar [hidden]{display:none}
+/* on a phone the floating buttons fill the top corners: the line and the chat go below them, between the two columns */
+@media (max-width:700px){
+  .live-chip{top:190px;border-radius:16px;white-space:normal;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 140px)}
+  .live-chat{top:282px;width:min(300px,calc(100% - 130px))}
+}
+#cloud-list li span{flex:1 1 10rem;min-width:0;overflow-wrap:anywhere}

@@ -83,13 +83,14 @@
       <div id="relief-key" class="relief-key" role="status" aria-label="Relief key" hidden><span id="relief-key-bar" class="relief-key-bar" aria-hidden="true"></span><span id="relief-key-text"></span></div>
       <div id="play-hud" class="play-hud" role="group" aria-label="Walking around" hidden>
         <p class="play-help" role="status" aria-live="polite">Walk: W S or up and down. Side step: A D. Turn: left and right, or drag. Esc leaves.</p>
+        <div class="play-acts"></div>
         <div class="play-pad">
           <button type="button" data-walk="turnleft" aria-label="Turn left" data-tip="Hold to turn to the left.">&#8630;</button>
           <button type="button" data-walk="ahead" aria-label="Walk forward" data-tip="Hold to walk the way you face.">&#8593;</button>
           <button type="button" data-walk="back" aria-label="Walk back" data-tip="Hold to step backwards.">&#8595;</button>
           <button type="button" data-walk="turnright" aria-label="Turn right" data-tip="Hold to turn to the right.">&#8631;</button>
         </div>
-        <button id="play-leave" type="button" data-tip="Goes back to building your scene.">Leave (Esc)</button>
+        <button id="play-leave" type="button" data-tip="Goes back to building your scene.">Leave<span class="play-key"> (Esc)</span></button>
       </div>
       <nav id="steps" class="steps fl" aria-label="Editing steps">
     <button type="button" data-tip="Opens the tools for making the place." class="step" data-step="build" aria-controls="side-panel" aria-expanded="false"><span class="step-n" aria-hidden="true">1</span> Build</button>
@@ -135,10 +136,9 @@
             <p class="note" id="insp-sway-word"></p>
           </div>
           <div class="bar">
-            <button id="insp-duplicate" type="button" disabled data-tip="Copying an item is not built yet.">Duplicate</button>
+            <button id="insp-duplicate" type="button" data-tip="Makes a copy beside this one on clear ground.">Duplicate</button>
             <button id="insp-delete" type="button" data-tip="Removes the selected item from the world.">Delete</button>
           </div>
-          <p class="note">Duplicate: not built yet.</p>
         </div>
       </aside>
       <aside id="side-panel" class="side-panel float-panel" aria-labelledby="side-title">
@@ -154,7 +154,7 @@
             <p class="note">The Seaside town is already loaded. These steps tick off by themselves as you do them. No account or key is needed.</p>
             <ol id="guide-steps"></ol>
             <p id="guide-summary" class="note"></p>
-            <p class="note">Keys: Ctrl+Z or Cmd+Z undo, Ctrl+Shift+Z or Ctrl+Y redo, Delete removes the selected object, arrow keys move it (hold Shift for bigger steps).</p>
+            <p class="note">Keys: Ctrl+Z or Cmd+Z undo, Ctrl+Shift+Z or Ctrl+Y redo, Delete removes the selected object, Ctrl+D or Cmd+D copies it, arrow keys move it (hold Shift for bigger steps).</p>
             <button data-tip="Starts a short tour of how to build and film." id="tour-start" type="button" hidden>Take the guided tour</button>
             <button id="guide-skip" type="button" data-tip="Closes the tour for now.">Skip tour</button>
           </section>
@@ -237,6 +237,7 @@
           <!-- seam P9b begin -->
           <div id="phonecam-panel" class="panels"></div>
           <!-- seam P9b end -->
+          <div id="overlay-panel" class="panels"></div>
         </div>
         <div id="group-film" class="group" data-group="film">
           <div id="film-panel" class="panels"></div>
@@ -255,12 +256,15 @@
         <p id="talk-status" class="note" role="status" aria-live="polite"></p>
         <p id="talk-note" class="note" hidden>Talk uses your browser's speech recognition (Chrome and Edge). In Chrome, the browser's own speech service hears the audio. Say “undo”, “repeat” or “stop”. To stop, you can also press Talk again or Escape.</p>
         <p id="nl-status" class="note" role="status" aria-live="polite"></p>
+        <p id="nl-attach-note" class="note" role="status" aria-live="polite" hidden></p>
         <p id="status" class="note" role="status" aria-live="polite"></p>
       </div>
       <form id="nl-form" class="bar" role="group" aria-label="Change the world with words" autocomplete="off">
         <label for="nl-input">Say what to change</label>
         <input id="nl-input" type="text" maxlength="500" placeholder="For example: add a lighthouse on the left" data-tip="Say in your own words what to add, move or change.">
         <button id="nl-build" type="submit" data-tip="Makes the change you typed into your world.">Build</button>
+        <button id="nl-attach" type="button" aria-label="Attach a file" data-tip="Adds a picture or a document from your computer.">Attach</button>
+        <input id="nl-file" type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif,.txt,.md,.markdown,.fountain,.text,.pdf,.docx" data-tip="Chooses the picture or document to attach.">
         <button id="nl-mic" type="button" hidden aria-label="Speak instead of typing" data-tip="Speak one sentence instead of typing it.">Mic</button>
         <button id="nl-talk" type="button" hidden aria-pressed="false" aria-describedby="talk-note" data-tip="Speak, hear a short answer, then speak again, hands free.">Talk</button>
       </form>
@@ -301,7 +305,7 @@
     <a class="mi" href="#/settings/worlds" data-tip="Opens your list of saved worlds."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4v16M9 4v16M13 5h6v14h-6z"/></svg><span>Browse all worlds</span></a>
     <button id="load" class="mi" type="button" data-tip="Loads the world you saved in this browser."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Open saved world</button>
     <button id="open-file" class="mi" type="button" data-tip="Opens a world file from your computer."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h6l2 2h8v10H4zM4 11h16"/></svg><span>Open a world file</span></button>
-    <input id="open-file-input" type="file" accept=".json,application/json" hidden aria-label="World file (.json)" data-tip="Chooses the world file to open.">
+    <input id="open-file-input" type="file" accept=".json,.zip,application/json,application/zip" hidden aria-label="World file (.json or .zip)" data-tip="Chooses the world file to open.">
     <h3>Current world</h3>
     <div class="menu-card">
       <b id="menu-world-name">Untitled world</b>
@@ -318,11 +322,13 @@
     <button id="export" class="mi" type="button" data-tip="Downloads the world as a 3D model file."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/></svg>3D model (GLB)</button>
     <button id="export-level" class="mi" type="button" data-tip="A small file for game engines: where characters can walk."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></svg><span>Level file</span></button>
     <button id="export-godot" class="mi" type="button" data-tip="A second GLB for Godot: solid shapes get collision."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><span>Godot project</span></button>
+    <button id="export-lod" class="mi" type="button" data-tip="A 3D model for games, with lighter far copies."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 20l6-14 6 14zM15 20l3-7 3 7z"/></svg><span>Model with far copies</span></button>
     <button id="export-fcpxml" class="mi" type="button" data-tip="Downloads the kept cuts for a video editing program."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4"/></svg><span>Film timeline (FCPXML)</span></button>
     <p id="export-fcpxml-note" class="note" hidden></p>
   </div>
   <div id="menu-share" class="shell-menu" role="group" aria-label="Share" data-stays>
     <div id="share-panel" class="panels"></div>
+    <div id="storage-panel" class="panels"></div>
     <!-- seam P9b begin -->
     <div id="live-panel" class="panels"></div>
     <!-- seam P9b end -->
@@ -339,7 +345,7 @@
     <a class="mi" href="#/settings/billing" data-tip="Shows your plan and payment details."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18v12H3zM3 10h18M7 15h4"/></svg><span>Billing</span></a>
     <a class="mi" href="#/settings" data-tip="Opens your settings page."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0M12 2v2M12 20v2M2 12h2M20 12h2"/></svg><span>Settings</span></a>
     <button id="acct-motion" class="mi" type="button" data-stays aria-pressed="false" data-tip="Stops or restarts the moving effects on the page."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5v14M16 5v14"/></svg><span>Pause motion</span></button>
-    <button class="mi" type="button" disabled data-tip="The system status page is not built yet."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span>System status</span><small>Not built yet</small></button>
+    <button id="acct-status" class="mi" type="button" data-tip="Checks sign-in, connection, engines, storage and saving now."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span>System status</span></button>
     <a id="acct-signin" class="mi" href="#" hidden data-tip="Signs you in to your Syok account."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg><span>Sign in</span></a>
   </div>
   <div id="menu-more" class="shell-menu" role="group" aria-label="More panels"></div>

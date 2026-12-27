@@ -36,6 +36,8 @@ export function createDepthBox({ onChange }) {
     // null = this shot; else the chosen Library video as the engines read it
     libraryClip() { const c = videos.find((v) => v.id === clipSel.value); return c ? { ...asInfo(c), clipId: c.clip.id, tags: c.tags, title: c.title } : null; },
     look() { const c = pictures.find((p) => p.id === lookSel.value); return c ? { from: c.id, type: c.clip.type, bytes: c.clip.size, clipId: c.clip.id } : null; },
+    // Chooses the look picture by its file (a reference sheet). False when this list has no such file; '' chooses none.
+    setLookClip(clipId) { const c = pictures.find((p) => p.clip.id === clipId); lookSel.value = c ? c.id : ''; draw(); onChange(); return !!c; },
     resolution: () => sizeSel.value,
     offered: () => offered,
     // Asks the router what it offers (starts nothing). An older router answers 404: it offers none. Any other failure: not known.

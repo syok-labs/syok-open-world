@@ -165,12 +165,14 @@ test('drawing a route is walkable at once, one Undo takes the whole change back,
   assert.deepEqual(routeOf(get(app), 'person-1').points, [[0, -15]]);
 });
 
-test('animals get walkable routes too; vehicles and crowds are left as drawn', () => {
+// updated: vehicles are now taken round things too (src/drive.mjs); before, their line was left as drawn, straight through the house
+test('animals get walkable routes too, and a vehicle is taken round the house', () => {
   const app = appWith([['house', 0, 0]]);
   app.nlStore().apply([{ op: 'add_cast', id: 'dog-1', kind: 'animal_dog', position: [0, 0, -15], heading: 0, scale: 1 }, ...addCastOps(get(app), 'vehicle', { at: [0, -15] }).ops]);
   for (const id of ['dog-1', 'vehicle-1']) for (const p of [[0, -15], [0, 15]]) app.nlStore().apply(addWaypointOps(get(app), id, p));
   assert.ok(routeOf(get(app), 'dog-1').points.length > 2); assert.ok(!crosses(get(app), routeOf(get(app), 'dog-1').points));
-  assert.equal(routeOf(get(app), 'vehicle-1').points.length, 2);
+  const car = routeOf(get(app), 'vehicle-1').points;
+  assert.ok(car.length > 2 && !crosses(get(app), car)); assert.deepEqual([car[0], car.at(-1)], [[0, -15], [0, 15]]);
 });
 
 test('a saved world keeps plain points: loading and reading it needs no library and changes nothing', () => {

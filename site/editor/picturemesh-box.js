@@ -4,6 +4,7 @@
 // waiting", a reload or a failed save never needs a second paid send. The finished file goes the way an imported model goes (place_model, one
 // Undo step) through `place`, given by ./glbimport-panel.js.
 import { MESH_ENGINES, MESH_DETAILS, MESH_LICENCE_LINE, MESH_JOB_KEY, MESH_POLL_FOR_MS, meshEngine, meshPictureProblem, meshName, readMeshJob } from './src/picturemesh.mjs';
+import { spendBlock } from './spend-gate.js';
 import { MAX_MODEL_BYTES, tooBigText } from './src/glbimport.mjs';
 import { logRow } from './log-row.js';
 import { fromFileHost } from './film-h3.js';
@@ -92,6 +93,8 @@ export function createPictureMeshBox({ app, place }) {
     const other = await storedJob();
     if (other) { kept = other; tell(false, 'An earlier model is not in your world yet. Press Check again, or Forget this model.'); return; }
     const name = meshName(file?.name);
+    const over = spendBlock(null);
+    if (over) { tell(false, over); return; }
     let started;
     url = '';
     tell(true, 'Sending your picture...'); draw();

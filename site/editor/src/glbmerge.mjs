@@ -1,6 +1,8 @@
 // Scene Builder package P5: put imported models, WITH their own materials and pictures, into an exported GLB. Pure.
 // mergeModels(baseGlb, list, drop) -> new GLB bytes. list: [{ key, glb, name, position, rotationY?, scale?, base? }]; key = the model's id
 // (instances with the same key share meshes, materials and pictures). drop: node name prefixes to leave out of the scene (a replaced figure).
+// An entry with `clip` keeps only that one of the model's movements (null = none: it stands still); without it every movement is kept.
+import { shapedGround, standY } from './walkgrid.mjs';
 import { parseGlb, writeGlb, sceneRoots, modelItems } from './glbimport.mjs';
 import { sceneToGlb } from './glb.mjs';
 
@@ -53,7 +55,7 @@ function addResources(out, binAt, json) {
 }
 
 // Adds one instance's own nodes (a node can have only one parent, so each instance gets copies). Returns the new root indexes.
-function addNodes(out, json, at) {
+function addNodes(out, json, at, clip, named) {
   const nodes = json.nodes ?? [], map = new Map();
   const visit = (i) => { if (map.has(i) || !nodes[i]) return; map.set(i, out.nodes.length + map.size); for (const c of nodes[i].children ?? []) visit(c); };
   const roots = sceneRoots(json);
@@ -76,7 +78,9 @@ function addNodes(out, json, at) {
     for (const k of Object.keys(n.extensions?.EXT_mesh_gpu_instancing?.attributes ?? {})) n.extensions.EXT_mesh_gpu_instancing.attributes[k] += at.accessors;
     out.nodes.push(n);
   }
-  for (const a of structuredClone(json.animations ?? [])) {
+  const all = json.animations ?? [], chosen = clip === undefined ? all : all[clip] ? [all[clip]] : [];
+  for (const a of structuredClone(chosen)) {
+    if (clip !== undefined) a.name = `${named}: ${a.name || `movement ${clip + 1}`}`;
     a.channels = a.channels.filter((c) => map.has(c.target.node)).map((c) => ({ ...c, target: { ...c.target, node: map.get(c.target.node) } }));
     for (const s of a.samplers) { s.input += at.accessors; s.output += at.accessors; }
     if (a.channels.length) out.animations.push(a);
@@ -103,7 +107,7 @@ export function mergeModels(baseGlb, list, drop = []) {
       for (const e of m.json.extensionsUsed ?? []) if (e !== 'KHR_materials_variants') used.add(e);
       for (const e of m.json.extensionsRequired ?? []) required.add(e);
     }
-    const children = addNodes(out, entry.json, entry.at);
+    const children = addNodes(out, entry.json, entry.at, item.clip, item.name);
     const inner = { name: `${item.name} (model)`, children };
     if (item.base?.some((v) => v)) inner.translation = item.base.map((v) => -v || 0);
     if (!children.length) delete inner.children;
@@ -127,12 +131,12 @@ export function mergeModels(baseGlb, list, drop = []) {
 // Every imported model as a plain box of its size, for an export that cannot read the model files. A stand-in takes its person's place, as
 // in the page's own export. -> { bytes, count }
 export function modelsAsBoxes(world, baseGlb) {
-  const list = [], drop = [];
+  const list = [], drop = [], ground = shapedGround(world);
   for (const it of modelItems(world)) {
     const person = it.stand && world.layers.cast.items.find((c) => c.id === it.stand);
     const [w, h, d] = (it.model.bounds ?? [1, 1, 1]).map((v) => Math.max(v, 0.01));
     if (person) drop.push(`cast/${person.id}#`);
-    list.push({ name: `build/${it.id} (box)`, key: `box:${it.id}`, position: person ? person.position : it.position, rotationY: person ? person.heading ?? 0 : it.rotationY ?? 0, scale: it.scale ?? 1,
+    list.push({ name: `build/${it.id} (box)`, key: `box:${it.id}`, position: person ? [person.position[0], standY(ground, person.position), person.position[2]] : it.position, rotationY: person ? person.heading ?? 0 : it.rotationY ?? 0, scale: it.scale ?? 1,
       glb: sceneToGlb({ parts: [{ id: `${it.id}-box`, kind: 'box', size: [w, h, d], position: [0, h / 2, 0], color: '#b0aea4' }] }) });
   }
   return { bytes: list.length ? mergeModels(baseGlb, list, drop) : baseGlb, count: list.length };

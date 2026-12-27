@@ -6,7 +6,7 @@ import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { loadLibrary } from './src/library.mjs';
 import { sizeText } from './src/clips.mjs';
 import { keepClip } from './clip-keeper.js';
-import { reportChange, changeNote } from './ai-changes.js';
+import { reportChange, changeNote, changesNothing } from './ai-changes.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
@@ -93,11 +93,24 @@ export function mountPicturePanel({ app }) {
     } catch (e) { tell(e.message, false); } finally { busy = false; drawNeed(); }
   }
 
+  // a picture attached in the words box: it lands here, ready for Send or for the colours
+  document.addEventListener('syok:picture-attach', (e) => {
+    const d = e.detail;
+    d.taken = true;
+    if (busy) return d.done('Start from a picture is busy. Attach the picture again in a moment.');
+    box.open = true;
+    file.focus();   // focusing opens the panel that holds it (shell.js)
+    pick(d.file).then(() => {
+      box.scrollIntoView({ block: 'nearest' });
+      d.done(picked ? 'The picture went to “Start from a picture” in the Build panel. Nothing is sent until you press Send there.' : status.textContent);
+    });
+  });
+
   // one batch, one Undo step
   // ai: the AI read the picture, so what changed is said and written in the logbook (the colours button asks no AI)
   function apply(ops, message, { ai = false } = {}) {
     const before = app.nlStore().getWorld();
-    const r = ops.length ? app.nlStore().apply(ops) : null;
+    const r = ops.length && !(ai && changesNothing(before, ops)) ? app.nlStore().apply(ops) : null;
     if (r && r.ok === false) return tell(r.message ?? 'The change could not be applied.', false);
     const what = ai ? reportChange(app, { tool: 'start-picture', before }) : null;
     if (what && !what.changed) return tell(`${ops.kept ? `${ops.kept} ` : ''}${what.line}`, false);

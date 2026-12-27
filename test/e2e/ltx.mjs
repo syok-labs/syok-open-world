@@ -21,8 +21,8 @@ const beforeGoto = async (page, srv) => {
 const text = (page, sel) => page.locator(sel).innerText();
 // updated: the list now holds the Modal engine too, puts the ones that can send first, and ends with the disabled "Modal depth-guided (not built)" entry; the three depth-guided engines are sendable too
 // updated: the two MiniMax H3 engines are built in
-const BUILT_IN = ["h3-modal", "alibaba-wan21-vace-plus", "modal-ltx-frames", "wan-modal", "wanhd-modal", "depth-fal-ltx2", "depth-ws-ltx2", "depth-ws-vace", "h3-fal", "h3-magichour", "wan21-vace-modal", "hosted-own-key", "modal-ltx-depth"];   // updated: the new default is listed first, and the two Wan 2.2 engines
-const WITH_LTX = ["h3-modal", "alibaba-wan21-vace-plus", "modal-ltx-frames", "wan-modal", "wanhd-modal", "depth-fal-ltx2", "depth-ws-ltx2", "depth-ws-vace", "h3-fal", "h3-magichour", "wan21-vace-modal", "hosted-own-key", "ltx", "modal-ltx-depth"];   // updated: the new default is listed first, and the two Wan 2.2 engines
+const BUILT_IN = ["h3-modal", "alibaba-wan21-vace-plus", "modal-ltx-frames", "wan-modal", "wanhd-modal", "depth-fal-ltx2", "depth-ws-ltx2", "depth-ws-vace", "h3-fal", "h3-magichour"];   // updated: the new default is listed first, and the two Wan 2.2 engines   // updated: engines that cannot send are no longer listed
+const WITH_LTX = ["h3-modal", "alibaba-wan21-vace-plus", "modal-ltx-frames", "wan-modal", "wanhd-modal", "depth-fal-ltx2", "depth-ws-ltx2", "depth-ws-vace", "h3-fal", "h3-magichour", "ltx"];   // updated: the new default is listed first, and the two Wan 2.2 engines   // updated: engines that cannot send are no longer listed
 const engines = (page) => page.$$eval("#film-engine option", (o) => o.map((x) => x.value));
 const calls = (page) => page.evaluate(() => window.__bridgeCalls);
 const stored = (page) => page.evaluate(() => localStorage.getItem("syok_open_world_advanced"));
