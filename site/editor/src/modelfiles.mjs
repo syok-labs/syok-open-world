@@ -29,7 +29,7 @@ export function sortModelFiles(files) {
   if (models.length > 1) return no('Pick one model at a time: these files hold more than one model.');
   const main = models[0], sides = list.filter((f) => f !== main && SIDE_EXT.includes(extOf(f.name))), left = list.filter((f) => f !== main && !sides.includes(f));
   const total = [main, ...sides].reduce((n, f) => n + (f.size || 0), 0);
-  if (total > MAX_MODEL_BYTES) return no(`Those files are too large together (${mb(total)}; the limit is ${mb(MAX_MODEL_BYTES)}).`);
+  if (sides.length && total > MAX_MODEL_BYTES) return no(`Those files are too large together (${mb(total)}; the limit is ${mb(MAX_MODEL_BYTES)}).`);
   return { ok: true, main, sides, left: left.map((f) => f.name), convert: CONVERT_EXT.includes(extOf(main.name)) };
 }
 

@@ -14,7 +14,7 @@ export function mountPage({ root, frame }) {
   const canvasBox = el('div', { className: 'sv-stage' });
   const input = el('input', { id: 'sv-file', type: 'file', accept: ACCEPT, hidden: true });
   input.dataset.tip = 'Choose a 3D scan file from your computer.';
-  const drop = el('button', { id: 'sv-drop', type: 'button', className: 'sv-card' }, icon('up', 26), el('strong', { textContent: 'Drop or click a splat' }), el('small', { textContent: 'SPZ · PLY · SPLAT' }));
+  const drop = el('button', { id: 'sv-drop', type: 'button', className: 'sv-card' }, icon('up', 26), el('strong', { textContent: 'Drop or click a splat' }), el('small', { textContent: 'SPZ · PLY · SPLAT' }), el('small', { id: 'sv-limits', textContent: 'Up to 500 MB and 3,000,000 points.' }));
   drop.dataset.tip = 'Choose a 3D scan file from your computer.';
   const status = el('p', { id: 'sv-status', className: 'sv-status' });
   status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');

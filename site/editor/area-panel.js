@@ -103,6 +103,27 @@ export function mountAreaPanel({ app, say }) {
     else if (e.key === 'Escape') closeList();
   });
 
+  // What this panel says about a load (the street list and the credit) belongs to that load. Undo takes the load out of the world, so it goes
+  // from here too; Redo, or an Undo back to an earlier load, brings that load's list back. Each load is known by the record it left in the world.
+  const loads = new Map();
+  const markNow = () => JSON.stringify(app.nlStore().getWorld().place ?? null);
+  let shown = markNow(), loading = false;
+  function showLoad(info) {
+    streets = info?.streets ?? []; street.value = ''; closeList(); street.disabled = streets.length === 0;
+    street.placeholder = streets.length ? 'Type a street name' : info ? 'No street names in this area' : 'Load an area first';
+    sayStreet(!info ? 'Load an area, then type a street name here.' : streets.length ? `${streets.length} named streets ready. Type at least ${MIN_QUERY} letters.` : 'This area has no street names in the map data.');
+    credit.textContent = info ? `Credit saved with this project: ${info.credit}` : '';
+  }
+  app.subscribe(() => {
+    const now = markNow();
+    if (now === shown || loading) return;
+    shown = now;
+    const info = loads.get(now);
+    showLoad(info);
+    status.textContent = info ? 'That loaded area is back in the world.' : 'No loaded area is in the world now. Press "Load this area" to load one.';
+    status.dataset.state = 'idle';
+  });
+
   let busy = false, pending = null; // pending: a load with parts missing, { input, build }
   const show = (state, text) => { status.textContent = text; status.dataset.state = state; };
   const setBusy = (on) => { busy = on; go.disabled = on; again.disabled = on; arrived.disabled = on; };
@@ -128,16 +149,16 @@ export function mountAreaPanel({ app, say }) {
     credit.textContent = '';
   };
   function finish(input, r, requests) {
-    const done = app.loadMap(r.op);
+    loading = true;
+    let done;
+    try { done = app.loadMap(r.op); } finally { loading = false; }
     const left = Object.entries(r.report.skipped).filter(([k]) => !/outside/.test(k)).reduce((n, [, v]) => n + v, 0);
     const gone = r.op.place.missing.filter((t) => /did not load for|more than the limit/.test(t));
     show(done.ok ? 'done' : 'error', [done.message, ...gone, ...r.notes, done.ok && input.polygon ? 'Only what lies inside your drawn shape was kept.' : '', left ? `${left} map features were left out (tunnels, rail, hidden or unusable shapes).` : '', r.report.holesIgnored ? `${r.report.holesIgnored} courtyards are filled in.` : ''].filter(Boolean).join(' '));
-    credit.textContent = done.ok ? `Credit saved with this project: ${r.report.credit}` : '';
     if (done.ok) {
-      streets = Array.isArray(r.streets) ? r.streets : []; street.value = ''; closeList(); street.disabled = streets.length === 0;
-      street.placeholder = streets.length ? 'Type a street name' : 'No street names in this area';
-      sayStreet(streets.length ? `${streets.length} named streets ready. Type at least ${MIN_QUERY} letters.` : 'This area has no street names in the map data.');
-    }
+      const info = { streets: Array.isArray(r.streets) ? r.streets : [], credit: r.report.credit };
+      shown = markNow(); loads.set(shown, info); showLoad(info);
+    } else credit.textContent = '';
     say(done);
     status.dataset.requests = String(requests);
     if (done.ok) document.dispatchEvent(new CustomEvent('syok:area-loaded', { detail: { lat: input.lat, lon: input.lon, sideMetres: input.sideMetres, polygon: input.polygon ?? null, streets, report: r.report, notes: r.notes } }));

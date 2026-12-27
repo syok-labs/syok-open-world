@@ -185,6 +185,7 @@ export const saveSteps = [
   } },
   { name: "Splat Viewer saves the scan cut to its crop box, with the world's size and place", async run({ page, assert }) {
     await openFromSidebar(page, "splat-viewer");
+    assert.match(await page.locator("#sv-limits").innerText(), /Up to 500 MB and 3,000,000 points/);
     await page.setInputFiles("#sv-file", file("tilted.ply", ply(4000, 10, 25)));
     await page.waitForFunction(() => document.getElementById("route-splat-viewer").dataset.state === "ready", null, { timeout: 60000 });
     await page.click("#sv-crop");
