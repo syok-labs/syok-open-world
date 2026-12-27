@@ -906,6 +906,50 @@ jobs:
         with:
           name: e2e-model-picture-screenshots
           path: test/e2e/out/*.png
+  e2e-relief:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run Relief view e2e (off by default, same picture when off, never in exported pictures or GLB, no program built while the camera moves; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node relief.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-relief-screenshots
+          path: test/e2e/out/*.png
+  e2e-draw-area:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run Draw the area e2e (no request before Show the map, rectangle, polygon by mouse and keyboard, crossing refused, load keeps only the shape, 380 px; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node draw-area.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-draw-area-screenshots
+          path: test/e2e/out/*.png
   # View Maker's three starts (photos or video, one picture, words) with a stand-in bridge: a job of its own.
   e2e-view-starts:
     runs-on: ubuntu-latest
