@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
 import { ply, splat, ksplat } from './helpers/synthetic-splat.mjs';
-import { inspectSplat, parsePlyHeader, parseSplatSize, parseSpzHeader, scaleFromDistance, distance, makeSplatItem, checkSplatItem, setCapturedOp, checkSplatItems, findSplatItem, describeItem, safeName, formatOf, MAX_POINTS, MAX_BYTES, HEADER_BYTES, SPLAT_ID, parseKsplatHeader } from '../src/splatlayer.mjs';
+import { inspectSplat, parsePlyHeader, parseSplatSize, parseSpzHeader, scaleFromDistance, distance, makeSplatItem, checkSplatItem, setCapturedOp, checkSplatItems, findSplatItem, describeItem, safeName, formatOf, MAX_POINTS, MAX_BYTES, HEADER_BYTES, SPLAT_ID, parseKsplatHeader, readFailure, DAMAGED_SCAN } from '../src/splatlayer.mjs';
 import { createWorld, validateWorld } from '../src/world.mjs';
 import { applyOperations } from '../src/ops.mjs';
 import { createStore } from '../src/editor/store.mjs';
@@ -152,4 +152,29 @@ test('.ksplat is read from its header where the page asks for it, and damaged or
   bad((d) => d.setUint32(4100, 4_000_000_000, true), /far more/);
   assert.equal(parseKsplatHeader(bytes.subarray(0, 100), 100).ok, false);
   assert.equal(makeSplatItem(r).format, 'ksplat');   // and the world file takes it
+});
+
+test('.ksplat: every number a header claims must fit the file and the other numbers, before the reader sees it', () => {
+  const bytes = ksplat(400);
+  const check = (edit) => { const b = bytes.slice(); edit(new DataView(b.buffer)); return parseKsplatHeader(b, b.length); };
+  assert.equal(check(() => {}).ok, true);
+  const bad = {
+    'section holds 4 billion points': (d) => d.setUint32(4096, 0xffffffff, true),
+    'section holds more than it has room for': (d) => d.setUint32(4096, 401, true),
+    'sections hold more than the total': (d) => d.setUint32(16, 399, true),
+    'more sections used than there are': (d) => d.setUint32(8, 0xffffffff, true),
+    '4 billion buckets': (d) => { d.setUint32(4096 + 12, 0xffffffff, true); d.setUint16(4096 + 20, 12, true); },
+    'more full buckets than buckets': (d) => d.setUint32(4096 + 32, 5, true),
+    'colour detail level that does not exist': (d) => d.setUint16(4096 + 40, 4, true),
+    'colour detail the file is too short for': (d) => d.setUint16(4096 + 40, 3, true),
+    'room for more points than the file holds': (d) => d.setUint32(4100, 5000, true),
+  };
+  for (const [name, edit] of Object.entries(bad)) assert.equal(check(edit).ok, false, name);
+});
+
+test('a reader that gives up part way is reported in plain words', () => {
+  assert.equal(readFailure(new Error('unreachable')), DAMAGED_SCAN);
+  assert.equal(readFailure(new Error('memory access out of bounds')), DAMAGED_SCAN);
+  assert.equal(readFailure(new Error('The crop box leaves no points, so nothing was saved.')), 'The crop box leaves no points, so nothing was saved.');
+  assert.ok(!/unreachable/.test(DAMAGED_SCAN));
 });
