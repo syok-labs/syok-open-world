@@ -301,7 +301,7 @@
     <a class="mi" href="#/settings/worlds" data-tip="Opens your list of saved worlds."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4v16M9 4v16M13 5h6v14h-6z"/></svg><span>Browse all worlds</span></a>
     <button id="load" class="mi" type="button" data-tip="Loads the world you saved in this browser."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Open saved world</button>
     <button id="open-file" class="mi" type="button" data-tip="Opens a world file from your computer."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h6l2 2h8v10H4zM4 11h16"/></svg><span>Open a world file</span></button>
-    <input id="open-file-input" type="file" accept=".json,application/json" hidden aria-label="World file (.json)" data-tip="Chooses the world file to open.">
+    <input id="open-file-input" type="file" accept=".json,.zip,application/json,application/zip" hidden aria-label="World file (.json or .zip)" data-tip="Chooses the world file to open.">
     <h3>Current world</h3>
     <div class="menu-card">
       <b id="menu-world-name">Untitled world</b>
@@ -323,6 +323,7 @@
   </div>
   <div id="menu-share" class="shell-menu" role="group" aria-label="Share" data-stays>
     <div id="share-panel" class="panels"></div>
+    <div id="storage-panel" class="panels"></div>
     <!-- seam P9b begin -->
     <div id="live-panel" class="panels"></div>
     <!-- seam P9b end -->
