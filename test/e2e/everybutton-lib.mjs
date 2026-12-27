@@ -345,7 +345,7 @@ export function seedsFor(group) {
   const work = [
     at("switches ticked, ready to apply", "#/settings/advanced", { own: true, run: async (page) => { await page.locator("#agent-enabled").check(); await page.locator("#agent-consent").check(); } }),
     at("logbook with rows", "#/scene-builder", { run: async (page) => { await page.evaluate(() => { document.getElementById("save-file").click(); document.getElementById("save").click(); location.hash = "#/settings/logbook"; }); } }),
-    at("playground with agents allowed", "#/settings/advanced", { run: async (page) => { await page.locator("#agent-enabled").check(); await page.locator("#agent-consent").check(); await page.locator("#agent-apply").click(); await page.waitForFunction(() => !!window.SyokOpenWorldAgent); await page.evaluate(() => { location.hash = "#/developer/playground"; }); } }),
+    at("playground with agents allowed", "#/settings/advanced", { run: async (page) => { await page.locator("#agent-enabled").check(); await page.locator("#agent-origin").fill("https://example.com"); await page.locator("#agent-add").click(); await page.locator("#agent-consent").check(); await page.locator("#agent-apply").click(); await page.waitForFunction(() => !!window.SyokOpenWorldAgent); await page.evaluate(() => { location.hash = "#/developer/playground"; }); } }),
     ...["library", "templates", "activity", "connectors"].map((r) => at(r, "#/" + r)),
     ...SETTINGS_SECTIONS.map((id) => at("settings " + id, "#/settings/" + id)),
     at("settings", "#/settings"),
@@ -359,7 +359,7 @@ export function seedsFor(group) {
   return all[group];
 }
 
-export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpus().length), minutes = 14, depth = 3 }) {
+export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpus().length), minutes = 17, depth = 3 }) {
   fs.mkdirSync(OUT, { recursive: true });
   const srv = await startServer();
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true, args: ["--no-sandbox"] });

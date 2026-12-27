@@ -52,7 +52,7 @@ function createBox({ app, say }) {
   const wordsBox = el('details', {}, el('summary', { textContent: 'See the words that are sent', tip: 'Shows the exact words the picture maker gets.' }), words);
   const engine = el('select', { id: 'sheet-engine', tip: 'Choose who makes the picture and who pays.' }, ...Object.entries(P.ENGINES).map(([k, e]) => el('option', { value: k, textContent: e.label })));
   const engineNote = el('p', { id: 'sheet-engine-note', className: 'note' });
-  const make = btn('sheet-make', 'Make the sheet', 'Gets one picture showing it from each view.', { className: 'primary' });
+  const make = btn('sheet-make', 'Make the sheet', 'Gets one picture showing it from each view.', { className: 'primary' }); make.setAttribute('aria-describedby', 'sheet-why');   // why it is off is written beside it
   const signIn = el('a', { id: 'sheet-signin', textContent: 'Sign in', tip: 'Sign in so pictures can be made.', hidden: true });
   const why = el('p', { id: 'sheet-why', className: 'note' });
   const estimate = el('p', { id: 'sheet-estimate', className: 'note' });

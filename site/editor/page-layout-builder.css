@@ -76,7 +76,7 @@
 /* top right */
 #route-layout-builder .lb-topright { position: absolute; right: 14px; top: 14px; z-index: 4; }
 #route-layout-builder .lb-topright .lb-fl { position: static; display: flex; gap: 3px; }
-#route-layout-builder .lb-searchpanel { right: 14px; top: 64px; width: 300px; padding: 8px; z-index: 6; }
+#route-layout-builder .lb-searchpanel { right: 66px; top: 64px; width: 300px; padding: 8px; z-index: 6; }
 #route-layout-builder .lb-searchpanel input { width: 100%; }
 #route-layout-builder .lb-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 320px; overflow: auto; }
 #route-layout-builder .lb-list li { margin: 0; }
