@@ -54,11 +54,13 @@ function poisoned(msg) {
 }
 const SEL = { layer: 'build', id: 'a' };
 const SAMPLES = {
-  toOwner: [{ k: 'hello' }, { k: 'resync' }, { k: 'propose', rid: 1, ops: [{ op: 'add_item', layer: 'build', id: 'a', kind: 'house', position: [1, 0, 1] }] }, { k: 'undo', rid: 2 }, { k: 'redo', rid: 3 }, { k: 'group', on: true }, { k: 'sel', sel: SEL, at: [1, 0, 1] }],
+  toOwner: [{ k: 'hello' }, { k: 'resync' }, { k: 'propose', rid: 1, ops: [{ op: 'add_item', layer: 'build', id: 'a', kind: 'house', position: [1, 0, 1] }] }, { k: 'undo', rid: 2 }, { k: 'redo', rid: 3 }, { k: 'group', on: true }, { k: 'sel', sel: SEL, at: [1, 0, 1] },
+    /* updated: text chat and files for friends are new kinds */ { k: 'chat', text: 'hi' }, { k: 'need', hashes: ['a'.repeat(64)] }],
   toGuest: [{ k: 'welcome', you: { id: 'g1', name: 'n', canEdit: true }, seq: 0, world: '#world=1.x', h: 'h' }, { k: 'op', seq: 1, by: 'o', ops: [{ op: 'remove_item', layer: 'build', id: 'a' }], h: 'h' },
     { k: 'patch', seq: 1, by: 'g2', patch: [{ at: 'item', layer: 'build', id: 'a', was: { id: 'a' }, now: { id: 'a', kind: 'house' }, index: 0 }, { at: 'layer', layer: 'shoot', field: 'fps', was: 24, now: 30 }, { at: 'world', field: 'sky', now: { hour: 3 } }], h: 'h' },
     { k: 'world', seq: 1, by: 'o', world: '#world=1.x', h: 'h' }, { k: 'people', list: [{ id: 'o', name: 'Owner', canEdit: true }] }, { k: 'sel', id: 'g2', name: 'n', sel: SEL, at: null },
-    { k: 'state', canUndo: true, canRedo: false }, { k: 'refused', rid: 1, error: 'no' }, { k: 'perm', canEdit: false }, { k: 'toobig' }],
+    { k: 'state', canUndo: true, canRedo: false }, { k: 'refused', rid: 1, error: 'no' }, { k: 'perm', canEdit: false }, { k: 'toobig' },
+    /* updated: text chat and files for friends are new kinds */ { k: 'chat', id: 'g2', name: 'n', text: 'hi' }, { k: 'files', files: [{ hash: 'a'.repeat(64), kind: 'model', name: 'chair', size: 3 }], left: [] }, { k: 'part', hash: 'a'.repeat(64), i: 0, n: 1, data: 'QUJD' }],
   fromPhone: [{ k: 'pose', a: 1, b: 2, g: 3, s: 0, f: 0, r: 0 }, { k: 'recenter' }, { k: 'rec', on: true }],
   toPhone: [{ k: 'status', text: 't', recording: false }],
   room: [{ t: 'hello', id: 'g1', role: 'guest', owner: true }, { t: 'join', id: 'g1', name: 'n' }, { t: 'leave', id: 'g1' }, { t: 'owner', online: true }, { t: 'msg', from: 'o', m: {} }, { t: 'closed', reason: 'owner' }, { t: 'err', code: 'too_big' }],

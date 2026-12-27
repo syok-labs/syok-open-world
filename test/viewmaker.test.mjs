@@ -106,7 +106,7 @@ test('what is not drawn is said plainly', () => {
   w.sky = { hour: 12, weather: 'snow', amount: 1 };
   w.layers.ground.items.push({ id: 's', kind: 'splat', position: [0, 0, 0] });
   w.layers.build.items.push({ id: 'm', kind: 'model', position: [0, 0, 0], model: { hash: 'a'.repeat(64), name: 'm.glb', size: 1 } });
-  assert.equal(notDrawn(w), 'Not drawn here: 1 imported model, the captured splat, falling snow.');
+  assert.equal(notDrawn(w), 'Not drawn here: 1 imported model, the captured splat.');   // updated: View Maker now draws falling rain and snow
 });
 test('frameBox: every corner is inside the picture, seen from above and to the side', () => {
   for (const box of [{ min: [-30, 0, -20], max: [30, 8, 20] }, { min: [-0.3, 0, -0.3], max: [0.3, 1.8, 0.3] }, { min: [100, 0, 100], max: [101, 60, 101] }]) {

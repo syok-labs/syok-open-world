@@ -60,7 +60,7 @@ export function mountTalk({ app, nlCtl, clarifier, input, mic }) {
     } finally { aiInput.talk = false; }
     if (result?.ignored) return { kind: 'busy' };
     if (words.opened) return { kind: 'opened', message: words.message };
-    if (words.phase === 'done') return { kind: 'done', applied: words.applied, message: words.change };
+    if (words.phase === 'done') return { kind: 'done', applied: words.applied, message: [words.change, words.note].filter(Boolean).join(' ') };   // the Kept note is spoken too
     if (words.phase === 'error') return { kind: 'failed', message: words.message };
     if (asked()) return { kind: 'asked', question: $('nl-clarify-question').textContent };
     return { kind: 'left', message: words.message };
@@ -87,6 +87,7 @@ export function mountTalk({ app, nlCtl, clarifier, input, mic }) {
       try { result = await build(text); } catch { result = { kind: 'failed', message: 'Something went wrong. Please try again.' }; }
       if (mine === run) send({ type: 'built', result });
     },
+    cancel() { aiInput.stop(); },
     undo() { send({ type: 'built', result: { kind: 'undone', ok: app.undo() } }); },
     speak({ text }) {
       hush();
@@ -109,17 +110,17 @@ export function mountTalk({ app, nlCtl, clarifier, input, mic }) {
     },
   };
 
-  const stop = () => send({ type: 'stop' });
+  const stop = (cancel) => send({ type: 'stop', cancel: cancel === true });
   button.addEventListener('click', () => {
-    if (state.phase !== 'off') return stop();
+    if (state.phase !== 'off') return stop(true);
     run += 1; going = false; left = false;
     button.setAttribute('aria-pressed', 'true');
     note.hidden = false;
     send({ type: 'start', busy: busy() });
   });
   // Escape stops the talk first, and does nothing else on that press
-  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.phase !== 'off') { e.preventDefault(); stop(); } }, true);
-  mic.addEventListener('click', stop, true);                  // the Mic button takes the microphone over
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.phase !== 'off') { e.preventDefault(); stop(true); } }, true);
+  mic.addEventListener('click', () => stop(), true);                  // the Mic button takes the microphone over
   document.addEventListener('syok:route', (e) => {
     if (e.detail?.route === 'scene-builder') return;
     if (going) { going = false; left = true; } else stop();

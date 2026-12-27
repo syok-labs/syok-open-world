@@ -22,6 +22,9 @@ const PLY_SIZES = { char: 1, int8: 1, uchar: 1, uint8: 1, short: 2, int16: 2, us
 const PLY_NEEDED = ['x', 'y', 'z', 'scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3', 'opacity'];
 const fmtN = (n) => n.toLocaleString('en-US');
 
+// Which scan an item (or an inspected file) means: two different scans can have one file name.
+export const splatKeyOf = (item) => `splat:${item.format}:${item.count}:${item.fileName}`;
+
 export const formatOf = (fileName) => {
   const m = /\.([A-Za-z0-9]+)$/.exec(String(fileName ?? ''));
   const ext = m ? m[1].toLowerCase() : '';
@@ -80,16 +83,30 @@ export function parseSplatSize(size) {
 }
 
 // ---- .ksplat (GaussianSplats3D's packed layout: a 4096 byte header, then 1024 bytes for each section, then the points) ----
+// The reader takes memory for the numbers a header claims and stops dead on numbers that disagree, so every one of them must fit the file
+// and each other before it sees the file. Byte sizes are those of the pinned reader (Spark 2.4.0, ksplat.rs).
+const KS_SECTIONS = 60;                                            // all section headers must sit in the first 64 KB, which is what is read here
+const KS_POINT = [[44, 4], [24, 2], [24, 1]], KS_SH = [0, 9, 24, 45];   // per packing level: bytes a point, bytes a colour-detail number
 export function parseKsplatHeader(head, size) {
   if (!head || head.length < 4096 || size < 4096) return refuse('The .ksplat file is too short to have a header.');
-  const dv = new DataView(head.buffer, head.byteOffset, head.byteLength);
-  const major = head[0], minor = head[1], sections = dv.getUint32(4, true), count = dv.getUint32(16, true), packing = dv.getUint16(20, true);
+  const dv = new DataView(head.buffer, head.byteOffset, head.byteLength), u32 = (at) => dv.getUint32(at, true);
+  const major = head[0], minor = head[1], sections = u32(4), used = u32(8), count = u32(16), packing = dv.getUint16(20, true);
   if (major !== 0 || minor < 1 || packing > 2) return refuse('This is not an .ksplat file this page can read.');
   if (sections < 1 || 4096 + sections * 1024 > size) return refuse('The .ksplat file is cut off or damaged.');
   const lim = limits(count, size); if (lim) return refuse(lim);
-  let listed = 0;
-  for (let i = 0; i < sections && 4096 + i * 1024 + 8 <= head.length; i++) listed += dv.getUint32(4096 + i * 1024 + 4, true);   // room each section asks for
-  if (listed > MAX_POINTS * 2) return refuse('The .ksplat file says it holds far more than it can. It was not opened.');
+  if (sections > KS_SECTIONS) return refuse(`This .ksplat is split into more parts than the page reads (the limit is ${KS_SECTIONS}).`);
+  if (4096 + sections * 1024 > head.length || used > sections) return refuse('The .ksplat file is damaged.');
+  let room = 0, listed = 0, bytes = 4096 + sections * 1024;
+  for (let i = 0; i < sections; i++) {
+    const at = 4096 + i * 1024, points = u32(at), most = u32(at + 4), bucketSize = u32(at + 8), buckets = u32(at + 12);
+    const bucketBytes = dv.getUint16(at + 20, true), full = u32(at + 32), partial = u32(at + 36), sh = dv.getUint16(at + 40, true);
+    if ((room += most) > MAX_POINTS * 2) return refuse('The .ksplat file says it holds far more than it can. It was not opened.');
+    if (points > most || sh > 3 || buckets > MAX_POINTS || full > buckets || partial > buckets || full * bucketSize > MAX_POINTS * 2) return refuse('The .ksplat file is damaged: its parts do not agree.');
+    listed += points;
+    bytes += most * (KS_POINT[packing][0] + KS_SH[sh] * KS_POINT[packing][1]) + buckets * bucketBytes + partial * 4;
+  }
+  if (listed > count) return refuse('The .ksplat file is damaged: its parts hold more points than it says.');
+  if (bytes > size) return refuse('The .ksplat file is shorter than its header says, so it is cut off or damaged.');
   return { ok: true, format: 'ksplat', count };
 }
 
@@ -142,6 +159,13 @@ export async function inspectSplat({ fileName, head, size, ksplat = false }) {  
     }
     return r.ok ? { ...r, fileName: safeName(fileName), size, message: `${fmtN(r.count)} points, ${r.format}, ${(size / 1048576).toFixed(1)} MB.` } : r;
   } catch (e) { return refuse(`Could not read that file: ${e.message}`); }
+}
+
+// What to say when the reader gives up part way: its own words ("unreachable") mean nothing to the person.
+export const DAMAGED_SCAN = 'This scan is damaged: the reader could not finish it.';
+export function readFailure(error) {
+  const message = String(error?.message ?? error ?? '');
+  return /unreachable|out of bounds|call stack|too much recursion|capacity overflow|Worker terminate/i.test(message) ? DAMAGED_SCAN : message;
 }
 
 // A file name with no folders and no control characters, short enough for the world file.

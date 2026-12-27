@@ -4,6 +4,10 @@
 import * as P from './src/picturemaker.mjs';
 import { loadLibrary, saveLibrary } from './src/library.mjs';
 import { keepClip } from './clip-keeper.js';
+import { markAiBytes } from './src/aimark.mjs';
+import { lineWanted, wantLine } from './ai-mark.js';
+import { drawAiLine } from './film-draw.js';
+import { spend, spendBlock, spendNote } from './spend-gate.js';
 import { putAsset, getAsset, removeClip } from './clipstore.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -45,6 +49,21 @@ async function sendable(url) {
 function blobOf(url) {
   const [head, data] = url.split(',');
   return new Blob([Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0))], { type: head.slice(5, head.indexOf(';')) });
+}
+// A made picture as it is saved: its file says AI made it (./src/aimark.mjs), and the words are written on it when the person asked for that.
+// A picture that is only a web link is left as it is: this page may not read it.
+async function marked(url) {
+  if (!P.isData(url)) return url;
+  if (lineWanted()) {
+    const img = new Image(); img.src = url; await img.decode();
+    const c = el('canvas', { width: img.naturalWidth, height: img.naturalHeight }), g = c.getContext('2d');
+    g.drawImage(img, 0, 0); drawAiLine(g, c.width, c.height);
+    url = c.toDataURL(blobOf(url).type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.92);
+  }
+  const [head, data] = url.split(','), out = markAiBytes(Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0)));
+  if (!out) return url;
+  let text = ''; for (let i = 0; i < out.length; i += 32768) text += String.fromCharCode(...out.subarray(i, i + 32768));
+  return `${head},${btoa(text)}`;
 }
 
 export function mountPage({ root, frame }) {
@@ -164,6 +183,7 @@ export function mountPage({ root, frame }) {
     img.addEventListener('error', () => { img.replaceWith(el('p', { className: 'pm-gone', textContent: 'This picture could not be loaded. Its link may have expired.' })); });
     const by = el('p', { className: 'pm-small pm-by', textContent: `Made by ${P.madeBy(row)}. ${P.lifeNote(row)}` });
     const get = el('a', { tip: 'Saves this picture to your computer.', id: `pm-download-${i}`, className: 'pm-quiet', textContent: 'Download', href: row.url, download: P.fileName(row), target: '_blank', rel: 'noopener noreferrer' });
+    const ready = marked(row.url).then((url) => { get.href = url; return url; }, () => row.url);   // the saved copy carries the mark
     const use = btn(`pm-use-${i}`, 'Use as reference', 'Makes your next pictures follow this one.', { className: 'pm-quiet', disabled: state.busy || state.refs.length >= P.MAX_REFS });
     use.addEventListener('click', async () => {
       let src = row.url;
@@ -178,7 +198,7 @@ export function mountPage({ root, frame }) {
       try {
         let r;
         if (P.isData(row.url)) {   // the picture itself is here: keep the file, so the Film step can use it
-          r = await keepClip(frame.keep, { blob: blobOf(row.url), name: P.fileName(row), type: 'reference', title: P.libraryTitle(row), note: P.libraryNote(row), tags: ['picture'] });
+          r = await keepClip(frame.keep, { blob: blobOf(await ready), name: P.fileName(row), type: 'reference', title: P.libraryTitle(row), note: P.libraryNote(row), tags: ['picture'] });
         } else {
           r = P.libraryAdd(await loadLibrary(frame.keep), row);
           await saveLibrary(frame.keep, r.library);
@@ -228,8 +248,12 @@ export function mountPage({ root, frame }) {
     catch { frame.log({ task: 'Picture', status: 'Failed', detail: 'This browser would not keep the picture. Download it before you leave.' }); }
   }
 
+  const usdEach = (engine) => (engine === 'alibaba' ? P.PRICE.usd : null);   // for the monthly limit; null = no price is known
   async function run(job) {
     if (!job || state.busy || blocked()) { draw(); return; }
+    const spending = P.ENGINES[job.engine].spends;
+    const over = spending ? spendBlock(usdEach(job.engine) === null ? null : usdEach(job.engine) * job.count) : '';
+    if (over) { tell(false, over); return; }
     unstage(); state.busy = true; state.stop = false; drawRefs(); drawGrid(); draw();
     let done = 0, failure = '';
     const makers = new Set();
@@ -240,6 +264,8 @@ export function mountPage({ root, frame }) {
     for (let i = 0; i < job.count && !state.stop; i++) {
       tell(true, `Making picture ${i + 1} of ${job.count}. This can take a minute.`);
       const what = `${i + 1} of ${job.count}: ${job.body.prompt.slice(0, 80)}`;
+      const paid = spending ? spend(usdEach(job.engine)) : null;
+      if (paid && !paid.ok) { failure = paid.line; break; }
       try {
         const answer = await bridge().api(P.routeOf(job.engine), { method: 'POST', body: JSON.stringify(job.body) });
         const got = job.engine === 'alibaba' ? { url: P.parseAnswer(answer), provider: 'alibaba', model: P.MODEL } : P.parseMedia(answer);
@@ -252,6 +278,7 @@ export function mountPage({ root, frame }) {
         done++; frame.log({ task: 'Picture', status: 'Succeeded', detail: `${what}. ${P.madeBy(row)}` });
         drawGrid(); draw(); await saveResults();
       } catch (e) {
+        if (e?.status >= 400 && e.status < 500) paid?.back();   // a clear no: nothing was made
         failure = P.errorText(e); if (job.engine === 'alibaba' && failure.includes('key')) state.key = 'unknown', state.keyError = failure;
         frame.log({ task: 'Picture', status: 'Failed', detail: `${what}. ${failure}` });
         break;   // never retried, and the pictures after a failure are not asked for
@@ -272,7 +299,8 @@ export function mountPage({ root, frame }) {
     } catch (e) { tell(false, e.message); return; }
     if (!spends()) return run(job);   // nothing of the person's can be charged: no price, no tick
     state.staged = job;
-    estimate.textContent = job.engine === 'alibaba' ? P.estimateText(state.count) : P.providersEstimateText(state.count, state.keys);
+    const limit = spendNote(usdEach(job.engine) === null ? null : usdEach(job.engine) * job.count);
+    estimate.textContent = [job.engine === 'alibaba' ? P.estimateText(state.count) : P.providersEstimateText(state.count, state.keys), limit].filter(Boolean).join(' ');
     tick.checked = false; confirm.hidden = false; status.textContent = ''; draw(); tick.focus();
   });
   const pickEngine = (id) => {

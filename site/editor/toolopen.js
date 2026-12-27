@@ -2,13 +2,15 @@
 // It goes to the page and brings the tool into view by giving a control the focus. It never clicks a button, so nothing is sent or spent.
 import { TOOLS_BOOK, EFFECT_WORDS } from './src/toolbook.mjs';
 import { HELP_ID } from './src/toolpick.mjs';
+import { assetQuery, assetQueryNote } from './src/wordsinput.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const FOCUSABLE = 'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), summary, a[href], [tabindex="0"]';
 const PREFILL = 'picture-maker:prefill';   // the one tool with a documented way to receive words (site/editor/page-picture-maker.js)
 const NOTE_MS = 9000, WAIT_MS = 100, TRIES = 50;
 
-export function createToolOpener({ frame }) {
+// special: { toolId: fn } for a tool that is a sheet rather than a place on a page
+export function createToolOpener({ frame, special = {} }) {
   const note = el('p', { id: 'tool-opened', className: 'tool-opened', hidden: true });
   note.setAttribute('role', 'status'); note.setAttribute('aria-live', 'polite');
   const title = el('h2', { id: 'toolbook-title', textContent: 'What can I do here?' });
@@ -37,6 +39,7 @@ export function createToolOpener({ frame }) {
     target.scrollIntoView({ block: 'nearest' });
   }
   function go(tool) {
+    if (special[tool.id]) { special[tool.id](); return; }
     const { route, sub, control } = tool.where;
     // a part of a page (Settings > Logbook) is opened even when the page itself is already showing
     if (frame.current().route !== route || (sub && frame.current().sub !== sub)) frame.navigate(route, sub);
@@ -58,7 +61,11 @@ export function createToolOpener({ frame }) {
     if (tool.id === 'picture-maker' && !/^(open|show|go|take)\b/i.test(sentence)) {
       try { await frame.keep.put(PREFILL, sentence); } catch { /* storage blocked: the page just opens empty */ }
     }
+    // "find a wooden table": the shelf is opened and asked for it, on the right tab
+    const query = tool.id === 'free-assets' ? assetQuery(sentence) : null;
+    if (query) document.dispatchEvent(new CustomEvent('syok:assets-search', { detail: query }));
     go(tool);
+    return query ? assetQueryNote(query) : undefined;
   }
   return { open, go };
 }

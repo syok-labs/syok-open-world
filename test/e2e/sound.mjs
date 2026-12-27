@@ -13,7 +13,7 @@ const ds = (page, key) => page.getAttribute("#sound-panel", `data-${key}`);
 const steps = [
   { name: "the Sound panel is on the page and says plainly that audio is made only after Make sound and Confirm, is not verified, and that music and ambience stay text; there is no audio element or play button", async run({ page, assert }) {
     await page.waitForSelector("#sound-panel #sound-shots", { state: "attached" });
-    assert.match(await text(page, "#sound-notice"), /Audio is made only when you press Make sound, read the estimate and press Confirm.*Music and ambience cannot be made yet.*not verified/s);
+    assert.match(await text(page, "#sound-notice"), /Audio is made only when you press Make sound, read the estimate and press Confirm.*Music and ambience stay text cues in this panel.*not verified/s);   // updated: the Film Editor makes them now, so the notice says where
     assert.equal(await page.locator("#sound-panel audio, #sound-panel video").count(), 0);
     assert.equal(await ds(page, "shots"), "0");
   } },

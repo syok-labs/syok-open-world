@@ -11,6 +11,7 @@
 //   radius?: number, height?: number, // cylinder/cone (default 0.5 / 1), sphere radius (default 0.5)
 //   segments?: integer,               // round shapes, 3..64, default 24
 //   color?: '#rrggbb' | [r,g,b] | [r,g,b,a],   // sRGB hex or linear 0..1 floats, default #b0b0b0
+//   colours?: number[],               // trimesh only: one colour per vertex, r,g,b as on a screen (sRGB 0..1); multiplies color (COLOR_0)
 //   metallic?: number, roughness?: number       // 0..1, defaults 0 and 0.8
 // }
 // Cylinder/cone are centred on their origin with the axis along Y. Plane lies in XZ, normal +Y.
@@ -41,14 +42,15 @@ const vec = (v, n, name, def) => {
 };
 const pos = (v, name, def) => { const r = vec(v, 3, name, def); return r; };
 
+const linear = (x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+
 function parseColor(c) {
   if (c === undefined) c = '#b0b0b0';
   if (typeof c === 'string') {
     const m = /^#([0-9a-f]{6})$/i.exec(c);
     if (!m) throw new Error(`bad colour "${c}"`);
     const n = parseInt(m[1], 16);
-    const lin = (x) => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
-    return [lin((n >> 16) & 255), lin((n >> 8) & 255), lin(n & 255), 1];
+    return [linear(((n >> 16) & 255) / 255), linear(((n >> 8) & 255) / 255), linear((n & 255) / 255), 1];
   }
   if (Array.isArray(c) && (c.length === 3 || c.length === 4) && c.every((x) => isNum(x) && x >= 0 && x <= 1)) return c.length === 3 ? [...c, 1] : [...c];
   throw new Error('colour must be "#rrggbb" or 3-4 floats in 0..1');
@@ -138,7 +140,9 @@ function buildGeometry(part, idx) {
       if (![p, n, ix].every(Array.isArray) || p.length === 0 || p.length % 3 || n.length !== p.length || ix.length === 0 || ix.length % 3) throw new Error('trimesh needs positions, normals (3 per vertex) and indices (3 per triangle)');
       if (!p.every(isNum) || !n.every(isNum)) throw new Error('trimesh positions and normals must be finite numbers');
       if (!ix.every((v) => Number.isInteger(v) && v >= 0 && v < p.length / 3)) throw new Error('trimesh index out of range');
-      return { p, n, i: ix };
+      const c = part.colours;
+      if (c !== undefined && (!Array.isArray(c) || c.length !== p.length || !c.every((v) => isNum(v) && v >= 0 && v <= 1))) throw new Error('trimesh colours need 3 numbers from 0 to 1 per vertex');
+      return { p, n, i: ix, c };
     }
     if (part.kind === 'box') { const s = vec(part.size, 3, 'size', [1, 1, 1]); s.forEach((x) => { if (x <= 0) throw new Error('size must be positive'); }); return box(s); }
     if (part.kind === 'plane') { const s = part.size ?? [1, 1]; const wd = s.length === 3 ? [s[0], s[2]] : s; if (!Array.isArray(wd) || wd.length !== 2 || !wd.every((x) => isNum(x) && x > 0)) throw new Error('size must be [w,d] or [w,h,d] positive'); return plane(wd); }
@@ -158,6 +162,9 @@ function checkExtras(x) {
   if (!same(x, back)) throw new Error('scene.extras must hold only plain JSON values (no NaN, undefined or functions)');
   return back;
 }
+
+// The points, directions and triangles a part is written with (for src/lod.mjs).
+export const partGeometry = (part, idx = 0) => buildGeometry(part, idx);
 
 const pad4 = (n) => (n + 3) & ~3;
 
@@ -201,7 +208,15 @@ export function sceneToGlb(scene) {
     accessors.push({ bufferView: vi, componentType: useU32 ? 5125 : 5123, count: I.length, type: 'SCALAR' });
     const a = accessors.length - 3;
     const nm = String(part.id ?? `${part.kind}_${idx}`);
-    meshes.push({ name: nm, primitives: [{ attributes: { POSITION: a, NORMAL: a + 1 }, indices: a + 2, material: matKey.get(key), mode: 4 }] });
+    const attributes = { POSITION: a, NORMAL: a + 1 };
+    if (g.c) {
+      // COLOR_0 is linear light; four 16-bit numbers per vertex keep dark colours apart and stay aligned
+      const C = new Uint16Array(vcount * 4);
+      for (let v = 0; v < vcount; v++) { for (let j = 0; j < 3; j++) C[v * 4 + j] = Math.round(linear(g.c[v * 3 + j]) * 65535); C[v * 4 + 3] = 65535; }
+      attributes.COLOR_0 = accessors.length;
+      accessors.push({ bufferView: addView(bytes(C), 34962), componentType: 5123, normalized: true, count: vcount, type: 'VEC4' });
+    }
+    meshes.push({ name: nm, primitives: [{ attributes, indices: a + 2, material: matKey.get(key), mode: 4 }] });
 
     const node = { name: nm, mesh: meshes.length - 1 };
     const t = pos(part.position, 'position', [0, 0, 0]);

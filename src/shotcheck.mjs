@@ -132,7 +132,10 @@ export function bodiesAt(m, t) {
   const at = poseAt(m, t).position;
   if (m.kind !== 'crowd' || !m.people?.length) return [at];
   const each = m.walk?.(t);
-  return m.people.map((c, i) => (each ? [each[i].x, at[1], each[i].z] : [at[0] + c.dx, at[1], at[2] + c.dz]));
+  return m.people.map((c, i) => {
+    const x = each ? each[i].x : at[0] + c.dx, z = each ? each[i].z : at[2] + c.dz;
+    return [x, m.ground ? m.ground(x, z) : at[1], z];
+  });
 }
 // Is this point under the ground? A captured place has its own floor, so it is not judged.
 export function underGround(world, p) {

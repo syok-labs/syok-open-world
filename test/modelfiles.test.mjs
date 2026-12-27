@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { deflateSync } from 'node:zlib';
+import { unzlibSync } from '../site/vendor/three/addons/libs/fflate.module.js';
 import assert from 'node:assert/strict';
 import { sortModelFiles, checkStl, checkFbx, resolveSide, unitScale, MAX_FBX_UNPACKED, LIMITS_TEXT } from '../src/modelfiles.mjs';
 import { MAX_MODEL_BYTES, MAX_TRIANGLES } from '../src/glbimport.mjs';
@@ -90,4 +92,94 @@ test('GLB export keeps the chosen movement of each copy, and none for a copy tha
   const { json } = parseGlb(mergeModels(base, [place('build/one', 1), place('build/two', null), place('build/three', 0)]));
   assert.deepEqual(json.animations.map((a) => a.name), ['build/one: Lift', 'build/three: Slide']);
   assert.notEqual(json.animations[0].channels[0].target.node, json.animations[1].channels[0].target.node);
+});
+
+// A binary FBX made of records: [name, properties, children]; 'null' is the empty record that closes a list.
+function fbxRecords(records, { version = 7400, tail = 200 } = {}) {
+  const wide = version >= 7500, w = wide ? 8 : 4;
+  const word = (n) => { const b = Buffer.alloc(w); if (wide) b.writeBigUInt64LE(BigInt(n)); else b.writeUInt32LE(n); return b; };
+  const head = Buffer.concat([Buffer.from('Kaydara FBX Binary  \u0000\u001a\u0000', 'latin1'), Buffer.from(Uint32Array.of(version).buffer)]);
+  const rec = (at, r) => {
+    if (r === 'null') return Buffer.alloc(3 * w + 1);
+    const [name, props, children = []] = r, body = Buffer.concat(props), start = at + 3 * w + 1 + name.length + body.length, kids = [];
+    let end = start;
+    for (const c of children) { kids.push(rec(end, c)); end += kids.at(-1).length; }
+    return Buffer.concat([word(end), word(props.length), word(body.length), Buffer.from([name.length]), Buffer.from(name), body, ...kids]);
+  };
+  const out = [head]; let at = head.length;
+  for (const r of records) { out.push(rec(at, r)); at += out.at(-1).length; }
+  return new Uint8Array(Buffer.concat([...out, Buffer.alloc(tail)]));
+}
+const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+const int = (n) => Buffer.concat([Buffer.from('I'), u32(n)]);
+const str = (s) => Buffer.concat([Buffer.from('S'), u32(s.length), Buffer.from(s)]);
+const list = (length) => Buffer.concat([Buffer.from('d'), u32(length), u32(1), u32(4), Buffer.alloc(4)]);
+
+test('FBX: a list after an empty record is checked too, because the reader reads on', () => {
+  const big = ['Vertices', [list(MAX_FBX_UNPACKED / 8 + 1)]];
+  for (const version of [7400, 7500]) {
+    assert.match(checkFbx(fbxRecords(['null', big], { version })).message, /far more than a model/);
+    assert.match(checkFbx(fbxRecords([['A', [int(1)]], 'null', 'null', big], { version })).message, /far more than a model/);
+    assert.equal(checkFbx(fbxRecords([['Objects', [], [['Vertices', [list(10)]], 'null']], 'null'], { version })).ok, true);
+  }
+});
+
+const textCurve = (order) => new TextEncoder().encode(`; FBX 7.4.0 project file\nFBXHeaderExtension:  {\n\tFBXVersion: 7400\n}\nObjects:  {\n\tGeometry: 1, "Geometry::c", "NurbsCurve" {\n\t\tOrder: ${order}\n\t\tForm: "Open"\n\t}\n}\n`);
+
+test('FBX: a curve with a huge order is refused, and an ordinary one is left for the reader to skip', () => {
+  for (const order of ['100000', '1000000000', '"100000"', '17']) assert.match(checkFbx(textCurve(order)).message, /far more complex/, order);
+  const text = checkFbx(textCurve(4));
+  assert.equal(text.ok, true); assert.equal(text.curves, 1);
+  const read = new TextDecoder().decode(text.bytes);
+  assert.ok(!/\tOrder:/.test(read) && /\tOrdex: 4/.test(read), 'the reader finds no order, so no curve is worked out');
+  const geometry = (prop) => [['Objects', [], [['Geometry', [], [['Order', [prop]], 'null']], 'null']], 'null'];
+  for (const prop of [int(100000), str('100000'), list(1)]) assert.match(checkFbx(fbxRecords(geometry(prop))).message, /far more complex/);
+  const binary = checkFbx(fbxRecords(geometry(int(3))));
+  assert.equal(binary.ok, true); assert.equal(binary.curves, 1);
+  assert.ok(!Buffer.from(binary.bytes).includes('Order') && Buffer.from(binary.bytes).includes('Ordex'));
+  assert.equal(checkFbx(fbx()).bytes, undefined, 'a file with no curves is read as it is');
+});
+
+test('STL: text is only what the reader takes as text, so spaces before "solid" do not hide a binary count', () => {
+  const sneaky = new Uint8Array(600).fill(0x20);
+  sneaky.set(new TextEncoder().encode('      solid x\n')); new DataView(sneaky.buffer).setUint32(80, 0x01010101, true);
+  assert.match(checkStl(sneaky).message, /damaged/);
+  const marked = new TextEncoder().encode('\ufeffsolid x\nfacet normal 0 0 1\nendsolid x\n');
+  assert.equal(checkStl(marked).ok, true, 'a byte order mark before "solid" is still text');
+});
+
+// a text FBX whose one animation curve turns the box from 0 to `values`
+const spinning = (values, times) => {
+  let text = new TextDecoder().decode(fbx()).replaceAll('Lcl Translation', 'Lcl Rotation').replaceAll('AnimCurveNode::T', 'AnimCurveNode::R').replace('a: 0,200', `a: ${values}`);
+  if (times) text = text.replace(/a: 0,\d{6,}/, `a: ${times}`);
+  return new TextEncoder().encode(text);
+};
+const keys = (type, values, encoding) => {
+  const size = type === 'f' ? 4 : 8, raw = Buffer.alloc(values.length * size);
+  values.forEach((v, i) => (type === 'f' ? raw.writeFloatLE(v, i * 4) : type === 'd' ? raw.writeDoubleLE(v, i * 8) : raw.writeBigInt64LE(BigInt(v), i * 8)));
+  const body = encoding ? deflateSync(raw) : raw;
+  return Buffer.concat([Buffer.from(type), u32(values.length), u32(encoding), u32(body.length), body]);
+};
+const inflate = (packed, size) => { const out = new Uint8Array(size); unzlibSync(packed, { out }); return out; };
+
+test('FBX: an animation that would make the reader step millions of times is refused, a real spin is not', () => {
+  for (const values of ['0,1000000000000', '0,1e999', '0,36001', '1000000,0']) assert.match(checkFbx(spinning(values)).message, /spins far more/, values);
+  assert.match(checkFbx(spinning('0,\n,1000000000000')).message, /spins far more/, 'a list carried on to the next line');
+  assert.equal(checkFbx(spinning('0,36000')).ok, true, '100 full turns between two keys is allowed');
+  assert.equal(checkFbx(spinning('0,\n,200')).ok, true);
+  assert.match(checkFbx(spinning('0,1\n000000000000')).message, /damaged/, 'two numbers glued together across lines');
+  assert.match(checkFbx(spinning('0,200', '100,0')).message, /damaged/, 'times must run forwards');
+  const many = Array.from({ length: 2002 }, (_, i) => (i % 2) * 36000).join(',');
+  assert.match(checkFbx(spinning(many)).message, /spins far more/, 'all keys together have a limit too');
+});
+
+test('FBX: binary key lists, packed or not, are held to the same limit', () => {
+  const file = (name, prop) => fbxRecords([['Objects', [], [['AnimationCurve', [int(1)], [[name, [prop]], 'null']], 'null']], 'null']);
+  for (const encoding of [0, 1]) {
+    for (const type of ['f', 'd', 'l']) assert.match(checkFbx(file('KeyValueFloat', keys(type, [0, 1e12], encoding)), { inflate }).message, /spins far more/, `${type} ${encoding}`);
+    assert.equal(checkFbx(file('KeyValueFloat', keys('f', [0, 360], encoding)), { inflate }).ok, true);
+    assert.match(checkFbx(file('KeyTime', keys('l', [5, 1], encoding)), { inflate }).message, /damaged/);
+    assert.equal(checkFbx(file('Vertices', keys('d', [0, 1e12], encoding)), { inflate }).ok, true, 'other lists may hold anything');
+  }
+  assert.equal(checkFbx(file('KeyValueFloat', keys('f', [0, 360], 1))).ok, false, 'a packed list that cannot be looked at is not let through');
 });

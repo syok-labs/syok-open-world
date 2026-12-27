@@ -40,14 +40,15 @@ const steps = [
     assert.match(await page.locator("#mm-drop-text").innerText(), /cube\.ply · 1,538 points/);
     assert.equal(await page.locator("#mm-create").isDisabled(), false);
   } },
-  { name: "Create mesh makes 120 faces from 56 cells, says it is blocky, and is logged", async run({ page, assert }) {
+  { name: "Create mesh makes 120 faces from 56 cells, says it is not photo-real, and is logged", async run({ page, assert }) {
     await page.click("#mm-advanced summary");
     await page.fill("#mm-cell", "0.25");
     await page.click("#mm-create"); await made(page);
     assert.equal(await attr(page, "data-quads"), 120);
     assert.equal(await attr(page, "data-triangles"), 240);
     assert.equal(await attr(page, "data-solid"), 56);
-    assert.match(await page.locator("#mm-result").innerText(), /Blocky surface, not a photo-real mesh: 120 faces/);
+    assert.match(await page.locator("#mm-result").innerText(), /Coloured surface, not a photo-real mesh: 120 faces/);   // updated: the mesh now takes the points' colours
+    assert.equal(await page.getAttribute(R, "data-coloured"), "true");
     assert.ok((await logRows(page)).some((r) => r.task === "Make mesh" && r.status === "Succeeded" && /120 faces/.test(r.detail)));
   } },
   { name: "Download GLB is a valid glTF with 240 triangles and the source note", async run({ page, assert }) {
@@ -56,6 +57,8 @@ const steps = [
     assert.equal(d.report.issues.numErrors, 0, JSON.stringify(d.report.issues.messages));
     assert.equal(d.report.issues.numWarnings, 0, JSON.stringify(d.report.issues.messages));
     assert.equal(d.report.info.totalTriangleCount, 240);
+    assert.ok("COLOR_0" in d.json.meshes[0].primitives[0].attributes, "the file carries colours");
+    assert.equal(d.json.meshes[0].name, "mesh-col");
     assert.match(d.json.asset.copyright, /from cube\.ply.*not a photo-real mesh/);
   } },
   { name: "a changed setting marks the mesh as old; smoothing, Object, wireframe and a half box work; a refusal is plain", async run({ page, assert }) {

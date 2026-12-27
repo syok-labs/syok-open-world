@@ -52,12 +52,18 @@ test('null removes the material; the world saves and loads unchanged; an old fil
   assert.deepEqual(loadWorld(saveWorld(old)), old);
 });
 
-test('the scene paints every part with the preset and carries roughness and metalness; no material = the kind\'s own colours', () => {
+test('the scene paints the walls with the preset and carries roughness and metalness; no material = the kind\'s own colours', () => {
   const plain = buildScene(house()), w = setMat(house(), 'metal'), s = buildScene(w);
   assert.ok(plain.meshes.length > 1 && plain.meshes.every((m) => m.material === undefined));
   assert.ok(new Set(plain.meshes.map((m) => m.colour)).size > 1);
   assert.equal(s.meshes.length, plain.meshes.length);
-  for (const m of s.meshes) { assert.equal(m.colour, MATERIAL_PRESETS.metal.colour); assert.deepEqual(m.material, { name: 'metal', roughness: 0.35, metalness: 1 }); }
+  // updated: why: on a building a material takes the walls only; the roof, door and windows keep their own look (as the film look does)
+  const walls = plain.meshes[0].colour, painted = s.meshes.filter((m) => m.material);
+  assert.ok(painted.length >= 1 && painted.length < s.meshes.length);
+  s.meshes.forEach((m, i) => {
+    if (plain.meshes[i].colour === walls) { assert.equal(m.colour, MATERIAL_PRESETS.metal.colour); assert.deepEqual(m.material, { name: 'metal', roughness: 0.35, metalness: 1 }); }
+    else { assert.equal(m.colour, plain.meshes[i].colour); assert.equal(m.material, undefined); }
+  });
   assert.equal(buildScene(w, { layer: 'build', id: 'h1' }).meshes[0].colour, '#ff2d55', 'the selection highlight still wins');
 });
 

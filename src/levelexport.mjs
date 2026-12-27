@@ -36,6 +36,7 @@ import { isModelItem, validateModelItem } from './glbimport.mjs';
 import { isActionRow, validateActionRow } from './actions.mjs';
 import { restPoses } from './exportrest.mjs';
 import { castLooks } from './look.mjs';
+import { shapedGround, standY } from './walkgrid.mjs';
 
 export const FORMAT = 'syok-level';
 export const VERSION = 1;
@@ -125,9 +126,10 @@ export function levelManifest(world) {
     // ---- spawns (cast) ----
     let spawns = [], looks = new Map();
     try { looks = castLooks(items(world, 'cast')); } catch { /* damaged cast: written without looks */ }
+    const ground = shapedGround(world);
     for (const m of items(world, 'cast')) {
       if (!m || !isCastKind(m.kind) || typeof m.id !== 'string' || !vec3(m.position)) { if (m?.id) skippedList.push(`cast/${m.id}`); continue; }
-      const s = { id: m.id, kind: m.kind, position: m.position.map(r4), heading: isNum(m.heading) ? r4(((m.heading % 360) + 360) % 360) : 0, scale: isNum(m.scale) ? r4(m.scale) : 1 };
+      const s = { id: m.id, kind: m.kind, position: [m.position[0], standY(ground, m.position), m.position[2]].map(r4), heading: isNum(m.heading) ? r4(((m.heading % 360) + 360) % 360) : 0, scale: isNum(m.scale) ? r4(m.scale) : 1 };
       if (typeof m.name === 'string' && m.name) s.name = m.name.slice(0, 60);
       if (m.kind === 'crowd' && Number.isInteger(m.count)) s.count = m.count;
       const route = routeOfCast(world, m.id); if (route) s.route = route;

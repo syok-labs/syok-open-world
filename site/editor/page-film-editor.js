@@ -9,6 +9,8 @@ import { keepClip } from './clip-keeper.js';
 import { createPlayer } from './film-player.js';
 import { exportFilm } from './film-export.js';
 import { mountFilmSound } from './filmsound-panel.js';
+import { MADE, MIXED } from './src/aimark.mjs';
+import { aiMarkOf, lineWanted, wantLine } from './ai-mark.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const attrs = (n, list) => { for (const [k, v] of Object.entries(list)) n.setAttribute(k, v); return n; };
@@ -22,6 +24,7 @@ export function mountPage({ root, frame }) {
   const adapter = frame.keep;
   let history = T.createHistory(T.createFilm()), selected = null, target = null, zoom = 3, ready = false, exporting = null, result = null;
   let media = new Map();       // clip id -> { ...record, title, url (address of its small picture) }
+  const aiClips = new Map();   // clip id -> true when AI made it: the file says so, or an engine of the Film step made it
   const film = () => history.now, item = () => T.findItem(film(), selected);
 
   // ---- the page ----
@@ -45,7 +48,8 @@ export function mountPage({ root, frame }) {
   const undoBtn = btn('fe-undo', 'Undo', 'Takes back your last change.', () => step(T.undo, 'Undid the last change.')), redoBtn = btn('fe-redo', 'Redo', 'Puts back the change you undid.', () => step(T.redo, 'Redid the change.'));
   const splitBtn = btn('fe-split', 'Split', 'Cuts the selected item in two at the playhead.', split), copyBtn = btn('fe-copy', 'Duplicate', 'Makes a second copy of the selected item.', copy), delBtn = btn('fe-delete', 'Delete', 'Removes the selected item and leaves a gap.', () => remove(false)), closeBtn = btn('fe-delete-close', 'Delete and close gap', 'Removes the item and pulls the rest closer.', () => remove(true));
   const exportBtn = btn('fe-export', 'Export MP4', 'Makes the finished film as one video file.', startExport, { className: 'fe-primary' });
-  const bar = attrs(el('div', { className: 'fe-row fe-tools fe-group' }, btn('fe-title', 'Add title', 'Puts words on the screen at the playhead.', addTitle), splitBtn, copyBtn, delBtn, closeBtn, undoBtn, redoBtn, el('span', { className: 'fe-space' }),
+  const dissolveBtn = btn('fe-dissolve', 'Cross-dissolve', 'Fades one picture into the next one beside it, or stops.', dissolve);
+  const bar = attrs(el('div', { className: 'fe-row fe-tools fe-group' }, btn('fe-title', 'Add title', 'Puts words on the screen at the playhead.', addTitle), splitBtn, copyBtn, delBtn, closeBtn, dissolveBtn, undoBtn, redoBtn, el('span', { className: 'fe-space' }),
     btn('fe-zoom-out', '−', 'Shows more time on the time line.', () => setZoom(zoom - 1), { title: 'Show more time' }), btn('fe-zoom-in', '+', 'Shows less time, so items look bigger.', () => setZoom(zoom + 1), { title: 'Show less time' }), sizeSel, btn('fe-new', 'New film', 'Starts an empty film after asking you.', newFilm), btn('fe-sound', 'Sound for this film', 'Opens voices, background sounds and music.', () => soundBox.open()), exportBtn), { role: 'toolbar', 'aria-label': 'Film tools' });
   bar.querySelector('#fe-zoom-out').setAttribute('aria-label', 'Show more time'); bar.querySelector('#fe-zoom-in').setAttribute('aria-label', 'Show less time');
 
@@ -53,6 +57,22 @@ export function mountPage({ root, frame }) {
   const stopBtn = btn('fe-export-stop', 'Stop', 'Stops making the video file.', () => exporting?.abort());
   const keepBtn = btn('fe-export-keep', 'Keep a copy in the Library', 'Saves the finished film with your other files.', keepResult), saveBtn = btn('fe-export-save', 'Save again', 'Downloads the finished film once more.', () => saveResult());
   const exportBox = el('div', { id: 'fe-export-box', className: 'fe-row fe-box', hidden: true }, progress, exportText, stopBtn, saveBtn, keepBtn);
+
+  // "Made with AI": AI footage the page knows about is marked without being asked; the person can mark other films, and can have it written on the picture.
+  const aiFound = el('span', { id: 'fe-ai-found', className: 'fe-hint', hidden: true, textContent: 'AI footage: the file is marked “made with AI”.' });
+  const aiMarkBox = el('input', { type: 'checkbox', id: 'fe-ai-mark', tip: 'Tick when you used AI footage from elsewhere.' }), aiMarkRow = el('label', {}, aiMarkBox, ' Mark the file as made with AI');
+  const aiLineBox = el('input', { type: 'checkbox', id: 'fe-ai-line', tip: 'Writes the words in the corner of the picture.', checked: lineWanted() });
+  aiLineBox.addEventListener('change', () => { wantLine(aiLineBox.checked); player.setLine(aiLineBox.checked); });
+  const aiRow = el('div', { id: 'fe-ai-row', className: 'fe-row' }, aiFound, aiMarkRow, el('label', {}, aiLineBox, ' Write “Made with AI” on the picture'));
+  // The word for the file: all pictures AI, some of them, or none.
+  function aiKind() {
+    const off = new Set(film().tracks.filter((t) => t.hidden || t.guide).map((t) => t.id));
+    const seen = film().items.filter((i) => (i.kind === 'video' || i.kind === 'image') && !off.has(i.track));
+    const made = seen.filter((i) => aiClips.get(i.asset)).length;
+    if (made) return made === seen.length ? MADE : MIXED;
+    return aiMarkBox.checked ? MIXED : '';
+  }
+  function drawAi() { const found = film().items.some((i) => aiClips.get(i.asset)); aiFound.hidden = !found; aiMarkRow.hidden = found; }
 
   const ruler = el('div', { id: 'fe-ruler', className: 'fe-ruler' }), rows = el('div', { className: 'fe-rows' }), head = el('div', { id: 'fe-playhead', className: 'fe-playhead' });
   const lanes = el('div', { id: 'fe-lanes', className: 'fe-lanes' }, ruler, rows, head);
@@ -62,7 +82,7 @@ export function mountPage({ root, frame }) {
   // A film layout from Templates takes the place of the film that was open; that one is kept, and this button swaps it back.
   const earlierBtn = btn('fe-earlier', 'Bring back my earlier film', 'Swaps in the film you had before the template layout.', bringBack);
   const earlierRow = el('div', { id: 'fe-earlier-row', className: 'fe-row', hidden: true }, earlierBtn);
-  root.replaceChildren(el('h1', { className: 'fe-hidden', textContent: 'Film Editor' }), el('div', { className: 'fe-top' }, binBox, view, inspector), bar, status, earlierRow, exportBox, time, layerBar);
+  root.replaceChildren(el('h1', { className: 'fe-hidden', textContent: 'Film Editor' }), el('div', { className: 'fe-top' }, binBox, view, inspector), bar, el('div', { className: 'fe-row fe-say' }, status, aiRow), earlierRow, exportBox, time, layerBar);
   const soundBox = mountFilmSound({ host: root, frame, adapter, film, apply: change, refresh: () => readMedia() });
 
   const player = createPlayer({ canvas, file: getClipFile, onFrame: (n, playing) => {
@@ -90,6 +110,11 @@ export function mountPage({ root, frame }) {
   function copy() { if (item()) change(() => T.duplicateItem(film(), selected), 'Duplicated.'); }
   function remove(closeGap) { const it = item(); if (it) change(() => T.deleteItem(film(), it.id, closeGap), `Took "${it.name}" out of the film. The file is still in your clips.`); }
   function addTitle() { change(() => T.addItem(film(), trackFor('title'), { kind: 'title' }, player.frame()), 'Added a title. Type its words on the right.') && inspector.querySelector('textarea')?.select(); }
+  function dissolve() {
+    const it = item(); if (!it) return;
+    let on = false;
+    if (change(() => { const r = T.crossDissolve(film(), it.id); on = r.on; return r; })) tell(on ? 'The two pictures now dissolve into each other. Press Cross-dissolve again to stop.' : 'Back to a plain cut.');
+  }
   function addLayer(kind) { change(() => T.addTrack(film(), kind), 'Added a layer.'); }
   function newFilm() { change(() => T.createFilm({ width: film().width, height: film().height, fps: film().fps }), 'Started a new film. Press Undo to get the last one back.'); }
   function setZoom(z) { zoom = Math.max(0, Math.min(ZOOMS.length - 1, z)); drawTime(); drawHead(); follow(); }
@@ -111,11 +136,17 @@ export function mountPage({ root, frame }) {
   // ---- clips ----
   async function readMedia() {
     const clips = await listClips(); let titles = new Map();
-    try { titles = new Map((await loadLibrary(adapter)).items.filter((i) => i.clip).map((i) => [i.clip, i.title])); } catch { /* the Library page explains a damaged library */ }
+    let engineMade = new Set();
+    try { const items = (await loadLibrary(adapter)).items.filter((i) => i.clip); titles = new Map(items.map((i) => [i.clip, i.title])); engineMade = new Set(items.filter((i) => i.tags?.includes('engine')).map((i) => i.clip)); } catch { /* the Library page explains a damaged library */ }
+    for (const c of clips) {
+      if (c.kind === 'audio' || aiClips.has(c.id)) continue;
+      const blob = engineMade.has(c.id) ? null : await getClipFile(c.id).catch(() => null);
+      aiClips.set(c.id, engineMade.has(c.id) || !!(blob && await aiMarkOf(blob)));
+    }
     const next = new Map();
     for (const c of clips.sort((a, b) => b.createdAt.localeCompare(a.createdAt))) next.set(c.id, { ...c, title: titles.get(c.id) ?? c.name, url: media.get(c.id)?.url ?? (c.poster ? URL.createObjectURL(c.poster) : null) });
     for (const [id, m] of media) if (!next.has(id) && m.url) URL.revokeObjectURL(m.url);
-    media = next; drawBin(); drawTime();
+    media = next; drawBin(); drawTime(); drawAi();
   }
   function drawBin() {
     bin.replaceChildren(...[...media.values()].map((m) => {
@@ -175,9 +206,9 @@ export function mountPage({ root, frame }) {
   }
   function drawItem(it, k) {
     const m = media.get(it.asset), lost = it.asset && ready && !m;
-    const n = el('div', { className: 'fe-item', tip: `Press to select ${it.name}, drag to move it.`, tabIndex: 0, title: lost ? `${it.name}: the file is not in this browser` : it.name }, el('span', { className: 'fe-grip', textContent: '' }), el('span', { className: 'fe-item-name', textContent: it.kind === 'title' ? it.text : it.name }), el('span', { className: 'fe-grip', textContent: '' }));
+    const n = el('div', { className: 'fe-item', tip: `Press to select ${it.name}, drag to move it.`, tabIndex: 0, title: lost ? `${it.name}: the file is not in this browser` : it.name }, el('span', { className: 'fe-grip', textContent: '' }), el('span', { className: 'fe-item-name', textContent: `${it.dissolve ? '⤫ ' : ''}${it.speed ? `${it.speed}× ` : ''}${it.kind === 'title' ? it.text : it.name}` }), el('span', { className: 'fe-grip', textContent: '' }));
     attrs(n, { role: 'button', 'aria-pressed': String(it.id === selected), 'aria-label': `${it.name}, from ${T.timecode(it.start, film().fps)}, ${lengthText(it.length / film().fps)}` });
-    Object.assign(n.dataset, { item: it.id, kind: it.kind, lost: String(!!lost) }); n.id = `fe-${it.id}`;
+    Object.assign(n.dataset, { item: it.id, kind: it.kind, lost: String(!!lost), dissolve: String(it.dissolve ?? 0), speed: String(T.speedOf(it)) }); n.id = `fe-${it.id}`;
     n.children[0].dataset.side = 'start'; n.children[2].dataset.side = 'end';
     n.style.left = `${it.start * k}px`; n.style.width = `${it.length * k}px`;
     if (m?.url) { n.style.backgroundImage = `url(${m.url})`; }
@@ -257,6 +288,16 @@ export function mountPage({ root, frame }) {
         field('Letter size (percent of the height)', number('fe-letter', it.size, 2, 40, 0.5), (n) => ({ size: Number(n.value) })), field('Letters', font, (n) => ({ font: n.value })),
         field('Colour', el('input', { type: 'color', id: 'fe-color', value: it.color }), (n) => ({ color: n.value })), field('Dark box behind the words', el('input', { type: 'checkbox', id: 'fe-backing', checked: it.backing }), (n) => ({ backing: n.checked })));
     }
+    if (it.sourceLength !== undefined) {
+      const speed = el('select', { id: 'fe-speed' }, ...T.SPEEDS.map((v) => el('option', { value: String(v), textContent: v === 1 ? 'Normal (1×)' : `${v}×` })));
+      if (!T.SPEEDS.includes(T.speedOf(it))) speed.append(el('option', { value: String(it.speed), textContent: `${it.speed}×` }));
+      speed.value = String(T.speedOf(it));
+      const id = it.id, label = el('label', { className: 'fe-field' }, el('span', { textContent: 'Speed' }), speed);
+      speed.dataset.tip = 'Plays this slower or faster; its length follows.';
+      speed.addEventListener('change', () => { change(() => T.setSpeed(film(), id, Number(speed.value)), Number(speed.value) === 1 ? 'Back to normal speed.' : `Now at ${speed.value}× speed.`); });
+      out.push(label);
+      if (it.speed) out.push(el('p', { id: 'fe-speed-note', className: 'fe-hint', textContent: 'Its sound follows, so it sounds higher when faster and lower when slower. Set Volume to 0 to mute it.' }));
+    }
     if (it.volume !== undefined) out.push(field('Volume (percent)', number('fe-volume', Math.round(it.volume * 100), 0, T.MAX_VOLUME * 100, 5), (n) => ({ volume: Number(n.value) / 100 })));
     out.push(secs('fe-fade-in', 'fadeIn'), secs('fe-fade-out', 'fadeOut'));
     if (it.scale !== undefined) out.push(field('Size (percent)', number('fe-scale', it.scale, 5, 500), (n) => ({ scale: Number(n.value) })));
@@ -266,9 +307,10 @@ export function mountPage({ root, frame }) {
   }
   function drawButtons() {
     const none = !item(); for (const b of [splitBtn, copyBtn, delBtn, closeBtn]) b.disabled = none;
+    dissolveBtn.disabled = none || item().kind === 'audio'; dissolveBtn.setAttribute('aria-pressed', String(!none && !!item().dissolve));
     undoBtn.disabled = !history.past.length; redoBtn.disabled = !history.future.length; exportBtn.disabled = !film().items.length || !!exporting; sizeSel.value = T.sizeOf(film());
   }
-  function draw() { drawTime(); drawHead(); drawInspector(); drawButtons(); root.dataset.items = String(film().items.length); soundBox?.draw(); }
+  function draw() { drawTime(); drawHead(); drawInspector(); drawButtons(); drawAi(); root.dataset.items = String(film().items.length); soundBox?.draw(); }
 
   // ---- keys ----
   window.addEventListener('keydown', (e) => {
@@ -291,10 +333,11 @@ export function mountPage({ root, frame }) {
     player.pause(); exporting = new AbortController(); drawButtons();
     exportBox.hidden = false; saveBtn.hidden = keepBtn.hidden = true; stopBtn.hidden = progress.hidden = false; progress.value = 0; exportText.textContent = 'Opening the clips...';
     try {
-      const r = await exportFilm({ film: film(), file: getClipFile, sounds: player.sounds, signal: exporting.signal, progress: (n, all) => { progress.value = n / all; exportText.textContent = `Frame ${n} of ${all}`; } });
+      const r = await exportFilm({ film: film(), file: getClipFile, ai: aiKind(), line: aiLineBox.checked, sounds: player.sounds, signal: exporting.signal, progress: (n, all) => { progress.value = n / all; exportText.textContent = `Frame ${n} of ${all}`; } });
       result = r.blob; saveResult(); saveBtn.hidden = keepBtn.hidden = false;
       exportText.textContent = `Film saved as an MP4: ${r.picture} picture, ${r.sound ? `${r.sound} sound` : 'no sound'}, ${lengthText(r.frames / film().fps)}. ${r.notes.join(' ')}`;
       root.dataset.exported = JSON.stringify({ picture: r.picture, sound: r.sound, bytes: r.blob.size });
+      root.dataset.aiMark = await aiMarkOf(r.blob);
       frame.log({ task: 'Film exported', status: 'Succeeded', detail: `${film().items.length} items` });
     } catch (e) {
       exportText.textContent = e.name === 'AbortError' ? 'Export stopped. Nothing was saved.' : `The film was not exported: ${e.message}`;
@@ -329,7 +372,7 @@ export function mountPage({ root, frame }) {
   document.addEventListener('syok:film-open', (e) => { if (ready) change(() => e.detail.film, e.detail.message); showEarlier(); });
 
   // ---- start ----
-  crumb(); draw(); player.setFilm(film());
+  crumb(); draw(); player.setLine(aiLineBox.checked); player.setFilm(film());
   let opened = '';   // what Templates says about the layout it just opened, when this page was not loaded yet
   document.addEventListener('syok:film-open', (e) => { if (!ready) opened = e.detail.message; });
   (async () => {

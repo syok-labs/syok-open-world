@@ -4,6 +4,7 @@
 // Poly Haven (./assets-things.js) is requested when placed by the shelf or a sentence, or fetched again because its item has an origin. The second
 // way in, a model made from a picture (./picturemesh-box.js), sends that one picture to the person's own account after their tick and press.
 // Mounts into <div id="glbimport-panel">. A model whose file is not in this browser shows as a labelled box, never as an error.
+import { shapedGround, standY } from './src/walkgrid.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
@@ -39,11 +40,11 @@ export async function withModels(app, result) {
   const world = app.nlStore().getWorld(), items = modelItems(world);
   if (!items.length) return result;
   try {
-    const list = [], drop = [];
+    const list = [], drop = [], ground = shapedGround(world);
     let kept = 0, missing = 0;
     for (const it of items) {
       const person = it.stand && world.layers.cast.items.find((c) => c.id === it.stand);
-      const place = { name: `build/${it.id}`, clip: it.clip ?? null, position: person ? person.position : it.position, rotationY: person ? person.heading ?? 0 : it.rotationY ?? 0, scale: it.scale ?? 1 };
+      const place = { name: `build/${it.id}`, clip: it.clip ?? null, position: person ? [person.position[0], standY(ground, person.position), person.position[2]] : it.position, rotationY: person ? person.heading ?? 0 : it.rotationY ?? 0, scale: it.scale ?? 1 };
       if (person) drop.push(`cast/${person.id}#`);
       const glb = await bytesOf(it.model.hash).catch(() => undefined);
       if (glb) { list.push({ ...place, key: it.model.hash, glb, base: it.model.base }); kept++; continue; }

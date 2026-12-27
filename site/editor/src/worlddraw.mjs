@@ -5,7 +5,7 @@
 //    With no `finish`, or level 'plain', everything is drawn exactly as before.
 //  - cast comes from buildCastPlan (editor/shoot-panel.mjs): castObject makes one member, poseCast places it at a time.
 import { isPanelItem, poseAt } from './editor/shoot-panel.mjs';
-import { terrainMesh, MATERIAL_COLOURS } from './terrain.mjs';
+import { terrainMesh, paintedMesh, MATERIAL_COLOURS } from './terrain.mjs';
 import { buildKind } from './kinds.mjs';
 import { figureParts, figureScale, limbPivots, strideOf, castLooks, LIMBS } from './look.mjs';
 import { animatePose, poseAngles, phaseOf } from './animate.mjs';
@@ -18,6 +18,8 @@ import { surfaceMaterial, partGeometry, partSurface } from './surfaces.mjs';
 import { DEFAULT_STYLE, DEFAULT_WEAR, castsShadow } from './finish.mjs';
 import { lampRig } from './surfacedraw.mjs';
 import './richkinds.mjs';
+import { Kit } from './buildkit.mjs';
+import { car, CAR_COLOURS } from './build-car.mjs';
 import { pictureSet, claimPictures, dressWithPictures, chooseParts, areaOf, wallsAndRoof, hideWhenDrawn } from './assetsurfaces.mjs';
 
 export const CAST_COLOURS = Object.freeze({ vehicle: 0xffb000, selected: 0xff2d55 });
@@ -33,6 +35,7 @@ export function createWorldDraw(THREE) {
     cone: new THREE.ConeGeometry(0.5, 1, 24),
     sphere: new THREE.SphereGeometry(0.5, 24, 16),
     plane: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    ceiling: new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2),
   };
   // ---- items ----
   // One BufferGeometry per distinct mesh: the scene gives the same arrays back while an item is unchanged, so edits elsewhere do not rebuild them.
@@ -136,7 +139,7 @@ export function createWorldDraw(THREE) {
       if (isPanelItem(m.layer, m)) continue;
       if (m.type === 'trimesh') { // a loaded building or road
         const road = m.kind === 'ribbon';
-        const tm = new THREE.Mesh(trimeshGeometry(m.trimesh), new THREE.MeshStandardMaterial({ color: m.colour, roughness: 0.9, polygonOffset: road, polygonOffsetFactor: -1, polygonOffsetUnits: -1, flatShading: !!m.flat }));
+        const tm = new THREE.Mesh(trimeshGeometry(m.trimesh), new THREE.MeshStandardMaterial({ color: m.colour, roughness: m.material?.roughness ?? 0.9, metalness: Math.min(m.material?.metalness ?? 0, 0.35), polygonOffset: road, polygonOffsetFactor: -1, polygonOffsetUnits: -1, flatShading: !!m.flat }));
         tm.position.set(...m.position);
         if (m.rotation) tm.rotation.set(m.rotation[0] * Math.PI / 180, m.rotation[1] * Math.PI / 180, m.rotation[2] * Math.PI / 180);
         tm.userData = { layer: m.layer, id: m.id };
@@ -158,7 +161,10 @@ export function createWorldDraw(THREE) {
         if (done.get(key)) continue;
       }
       let geometry = GEO[m.type] ?? GEO.box, made, spec = null;
-      if (rich) {
+      if (m.ceiling) {   // one face that looks down: seen from inside the room, not from above it
+        geometry = GEO.ceiling;
+        made = { material: new THREE.MeshStandardMaterial({ color: m.colour, roughness: 0.95, emissive: m.colour, emissiveIntensity: 0.25, side: THREE.FrontSide }) };
+      } else if (rich) {
         const ctx = { ...lookOf(finish), seed: seedOf(m.id) };
         geometry = partGeometry(THREE, m, ctx) ?? geometry;
         spec = partSurface(m, ctx);
@@ -168,8 +174,8 @@ export function createWorldDraw(THREE) {
       mesh.position.set(...m.position);
       mesh.rotation.set(m.rotation[0] * deg, m.rotation[1] * deg, m.rotation[2] * deg);
       mesh.scale.set(m.size[0] || 1, m.type === 'plane' ? 1 : m.size[1], m.size[2] || 1);
-      mesh.receiveShadow = true; mesh.castShadow = castsShadow(made.material); // only drawn with shadows above 'plain'
-      mesh.userData = { layer: m.layer, id: m.id, ...(made.tick ? { tick: made.tick } : {}) };
+      mesh.receiveShadow = true; mesh.castShadow = !m.ceiling && castsShadow(made.material); // only drawn with shadows above 'plain'; a ceiling must not black out the room
+      mesh.userData = { layer: m.layer, id: m.id, ...(m.ceiling ? { ceiling: true } : {}), ...(made.tick ? { tick: made.tick } : {}) };
       group.add(mesh);
       taker(m, { object: mesh, name: spec?.texture, kind: spec?.kind, colour: spec?.colour, round: !!spec?.round });
     }
@@ -211,15 +217,17 @@ export function createWorldDraw(THREE) {
   const colours = MATERIAL_COLOURS.map((h) => new THREE.Color(h));
   // m is the scene mesh of type 'terrain'. Above level 'plain' its material is the surface of kind 'ground' (vertex colours).
   function terrainObject(m, { finish } = {}) {
-    const mesh = terrainMesh({ kind: 'heightgrid', ...m.terrain });
+    // the paint's borders are drawn smoothly (a wire proxy of a scan keeps its plain squares)
+    const mesh = (m.label === 'captured' ? terrainMesh : paintedMesh)({ kind: 'heightgrid', ...m.terrain }), paint = mesh.paint ?? m.terrain.materials;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(mesh.positions, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(mesh.normals, 3));
-    const col = new Float32Array(m.terrain.materials.length * 3);
-    m.terrain.materials.forEach((mi, k) => { col[k * 3] = colours[mi].r; col[k * 3 + 1] = colours[mi].g; col[k * 3 + 2] = colours[mi].b; });
+    const col = new Float32Array(paint.length * 3);
+    paint.forEach((mi, k) => { col[k * 3] = colours[mi].r; col[k * 3 + 1] = colours[mi].g; col[k * 3 + 2] = colours[mi].b; });
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setIndex(mesh.indices);
     g.computeBoundingSphere();
+    g.userData.gridPoints = m.terrain.materials.length;   // the grid's own points come first
     const made = isRich(finish)
       ? surfaceMaterial(THREE, { colour: '#ffffff', roughness: 0.95, kind: 'ground' }, { ...lookOf(finish), vertexColors: true, instanced: false, sway: false })
       : { material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }) };
@@ -286,7 +294,6 @@ export function createWorldDraw(THREE) {
   }
 
   // ---- cast ----
-  const wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.25, 14).rotateZ(Math.PI / 2);
   const PART_GEO = { box: boxGeo, cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 16), cone: new THREE.ConeGeometry(0.5, 1, 20), sphere: new THREE.SphereGeometry(0.5, 16, 12) };
   const lambert = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 });
   // ---- the real head of a person with a face, from the GNM model: a box until the model is loaded. Loading it (faces.ensure) is the caller's choice ----
@@ -313,12 +320,25 @@ export function createWorldDraw(THREE) {
     for (const p of geos) g.add(new THREE.Mesh(p.geometry, own(new THREE.MeshStandardMaterial({ color: p.name === 'skin' ? skin : p.colour, roughness: p.roughness, metalness: 0 }))));
     return g;
   }
+  // A vehicle of the cast is the same car as the shelf's detailed one (src/build-car.mjs), turned so its front is +z (heading 0).
+  let carMeshes = null;
   function vehicle(colour, own) {
-    const g = new THREE.Group(), body = own(lambert(colour)), dark = own(lambert(0x222222));
-    const hull = new THREE.Mesh(boxGeo, body); hull.scale.set(1.8, 0.7, 4.2); hull.position.y = 0.35 + 0.35;
-    const cabin = new THREE.Mesh(boxGeo, body); cabin.scale.set(1.6, 0.6, 2.0); cabin.position.set(0, 1.4 + 0.0, -0.2);
-    g.add(hull, cabin);
-    for (const [x, z] of [[-0.9, 1.4], [0.9, 1.4], [-0.9, -1.4], [0.9, -1.4]]) { const wh = new THREE.Mesh(wheelGeo, dark); wh.position.set(x, 0.35, z); g.add(wh); }
+    if (!carMeshes) {
+      const K = new Kit();
+      car(K, { length: 4.2, width: 1.8, bodyColour: 0 }, { best: false });
+      carMeshes = K.finish().meshes.map((m) => {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(m.positions, 3)); geometry.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3)); geometry.setIndex(new THREE.BufferAttribute(m.indices, 1));
+        geometry.rotateY(-Math.PI / 2); geometry.computeBoundingSphere();
+        return { geometry, colour: m.surface.colour, painted: m.surface.colour === CAR_COLOURS[0] };
+      });
+    }
+    const g = new THREE.Group(), mats = new Map();
+    for (const m of carMeshes) {
+      const c = m.painted ? colour : m.colour;
+      if (!mats.has(c)) mats.set(c, own(lambert(c)));
+      g.add(new THREE.Mesh(m.geometry, mats.get(c)));
+    }
     return g;
   }
   // Loose parts (sway.mjs): each segment's meshes go into a group that turns about its joint. At rest the groups do nothing at all.
@@ -463,7 +483,7 @@ export function createWorldDraw(THREE) {
         const own = each?.[i], look = looks[i];
         const a = poseAngles({ moving: own ? own.moving : lead.moving, speed: e.route?.speed, t: time, phase: phaseOf(`${e.id}:${i}`) });
         const x = own ? own.x : p.position[0] + c.dx, z = own ? own.z : p.position[2] + c.dz, k = e.scale * figureScale(look);
-        q.setFromAxisAngle(up, (own ? own.heading : c.heading) * deg); pos.set(x, p.position[1] + a.bob * e.scale, z); sc.setScalar(k);
+        q.setFromAxisAngle(up, (own ? own.heading : c.heading) * deg); pos.set(x, (e.ground ? e.ground(x, z) : p.position[1]) + a.bob * e.scale, z); sc.setScalar(k);
         mid[0] += x / e.people.length; mid[2] += z / e.people.length;
         const stride = strideOf(look), swing = { legL: -a.legL * stride, legR: -a.legR * stride, armL: -a.armL, armR: -a.armR };
         return { matrix: m4.compose(pos, q, sc).clone(), swing };

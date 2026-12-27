@@ -16,10 +16,12 @@
 //   { do:'effect', effect, place?, prep?, size?, start?, length? }   fire, smoke, an explosion ... (./effects.mjs; never asked of the model)
 //   { do:'dig', verb, shape, into?, place?, prep?, factor? }   caves, tunnels and rock arches (./dig.mjs; never asked of the model)
 //   { do:'trees', act:'add'|'turn'|'remove', ... }   blossom, autumn and bare trees (./treewords.mjs; never asked of the model)
+//   { do:'water', act:'add'|'remove', what:'stream'|'lily_pads', ... }   a water stream and lily pads (./waterwords.mjs; never asked of the model)
 //   { do:'lookcheck', act:'check'|'fix' }   what looks fake (./lookcheckwords.mjs and ./lookcheck.mjs; never asked of the model)
+import { shapedGround, standY } from './walkgrid.mjs';
 import { weatherIntent, weatherWords } from './weather.mjs';
 import { applyOperations } from './ops.mjs';
-import { castList, cameraList, addCastOps, addCameraOps, addWaypointOps, clearRouteOps, setSpeedOps, routeOf, buildCastPlan, poseAt, previewDuration } from './editor/shoot-panel.mjs';
+import { castList, cameraList, clearSpot, addCastOps, addCameraOps, addWaypointOps, clearRouteOps, setSpeedOps, routeOf, buildCastPlan, poseAt, previewDuration } from './editor/shoot-panel.mjs';
 import { buildKind, kindDef, ALIASES } from './kinds.mjs';
 import { FIGURE_HEIGHT } from './look.mjs';
 import { fovDegrees, SENSOR_36, MAX_DURATION } from './shoot.mjs';
@@ -28,14 +30,20 @@ import { driveLeg } from './drive.mjs';
 import { extractJson } from './words.mjs';
 import { addActionOp } from './actions.mjs';
 import { rigPose } from './camrig.mjs';
+import { filmWorld } from './filmworld.mjs';
 import { parseFall, compileFall } from './falling.mjs';
 import { parseSway, compileSway } from './swaywords.mjs';
 import { parseLook, compileLook } from './lookwords.mjs';
-import { effectIntent, effectDef, addEffectOp } from './effects.mjs';
+import { effectIntent, effectDef, addEffectOp, effectName, effectEditIntent, effectItems, SIZE_MIN, SIZE_MAX, LENGTH_MIN, TIME_MAX } from './effects.mjs';
+import { planCopy, copyable } from './duplicate.mjs';
+import { itemName } from './editor/viewtools.mjs';
+import { LAYERS } from './world.mjs';
+import { roomRects } from './shelter.mjs';
 import { parseGround, compileGround } from './ground.mjs';
 import { parseFinish, finishOf, raysOf } from './finish.mjs';
 import { digIntent, compileDig, isDigItem, shapesIn } from './dig.mjs';
 import { parseTrees, compileTrees } from './treewords.mjs';
+import { parseWater, compileWater } from './waterwords.mjs';
 import { sampleHeight, TERRAIN_ID, TERRAIN_KIND, validateTerrain } from './terrain.mjs';
 import { parseLookCheck } from './lookcheckwords.mjs';
 import { planFixes, fixedSentence } from './lookcheck.mjs';
@@ -305,10 +313,14 @@ export function parseIntents(sentence, world) {
   if (check) return [{ do: 'lookcheck', ...check }];
   const lk = parseFinish(sentence);      // the Look: "make it look like a film", "plain look"; drawing only, never asked of the model
   if (lk) return [{ do: 'look', ...lk }];
+  const dup = parseDuplicate(sentence, world);   // Duplicate: "duplicate the bench"; never asked of the model
+  if (dup) return [dup];
   const shape = parseGround(sentence);   // the Ground tool: "make the ground snowy" paints the ground, it is not the weather
   if (shape) return [shape];
   const sky = weatherIntent(sentence);
   if (sky) return [{ do: 'weather', ...sky }];
+  const fxe = effectEditIntent(sentence);   // "put out the fire", "make the smoke bigger": an effect already in the world
+  if (fxe && (fxe.sure || effectItems(world).some((x) => !fxe.ids || fxe.ids.includes(x.effect)))) return [{ do: 'effect_edit', ...fxe }];
   const sw = parseSway(sentence, world, FIND);     // how loose parts sway (./swaywords.mjs): never asked of the model
   if (sw) return [sw];
   const dress = parseLook(sentence, world, FIND);   // clothes, hair and hats (./lookwords.mjs): never asked of the model
@@ -319,6 +331,8 @@ export function parseIntents(sentence, world) {
   if (dug) return [{ do: 'dig', ...dug }];
   const trees = parseTrees(sentence);   // blossom, autumn and bare trees
   if (trees) return [trees];
+  const water = parseWater(sentence);   // a water stream and lily pads
+  if (water) return [water];
   const fx = effectIntent(sentence);
   if (fx) return [{ do: 'effect', ...fx }];
   const out = [];
@@ -344,6 +358,37 @@ export function wants(sentence, world) {
   return person && /\b(?:walks?|runs?|jogs?|goes|go|heads?|circles?|follows?|chases?|moves?|sneaks?|strolls?|drives?|paces?|turns? back|path|route|film|shot)\b/i.test(s);
 }
 
+// "duplicate the bench", "make a copy of this". A bare "copy X" counts only when X is something in the world, so that "copy the map credits"
+// and "copy a picture into a scene" stay what they were.
+const NOT_THINGS = /\b(?:worlds?|links?|scenes?|maps?|credits?|projects?|files?|layouts?|pictures?|videos?)\b/i;
+const ITSELF = /^(?:|it|this|that|the selected(?: (?:object|thing|item|one))?|selection)$/i;
+function parseDuplicate(sentence, world) {
+  const s = lead(sentence);
+  const sure = /^(?:duplicate|clone|(?:make|create|add)\s+(?:a\s+|another\s+)?(?:copy|duplicate)\s+of)(?:\s+(.*))?$/i.exec(s), loose = /^copy\s+(.+)$/i.exec(s);
+  const what = (sure?.[1] ?? loose?.[1] ?? '').trim();
+  if ((!sure && !loose) || what.length > 60 || NOT_THINGS.test(what)) return null;
+  if (loose && !ITSELF.test(what) && !copyHits(world, what).length) return null;
+  return { do: 'duplicate', what };
+}
+// Everything the words could mean, as { layer, id, label }: cast members, cameras, effects and things on the ground.
+function copyHits(world, ref) {
+  const q = bare(ref), cast = world.layers.cast.items;
+  const as = (layer, list) => list.map((x) => ({ layer, id: x.id, label: x.name || x.id }));
+  const byId = LAYERS.flatMap((l) => as(l, world.layers[l].items.filter((x) => x.id === ref && copyable(l, x))));
+  if (byId.length) return byId;
+  // the name a copy is announced by ("Tree 2") works too
+  const named = LAYERS.flatMap((l) => as(l, world.layers[l].items.filter((x) => copyable(l, x) && bare(itemName(x)) === q)));
+  if (named.length) return named;
+  const cams = cameraList(world).filter((c) => bare(c.name) === q || bare(c.id) === q);
+  if (cams.length) return as('shoot', cams);
+  const someone = findPeople(world, ref);
+  const members = someone.length ? someone : cast.filter((m) => m.kind === q);   // "the crowd"
+  if (members.length) return as('cast', members);
+  const found = findPlaces(world, ref).hits.map((p) => ({ layer: p.layer, id: p.id, label: p.label, at: p.at }));
+  if (found.length) return found;
+  return as('events', world.layers.events.items.filter((x) => x.kind === 'effect' && [bare(effectName(x)), bare(x.effect)].includes(q)));
+}
+
 // ---- compiling ----
 class Ask { constructor(question, choices, path) { this.ask = { question, choices: choices.slice(0, 4), path }; } }
 class Refuse { constructor(message) { this.message = message; } }
@@ -366,18 +411,40 @@ function blocked(boxes, from, to) {
 }
 const solids = (world) => places(world).filter((p) => p.box.h > 0.9 && p.item.kind !== 'ribbon');
 
+// A spot near `centre` that is not inside a building or a room: { at: [x, z], moved: the label of what was in the way, or null }.
+const NOT_BUILDINGS = new Set(['hill_marker', 'raised_ground', 'city_ground', 'bridge']);
+export function openSpot(world, centre, margin = 0.7, viewFrom = null) {
+  const houses = places(world).filter((p) => p.layer === 'build' && !NOT_BUILDINGS.has(p.item.kind) && p.box.h >= 1.8 && p.box.x1 - p.box.x0 >= 1.5 && p.box.z1 - p.box.z0 >= 1.5);
+  const rooms = roomRects(world);
+  const inWay = ([x, z]) => {
+    if (rooms.some((r) => x > r.x0 - margin && x < r.x1 + margin && z > r.z0 - margin && z < r.z1 + margin)) return 'room';
+    return houses.find((p) => { const [lx, lz] = turn([x - p.at[0], z - p.at[1]], -p.rot); return lx > p.box.x0 - margin && lx < p.box.x1 + margin && lz > p.box.z0 - margin && lz < p.box.z1 + margin; })?.label ?? null;
+  };
+  const first = inWay(centre);
+  if (!first) return { at: centre, moved: null };
+  // the nearest free spot, looking toward the person first so the effect can be seen
+  const toward = viewFrom ? Math.atan2((viewFrom.x ?? viewFrom[0]) - centre[0], (viewFrom.z ?? viewFrom[2]) - centre[1]) : 0;
+  for (let r = 0.5; r <= 80; r += 0.5) {
+    for (let k = 0; k < 24; k++) {
+      const a = toward + ((k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI) / 12;
+      const at = [Math.round((centre[0] + Math.sin(a) * r) * 1000) / 1000, Math.round((centre[1] + Math.cos(a) * r) * 1000) / 1000];
+      if (!inWay(at)) return { at, moved: first };
+    }
+  }
+  return { at: centre, moved: null };
+}
+
 export function compileIntents(world, intents, context = {}) {
   try {
     if (!Array.isArray(intents) || !intents.length || intents.length > MAX_INTENTS) throw new Refuse('The director could not read that request.');
     let w = world;
     const ops = [], notes = [];
-    let last = context.last ?? null, internal = false, needsWalkMap = false;
+    let last = context.last ?? null, internal = false, needsWalkMap = false, select = null;
     const run = (batch, opts) => { w = applyOperations(w, batch, opts); ops.push(...batch); };
 
     const person = (ref, path) => {
       if (ref && typeof ref === 'object' && ref.add) {
-        const spot = [0, 0];
-        while (people(w).some((m) => len(sub([m.position[0], m.position[2]], spot)) < 1)) spot[0] += 1.5;
+        const spot = clearSpot(w, [0, 0], people(w).map((m) => [m.position[0], m.position[2]]));
         const { id, ops: o } = addCastOps(w, 'person', { at: spot });
         o[0].name = String(ref.add).slice(0, 60);
         run(o); notes.push(`Added ${o[0].name}.`);
@@ -580,6 +647,9 @@ export function compileIntents(world, intents, context = {}) {
       if (!Number.isInteger(count) || count < 1 || count > MAX_SHOTS) throw new Refuse(`The director makes 1 to ${MAX_SHOTS} shots at a time.`);
       if (it.mm !== undefined && !(isNum(it.mm) && it.mm >= 8 && it.mm <= 400)) throw new Refuse('A lens is 8 to 400 mm.');
       const refs = Array.isArray(it.of) ? it.of : [];
+      // the lens: what was said, else the default of this kind of world (./filmworld.mjs), else the shot's own
+      const fw = filmWorld(w), used = new Set();
+      const lensOf = (type) => { if (it.mm !== undefined) return it.mm; const own = fw?.lens[type]; if (own !== undefined) used.add(`${own} mm`); return own; };
       const all = people(w).filter((m) => m.kind === 'person');
       const group = refs.length === 1 && (typeof refs[0] === 'object' || GROUP.test(String(refs[0]).toLowerCase()));
       const needTwo = group || refs.length > 1 || types.includes('reverse') || types.includes('two') || (!refs.length && all.length >= 2);
@@ -622,14 +692,14 @@ export function compileIntents(world, intents, context = {}) {
         const single = (type, first) => {
           const me = first ? a : b, H = first ? HA : HB, toOther = first ? u : [-u[0], -u[1]], spec = SHOT_TYPES[type];
           const angle = Math.max(ANGLE, Math.asin(Math.min(0.87, 0.5 / d)));   // far enough round that the other person is not in the way
-          const dist = distanceFor(type, (HA + HB) / 2, it.mm);
+          const dist = distanceFor(type, (HA + HB) / 2, lensOf(type));
           const p = add(add(me, toOther, dist * Math.cos(angle)), n, dist * Math.sin(angle));
-          return still(`${shownName(subs[first ? 0 : 1])} ${spec.label}`, [p[0], EYE * ((HA + HB) / 2), p[1]], [me[0], spec.aim * H, me[1]], it.mm ?? spec.mm);
+          return still(`${shownName(subs[first ? 0 : 1])} ${spec.label}`, [p[0], EYE * ((HA + HB) / 2), p[1]], [me[0], spec.aim * H, me[1]], lensOf(type) ?? spec.mm);
         };
         for (const type of types) {
           if (type === 'reverse') { const base = lastSingle ?? { type: 'mcu', first: true }; if (!lastSingle) made.push(single('mcu', true)); made.push(single(base.type, !base.first)); lastSingle = { type: base.type, first: !base.first }; continue; }
           if (type === 'wide' || type === 'two') {
-            const spec = SHOT_TYPES[type], mm = it.mm ?? spec.mm, H = Math.max(HA, HB);
+            const spec = SHOT_TYPES[type], mm = lensOf(type) ?? spec.mm, H = Math.max(HA, HB);
             const hfov = (fovDegrees(SENSOR_36, mm) * Math.PI) / 180, vfov = (fovDegrees(SENSOR_36 / (16 / 9), mm) * Math.PI) / 180;
             const dist = Math.max((d + (type === 'wide' ? 2.5 : 1)) / 2 / Math.tan(hfov / 2), (spec.frame * H) / 2 / Math.tan(vfov / 2));
             const p = add(mid, n, dist);
@@ -645,7 +715,7 @@ export function compileIntents(world, intents, context = {}) {
         let k = 0;
         for (const type of types) {
           const spec = SHOT_TYPES[type] ?? SHOT_TYPES.mcu;
-          const dist = distanceFor(type, HA, it.mm);
+          const dist = distanceFor(type, HA, lensOf(type));
           let best = null;
           for (const off of [[25, -25, 0][k % 3], -30, 45, -70, 90, -90, 150]) {
             const g = h + (off * Math.PI) / 180, p = add(a, [Math.sin(g), Math.cos(g)], dist);
@@ -654,12 +724,13 @@ export function compileIntents(world, intents, context = {}) {
             if (!score) break;
           }
           k++;
-          made.push(still(`${shownName(m)} ${spec.label}`, [best.p[0], type === 'wide' ? 1.7 : EYE * HA, best.p[1]], [a[0], spec.aim * HA, a[1]], it.mm ?? spec.mm));
+          made.push(still(`${shownName(m)} ${spec.label}`, [best.p[0], type === 'wide' ? 1.7 : EYE * HA, best.p[1]], [a[0], spec.aim * HA, a[1]], lensOf(type) ?? spec.mm));
         }
         last = m.id;
       }
       const names = named.map(shownName).join(' and ');
       notes.push(`Added ${made.length} camera${made.length === 1 ? '' : 's'} on ${names}: ${made.map((id) => cameraList(w).find((c) => c.id === id).name).join('; ')}.`);
+      if (used.size) notes.push(`Used ${[...used].join(' and ')}, the default for “${fw.name}”. Say a lens, such as “50 mm”, to change it.`);
       if (subs.some((m) => routeOf(w, m.id))) notes.push(`They are framed where they are at the ${it.atEnd ? 'end' : 'start'} of the clip.`);
       const boxes = solids(w);
       if (made.some((id) => { const k = cameraList(w).find((c) => c.id === id).keyframes[0]; return blocked(boxes, k.position, k.target); })) notes.push('Something may block one of the views, so check it in the preview.');
@@ -679,7 +750,8 @@ export function compileIntents(world, intents, context = {}) {
       const m = person(it.who, [i, 'who']);
       last = m.id;
       const type = Object.hasOwn(SHOT_TYPES, it.shot) && it.shot !== 'two' ? it.shot : 'medium';
-      const spec = SHOT_TYPES[type], mm = it.mm ?? spec.mm;
+      const fw = filmWorld(w);
+      const spec = SHOT_TYPES[type], mm = it.mm ?? fw?.lens[type] ?? spec.mm, mode = fw && fw.feel !== 'tripod' ? { mode: fw.feel } : {};
       if (!(isNum(mm) && mm >= 8 && mm <= 400)) throw new Refuse('A lens is 8 to 400 mm.');
       const e = entry(m.id), H = m.kind === 'person' ? heightOf(e) : (e.height ?? FIGURE_HEIGHT) * e.scale;
       const times = [0];
@@ -708,12 +780,13 @@ export function compileIntents(world, intents, context = {}) {
         const p = rigPose(probe(best.side), w, 0);
         const title = `follow ${shownName(m)}, ${spec.label}`;
         id = addCam(title, [{ t: 0, position: p.position, target: p.target, focalLength: mm }]);
-        later([{ op: 'set_rig', id, rig: { follow: m.id, size, side: best.side } }], 'Following cameras');
+        later([{ op: 'set_rig', id, rig: { follow: m.id, size, side: best.side, ...mode } }], 'Following cameras');
+        if (mode.mode) notes.push(`It is ${mode.mode === 'handheld' ? 'hand held' : 'smooth'}, the default for “${fw.name}”.`);
         notes.push(`Added a ${spec.label} camera that follows ${shownName(m)} from ${best.side === 'behind' ? 'behind' : `the ${best.side}`}.${still}`);
         if (best.score) notes.push('Something may block the view, so check it in the preview.');
       } else {
         // a crowd: the same move written as keyframes
-        const dist = distanceFor(type, H, it.mm) * 2.5;
+        const dist = distanceFor(type, H, it.mm ?? fw?.lens[type]) * 2.5;
         const keys = times.map((t) => { const p = at2(e, t), c = add(p, dir, -dist); return { t, position: [c[0], EYE * H * 1.3, c[1]], target: [p[0], spec.aim * H, p[1]], focalLength: mm }; });
         id = addCam(`follow ${shownName(m)}, ${spec.label}`, keys, 'linear');
         notes.push(`Added a camera that follows ${shownName(m)}.${still}`);
@@ -776,6 +849,25 @@ export function compileIntents(world, intents, context = {}) {
       const [ox, oy, oz] = t.position ?? [0, 0, 0];
       return r3(oy + sampleHeight(t, x - ox, z - oz));
     };
+    const duplicate = (it, i) => {
+      const word = String(it.what ?? '').trim();
+      let pick;
+      if (ITSELF.test(word) || word === context.selected) {
+        pick = context.selected ? copyHits(w, context.selected)[0] : null;
+        if (!pick) throw new Refuse('Click the thing you want copied first, or name it: “duplicate the bench”.');
+      } else {
+        const hits = copyHits(w, word);
+        if (!hits.length) throw new Refuse(`There is nothing called “${word}” that can be copied.`);
+        pick = hits.length === 1 ? hits[0] : hits.find((h) => h.id === context.selected);
+        if (!pick) throw new Ask(`Which “${word}” should be copied?`, hits.map((h) => ({ label: h.at ? `${h.label} (${whereWords(h.at)})` : h.label, value: h.id })), [i, 'what']);
+      }
+      const plan = planCopy(w, pick.layer, pick.id);
+      if (plan.error) throw new Refuse(plan.error);
+      later([plan.op], 'Copies');
+      select = { layer: plan.layer, id: plan.id };
+      notes.push(plan.message);
+    };
+
     const effect = (it) => {
       const def = effectDef(it.effect);
       if (!def) throw new Refuse('There is no effect of that kind.');
@@ -783,7 +875,8 @@ export function compileIntents(world, intents, context = {}) {
       const near = (list) => [...list].sort((a, b) => len(sub(a.at, centre)) - len(sub(b.at, centre)))[0];
       const prep = it.prep ?? 'by', on = /^(?:on|on top of|above|over)$/.test(prep), inside = /^(?:in|inside|from|at|under)$/.test(prep);
       let spot = null, where = '';
-      const word = bare(it.place ?? '');
+      // "the middle of the house" means inside the house
+      const word = bare(it.place ?? '').replace(/^(?:very )?(?:middle|centre|center) of (?!(?:the |a |my )?(?:view|world|scene|map|screen|village|town|place|yard|garden|square)$)(?:the |a |my )?/, '');
       const top = /^(?:chimney|roof)(?: of (?:the |a )?(.+))?$/.exec(word);
       const pronoun = /^(?:here|there|it|this|that|the selected (?:object|thing|one))$/.test(word);
       const person = !top && word ? (pronoun ? w.layers.cast.items.find((c) => c.id === context.selected && c.position) : findPeople(w, word)[0]) : null;
@@ -796,7 +889,7 @@ export function compileIntents(world, intents, context = {}) {
         thing = places(w).find((p) => p.id === context.selected) ?? null;
       }
       if (!spot && person) {
-        const h = ((person.heading ?? 0) * Math.PI) / 180, [x, , z] = person.position, y = person.position[1];
+        const h = ((person.heading ?? 0) * Math.PI) / 180, [x, , z] = person.position, y = standY(shapedGround(w), person.position);
         const ahead = (d) => [r3(x + Math.sin(h) * d), r3(z + Math.cos(h) * d)];
         if (it.effect === 'sparks') { const [px, pz] = ahead(0.6); spot = [px, y + 1, pz]; }
         else if (person.kind === 'vehicle') spot = it.effect.includes('explosion') ? [x, y + 0.6, z] : [r3(x + 2), y, z];
@@ -804,7 +897,8 @@ export function compileIntents(world, intents, context = {}) {
         else { const [px, pz] = ahead(1.4); spot = [px, y, pz]; }
         where = `${person.kind === 'vehicle' || !inside ? 'by' : 'at'} ${shownName(person)}`;
       }
-      if (!spot && !thing && word) thing = near(findPlaces(w, word).hits) ?? null;
+      const middle = /^(?:very )?(?:middle|centre|center)(?: of (?:the |my )?(?:view|world|scene|map|screen|village|town|place|yard|garden|square))?$/.test(word);
+      if (!spot && !thing && word && !middle) thing = near(findPlaces(w, word).hits) ?? null;
       if (!spot && thing) {
         const { x0, x1, z0, z1, h } = thing.box, y = thing.item.position[1] ?? 0, gap = 0.5 + 0.5 * (it.size ?? 1);
         let local, up = 0;
@@ -817,13 +911,48 @@ export function compileIntents(world, intents, context = {}) {
         where = `${on ? 'on' : inside ? prep : prep === 'behind' ? 'behind' : 'beside'} the ${thing.label}`;
       }
       if (!spot) {
-        spot = [centre[0], groundY(...centre), centre[1]];
-        where = word ? `in the middle of your view, because I could not find “${word}”` : 'in the middle of your view';
+        // the middle of the view is a choice nobody pointed at, so it is never inside a building
+        const free = openSpot(w, centre, 0.4 + 0.3 * (it.size ?? 1), context.viewFrom);
+        spot = [free.at[0], groundY(...free.at), free.at[1]];
+        where = word && !middle ? `in the middle of your view, because I could not find “${word}”` : 'in the middle of your view';
+        if (free.moved) where += `, just outside the ${free.moved} so it is not inside`;
       }
       const extra = {};
       for (const k of ['size', 'start', 'length', 'loop', 'file']) if (it[k] !== undefined) extra[k] = it[k];
       later([addEffectOp(w, it.effect, spot, extra)], 'Effects');
       notes.push(`Added ${def.phrase} ${where}${it.start ? `, starting after ${it.start} seconds` : ''}.`);
+    };
+
+    // change or remove effects that are already there; a named place picks the one nearest to it
+    const effectEdit = (it) => {
+      let found = effectItems(w).filter((x) => !it.ids || it.ids.includes(x.effect));
+      if (!found.length) throw new Refuse(it.ids ? `There is no ${it.noun} effect in this world to change.` : 'There are no effects in this world to change.');
+      if (it.place) {
+        const person = findPeople(w, it.place)[0];
+        const spots = person ? [[person.position[0], person.position[2]]] : findPlaces(w, it.place).hits.map((p) => p.at);
+        if (!spots.length) throw new Refuse(`I could not find “${it.place}”, so no effect was changed.`);
+        const gap = (x) => Math.min(...spots.map((s) => len(sub([x.position[0], x.position[2]], s))));
+        found = [[...found].sort((a, b) => gap(a) - gap(b))[0]];
+      }
+      const names = [...new Set(found.map((x) => effectName(x).toLowerCase()))];
+      const many = found.length > 1;
+      const what = !many ? `the ${names[0]}` : names.length === 1 ? `all ${found.length} ${names[0]} effects` : `all ${found.length} effects`;
+      const within = (v, lo, hi) => Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100;
+      const patch = (x) => (it.change === 'size' ? { size: within(x.size * it.factor, SIZE_MIN, SIZE_MAX) }
+        : it.change === 'length' ? { length: within(it.seconds, LENGTH_MIN, TIME_MAX) }
+          : it.change === 'longer' ? { length: within(x.length * it.factor, LENGTH_MIN, TIME_MAX) }
+            : it.change === 'start' ? { start: within(it.seconds, 0, TIME_MAX) } : { loop: it.loop });
+      if (it.change === 'remove') {
+        later(found.map((x) => ({ op: 'remove_effect', id: x.id })), 'Effects');
+        return void notes.push(`Removed ${what}. Undo brings ${many ? 'them' : 'it'} back.`);
+      }
+      const changed = found.map((x) => ({ x, p: patch(x) })).filter(({ x, p }) => Object.entries(p).some(([k, v]) => x[k] !== v));
+      if (!changed.length) throw new Refuse(it.change === 'size' ? `${what[0].toUpperCase()}${what.slice(1)} cannot get any ${it.factor > 1 ? 'bigger' : 'smaller'}.` : `${what[0].toUpperCase()}${what.slice(1)} is already like that.`);
+      later(changed.map(({ x, p }) => ({ op: 'set_effect', id: x.id, ...p })), 'Effects');
+      const v = (one, more) => (many ? more : one);
+      const said = it.change === 'size' ? `Made ${what} ${it.factor > 1 ? 'bigger' : 'smaller'}` : it.change === 'start' ? `${what} now ${v('starts', 'start')} after ${it.seconds} seconds`
+        : it.change === 'loop' ? `${what} now ${it.loop ? v('keeps going', 'keep going') : v('happens once', 'happen once')}` : `${what} now ${v('lasts', 'last')} ${it.change === 'length' ? `${changed[0].p.length} seconds` : it.factor > 1 ? 'longer' : 'a shorter time'}`;
+      notes.push(`${said[0].toUpperCase()}${said.slice(1)}. Undo reverses it.`);
     };
 
     const dig = (it) => {
@@ -838,6 +967,13 @@ export function compileIntents(world, intents, context = {}) {
       const r = compileTrees(w, it, { find: (word) => findPlaces(w, word).hits, all: places(w), selected: context.selected, centre: context.centre ? [context.centre.x, context.centre.z] : [0, 0], groundY });
       if (!r.ok) throw new Refuse(r.message);
       if (r.internal) later(r.ops, 'Trees'); else run(r.ops);
+      notes.push(r.message);
+    };
+
+    const water = (it) => {
+      const r = compileWater(w, it, { find: (word) => findPlaces(w, word).hits, all: places(w), selected: context.selected, centre: context.centre ? [context.centre.x, context.centre.z] : [0, 0], groundY });
+      if (!r.ok) throw new Refuse(r.message);
+      run(r.ops);
       notes.push(r.message);
     };
 
@@ -866,6 +1002,8 @@ export function compileIntents(world, intents, context = {}) {
         notes.push(r.message);
       }
       else if (it.do === 'effect') effect(it);
+      else if (it.do === 'duplicate') duplicate(it, i);
+      else if (it.do === 'effect_edit') effectEdit(it);
       else if (it.do === 'look' && (it.rays !== undefined || it.raysAtLeast !== undefined || it.raysStep !== undefined)) {
         const was = raysOf(w), rays = it.rays ?? (it.raysAtLeast === undefined ? Math.round(Math.min(1, Math.max(0, was + it.raysStep)) * 100) / 100 : Math.max(was, it.raysAtLeast));
         later([{ op: 'set_finish', rays }], 'Look settings');
@@ -894,6 +1032,7 @@ export function compileIntents(world, intents, context = {}) {
       }
       else if (it.do === 'dig') dig(it);
       else if (it.do === 'trees') trees(it);
+      else if (it.do === 'water') water(it);
       else if (it.do === 'weather') {
         const { do: _, ...sky } = it;
         run([{ op: 'set_sky', ...sky }]);
@@ -926,7 +1065,7 @@ export function compileIntents(world, intents, context = {}) {
     // the brief's Keep list wins over whatever was asked: the refused part is left out, and the notes about it are not repeated as if done
     const guard = guardKeep(world, ops);
     if (guard.kept.length && !guard.ops.length) return { ok: false, ops: [], message: guard.line };
-    return { ok: true, ops: guard.ops, message: guard.kept.length ? `${guard.line} The other changes were made.` : notes.join(' '), last, internal, ...(needsWalkMap ? { needsWalkMap } : {}) };
+    return { ok: true, ops: guard.ops, message: guard.kept.length ? `${guard.line} The other changes were made.` : notes.join(' '), ...(guard.kept.length ? { note: guard.line } : {}), last, internal, ...(needsWalkMap ? { needsWalkMap } : {}), ...(select && !guard.kept.length ? { select } : {}) };
   } catch (e) {
     if (e instanceof Ask) {
       if (e.ask.choices.length < 2) return { ok: false, ops: [], message: e.ask.question };
@@ -975,7 +1114,7 @@ export function directorPrompt(world) {
   }
   return text;
 }
-const DO_NAMES = 'move, shots, follow, reverse, act, rename, rig, sway, effect, look, lookcheck, ground, dig, trees, weather, fall';
+const DO_NAMES = 'move, shots, follow, reverse, act, rename, rig, sway, effect, look, lookcheck, ground, dig, trees, water, weather, fall';
 // Asks the model (complete(messages) -> text) for intents and compiles them; one retry with the reason when the reply cannot be read.
 export async function askModel(sentence, world, complete, context = {}) {
   const messages = [{ role: 'system', content: directorPrompt(world) }, { role: 'user', content: String(sentence).slice(0, MAX_TEXT) }];

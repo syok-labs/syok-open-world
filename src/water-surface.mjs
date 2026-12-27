@@ -5,6 +5,7 @@
 // for each dot where the look, bent by the water (Snell's law), would reach it, and the sky is mixed in more at a flat angle. A pond
 // lies flat on the ground with no hole under it, so its bed exists only here. Where the height grid does go down under the water (the
 // sea, or a pond over a dug dip) the depth is taken from that ground, and the sea gets its soft shore line where it meets it.
+import { gridPositions } from './terrain.mjs';
 import { registerRich } from './richdraw.mjs';
 import { registerSurface } from './surfaces.mjs';
 import { WATER_KINDS, WAVES, WIND_PUSH, MAX_SWELL, ETA, RING_CELL, waterRich, windStrength, causticStrength, groundGrid, groundAt } from './water.mjs';
@@ -186,7 +187,7 @@ function watch(THREE, material, uniforms, wantsGround) {
     seen = key;
     texture?.dispose(); texture = null;
     uniforms.uHasGround.value = 0; uniforms.uHasBed.value = 0; uniforms.uGround.value = null;
-    const grid = ground && groundGrid(ground.geometry.attributes.position.array);
+    const grid = ground && groundGrid(gridPositions(ground.geometry));
     if (!grid) return;
     texture = new THREE.DataTexture(grid.heights, grid.n, grid.n, THREE.RedFormat, THREE.FloatType);
     texture.needsUpdate = true;

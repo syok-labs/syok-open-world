@@ -6,7 +6,7 @@
 import { checkRoute, sampleRoute, headingOf, MAX_SPEED } from './routes.mjs';
 import { castLooks, FIGURE_HEIGHT } from './look.mjs';
 import { faceScale } from './face.mjs';
-import { shapedGround } from './walkgrid.mjs';
+import { shapedGround, standY } from './walkgrid.mjs';
 import { isAnimalKind, animalHeight } from './kinds-animals.mjs';
 import { buildKind } from './kinds.mjs';
 
@@ -138,11 +138,11 @@ export function followed(world, id) {
   const m = id ? cast.find((i) => i.id === id && canFollow(i.kind)) : null;
   if (!m) return null;
   const route = routeFor(world, id);
-  const ground = route && !m.position[1] ? shapedGround(world) : null;
+  const ground = !m.position[1] ? shapedGround(world) : null;
   const person = m.kind === 'person';
   const tall = !person ? (m.kind === 'vehicle' ? VEHICLE_HEIGHT : animalHeight(m.kind)) : m.face ? FIGURE_HEIGHT * faceScale(m) : castLooks(cast).get(id).height;
   return { id, kind: m.kind, height: tall * (m.scale ?? 1), ...(person ? {} : { length: lengthOf(m.kind) * (m.scale ?? 1) }),
-    position: (t) => { if (!route) return [...m.position]; const s = sampleRoute(route.points, route.speed, t - route.start); return [s.position[0], ground ? ground(s.position[0], s.position[1]) : m.position[1], s.position[1]]; },
+    position: (t) => { if (!route) return [m.position[0], standY(ground, m.position), m.position[2]]; const s = sampleRoute(route.points, route.speed, t - route.start); return [s.position[0], ground ? ground(s.position[0], s.position[1]) : m.position[1], s.position[1]]; },
     heading: (t, half = TURN_SECONDS) => (route ? headingAround(route, t - route.start, half) : (m.heading ?? 0)) };
 }
 

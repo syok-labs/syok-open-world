@@ -57,7 +57,10 @@ for (const e of ENTRIES) {
   test(`template ${e.id}: nothing runs through a wall or another piece, doorways are clear, people stand in free space`, () => {
     const w = e.world();
     const floor = w.layers.ground.items[0].params;
-    const solid = w.layers.build.items.filter((i) => !['floor_slab', 'window_frame'].includes(i.kind));
+    const solid = w.layers.build.items.filter((i) => !['floor_slab', 'window_frame', 'ceiling'].includes(i.kind));   // updated: why: a ceiling rests on the walls
+    // and nothing in the room rises through it (walls may: an attic gable stands above its ceiling)
+    const top = w.layers.build.items.find((i) => i.kind === 'ceiling').position[1];
+    for (const it of solid) if (it.kind !== 'wall') assert.ok(boxes(it).every((b) => b.y1 <= top + 0.011), `${it.id} goes through the ceiling`);
     const bx = solid.map(boxes);
     const shell = (k) => k === 'wall' || k === 'door';
     for (let i = 0; i < solid.length; i++) {

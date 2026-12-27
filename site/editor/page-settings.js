@@ -9,6 +9,8 @@ import { LOGBOOK_KEY, KEEP_DAYS, MAX_ROWS, parseLogbook, toolNames, filterByTool
 import { logbookWritten } from './ai-changes.js';
 import { VERSIONS_NAME, parseVersions, listVersions, restoreVersion } from './src/versions.mjs';
 import { loadFromStorage } from './src/storage.mjs';
+import { parseCap, monthLine } from './src/spendcap.mjs';
+import { spendState, setCap } from './spend-gate.js';
 import { DEFAULT_TEMPLATE, SAVE_NAME } from './src/editor/app.mjs';
 import { ICONS } from './src/editor/frame.mjs';
 
@@ -64,10 +66,9 @@ export function mountPage({ root, frame }) {
     el('h3', { textContent: 'Display preferences' }), note('Saved in this browser and used on every page.'),
     card(motionRow, qualityRow));
 
-  /* ---- Security, Members, Billing ---- */
+  /* ---- Security, Billing ---- */
   section('security', note('Signing in, your password and the security of your account are handled by your Syok account. This page has no sign-in of its own and keeps no password or key.'),
     card(row('Syok account', 'Sign-in and security settings live there.', el('a', { className: 'ws-btn', tip: 'Goes to Syok for sign-in and security.', href: '/app/', textContent: 'Open the Syok app' }))));
-  section('members', card(row('Members and roles', 'Not built yet: worlds are kept in this browser, one person.', el('button', { className: 'ws-btn', tip: 'Inviting people is not built yet.', type: 'button', textContent: 'Invite', disabled: true }))));
   section('billing', note('This page has no billing and takes no payment.'),
     card(row('Film and pictures', 'Paid to your own provider through your own key. The estimate is shown before anything is sent.')));
 
@@ -80,7 +81,11 @@ export function mountPage({ root, frame }) {
     try { await frame.keep.put(TEMPLATE_KEY, tpl.value); tplStatus.textContent = 'Saved. The next time this page opens it starts from this template.'; }
     catch { tplStatus.textContent = 'This browser would not keep the choice (its storage is blocked or full).'; }
   });
-  section('general', card(row('Default template for new worlds', 'The world this page opens with. Kept in this browser.', tpl)), tplStatus);
+  // there are no member accounts here: working with other people is done with a live link, in the Share menu
+  const friends = el('button', { id: 'settings-friends', className: 'ws-btn', tip: 'Opens the live link in the Share menu.', type: 'button', textContent: 'Build with friends' });
+  friends.addEventListener('click', () => { frame.navigate('scene-builder'); setTimeout(() => { if (document.getElementById('menu-share').dataset.open !== 'true') document.querySelector('[data-menu="menu-share"]').click(); }, 0); });
+  section('general', card(row('Default template for new worlds', 'The world this page opens with. Kept in this browser.', tpl),
+    row('Work together', 'Friends join your world through a live link. There are no member accounts or roles.', friends)), tplStatus);
 
   /* ---- Worlds ---- */
   const worlds = el('div', { id: 'settings-worlds', className: 'ws-box' }), worldsStatus = note('', { id: 'settings-worlds-status', role: 'status' });
@@ -148,12 +153,28 @@ export function mountPage({ root, frame }) {
   /* ---- Usage ---- */
   const usageBody = el('tbody', { id: 'usage-rows' }), usageEmpty = note('No film sends or picture or mesh jobs yet.', { id: 'usage-empty' });
   const usageTable = el('div', { className: 'ws-table' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Job', 'Status', 'Estimate shown', 'Created'].map((t) => el('th', { scope: 'col', textContent: t })))), usageBody));
+  /* The monthly limit: every dollar estimate that is sent is added up in this browser, and a send over the limit is stopped. */
+  const capInput = el('input', { id: 'spend-cap-amount', type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: 'No limit', tip: 'Sends over this amount a month are stopped.' });
+  const capSave = el('button', { id: 'spend-cap-save', type: 'button', className: 'ws-btn', textContent: 'Save limit', tip: 'Keeps this monthly limit in this browser.' });
+  const capNow = el('p', { id: 'spend-cap-now', className: 'ws-note' }), capSaid = el('p', { id: 'spend-cap-said', className: 'ws-note' });
+  capInput.setAttribute('aria-label', 'Monthly spending limit in US dollars');
+  function drawCap() {
+    const s = spendState();
+    capInput.value = s.cap === null ? '' : String(s.cap);
+    capNow.textContent = s.damaged ? 'Your saved limit could not be read, so paid sends are stopped until you save it again.' : monthLine(s);
+  }
+  capSave.addEventListener('click', () => {
+    try { const cap = parseCap(capInput.value); setCap(cap); drawCap(); capSaid.textContent = cap === null ? 'Saved: no limit.' : `Saved: at most US$${cap.toFixed(2)} a month.`; }
+    catch (e) { capSaid.textContent = e.message; }
+  });
+  capInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') capSave.click(); });
   redraw.usage = async () => {
+    drawCap(); capSaid.textContent = '';
     const rows = usageRows(parseLog(await frame.keep.get(ACTIVITY_KEY)));
     usageBody.replaceChildren(...rows.map((r) => el('tr', {}, el('td', { className: 'ws-task', textContent: r.task }), el('td', { textContent: r.status }), el('td', { textContent: r.detail }), el('td', { textContent: dateText(r.at) }))));
     usageTable.hidden = !rows.length; usageEmpty.hidden = !!rows.length;
   };
-  section('usage', note('Jobs run from this browser in the last 30 days, with the estimate shown before each. This is not a bill: your provider\'s own page has the real charges.'), usageTable, usageEmpty);
+  section('usage', card(row('Monthly spending limit (US$)', 'Adds up the highest estimate of each paid send from this browser. It cannot see your bills, and sends with no known price are not added.', capInput, capSave)), capNow, capSaid, note('Jobs run from this browser in the last 30 days, with the estimate shown before each. This is not a bill: your provider\'s own page has the real charges.'), usageTable, usageEmpty);
 
   /* ---- Reduce motion: the same setting as the account menu's switch (html data-reduce-motion). The frame owns it, so this presses its button. ---- */
   const reduced = () => document.documentElement.dataset.reduceMotion === 'true';

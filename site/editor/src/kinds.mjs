@@ -82,7 +82,7 @@ def('bench', 'Park bench.', [P('length', 0.8, 1.6, 4)],
 def('car', 'Simple car with four wheels.', [P('length', 2, 4.2, 12), P('width', 1, 1.8, 4), P('bodyColour', 0, 0, 2)],
   (p) => { const col = [C.red, C.blue, C.white][Math.round(p.bodyColour)];
     const parts = [box(p.length, 0.7, p.width, 0, 0.35, 0, col), box(p.length * 0.5, 0.6, p.width * 0.9, -p.length * 0.05, 1.05, 0, C.glass)];
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(part('cylinder', [0.7, 0.3, 0.7], [sx * p.length * 0.3, 0.35, sz * p.width / 2], C.dark));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(part('cylinder', [0.7, 0.5, 0.3], [sx * p.length * 0.3, 0.25, sz * p.width / 2], C.dark));   // the wheels reach the ground
     return parts; });
 
 def('rock', 'Boulder.', [P('radius', 0.2, 1, 8), P('flatten', 0.3, 0.7, 1)],

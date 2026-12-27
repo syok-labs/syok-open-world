@@ -242,6 +242,11 @@ const steps = [
     assert.equal(await text(page, `${row("context7")} .cx-saved`), "Key saved");
     await noKeys(page, assert);
     await page.click(`${row("context7")} .cx-key-remove`);
+    // updated: a removed key cannot be got back, so removing it now asks first
+    assert.equal(st.keys.context7, KEYS[1]);
+    await page.click(`${row("context7")} .cx-under button:has-text("Keep it")`);
+    assert.equal(st.keys.context7, KEYS[1]);
+    await page.click(`${row("context7")} .cx-key-remove`); await page.click(`${row("context7")} .cx-key-remove-yes`);
     await has(page, "#cx-yours-status", /Key removed for Context7 docs/);
     assert.equal(st.keys.context7, undefined);
     assert.equal(await text(page, `${row("context7")} .cx-saved`), "No key saved");

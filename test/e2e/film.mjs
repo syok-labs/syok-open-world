@@ -18,13 +18,14 @@ const steps = [
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.shots === "3");
     assert.equal(await page.locator("#film-list button").count(), 3);
     assert.match(await text(page, "#film-list li:first-child button"), /draft/);
-    // updated: a new shot gets an engine that can send (was "wan21-vace-modal", which cannot); seven engines plus one disabled, not built entry (was 3)
+    // updated: a new shot gets an engine that can send (was "wan21-vace-modal", which cannot); seven engines plus one disabled, not built entry (was 3); updated: only engines that can send are listed now
     assert.equal(await page.inputValue("#film-engine"), "h3-modal"); // updated: a new shot gets MiniMax H3 on the person's own Modal
-    assert.equal(await page.locator("#film-engine option").count(), 13); // updated: two Wan 2.2 engines added
+    assert.equal(await page.locator("#film-engine option").count(), 10); // updated: two Wan 2.2 engines added; updated: the three that cannot send are gone
     await page.selectOption("#film-engine", "modal-ltx-frames"); // updated: the checks below are about the LTX engine, which is no longer the default
-    assert.deepEqual(await page.locator("#film-engine option:disabled").allInnerTexts(), ["Modal depth-guided (not built)"]);
+    assert.equal(await page.locator("#film-engine option:disabled").count(), 0); // updated: no switched-off entry is listed
     assert.match(await text(page, "#film-estimate"), /estimate, not measured/);
-    assert.match(await text(page, "#film-sizes"), /960 by 544.*1920 by 1088.*544, not 540/);
+    assert.match(await text(page, "#film-sizes"), /960 by 544.*544, not 540/);   // updated: no enlarged size is promised, nothing here can enlarge
+    assert.doesNotMatch(await text(page, "#film-sizes"), /1920|enlarg/);
   } },
   { name: "buttons: Approve and Retake are off until a draft is made; nothing can be sent and the page says what is missing", async run({ page, assert }) {
     assert.equal(await page.isDisabled("#film-approve"), true);
@@ -33,9 +34,7 @@ const steps = [
     assert.equal(await cannotSend(page), true);
     // updated: the default engine can send, so what is missing is the draft and the two pictures; the old "not built" sentence is still checked on that engine
     assert.match(await text(page, "#film-send-missing"), /Nothing is sent yet\. Missing: .*Make a draft first.*Attach a realistic start picture.*Attach a realistic end picture/);
-    await page.selectOption("#film-engine", "wan21-vace-modal");
-    assert.match(await text(page, "#film-real-note"), /Make it real cannot use this engine: .*not built/);
-    assert.equal(await page.isDisabled("#film-real"), true);
+    assert.equal(await page.locator('#film-engine option[value="wan21-vace-modal"]').count(), 0); // updated: was picked here to read "not built"; it is no longer offered
     await page.selectOption("#film-engine", "modal-ltx-frames");
     assert.equal(await page.isHidden("#film-package"), true);
   } },

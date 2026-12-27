@@ -44,7 +44,7 @@ export function readCentres({ fileName, bytes, format }) {
   try {
     if (!(bytes instanceof Uint8Array) || !bytes.length) return refuse('The file is empty.');
     if (format === 'spz') return refuse('.spz files are not read for the collision proxy (the points are compressed). Use a .ply or .splat.');
-    let count, stride, base, ox, oy, oz, alpha = null;
+    let count, stride, base, ox, oy, oz, alpha = null, tint = null;   // tint: where a point's own colour is
     if (format === 'ply') {
       const h = parsePlyHeader(bytes.subarray(0, Math.min(bytes.length, 64 * 1024)), bytes.length);
       if (!h.ok) return h;
@@ -53,14 +53,18 @@ export function readCentres({ fileName, bytes, format }) {
       if (![x, y, z].every((p) => p && (p.type === 'float' || p.type === 'float32'))) return refuse('The point positions (x, y, z) must be 32-bit floats to be read.');
       count = h.count; stride = h.stride; base = h.headerBytes; ox = x.offset; oy = y.offset; oz = z.offset;
       if (op && (op.type === 'float' || op.type === 'float32')) alpha = { offset: op.offset, logit: true };
+      const dc = ['f_dc_0', 'f_dc_1', 'f_dc_2'].map(at), plain = ['red', 'green', 'blue'].map(at);
+      if (dc.every((p) => p && (p.type === 'float' || p.type === 'float32'))) tint = { at: dc.map((p) => p.offset), sh: true };
+      else if (plain.every((p) => p && (p.type === 'uchar' || p.type === 'uint8'))) tint = { at: plain.map((p) => p.offset), sh: false };
     } else if (format === 'splat') {
       const h = parseSplatSize(bytes.length);
       if (!h.ok) return h;
-      count = h.count; stride = 32; base = 0; ox = 0; oy = 4; oz = 8; alpha = { offset: 27, logit: false };
+      count = h.count; stride = 32; base = 0; ox = 0; oy = 4; oz = 8; alpha = { offset: 27, logit: false }; tint = { at: [24, 25, 26], sh: false };
     } else return refuse('Only .ply and .splat files are read for the collision proxy.');
     if (count > MAX_POINTS) return refuse('The file has too many points.');
     const every = Math.max(1, Math.ceil(count / MAX_READ)), out = new Float32Array(Math.min(count, MAX_READ + 1) * 3);
     const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const colours = tint ? new Uint8Array(out.length) : null;
     let n = 0, dropped = 0;
     for (let i = 0; i < count; i += every) {
       const o = base + i * stride;
@@ -70,10 +74,13 @@ export function readCentres({ fileName, bytes, format }) {
       }
       const x = dv.getFloat32(o + ox, true), y = dv.getFloat32(o + oy, true), z = dv.getFloat32(o + oz, true);
       if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z))) { dropped++; continue; }
-      out[n * 3] = x; out[n * 3 + 1] = y; out[n * 3 + 2] = z; n++;
+      out[n * 3] = x; out[n * 3 + 1] = y; out[n * 3 + 2] = z;
+      // sh: the colour is stored as the first spherical-harmonic term; 0.28209 is its constant
+      if (tint) for (let k = 0; k < 3; k++) colours[n * 3 + k] = tint.sh ? Math.max(0, Math.min(255, Math.round((0.5 + 0.28209479 * dv.getFloat32(o + tint.at[k], true)) * 255) || 0)) : bytes[o + tint.at[k]];
+      n++;
     }
     if (n < MIN_USED) return refuse(`Only ${n} usable points could be read (after ignoring faint blobs); at least ${MIN_USED} are needed.`);
-    return { ok: true, centres: out.slice(0, n * 3), total: count, read: n, sampleEvery: every, dropped };
+    return { ok: true, centres: out.slice(0, n * 3), ...(colours ? { colours: colours.slice(0, n * 3) } : {}), total: count, read: n, sampleEvery: every, dropped };
   } catch (e) { return refuse(`Could not read the points: ${e?.message ?? e}`); }
 }
 

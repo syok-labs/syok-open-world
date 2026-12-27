@@ -15,7 +15,10 @@ const LOOK = 60;                   // every this many steps (2 s) each person is
 const STALLED = 0.15;              // walking less than this share of the speed since last asked counts as no
 const WALKS = [1, 3];              // metres a second the avoiding is done at: other route speeds are the same walk played slower or faster
 const MOVING = 0.15;               // slower than this (at those speeds) is standing
-const MAX_FRAMES = 30 * 700;       // longer than the longest clip
+const MAX_STEPS = 30 * 700;        // longer than the longest clip
+const KEEP = 3;                    // every third step (a tenth of a second) is kept; in between, places are worked out from the two either side
+const CHUNK = 128;                 // kept moments are stored this many to a block
+const NEARBY = 6;                  // metres: somebody else still moving this close may yet make a person step aside
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -47,7 +50,20 @@ function discsOf(e, t) {
 export function crowdObstacles(plan, entry) {
   const me = plan.indexOf(entry), list = plan.filter((e, i) => e !== entry && (e.kind !== 'crowd' || !e.route || i < me));
   if (!list.length) return null;
-  return { key: JSON.stringify(list.map((e) => [e.kind, e.base, e.route ?? 0, e.scale, e.people ? e.people.length : 0])), at: (t) => list.flatMap((e) => discsOf(e, t)) };
+  // Is anybody's route still to be walked near one of these places { x, z } after time t?
+  const coming = (t, places) => list.some((e) => {
+    if (!e.route || t >= endOf(e)) return false;
+    const spread = e.people ? Math.max(0, ...e.people.map((c) => Math.hypot(c.dx, c.dz))) : 0, line = e.route.points;
+    return places.some((p) => line.some((a, i) => toSegment(p, a, line[i + 1] ?? a) < NEARBY + spread));
+  });
+  return { key: JSON.stringify(list.map((e) => [e.kind, e.base, e.route ?? 0, e.scale, e.people ? e.people.length : 0])), at: (t) => list.flatMap((e) => discsOf(e, t)), coming, end: Math.max(0, ...list.filter((e) => e.route).map(endOf)) };
+}
+const lengthOf = (points) => points.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - points[i][0], p[1] - points[i][1]), 0);
+const endOf = (e) => (e.route.start ?? 0) + lengthOf(e.route.points) / e.route.speed;   // when their route is walked
+function toSegment(p, a, b) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz;
+  const t = l > 0 ? Math.max(0, Math.min(1, ((p.x - a[0]) * dx + (p.z - a[1]) * dz) / l)) : 0;
+  return Math.hypot(p.x - a[0] - dx * t, p.z - a[1] - dz * t);
 }
 
 // -> { at(t), destroy() } where at(t) is an array with one { x, z, heading, speed, moving } per person, or null when the walk cannot be
@@ -105,16 +121,37 @@ export function createCrowdWalk(lib, built, ww, entry, others = null) {
   };
   let discs = others ? others.at(start) : [];
   people.forEach((p, i) => { p.index = i; if (others) clearOf(p, discs); });
-  const snapshot = () => people.map((p) => ({ ...p.own }));
-  const frames = [snapshot()];
-  let over = false, begun = false;
+  // What is kept: for each kept moment, x, z, heading and speed of everybody, in blocks of typed arrays.
+  const n = people.length, blocks = [];
+  let count = 0;
+  const keep = () => {
+    if (count % CHUNK === 0) blocks.push(new Float32Array(CHUNK * n * 4));
+    const block = blocks[blocks.length - 1];
+    let j = (count % CHUNK) * n * 4;
+    for (const p of people) { block[j++] = p.own.x; block[j++] = p.own.z; block[j++] = p.own.heading; block[j++] = p.own.speed; }
+    count++;
+  };
+  keep();
+  // However it goes (somebody shut in, or pushed about for ever) the walk is over by then: twice the time the route takes and a minute more,
+  // and never before the others have finished their own routes.
+  const cap = Math.min(MAX_STEPS, KEEP * Math.ceil(Math.max((lengthOf(entry.route.points) / speed) * 2 + 60, others ? (others.end - start) * rate + 30 : 0) / STEP / KEEP));
+  let over = false, begun = false, steps = 0, still = null;
   const finish = () => { if (!over) { over = true; crowd.destroy(); } };
+  // Once everybody has arrived: is anybody else near them still moving, or going to?
+  const disturbed = (now) => {
+    const mine = people.map((p) => p.own);
+    const close = now.filter((d) => mine.some((p) => Math.hypot(p.x - d.x, p.z - d.z) < NEARBY + d.r));
+    const before = still;
+    still = close.map((d) => `${d.x.toFixed(2)},${d.z.toFixed(2)}`).join(';');
+    return before !== still || others.coming(timeAt(steps), mine);
+  };
   function step() {
     if (!begun) { begun = true; for (const p of people) if (p.agent) head(p); }
+    steps++;
     let now = discs;
-    if (others) { now = others.at(timeAt(frames.length)); place(now, discs); }
+    if (others) { now = others.at(timeAt(steps)); place(now, discs); }
     crowd.update(STEP);
-    const ask = frames.length % LOOK === 0;
+    const ask = steps % LOOK === 0;
     let arrived = ask;
     for (const p of people) {
       if (!p.agent) continue;
@@ -130,17 +167,26 @@ export function createCrowdWalk(lib, built, ww, entry, others = null) {
       if (!last || !stalled) arrived = false;
     }
     discs = now;
-    frames.push(snapshot());   // with others about, people stay ready to step aside once they have arrived
-    if (arrived && !others) { for (const f of frames.at(-1)) { f.speed = 0; f.moving = false; } finish(); }
+    if (ask) { if (!arrived) still = null; else if (others && disturbed(now)) arrived = false; }
+    const done = arrived || steps >= cap;
+    if (done) for (const p of people) { p.own.speed = 0; p.own.moving = false; }
+    if (steps % KEEP === 0) keep();
+    if (done) finish();
   }
   return {
-    // Steps are only ever added at the end, so asking for times in any order gives the same answers.
+    // Moments are only ever added at the end, so asking for times in any order gives the same answers.
     at(t) {
-      const k = Math.min(MAX_FRAMES - 1, Math.max(0, ((t - start) * rate) / STEP)), i = Math.floor(k), f = k - i;
-      while (!over && frames.length <= i + 1) step();
-      const a = frames[Math.min(i, frames.length - 1)], b = frames[Math.min(i + 1, frames.length - 1)];
-      return a.map((p, n) => ({ x: p.x + (b[n].x - p.x) * f, z: p.z + (b[n].z - p.z) * f, heading: p.heading, speed: p.speed * rate, moving: p.moving }));
+      const k = Math.min(MAX_STEPS, Math.max(0, ((t - start) * rate) / STEP)) / KEEP, i = Math.floor(k), f = k - i;
+      while (!over && count <= i + 1) step();
+      const one = Math.min(i, count - 1), two = Math.min(i + 1, count - 1);
+      const A = blocks[Math.floor(one / CHUNK)], B = blocks[Math.floor(two / CHUNK)], a = (one % CHUNK) * n * 4, b = (two % CHUNK) * n * 4;
+      return people.map((_, m) => {
+        const j = a + m * 4, q = b + m * 4;
+        return { x: A[j] + (B[q] - A[j]) * f, z: A[j + 1] + (B[q + 1] - A[j + 1]) * f, heading: A[j + 2], speed: A[j + 3] * rate, moving: A[j + 3] > MOVING };
+      });
     },
+    // what is held, for the tests
+    size: () => ({ moments: count, bytes: blocks.length * CHUNK * n * 16, over }),
     destroy: finish,
   };
 }

@@ -4,6 +4,10 @@
 import * as THREE from 'three';
 import { createOwnerLink, createGuestLink, VIEW_ONLY } from './src/livelink.mjs';
 import { checkRoom } from './src/livemsg.mjs';
+import { createChatBox } from './live-chat.js';
+import { createFileSharing } from './live-files.js';
+import { FILE_LIMIT, TOTAL_LIMIT } from './src/livefiles.mjs';
+import { sizeWords } from './src/worldbundle.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const CODE_RE = /^#live=([A-Z0-9]{6,16})&at=([a-z0-9-]+\.[a-z0-9-]+)$/;
@@ -30,6 +34,7 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
   const ownerBox = el('div', { id: 'live-owner-box' }, el('div', { className: 'bar' }, out, copy), el('div', { className: 'bar' }, reopen, stop));
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Build with friends, live' }),
     el('p', { className: 'note', textContent: 'Friends open your link and build in this world with you. You stay in charge: you can make anyone view only or remove them. Sending film or sound, the words box and your account stay yours alone. Undo takes back only your own changes.' }),
+    el('p', { className: 'note', textContent: `Friends also receive this world's imported models and captured scan, up to ${sizeWords(TOTAL_LIMIT)} together and ${sizeWords(FILE_LIMIT)} each. Anything bigger shows as a box. You can talk in the Chat box over the view.` }),
     start, signIn, ownerBox, people, status));
 
   // a floating line over the view while someone is connected, and the name tags
@@ -39,6 +44,9 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
   chip.append(chipText, leaveButton);
   const tags = el('div', { id: 'live-tags', className: 'live-tags' });
   host.append(tags, chip);
+  const chat = createChatBox({ host, chip, send: (t) => link?.say?.(t) });
+  // the owner's imported models and captured scan go to each friend, up to the stated sizes (./live-files.js)
+  const files = createFileSharing({ app, send: (m, to) => room?.send(to ? { m, to } : { m }), ask: (hashes) => link?.need?.(hashes), note: (ok, t) => tell(ok, t), owner: () => mode === 'owner' });
 
   function lock(on) {
     for (const id of OWNER_ONLY_PANELS) { const n = document.getElementById(id); if (n) n.inert = on; }
@@ -64,6 +72,7 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
     const n = mode === 'owner' ? link.people().length : 0;
     chip.hidden = !(mode === 'guest' || n > 0);
     leaveButton.hidden = mode !== 'guest';
+    chat.show(mode === 'guest' || n > 0);
     chipText.textContent = mode === 'guest' ? (link.canEdit() ? "You are building in a friend's world" : "You are looking at a friend's world (view only)")
       : mode === 'owner' ? `${n} friend${n === 1 ? '' : 's'} here` : '';
   }
@@ -72,7 +81,7 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
   function finish(message, { copyOf = false } = {}) {
     const was = mode;
     room?.close(); room = null; mode = 'idle'; removed = false; out.value = '';
-    tags.replaceChildren();
+    tags.replaceChildren(); files.stop(); chat.clear();
     if (was === 'owner') link.end();   // stays installed, so your own Undo keeps working until you open another world
     if (was === 'guest') {
       const world = app.liveBase().getWorld();
@@ -92,7 +101,8 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
     try {
       const made = await b.api('/v1/owlive/rooms', { method: 'POST', body: JSON.stringify({ kind: 'build' }) });
       link?.end?.();
-      link = createOwnerLink({ base: () => app.liveBase(), send: (m, to) => room?.send(to ? { m, to } : { m }), changed, note: (t) => tell(false, t) });
+      link = createOwnerLink({ base: () => app.liveBase(), send: (m, to) => room?.send(to ? { m, to } : { m }), changed, note: (t) => tell(false, t),
+        onChat: (m) => chat.add(m, m.id === 'o'), onReady: (id) => files.offer(id), onNeed: (id, hashes) => files.give(id, hashes) });
       room = b.openLive({ code: made.code, ticket: made.ticket, onMessage: ownerMessage, onClose: () => finish('The live room was disconnected. Press "Invite to build" to make a new one.') });
       if (!room) throw new Error('Your own Worker is not set up yet, so there is nowhere to make the room.');
       mode = 'owner';
@@ -129,7 +139,8 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
   function join(code, at, name) {
     const glink = createGuestLink({ base: () => app.liveBase(), send: (m) => room?.send({ m }), changed, note: (t) => tell(t !== VIEW_ONLY, t),
       leave: () => { finish(''); tell(true, "You opened another world, so you left the friend's world."); },
-      bail: (reason) => finish(reason, { copyOf: inside }) });
+      bail: (reason) => finish(reason, { copyOf: inside }),
+      onChat: (m) => chat.add(m, m.id === glink.me()?.id), onFiles: (m) => files.receive(m) });
     let inside = false;
     room = bridge()?.openLive?.({ worker: at, code, name, key: tabKey(), onClose: () => finish('The connection to the world was lost. You keep a copy.', { copyOf: inside }),
       onMessage: (v) => {
@@ -161,6 +172,7 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
     const card = el('div', { id: 'live-card', className: 'live-card', role: 'dialog' },
       el('h2', { textContent: "Join a friend's world?" }),
       el('p', { textContent: 'Your changes show for them, and theirs for you. Opening it replaces what is on your screen now, so save your own world first if you want to keep it. Your account and keys are not shared.' }),
+      el('p', { textContent: `Up to ${sizeWords(TOTAL_LIMIT)} of the world's 3D models and scan is copied into this browser.` }),
       el('label', { htmlFor: 'live-name', textContent: 'Your name' }), name, el('div', { className: 'bar' }, go, no));
     card.setAttribute('aria-label', "Join a friend's world");
     go.addEventListener('click', () => { card.remove(); join(m[1], m[2], name.value.trim() || 'Friend'); });
@@ -189,6 +201,7 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
     share();
   });
   app.subscribe(share);
+  app.subscribe(() => files.changed());
   const v = new THREE.Vector3();
   function place(node, p) {
     v.set(p[0], p[1], p[2]).project(camera);

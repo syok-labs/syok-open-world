@@ -6,7 +6,7 @@
 //    userData.helper, which recorder.js hides while it draws (the same rule it uses for lines and the grid). So do the name labels above people and the ring under the selected one. Cast is NOT hidden.
 //  - The recorder calls scene.userData.setCastTime(t) before each frame so cast positions follow their routes; Preview uses the same function.
 import * as THREE from 'three';
-import { castList, cameraList, previewDuration, addCastOps, removeCastOps, buildCastPlan, poseAt, routeOf, addWaypointOps, removeLastWaypointOps, clearRouteOps, setSpeedOps, DEFAULT_SPEED, MAX_CROWD, MAX_SPEED, MAX_POINTS, addCameraOps, removeCameraOps, keyframeOps, cameraViews, cutRows, cutOps, MAX_DURATION } from './src/editor/shoot-panel.mjs';
+import { castList, cameraList, previewDuration, addCastOps, clearSpot, removeCastOps, buildCastPlan, poseAt, routeOf, addWaypointOps, removeLastWaypointOps, clearRouteOps, setSpeedOps, DEFAULT_SPEED, MAX_CROWD, MAX_SPEED, MAX_POINTS, addCameraOps, removeCameraOps, keyframeOps, cameraViews, cutRows, cutOps, MAX_DURATION } from './src/editor/shoot-panel.mjs';
 import { isAnimalKind } from './src/kinds-animals.mjs';
 import { BUILDS, BOTTOMS, HEADS, CARRIES, MIN_HEIGHT, MAX_HEIGHT, FIGURE_HEIGHT } from './src/look.mjs';
 import { createWorldDraw, CAST_COLOURS } from './src/worlddraw.mjs';
@@ -245,7 +245,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
       const wait = num('shoot-start', 'Starts at (seconds)', 'Set how long they wait before walking.', { min: 0, max: MAX_DURATION, step: 0.5, value: r?.start ?? 0 });
       wait.input.disabled = !n;
       wait.input.addEventListener('change', () => { try { if (run(setSpeedOps(world(), m.id, r.speed, Number(wait.input.value)), 'Start time changed.')) return; } catch (e) { tell(false, e.message); } refresh(); });
-      const info = el('p', { id: 'shoot-route-info', className: 'note', textContent: n === 0 ? `${label(m)} has no route. It stands still.` : n === 1 ? `${label(m)} has 1 waypoint. Add a second one and it walks.` : `${label(m)}${r.start ? ` waits until ${r.start} s, then` : ''} walks ${n} waypoints at ${r.speed} m/s, then stops at the last one.` });
+      const info = el('p', { id: 'shoot-route-info', className: 'note', textContent: n === 0 ? `${label(m)} has no route. It stands still.` : n === 1 ? `${label(m)} has 1 waypoint. Add a second one and it ${m.kind === 'vehicle' ? 'drives' : 'walks'}.` : `${label(m)}${r.start ? ` waits until ${r.start} s, then` : ''} ${m.kind === 'vehicle' ? 'drives' : 'walks'} ${n} waypoints at ${r.speed} m/s, then stops at the last one.` });
       detail.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: `Route of ${label(m)}` }),
         el('div', { className: 'bar' }, field(speed.label, speed.input), field(wait.label, wait.input), draw), el('div', { className: 'bar' }, field(x.label, x.input), field(z.label, z.input), addWp, undoWp, clear), info));
       if (m.kind === 'person') detail.append(lookBox(m));
@@ -315,7 +315,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   addVehicle.addEventListener('click', () => addCast('vehicle'));
   addFace.addEventListener('click', () => {
     try {
-      const r = addFacePersonOps(world(), { at: aim() });
+      const r = addFacePersonOps(world(), { at: clearSpot(world(), aim()) });
       if (!run(r.ops, `Added ${r.id} with a face. The camera moved to look at it.`)) return;
       selected = { type: 'cast', id: r.id }; refresh();
       const m = plan.find((x) => x.id === r.id), c = [m.base.position[0], m.base.position[1] + (BODY_HEIGHT - NECK_Y + HEAD_CENTRE[1]) * m.scale, m.base.position[2]];

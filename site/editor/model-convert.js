@@ -6,6 +6,7 @@ import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { unzlibSync } from 'three/addons/libs/fflate.module.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { extOf, checkStl, checkFbx, resolveSide, unitScale, PICTURE_SIDE } from './src/modelfiles.mjs';
 import { MAX_TRIANGLES } from './src/glbimport.mjs';
@@ -58,6 +59,19 @@ function tidy(root) {
   return Math.floor(triangles);
 }
 
+// The curves left empty by checkFbx become plain groups, which keep their name, place and children.
+function emptyLines(root) {
+  const lines = [];
+  root.traverse((o) => { if (o.isLine && !o.geometry.attributes.position) lines.push(o); });
+  for (const line of lines) {
+    const group = new THREE.Group().copy(line, false);
+    group.uuid = line.uuid;                                   // animations name what they move by it
+    for (const child of [...line.children]) group.add(child);
+    line.parent?.add(group);
+    line.removeFromParent();
+  }
+}
+
 // main: the model File; sides: the other Files picked with it. -> { bytes (a GLB), notes: [plain sentences] }; throws a plain message.
 export async function toGlb(main, sides) {
   const ext = extOf(main.name), bytes = new Uint8Array(await main.arrayBuffer()), urls = new Map(), notes = [];
@@ -84,8 +98,10 @@ export async function toGlb(main, sides) {
         root = loader.parse(text);
         if (!mtl) root.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ color: 0xb0aea4 }); });
       } else {
-        const check = checkFbx(bytes); if (!check.ok) throw new Error(check.message);
-        root = new FBXLoader(manager).parse(bytes.buffer, '');
+        const inflate = (packed, size) => { const out = new Uint8Array(size); unzlibSync(packed, { out }); return out; };
+        const check = checkFbx(bytes, { inflate }); if (!check.ok) throw new Error(check.message);
+        root = new FBXLoader(manager).parse((check.bytes ?? bytes).buffer, '');
+        if (check.curves) { emptyLines(root); notes.push('Its drawn curves were left out: only solid shapes are brought in.'); }
         animations = root.animations ?? [];
         fbxUnit = root.userData.unitScaleFactor;
       }

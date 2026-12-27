@@ -353,3 +353,5 @@ illegal weapons; the page says so before anything is sent.
 three.js 0.188.0 readers and writer for model files (MIT, three.js authors, site/vendor/three/LICENSE): OBJLoader, MTLLoader, STLLoader, FBXLoader,
 GLTFExporter, NURBSCurve and NURBSUtils, unchanged, under site/vendor/three/addons/. They are loaded only when a person brings in an OBJ, STL or FBX file.
 fflate 0.8.4 by Arjun Barrett, MIT (site/vendor/three/addons/libs/LICENSE-FFLATE), the copy inside three.js, unchanged; used by FBXLoader to unzip.
+meshoptimizer 1.3.0 (MIT), Copyright (C) 2016-2026 Arseny Kapoulkine, https://github.com/zeux/meshoptimizer; licence text in site/vendor/meshoptimizer/LICENSE. site/vendor/meshoptimizer/meshopt_simplifier.js
+is the unmodified file of the npm package (it holds the simplifier compiled to WebAssembly). Used only to make the lighter distance copies of a level's model; loaded only then.

@@ -2,6 +2,7 @@
 // mergeModels(baseGlb, list, drop) -> new GLB bytes. list: [{ key, glb, name, position, rotationY?, scale?, base? }]; key = the model's id
 // (instances with the same key share meshes, materials and pictures). drop: node name prefixes to leave out of the scene (a replaced figure).
 // An entry with `clip` keeps only that one of the model's movements (null = none: it stands still); without it every movement is kept.
+import { shapedGround, standY } from './walkgrid.mjs';
 import { parseGlb, writeGlb, sceneRoots, modelItems } from './glbimport.mjs';
 import { sceneToGlb } from './glb.mjs';
 
@@ -130,12 +131,12 @@ export function mergeModels(baseGlb, list, drop = []) {
 // Every imported model as a plain box of its size, for an export that cannot read the model files. A stand-in takes its person's place, as
 // in the page's own export. -> { bytes, count }
 export function modelsAsBoxes(world, baseGlb) {
-  const list = [], drop = [];
+  const list = [], drop = [], ground = shapedGround(world);
   for (const it of modelItems(world)) {
     const person = it.stand && world.layers.cast.items.find((c) => c.id === it.stand);
     const [w, h, d] = (it.model.bounds ?? [1, 1, 1]).map((v) => Math.max(v, 0.01));
     if (person) drop.push(`cast/${person.id}#`);
-    list.push({ name: `build/${it.id} (box)`, key: `box:${it.id}`, position: person ? person.position : it.position, rotationY: person ? person.heading ?? 0 : it.rotationY ?? 0, scale: it.scale ?? 1,
+    list.push({ name: `build/${it.id} (box)`, key: `box:${it.id}`, position: person ? [person.position[0], standY(ground, person.position), person.position[2]] : it.position, rotationY: person ? person.heading ?? 0 : it.rotationY ?? 0, scale: it.scale ?? 1,
       glb: sceneToGlb({ parts: [{ id: `${it.id}-box`, kind: 'box', size: [w, h, d], position: [0, h / 2, 0], color: '#b0aea4' }] }) });
   }
   return { bytes: list.length ? mergeModels(baseGlb, list, drop) : baseGlb, count: list.length };

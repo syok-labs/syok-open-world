@@ -8,7 +8,9 @@ import { buildScene, sceneToGlbParts, sceneHasHeads } from './scene.mjs';
 import { setLookOps } from './shoot-panel.mjs';
 import { TEMPLATE_NAMES, buildTemplate } from '../templates.mjs';
 import { saveToStorage, loadFromStorage, StorageError } from '../storage.mjs';
+import { planCopy } from '../duplicate.mjs';
 import { sceneToGlb } from '../glb.mjs';
+import { lodParts } from '../lod.mjs';
 import { modelsAsBoxes } from '../glbmerge.mjs';
 import { levelFile, levelManifest } from '../levelexport.mjs';
 import { godotLevel } from '../godotexport.mjs';
@@ -16,6 +18,7 @@ import { collectCredits } from '../geo.mjs';
 import { GNM_CREDIT } from '../face.mjs';
 import { DEFAULT_SKY } from '../sky.mjs';
 import { findSplatItem } from '../splatlayer.mjs';
+import { groundMoved, LEVELLED } from '../sitefit.mjs';
 import { TERRAIN_ID, TERRAIN_KIND, heightRange, validateTerrain } from '../terrain.mjs';
 
 export const SAVE_NAME = 'syok-open-world-project';
@@ -97,6 +100,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     async keepRemove(name) { try { await adapter?.remove?.(name); return true; } catch { return false; } },
     canUndo: () => store.canUndo(),
     canRedo: () => store.canRedo(),
+    history: () => store.history(),   // for View replay (Layout Builder): reads the undo list, changes nothing
     undo: () => store.undo(),
     redo: () => store.redo(),
     select: (layer, id) => selection.select(layer, id),
@@ -113,8 +117,9 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       if (![dx, dz].every(Number.isFinite)) return { ok: false, message: 'Bad move.' };
       const p = [it.position[0] + dx, it.position[1], it.position[2] + dz];
       if (p.some((v) => Math.abs(v) > NUDGE_LIMIT)) return { ok: false, message: 'That is outside the world.' };
+      const before = store.getWorld();
       try { store.apply([{ op: 'move_item', layer: it.layer, id: it.id, position: p }]); } catch (e) { return fail(e); }
-      return { ok: true, message: [`Moved ${it.id}.`, this.takeRouteNote()].filter(Boolean).join(' ') };
+      return { ok: true, message: [`Moved ${it.id}.`, groundMoved(before, store.getWorld()) && LEVELLED, this.takeRouteNote()].filter(Boolean).join(' ') };
     },
     // Puts the selected item at a typed position [x, y, z] in metres. One call is one undo step; the same place is no step.
     moveSelectedTo(position) {
@@ -123,8 +128,9 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       if (!Array.isArray(position) || position.length !== 3 || !position.every(Number.isFinite)) return { ok: false, message: 'Bad position.' };
       if (position.some((v) => Math.abs(v) > NUDGE_LIMIT)) return { ok: false, message: 'That is outside the world.' };
       if (position.every((v, i) => v === it.position[i])) return { ok: true, message: `${it.id} is already there.` };
+      const before = store.getWorld();
       try { store.apply([{ op: 'move_item', layer: it.layer, id: it.id, position: [...position] }]); } catch (e) { return fail(e); }
-      return { ok: true, message: [`Moved ${it.id}.`, this.takeRouteNote()].filter(Boolean).join(' ') };
+      return { ok: true, message: [`Moved ${it.id}.`, groundMoved(before, store.getWorld()) && LEVELLED, this.takeRouteNote()].filter(Boolean).join(' ') };
     },
     // Sets (or with null removes) the material preset of the selected ground or build object. One undo step.
     setMaterialSelected(name) {
@@ -145,6 +151,21 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     setLook(id, field, value) {
       try { store.apply(setLookOps(id, field, value), { internal: true }); } catch (e) { return fail(e); }
       return { ok: true, message: field === 'clear' ? `${id} is back to the automatic look. Undo takes it back.` : `Changed the look of ${id}. Undo takes it back.` };
+    },
+    // A copy of the selected thing beside it, selected afterwards. One call is one undo step.
+    duplicateSelected() {
+      const s = selection.get();
+      if (!s) return { ok: false, message: 'Click an object first.' };
+      const plan = planCopy(store.getWorld(), s.layer, s.id);
+      if (plan.error) return { ok: false, message: plan.error };
+      try { store.apply([plan.op], { internal: true }); } catch (e) { return fail(e); }
+      selection.select(plan.layer, plan.id);
+      return { ok: true, message: plan.message };
+    },
+    // a cast member's reference sheet (charsheet.mjs), or null to take it away
+    setSheet(id, sheet) {
+      try { store.apply([{ op: 'set_sheet', id, sheet }], { internal: true }); } catch (e) { return fail(e); }
+      return { ok: true, message: 'Reference sheet saved. Undo takes it back.' };
     },
     removeSelected() {
       const it = this.selectedItem();
@@ -270,7 +291,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     // Credits: every layer credit in the world, plus the Google GNM line when at least one real head is in the file.
     // modelBoxes: put each imported model in as a plain box of its size (for callers that cannot wait for the model files, see the agent API;
     // the page's own Export adds the real models with their textures instead, so it leaves this off).
-    exportGlb({ headPieces = null, godot = false, modelBoxes = false } = {}) {
+    exportGlb({ headPieces = null, godot = false, lod = null, modelBoxes = false } = {}) {
       try {
         const scene = this.getScene();
         let heads = 0;
@@ -289,6 +310,12 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
           bytes = sceneToGlb({ name: scene.name, parts: g.parts, credits, extras: g.extras, cameras });
           filename = `${fileSlug(scene.name)}.godot.glb`;
           extra = ` Godot names: ${g.counts.collisionMeshes} shape${g.counts.collisionMeshes === 1 ? '' : 's'} with -col, ${g.counts.navmeshes} -navmesh.${g.warnings.length ? ' ' + g.warnings.join(' ') : ''}`;
+        } else if (lod) {
+          // lod: the simplifier. Heavy shapes get two lighter copies for far away, named as game engines expect (src/lod.mjs).
+          const r = lodParts(parts, lod);
+          bytes = sceneToGlb({ name: scene.name, parts: r.parts, credits, cameras });
+          filename = `${fileSlug(scene.name)}.far-copies.glb`;
+          extra = r.copied ? ` ${r.copied} shape${r.copied === 1 ? '' : 's'} got lighter far copies (_LOD1, _LOD2): ${r.before.toLocaleString('en-US')} triangles near, ${r.lightest.toLocaleString('en-US')} at the farthest. A plain 3D viewer shows the copies on top of each other; a game engine shows one at a time.` : ' No shape here is heavy enough to need a lighter copy.';
         } else bytes = sceneToGlb({ name: scene.name, parts, credits, cameras });
         if (cameras.length) extra += ` ${cameras.length} camera${cameras.length === 1 ? '' : 's'}${cameras.some((c) => c.samples.length > 1) ? ' with their moves' : ''}.`;
         if (rests.size) extra += ` ${rests.size} thing${rests.size === 1 ? '' : 's'} where ${rests.size === 1 ? 'it comes' : 'they come'} to rest.`;

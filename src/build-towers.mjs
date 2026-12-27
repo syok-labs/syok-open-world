@@ -1,6 +1,6 @@
 // Detailed towers, lighthouses, columns, arches and gazebos. Pure. Same rules as src/build-houses.mjs.
 import { place, clamp, shade, tiledSlope } from './buildkit.mjs';
-import { COL, surf, wood, stone, plaster, tiles, metal, paint, glass, glow, body, flagCloth } from './buildsurfaces.mjs';
+import { COL, surf, wood, stone, plaster, tiles, metal, paint, glass, glow, pane, body, flagCloth } from './buildsurfaces.mjs';
 
 const ROOM = surf(COL.room, 'plaster', { roughness: 0.6 });
 const TAU = Math.PI * 2;
@@ -84,7 +84,8 @@ function tower(K, p, { item, best, rand }) {
     if (i === 0 && (Math.cos(a) > 0.5 && y < dh + 0.3)) continue;
     wins.push(round(radii[i], a, y));
   }
-  K.copies(wins, (k) => archedOpening(k, ww, wh, { surround: trim, fill: ROOM, back: sink(radii[tiers - 1], ww) + 0.02, proud: 0.05, arch: best ? 6 : 4 }));
+  // two windows in three have someone home after dark
+  for (const lit of [true, false]) K.copies(wins.filter((_, i) => (i % 3 !== 1) === lit), (k) => archedOpening(k, ww, wh, { surround: trim, fill: pane(lit, COL.room), back: sink(radii[tiers - 1], ww) + 0.02, proud: 0.05, arch: best ? 6 : 4 }));
   // the top: a tiled cone, or battlements with a smaller cone inside them
   const rows = clamp(Math.round(Math.hypot(r * 1.2, cap) / (best ? 0.3 : 0.6)), 3, best ? 20 : 12);
   if (!battled) {
@@ -127,7 +128,7 @@ function lighthouse(K, p, { item, best, rand }) {
   K.copies([round(radiusAt(0) - 0.01, 0, 0.1)], (k) => archedOpening(k, dw, dh, { surround: trim, fill: wood('#4a3525'), back: r * 0.12, proud: Math.min(0.09, r * 0.04), arch: 8, sill: false }));
   const wins = [];
   for (let i = 1; i < bands; i++) { const y = y0 + ((h - y0) * (i + 0.3)) / bands; if (y + 1 < h) wins.push(round(radiusAt(y), (i % 4) * (Math.PI / 2), y)); }
-  K.copies(wins, (k) => archedOpening(k, Math.min(0.5, r * 0.25), Math.min(0.9, (h / bands) * 0.4), { surround: trim, fill: ROOM, back: r * 0.06, proud: Math.min(0.06, r * 0.03), arch: best ? 8 : 4 }));
+  K.copies(wins, (k) => archedOpening(k, Math.min(0.5, r * 0.25), Math.min(0.9, (h / bands) * 0.4), { surround: trim, fill: pane(true, COL.room), back: r * 0.06, proud: Math.min(0.06, r * 0.03), arch: best ? 8 : 4 }));
   // gallery: a floor on brackets with a rail around it
   const g = r * 1.04, top = radiusAt(h);
   K.on(trim).lathe([[top, h - 0.45], [g * 0.92, h - 0.14], [g, h - 0.14], [g, h + 0.04], [0, h + 0.04]], seg);

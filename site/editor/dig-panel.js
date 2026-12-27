@@ -63,10 +63,26 @@ export function mountDigPanel({ app, THREE, scene, camera, renderer, host, say, 
     return b;
   };
 
+  // the block that Bigger, Smaller and Fill back work on: the selected one, else the one nearest the middle of the view
+  const blockButton = (name, label, intent, tip) => {
+    const b = el('button', { tip, id: `dig-${name}`, type: 'button', textContent: label });
+    b.addEventListener('click', () => {
+      if (!digItems(world()).length) return tell(false, 'Add a rock block first, or press Cave.');
+      const picked = digItems(world()).find((i) => i.id === app.selectedItem()?.id);
+      const r = compileDig(world(), { shape: 'block', ...intent }, { centre: picked ? [picked.position[0], picked.position[2]] : centre() });
+      if (r.error) return tell(false, r.error);
+      apply(r.ops, `${r.message} Undo reverses it.`);
+    });
+    return b;
+  };
+
   const bar = (label, ...kids) => { const d = el('div', { className: 'bar' }, ...kids); d.setAttribute('role', 'group'); d.setAttribute('aria-label', label); return d; };
   root.append(el('fieldset', { id: 'dig-box', className: 'panel' }, el('legend', { textContent: 'Dig' }),
     el('p', { className: 'note', textContent: 'Solid rock you can hollow out. People can walk into its caves and tunnels.' }),
     bar('Rock block', addButton),
+    bar('Change the rock block', blockButton('bigger', 'Bigger', { verb: 'size', factor: 1.25 }, 'Makes the rock block a quarter larger, caves and all.'),
+      blockButton('smaller', 'Smaller', { verb: 'size', factor: 0.8 }, 'Shrinks the rock block, caves and all.'),
+      blockButton('fill-back', 'Fill back', { verb: 'fill' }, 'Puts back all the rock that was carved away.')),
     bar('Brush', ...brushes),
     el('label', { className: 'effects-field' }, el('span', { textContent: 'Brush size' }), size, out),
     bar('Ready shapes', shapeButton('cave', 'Cave', 'Makes a hollow with one way in.'), shapeButton('tunnel', 'Tunnel', 'Makes a way straight through the rock.'),

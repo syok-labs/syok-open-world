@@ -173,7 +173,9 @@ test('openingsFor: the door and window sit where the wall is: door west puts the
   const base = { width: 6, depth: 5, height: 2.6, style: 'living' }, r = { ...base, ...openingsFor(base, { doorWall: 'west', windowWall: 'east' }) };
   const shell = shellItems(r);
   assert.equal(shell.find((it) => it.role === 'door west').position[0], -3);
-  assert.equal(shell.find((it) => it.role === 'window east').position[0], 3);
+  // updated: why: a window is now a pane on each face of the 0.2 m wall (0.11 m from its line), or the wall hid the glass
+  assert.equal(shell.find((it) => it.role === 'window east').position[0], 2.89);
+  assert.equal(shell.find((it) => it.role === 'window east outside').position[0], 3.11);
 });
 test('openingsFor: a wall that is not one of the four is refused in plain words, for the door and for the window', () => {
   for (const bad of ['up', 'South', '', null, 3, ['north']]) {
@@ -194,6 +196,6 @@ test('furnish_room refuses an opening on a wall that does not exist, and an open
   const out = applyOperations(createWorld('t'), [{ ...furnishRoomOp({ ...base, ...openingsFor(base, { doorWall: 'east', windowWall: 'west' }) }, 'rw') }], { internal: true });
   assert.deepEqual(validateWorld(out), []);
   const ri = roomItems({ ...base, ...openingsFor(base, { doorWall: 'east', windowWall: 'west' }) }, 'rw').items;
-  assert.ok(ri.some((i) => i.role === 'door east' && i.position[0] === 2.5) && ri.some((i) => i.role === 'window west' && i.position[0] === -2.5));
+  assert.ok(ri.some((i) => i.role === 'door east' && i.position[0] === 2.5) && ri.some((i) => i.role === 'window west' && i.position[0] === -2.39));   // updated: why: the pane stands proud of the wall
   assert.ok(out.layers.build.items.some((i) => i.id === 'rw-1'));
 });

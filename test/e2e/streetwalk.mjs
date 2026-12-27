@@ -40,14 +40,17 @@ const steps = [
     assert.equal(await page.locator("#street-walk").isHidden(), true);
     assert.deepEqual(log, []);
   } },
-  { name: "picking a street shows the three choices", async run({ page, assert }) {
+  // updated: why: the owner asked for one question only (length); direction, pace and look are said in words now.
+  { name: "picking a street asks one thing: the length", async run({ page, assert }) {
     await page.click("#area-load");
     await page.waitForFunction(() => document.getElementById("area-status").dataset.state === "done", null, { timeout: 60000 });
     afterLoad = log.length;
     await page.fill("#street-input", "pudu"); await page.keyboard.press("Enter");
     assert.equal(await page.isVisible("#street-walk"), true);
     assert.equal(await page.innerText("#street-walk-title"), "Walk the camera down Jalan Pudu");
-    for (const [id, want] of [["direction", "This way,The other way"], ["pace", "Walk,Drive"], ["look", "Ahead,Left side,Right side"]]) assert.equal((await page.$$eval(`#street-${id} option`, (o) => o.map((x) => x.textContent))).join(), want);
+    assert.equal(await page.locator("#street-walk select").count(), 1);
+    assert.equal((await page.$$eval("#street-length option", (o) => o.map((x) => x.textContent))).join("|"), "15 seconds, ready for Make it real|Whole street");
+    assert.equal(await page.inputValue("#street-length"), "short");
   } },
   { name: "Make the camera adds one camera and one cut, and says how far and how long", async run({ page, assert }) {
     await page.click("#street-make");
@@ -80,7 +83,8 @@ const steps = [
     await page.fill("#nl-input", "drive the camera down jalan pudu the other way, looking left"); await page.click("#nl-build");
     await waitCameras(page, 1);
     await page.waitForFunction(() => /a drive of \d+ m/.test(document.getElementById("nl-status").textContent));
-    assert.deepEqual([await page.inputValue("#street-pace"), await page.inputValue("#street-direction"), await page.inputValue("#street-look")], ["drive", "other", "left"]);
+    // updated: why: those menus are gone; the sentence's choices show in the message
+    assert.equal(await page.inputValue("#street-length"), "short");
     assert.deepEqual(log.slice(afterLoad), [], "making and previewing asked no server for anything");
     assert.deepEqual(unexpected, []);
   } },
@@ -89,7 +93,7 @@ const steps = [
     await page.locator("#street-make").scrollIntoViewIfNeeded();
     const m = await page.evaluate(() => { const b = document.getElementById("street-walk").getBoundingClientRect(); return { sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, l: b.left, r: b.right }; });
     assert.ok(m.sw <= m.cw && m.l >= 0 && m.r <= 380, JSON.stringify(m));
-    assert.ok((await page.locator("#street-look").boundingBox()).height < 60, "the menus are ordinary menus, not tall boxes");
+    assert.ok((await page.locator("#street-length").boundingBox()).height < 60, "the menus are ordinary menus, not tall boxes");
     await page.screenshot({ path: path.join(here, "out", "streetwalk-380.png") });
   } },
 ];
