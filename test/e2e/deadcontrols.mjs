@@ -97,5 +97,13 @@ const steps = [
     await page.locator("#sf-music").scrollIntoViewIfNeeded();
     await shot(page, "music");
   } },
+  { name: "Connectors says plainly what a plugin can be, with no 'not available yet' line", async run({ page, assert }) {
+    await page.evaluate(() => { location.hash = "#/connectors"; });
+    await page.click("#cx-tab-plugins");
+    const text = await page.locator("#cx-panel-plugins").innerText();
+    assert.match(text, /Here a plugin means its online tool servers only/);
+    assert.doesNotMatch(text, /not available yet/i);
+    await shot(page, "plugins");
+  } },
 ];
 await main(steps, { path: worldToFragment(world), initScript: fakeInit, screenshot: "deadcontrols.png", timeout: 30000 });
