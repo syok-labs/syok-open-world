@@ -104,6 +104,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node mapload.mjs
+      - name: Run Aerial photo e2e (Dutch ground photo with stubbed tiles; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node aerial.mjs
       - name: Run street search e2e (Find a street in the loaded area, names from the loaded tiles, ranking, accents, camera flies there, zero requests while searching, 390 px wide; software GL, no network)
         working-directory: test/e2e
         env:

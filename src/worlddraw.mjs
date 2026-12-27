@@ -6,6 +6,7 @@
 //  - cast comes from buildCastPlan (editor/shoot-panel.mjs): castObject makes one member, poseCast places it at a time.
 import { isPanelItem, poseAt } from './editor/shoot-panel.mjs';
 import { terrainMesh, paintedMesh, MATERIAL_COLOURS } from './terrain.mjs';
+import { heldPhoto, photoUV } from './groundphoto.mjs';
 import { buildKind } from './kinds.mjs';
 import { figureParts, figureScale, limbPivots, strideOf, castLooks, LIMBS } from './look.mjs';
 import { animatePose, poseAngles, phaseOf } from './animate.mjs';
@@ -213,6 +214,29 @@ export function createWorldDraw(THREE) {
     mesh.material = both;
   }
 
+  // ---- the Dutch aerial photo (./groundphoto.mjs): a second skin over the ground, following its height, under the roads and buildings ----
+  const photoSkins = new WeakMap();   // picture -> its one material, kept across redraws
+  function photoLayer(ground, m, photo) {
+    let material = photoSkins.get(photo.image);
+    if (!material) {
+      const map = new THREE.CanvasTexture(photo.image);
+      map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+      // pushed back less than the ground (so it wins over it) and more than a road (so the road wins over it)
+      material = new THREE.MeshStandardMaterial({ map, color: '#c4c4c4' /* the photo already holds real sunlight, so the scene adds less */, roughness: 0.95, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: 0.5, polygonOffsetUnits: 0.5 });
+      photoSkins.set(photo.image, material);
+    }
+    const at = ground.getAttribute('position'), uv = new Float32Array(at.count * 2), where = photoUV(photo.place, photo.plan);
+    for (let k = 0; k < at.count; k++) uv.set(where(at.getX(k) + m.position[0], at.getZ(k) + m.position[2]), k * 2);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', at); g.setAttribute('normal', ground.getAttribute('normal'));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(ground.getIndex());
+    ground.addEventListener('dispose', () => g.dispose());
+    const skin = new THREE.Mesh(g, material);
+    skin.name = 'aerial-photo'; skin.receiveShadow = true;
+    skin.raycast = () => {};   // the ground underneath is what is picked and brushed
+    return skin;
+  }
+
   // ---- the height grid ----
   const colours = MATERIAL_COLOURS.map((h) => new THREE.Color(h));
   // m is the scene mesh of type 'terrain'. Above level 'plain' its material is the surface of kind 'ground' (vertex colours).
@@ -238,13 +262,15 @@ export function createWorldDraw(THREE) {
     obj.userData.ground = true;   // weather-view.js darkens or whitens it in rain and snow
     if (made.tick) obj.userData.tick = made.tick;
     obj.position.set(...m.position);
+    const photo = m.photo ? heldPhoto(m.photo) : null;
+    if (photo) obj.add(photoLayer(g, m, photo));
     if (isRich(finish) && m.pictures?.main && m.label !== 'captured') dressWithPictures(THREE, made.material, picturesFor(m.pictures.main, new Set()), { ground: true });
     return obj;
   }
   // What the drawer registered for 'heightgrid' adds on top of the ground (grass tufts, pebbles): an Object3D, or null. It is not picked or brushed.
   function terrainExtras(m, { finish } = {}) {
     extras.begin();
-    const entry = isRich(finish) && m?.item ? extras.made(m.item, finish) : null;
+    const entry = isRich(finish) && m?.item && !(m.photo && heldPhoto(m.photo)) ? extras.made(m.item, finish) : null;
     let holder = null;
     if (entry) {
       holder = new THREE.Group();

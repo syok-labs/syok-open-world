@@ -141,3 +141,5 @@ The `ResourceData` and `TestData` submodules were not read.
 - Shipped, unchanged: `LICENSE`, `dist/jolt-physics.wasm.js`, `dist/jolt-physics.wasm.wasm` (the single-thread build with a separate WebAssembly file). Not shipped: the multi-thread, asm.js and embedded builds, type files, README.
 - The compiled files also hold Emscripten's runtime and the C and C++ libraries it links (see NOTICE). Their texts are not inside the npm package; I did not read them for this build.
 
+
+- Dutch aerial photo (Beeldmateriaal.nl via PDOK, CC BY 4.0, read 28 Dec 2026): fetched only for Dutch places, credited in the Area panel, About this place and View Maker pictures. Recordings show the picture without a burnt-in credit, so the panel tells the person to keep the credit with them. Details: docs/phase3-map-loading.md (f).

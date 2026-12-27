@@ -355,3 +355,8 @@ GLTFExporter, NURBSCurve and NURBSUtils, unchanged, under site/vendor/three/addo
 fflate 0.8.4 by Arjun Barrett, MIT (site/vendor/three/addons/libs/LICENSE-FFLATE), the copy inside three.js, unchanged; used by FBXLoader to unzip.
 meshoptimizer 1.3.0 (MIT), Copyright (C) 2016-2026 Arseny Kapoulkine, https://github.com/zeux/meshoptimizer; licence text in site/vendor/meshoptimizer/LICENSE. site/vendor/meshoptimizer/meshopt_simplifier.js
 is the unmodified file of the npm package (it holds the simplifier compiled to WebAssembly). Used only to make the lighter distance copies of a level's model; loaded only then.
+
+Dutch aerial photo on the ground (shown only for places in the Netherlands, fetched from the service when used; no picture is in this repository):
+Beeldmateriaal.nl, served by PDOK (service.pdok.nl), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+The outline of the Netherlands in src/groundphoto.mjs is a simplified copy of Kadaster "bestuurlijke gebieden" (landgebied), served by PDOK, CC BY 4.0;
+changed: cut down to 572 corners. See docs/phase3-map-loading.md, section (f).

@@ -136,6 +136,7 @@ export function mountAreaPanel({ app, say }) {
       input = { lat: parseNum(lat.value, 'Latitude'), lon: parseNum(lon.value, 'Longitude'), sideMetres: parseNum(side.value, 'Box side'), clearOthers: clear.checked, name: nameFor() };
     } catch (e) { show('error', e.message); return; }
     input.polygon = drawn && drawn.fields === fieldsNow() ? drawn.polygon : null;
+    input.aerialOff = !!root.querySelector('#aerial-row:not([hidden]) #aerial-on:not(:checked)');   // the box of aerial.js
     offer(null);
     run(input, false);
   });
@@ -150,6 +151,7 @@ export function mountAreaPanel({ app, say }) {
   };
   function finish(input, r, requests) {
     loading = true;
+    if (input.aerialOff) r.op.aerialPhoto = false;   // unticked before the load: the same single Undo step
     let done;
     try { done = app.loadMap(r.op); } finally { loading = false; }
     const left = Object.entries(r.report.skipped).filter(([k]) => !/outside/.test(k)).reduce((n, [, v]) => n + v, 0);

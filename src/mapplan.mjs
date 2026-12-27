@@ -11,6 +11,7 @@ export const HOSTS = Object.freeze({
   terrain_mapterhorn: 'tiles.mapterhorn.com',            // CORS "*" on GET, verified 22 Dec 2026
   terrain_aws: 'elevation-tiles-prod.s3.amazonaws.com',  // CORS "*" on GET, verified 22 Dec 2026
   vector_ofm: 'tiles.openfreemap.org',                   // CORS "*", verified 22 Dec 2026
+  aerial_pdok: 'service.pdok.nl',                        // Dutch aerial photo (src/groundphoto.mjs); CORS "*", verified 28 Dec 2026
   search_photon: 'photon.komoot.io',                     // place search by name (src/placesearch.mjs); CORS not verified from the build machine
 });
 // geonames.org is not here on purpose: its download answers without CORS headers, so a browser cannot read it. The file is hosted by the site.
@@ -38,6 +39,8 @@ const isInt = Number.isInteger;
 const PATH_RE = /^\/[A-Za-z0-9_\-./]*$/;
 // The ONE address with a query string: the place search. Only this host, only this shape; the words are percent-encoded (dots included).
 const PHOTON_PATH_RE = /^\/api\/\?q=(?:[A-Za-z0-9_-]|%[0-9A-F]{2}){1,400}&limit=6&lang=en$/;
+// The aerial photo tiles: one layer, one tile grid. The colon of "EPSG:3857" is allowed for this host only.
+const AERIAL_PATH_RE = /^\/hwh\/luchtfotorgb\/wmts\/v1_0\/Actueel_orthoHR\/EPSG:3857\/\d{1,2}\/\d{1,7}\/\d{1,7}\.jpeg$/;
 export const MAX_SEARCH_BYTES = 128 * 1024;             // six places are a few KB
 
 /* ---------- request plans ---------- */
@@ -48,6 +51,7 @@ export function checkRequest(r) {
   if (keys !== 'hostKey,maxBytes,path') return 'request must hold exactly hostKey, path and maxBytes';
   if (!Object.hasOwn(HOSTS, r.hostKey)) return `host key "${r.hostKey}" is not on the allowlist`;
   if (r.hostKey === 'search_photon') { if (typeof r.path !== 'string' || !PHOTON_PATH_RE.test(r.path)) return 'a place search path must be /api/?q=WORDS&limit=6&lang=en'; }
+  else if (r.hostKey === 'aerial_pdok') { if (typeof r.path !== 'string' || !AERIAL_PATH_RE.test(r.path)) return 'an aerial photo path must be one tile of the Actueel_orthoHR layer'; }
   else if (typeof r.path !== 'string' || !PATH_RE.test(r.path)) return 'path must start with / and use only letters, digits, _ - . /';
   if (r.path.includes('..') || r.path.includes('//')) return 'path must not contain .. or //';
   if (!isInt(r.maxBytes) || r.maxBytes < 1 || r.maxBytes > MAX_VECTOR_TILE_BYTES) return `maxBytes must be an integer 1..${MAX_VECTOR_TILE_BYTES}`;
@@ -138,10 +142,10 @@ export function checkPlan(plan) {
 }
 
 /* ---------- response guards ---------- */
-const TYPES = { webp: ['image/webp'], png: ['image/png'], pbf: ['application/vnd.mapbox-vector-tile', 'application/x-protobuf', 'application/octet-stream'], json: ['application/json'] };
+const TYPES = { webp: ['image/webp'], png: ['image/png'], jpeg: ['image/jpeg'], pbf: ['application/vnd.mapbox-vector-tile', 'application/x-protobuf', 'application/octet-stream'], json: ['application/json'] };
 export function expectedTypes(req) {
   const e = checkRequest(req); if (e) throw new Error(e);
-  const m = /\.(webp|png|pbf)$/.exec(req.path);
+  const m = /\.(webp|png|pbf|jpeg)$/.exec(req.path);
   return TYPES[m ? m[1] : 'json'];
 }
 // meta: { status, contentType, contentLength (number or null/undefined when the header is missing), receivedBytes }.

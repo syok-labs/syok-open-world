@@ -15,6 +15,7 @@ import { LAYERS } from '../world.mjs';
 import { buildKind, clampParams } from '../kinds.mjs';
 import { isAnimalKind } from '../kinds-animals.mjs';
 import { validateTerrain, paintedMesh, heightRange, MATERIAL_COLOURS, MATERIALS, TERRAIN_KIND } from '../terrain.mjs';
+import { photoWanted, photoKey } from '../groundphoto.mjs';
 import { skyView, longViewAir } from '../sky.mjs';
 import { ROUTE_POINT, ROUTE_SPEED, personLook } from './shoot-panel.mjs';
 import { castLooks, figureParts, figureScale } from '../look.mjs';
@@ -89,6 +90,7 @@ export function buildScene(world, selected = null) {
           key: `${layerName}/${item.id}#0`, layer: layerName, id: item.id, kind: item.kind, type: 'terrain', size: [e, 0, e],
           position: [r6(base[0]), r6(base[1]), r6(base[2])], rotation: [0, 0, 0], scale: [1, 1, 1], colour: MATERIAL_COLOURS[0], label, selected: isSel,
           terrain: { size: item.size, cell: item.cell, heights: item.heights, materials: item.materials },
+          ...(label === 'map_data' && photoWanted(world) ? { photo: photoKey(world.place) } : {}),   // the Dutch aerial photo (../groundphoto.mjs)
           item: { id: item.id, layer: layerName, kind: item.kind, params: { size: item.size, cell: item.cell, heights: item.heights, materials: item.materials, keep: keep ??= keepOut(world) },
             position: [r6(base[0]), r6(base[1]), r6(base[2])], rotationY: 0, scale: 1 },
         });
