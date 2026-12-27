@@ -9,7 +9,7 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   // the brief and Check my world
   'brief.mjs', 'worldcheck.mjs',
   // the words box: finding, links and files; lines the AI suggests; director defaults; the AI's look at the view
-  'wordsinput.mjs', 'briefguess.mjs', 'filmworld.mjs',
+  'wordsinput.mjs', 'briefguess.mjs', 'filmworld.mjs', 'lookvision.mjs',
   // seam P1 begin
   'actions.mjs',
   // seam P1 end

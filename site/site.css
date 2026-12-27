@@ -614,6 +614,8 @@ html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wra
 .play-pad button{width:56px;height:48px;font-size:22px;touch-action:none;user-select:none}
 /* Look check: the findings, one row each */
 .look-check-list{list-style:none;margin:8px 0;padding:0}
+#look-ai-picture{display:block;max-width:100%;border:1px solid var(--line);border-radius:6px}
+.look-ai-words{white-space:pre-wrap;overflow-wrap:anywhere}
 .look-check-row{padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .look-check-row label{display:flex;gap:8px;align-items:flex-start}
 .look-check-row input{flex:none;margin-top:3px}

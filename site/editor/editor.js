@@ -13,6 +13,7 @@ import { mountDigPanel } from './dig-panel.js';
 import { mountPicturePanel } from './picture-panel.js';
 import { mountWordsAttach } from './words-attach.js';
 import { withLinks } from './src/wordsinput.mjs';
+import { guessMessages, addGuesses } from './src/briefguess.mjs';
 import { mountAreaPanel } from './area-panel.js';
 import { mountStreetCamera } from './street-camera.js';
 import { withStreetWalk } from './src/streetcamera.mjs';
@@ -193,6 +194,8 @@ mountInteriorsPanel({ app, say });
 mountPlacePanel({ app }); // About this place: what the world's record says about its map data
 mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
 const streetCam = mountStreetCamera({ app, say }); // "Walk the camera down a street", in the Find a street box
+// My brief, "Suggest lines from my words": one request through the person's own Syok account, only on a press
+app.suggestBrief = async (words, brief) => { const reply = await createBridgeComplete(window.SyokOpenWorldBridge, { maxTokens: 600 })(guessMessages(words)); return addGuesses(brief(), reply); };
 mountPicturePanel({ app }); // "Start from a picture": nothing is sent before its button is pressed
 app.lookCheck = mountLookCheck({ app, say }); // "Look check": lists what looks fake; nothing changes until a press
 let goTo = null;   // set below, once the tool opener exists
@@ -355,6 +358,16 @@ if (!renderer) {
   app.subscribe(rebuild);
   rebuild({ reframe: true });
   mountAssetMaterials({ app, say, lookLevel: () => finishNow().level }); // the free-asset shelf's materials
+  // a small JPEG of the view as it is now, for "Ask the AI to look" (lookcheck-panel.js). Made only when asked; nothing is sent here.
+  app.viewPicture = () => {
+    pipe.render(scene, camera, { time: 0 }); // drawn and read in the same turn, so the picture is not yet cleared
+    const from = renderer.domElement, k = Math.min(1, 1024 / Math.max(from.width, from.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(from.width * k)); c.height = Math.max(1, Math.round(from.height * k));
+    c.getContext('2d').drawImage(from, 0, 0, c.width, c.height);
+    invalidate();
+    return c.toDataURL('image/jpeg', 0.85);
+  };
   onPictures(() => invalidate()); // a material's pictures have arrived: draw now, not at the next idle redraw (up to half a second later)
 
   const redraw = () => { rebuild(); scene.userData.redrawTerrain?.(); invalidate(); };

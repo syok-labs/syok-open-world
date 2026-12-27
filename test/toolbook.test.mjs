@@ -69,6 +69,7 @@ const REACH = [
   ['i want to speak', 'talk'], ['use my voice', 'talk'],
   ['show me templates', 'templates'], ['open templates', 'templates'],
   ['terrain tools', 'terrain'], ['show the ground brush', 'terrain'],
+  ['ask the ai to look at the picture', 'look-ai'], ['attach a document', 'attach'],
   ['change the weather', 'weather'], ['weather settings', 'weather'],
   ['stand things in the photo', 'sky-photo'], ['turn the sky photo', 'sky-photo'], ['remove the sky photo', 'sky-photo'],
   ['load a real place', 'area'], ['find a street', 'area'],

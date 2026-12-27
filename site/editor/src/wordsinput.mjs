@@ -55,7 +55,7 @@ export function linkNote(sentence) {
   if (!found) return '';
   const raw = found[0].replace(/[),.;!?]+$/, '');
   let url = null;
-  try { url = new URL(/^www\./i.test(raw) ? `https://${raw}` : raw); } catch { /* not a full address */ }
+  try { url = new URL(/^www\./i.test(raw) ? `https:${'/'.repeat(2)}${raw}` : raw); } catch { /* not a full address */ }
   const how = (url && KINDS_OF_LINK.find(([test]) => test(url))?.[1])
     ?? 'What works: save the page’s text or picture to your computer and press Attach, or type what you want in your own words.';
   const only = sentence.trim() === found[0];
@@ -87,7 +87,7 @@ export function attachRoute({ name = '', type = '' } = {}) {
   const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase() ?? '';
   if (/^image\/(?:png|jpeg|webp)$/.test(type) || (!type && /^(?:png|jpe?g|webp)$/.test(ext))) return { to: 'picture' };
   if (type === 'image/gif' || ext === 'gif' || /^(?:txt|md|markdown|fountain|text|pdf|docx)$/.test(ext) || /^text\/(?:plain|markdown|x-fountain)$/.test(type)) return { to: 'bible' };
-  if (/^video\//.test(type) || /^(?:mp4|mov|webm|avi|mkv)$/.test(ext)) return { to: '', note: 'A video goes to View Maker: open it in the sidebar and pick “photos or a video”.' };
+  if (type.startsWith('video/') || /^(?:mp4|mov|webm|avi|mkv)$/.test(ext)) return { to: '', note: 'A video goes to View Maker: open it in the sidebar and pick “photos or a video”.' };
   if (/^(?:glb|gltf)$/.test(ext)) return { to: '', note: 'A 3D model goes to “Import my model (GLB)” in Build.' };
   if (/^(?:ply|splat|spz)$/.test(ext)) return { to: '', note: 'A 3D scan goes to the Splat Viewer in the sidebar.' };
   return { to: '', note: 'That kind of file cannot be attached here. Attach a picture, or a text, PDF or Word document.' };

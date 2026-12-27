@@ -3,7 +3,7 @@
    cleared; nothing here stores them. Text that comes back from a router, a connector or a tool is only ever put on screen as text. */
 import {
   AUTH_TYPES, MAX_PASTE, MAX_SHOWN, createConnectorClient, parseAdded, parseOk, parsePreview, parseOAuthStart, fieldsFromSchema, argsFromValues,
-  redirectFor, parseSignInReturn, mayHaveRun, hideSecret,
+  redirectFor, parseSignInReturn, mayHaveRun, hideSecret, visible,
 } from './src/connectors.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -116,8 +116,8 @@ export function mountPage({ root, frame }) {
     pending = null;
     if (!trying) return;
     const r = argsFromValues(trying.form, values());
-    confirmHead.textContent = `Connector: ${trying.server.label} (${trying.server.host}). Tool: ${trying.tool.name}.`;
-    confirmValues.textContent = r.ok ? (Object.keys(r.args).length ? JSON.stringify(r.args, null, 2) : 'No values.') : 'Fix the inputs first.';
+    confirmHead.textContent = `Connector: ${visible(trying.server.label)} (${trying.server.host}). Tool: ${visible(trying.tool.name)}.`;
+    confirmValues.textContent = r.ok ? (Object.keys(r.args).length ? visible(JSON.stringify(r.args, null, 2)) : 'No values.') : 'Fix the inputs first.';
     confirmNote.textContent = r.ok ? (r.empty.length ? `Left empty, so a saved default may be used: ${r.empty.join(', ')}.` : '') : r.error;
     tick.disabled = !r.ok || calling;
     callBtn.disabled = true;
@@ -134,6 +134,16 @@ export function mountPage({ root, frame }) {
     tick.checked = false; tick.disabled = true; callBtn.disabled = true;
     answerBox.hidden = true;
     tell(callStatus, `Calling ${job.tool}…`);
+    // a connection added again under the same name can point somewhere else: the address agreed to must still be the one behind it
+    const now = await client.list();
+    const there = now.ok ? now.value.servers.find((s) => s.id === job.server.id) : null;
+    if (!there || there.host !== job.server.host) {
+      calling = false;
+      if (trying) tick.disabled = !pending;
+      log('Connector tool called', false, `${job.server.label}: not sent, the connection changed or could not be checked`);
+      tell(callStatus, !now.ok ? `${now.message} Nothing was sent.` : `Nothing was sent: ${job.server.label} no longer points to ${job.server.host}. Press Refresh, then open the tool again.`, true);
+      return;
+    }
     const r = await client.call(job.server.id, job.tool, job.args);
     calling = false;
     const here = trying && trying.server.id === job.server.id;
@@ -210,11 +220,15 @@ export function mountPage({ root, frame }) {
         },
       }));
       if (server.hasKey) acts.push(button('Remove key', 'Forgets the saved key after asking you.', {
-        className: 'cx-key-remove', onclick: async (e) => {
-          e.target.disabled = true;
-          const r = await client.send('removeKey', [server.id], parseOk);
-          log('Connector key removed', r.ok, server.label);
-          if (r.ok) await load(`Key removed for ${server.label}.`); else { e.target.disabled = false; tell(yoursStatus, r.message, true); }
+        className: 'cx-key-remove', onclick: () => {
+          const yes = button('Yes, remove the key', 'Removes the saved key for good.', { className: 'cx-key-remove-yes', onclick: async () => {
+            yes.disabled = true;
+            const r = await client.send('removeKey', [server.id], parseOk);
+            log('Connector key removed', r.ok, server.label);
+            if (r.ok) await load(`Key removed for ${server.label}.`); else { yes.disabled = false; tell(yoursStatus, r.message, true); }
+          } });
+          under.replaceChildren(el('div', { className: 'ws-bar cx-ask' }, el('span', { textContent: `Remove the key for ${server.label}? This cannot be undone: the key is never shown to this page, so you would paste it again.` }), yes, button('Keep it', 'Leaves the key as it is.', { onclick: () => under.replaceChildren() })));
+          yes.focus();
         },
       }));
     }
@@ -228,7 +242,7 @@ export function mountPage({ root, frame }) {
           if (trying?.server.id === server.id) closeTry();
           await load(`Removed ${server.label}.`);
         } });
-        under.replaceChildren(el('div', { className: 'ws-bar cx-ask' }, el('span', { textContent: `Remove ${server.label}? Its saved key or sign-in is removed too.` }), yes, button('Keep it', 'Leaves the connection as it is.', { onclick: () => under.replaceChildren() })));
+        under.replaceChildren(el('div', { className: 'ws-bar cx-ask' }, el('span', { textContent: `Remove ${server.label}? Its saved key or sign-in is removed too. This cannot be undone: you would add it again.` }), yes, button('Keep it', 'Leaves the connection as it is.', { onclick: () => under.replaceChildren() })));
         yes.focus();
       },
     }));

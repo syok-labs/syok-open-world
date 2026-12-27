@@ -3,8 +3,6 @@
 // DOM only: no three.js and no network call of its own; the pasted text never leaves the page. All logic is in ./src/bible.mjs. Mounts into <div id="bible-panel">.
 import { readReference, readDocumentReference, readOcrReference, documentKind, addReference, refFileLimit, REF_ACCEPT, OCR_ACCEPT, MAX_REFERENCES, MAX_OCR_PAGES, MAX_OCR_BYTES, OCR_TIMEOUT_MS } from './src/bibleref.mjs';
 import { extractDocument, renderPdfPages } from './docread.js';
-import { guessMessages, addGuesses } from './src/briefguess.mjs';
-import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { recognizeText } from './ocr.js';
 import { parseScreenplay, mergeImport, normalizeBible, checkBible, MAX_CHARACTERS, MAX_LOCATIONS, MAX_NAME, MAX_TEXT, MAX_STYLE, MAX_INPUT, MAX_BRIEF_WORDS, MAX_BRIEF_LINES, MAX_BRIEF_LINE, MAX_BRIEF_FIRST, BRIEF_BY } from './src/bible.mjs';
 
@@ -46,14 +44,13 @@ export function mountBiblePanel({ app, say }) {
   // the AI proposes lines from "In your words"; each is marked "guessed" and nothing is saved until Save Bible
   const guess = btn('bible-brief-guess', 'Suggest lines from my words', 'Sends your words to Syok AI, which proposes lines.');
   const guessStatus = el('p', { id: 'bible-brief-guess-status', className: 'note', role: 'status' });
-  briefWords.parentElement.after(guess, el('p', { className: 'note', textContent: 'Only “In your words” is sent, to your Syok account (paid plan), when you press.' }), guessStatus);
+  if (app.suggestBrief) briefWords.parentElement.after(guess, el('p', { className: 'note', textContent: 'Only “In your words” is sent, to your Syok account (paid plan), when you press.' }), guessStatus);
   guess.addEventListener('click', async () => {
     const words = draft.brief?.words ?? '';
     if (!words.trim()) { guessStatus.textContent = 'Type something in “In your words” first.'; briefWords.focus(); return; }
     guess.disabled = true; guessStatus.textContent = 'Asking Syok AI…';
     try {
-      const reply = await createBridgeComplete(window.SyokOpenWorldBridge, { maxTokens: 600 })(guessMessages(words));
-      const r = addGuesses(draft.brief ?? {}, reply);
+      const r = await app.suggestBrief(words, () => draft.brief ?? {});
       if (!r.ok) guessStatus.textContent = 'The answer could not be read. Nothing was added.';
       else if (!r.added) guessStatus.textContent = 'It had no new line to suggest. Nothing was added.';
       else { draft.brief = r.brief; dirty = true; drawBrief(); drawState(); guessStatus.textContent = `${r.added} line${r.added === 1 ? '' : 's'} added, marked “guessed”. Change or remove any, then press Save Bible.`; }
