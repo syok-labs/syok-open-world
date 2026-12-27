@@ -4,7 +4,7 @@
 // The splat renderer (Spark, site/vendor/spark, MIT) is loaded only when a file is picked, from our own pinned copy.
 // What the world file keeps (src/splatlayer.mjs): label, file name, point count, scale, credit. NOT the splat: after a reload the same file must be picked again.
 import * as THREE from 'three';
-import { inspectSplat, HEADER_BYTES, makeSplatItem, setCapturedOp, scaleFromDistance, distance, describeItem, DEFAULT_CREDIT } from './src/splatlayer.mjs';
+import { inspectSplat, HEADER_BYTES, makeSplatItem, setCapturedOp, scaleFromDistance, distance, describeItem, readFailure, DEFAULT_CREDIT } from './src/splatlayer.mjs';
 import { levelFromPoints, levelFromUp, withScale, rotationOf, matrixFromEuler, MIN_CLICKS, MAX_CLICKS, TILT_MAX } from './src/splatlevel.mjs';
 import { readCentres, buildProxy, proxyIsCurrent, CELL_CHOICES, MODES, MAX_PROXY_SIZE, MAX_READ } from './src/splatproxy.mjs';
 import { arriveUpright, madeByScan, standingView } from './src/scanview.mjs';
@@ -62,13 +62,16 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
   const proxyInfo = el('p', { id: 'captured-proxy-info', className: 'note' });
   const saveSpz = el('button', { tip: 'Downloads the scan as a small file.', id: 'captured-save-spz', type: 'button', textContent: 'Save as SPZ', disabled: true });
   const savePly = el('button', { tip: 'Downloads the scan for other 3D programs.', id: 'captured-save-ply', type: 'button', textContent: 'Save as PLY', disabled: true });
+  // Splat Viewer, where stray points are cut away, does not open .ksplat, so the owner of one is told to go through .ply.
+  const SAVED_NOTE = 'Saved with its level, size and place. To cut stray points away too, ';
+  const saveNote = el('span', { id: 'captured-save-note', className: 'note' });
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Captured place (ground layer)' }),
     el('p', { className: 'note', textContent: 'Pick a splat file (.ply, .splat, .spz or .ksplat) from your own device. It is read in this page and not sent anywhere. The world file remembers its name, point count, scale and credit, but NOT the splat itself. This browser keeps a copy of the last 3 scans, so they come back after a reload. On another device, or after clearing this site\'s data, pick the same file again. Untested on real phone captures.' }),
     el('p', { id: 'captured-limits', className: 'note', textContent: 'A scan can be up to 500 MB and 3,000,000 points.' }),
     el('p', { id: 'captured-brush-help', className: 'note', textContent: 'No splat yet? The default way to make one from photos without renting a GPU is Brush, a free Apache-2.0 trainer by Arthur Brussee that runs in the browser on your own graphics chip (WebGPU: Chrome or Edge, its readme says Chrome 134 or newer on Windows and macOS). It needs photos AND their camera positions, as COLMAP data or a Nerfstudio dataset, so run COLMAP on your photos first; photos alone are not enough. Open the Brush web demo, load the dataset (a folder or a zip), train, export the result as a .ply file if it offers that, then pick that file here. Nothing in this page talks to Brush, and nobody has run this route with Syok Open World yet, so the time, the quality and whether your computer can hold it are unknown. Scale is not set by Brush: set it here afterwards.' }),
     el('div', { className: 'bar' }, el('label', { textContent: 'File ' }, file), el('label', { textContent: 'Captured by ' }, source), el('label', { textContent: 'Licence ' }, licence)),
     el('div', { className: 'bar' }, pick, el('label', { textContent: 'Real distance (m) ' }, known), apply, measuredOut, el('label', {}, hide, ' Hide'), remove),
-    el('div', { className: 'bar' }, saveSpz, savePly, el('span', { className: 'note', textContent: 'Saved with its level, size and place. To cut stray points away too, open it in Splat Viewer, set the crop box and save there.' })),
+    el('div', { className: 'bar' }, saveSpz, savePly, saveNote),
     el('p', { className: 'note', textContent: `Level the ground (one Undo step): either click at least ${MIN_CLICKS} points on flat ground (up to ${MAX_CLICKS}, at most ${TILT_MAX} degrees from level) and press the button, or type which way is up in the file's own axes (for example 0, 1, 0). The ground is then put at height 0, and stays there when you change the scale. The typed route needs a .ply or .splat (it reads the points; .spz cannot be read here).` }),
     el('div', { className: 'bar' }, lvPick, lvPoints, el('span', { textContent: 'up:' }), ...up, lvUp, lvOut),
     el('p', { className: 'note', textContent: `Collision proxy (one Undo step): a coarse ground height grid made from where the splat's points sit, up to ${MAX_PROXY_SIZE} x ${MAX_PROXY_SIZE} points, from at most ${MAX_READ.toLocaleString('en-US')} sampled points. One height per cell: no walls, ceilings or overhangs. Level first. It is saved in the world, drawn as a wire, labelled captured, and "Export level" writes it as the ground. Measured only on synthetic shapes (docs/phase6-captured-places.md), never on a real capture.` }),
@@ -142,6 +145,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
     root.dataset.proxySize = proxy ? String(proxy.size) : ''; root.dataset.proxyCell = proxy ? String(proxy.cell) : ''; root.dataset.proxyUnknown = proxy ? String(proxy.proxy.unknownCells ?? 0) : '';
     if (have) { try { root.dataset.extent = String(mesh.getBoundingBox(true).getSize(new THREE.Vector3()).x * mesh.scale.x); } catch (e) { root.dataset.extent = ''; } }
     saveSpz.disabled = savePly.disabled = !have;
+    saveNote.textContent = SAVED_NOTE + (item?.format === 'ksplat' ? 'press Save as PLY, open that file in Splat Viewer, set the crop box and save there.' : 'open it in Splat Viewer, set the crop box and save there.');
     info.textContent = !item ? 'No captured place yet.' : have ? describeItem(item) : `${describeItem(item)} The file itself is not saved in the world: pick "${item.fileName}" again to draw it.`;
     // (a copy kept in this browser is fetched first; this line shows only while that runs, or when there is none)
     proxyInfo.textContent = !proxy ? (item && have && !centres ? `No collision proxy. ${centresNote || 'The points of this file could not be read.'}` : item && !item.levelled ? 'No collision proxy yet. Level the ground first.' : 'No collision proxy yet: nothing can stand on the captured place or hide behind it.')
@@ -168,7 +172,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
       const name = savedName(item.fileName, to), url = URL.createObjectURL(new Blob([made.bytes])), a = el('a', { href: url, download: name });
       document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
       tell(true, `Saved ${name}: ${made.count.toLocaleString('en-US')} points, with its level, size and place.`);
-    } catch (e) { tell(false, `Could not save it: ${e?.message ?? e}`); }
+    } catch (e) { tell(false, `Could not save it. ${readFailure(e)}`); }
     reconcile();
   }
   saveSpz.addEventListener('click', () => saveScan('spz'));
@@ -214,7 +218,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
       everShown = true; root.dataset.state = 'ready'; root.dataset.restored = 'true';
       busy = false; reconcile();
       tell(true, `${item.fileName} is back: this browser had kept it.`);
-    } catch (e) { root.dataset.state = 'failed'; tell(false, `The kept copy of ${item.fileName} could not be opened (${e?.message ?? e}). Pick the file again.`); }
+    } catch (e) { root.dataset.state = 'failed'; tell(false, `The kept copy of ${item.fileName} could not be opened. ${readFailure(e)} Pick the file again.`); }
     finally {
       busy = false; asked.delete(key);
       if (loadedKey !== key && app.captured() && keyOf(app.captured()) === key) asked.add(key);   // none kept: do not ask again and again
@@ -250,7 +254,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
       root.dataset.kept = String(kept.startsWith(' It is'));
       root.dataset.state = 'ready';
       tell(true, told + kept);
-    } catch (e) { root.dataset.state = 'failed'; tell(false, `Could not load that file: ${e?.message ?? e}`); }
+    } catch (e) { root.dataset.state = 'failed'; tell(false, `Could not load that file. ${readFailure(e)}`); }
     finally { busy = false; }
   });
 
