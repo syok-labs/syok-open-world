@@ -1224,3 +1224,25 @@ jobs:
         with:
           name: e2e-keepshare-screenshots
           path: test/e2e/out/*.png
+  e2e-effects-weather:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run effects and weather e2e (rain stops at roofs and in rooms, snow on roads, effects changed by sentence and kept out of buildings, sounds after a tick, moving sample tiles, View Maker draws them; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node effects-weather.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-effects-weather-screenshots
+          path: test/e2e/out/*.png

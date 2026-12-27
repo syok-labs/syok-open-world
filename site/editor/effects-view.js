@@ -2,6 +2,9 @@
 // throw, and, only when a world has one, the sample or own-file effects played by the vendored runtime (effects-runtime.js).
 // Where every particle is depends only on the item and the scene time, so the same frame always looks the same.
 // The depth pass (scene.overrideMaterial) never shows an effect.
+// mountEffectsView can be used on any three.js scene: give it { app: { nlStore().getWorld(), subscribe(f) }, scene, invalidate, say, host }.
+// The scene's onBeforeRender and onAfterRender are wrapped, so whoever draws the scene draws the effects too. scene.userData.stillEffects
+// holds each effect at one good moment (a saved still picture).
 import * as THREE from 'three';
 import { effectItems, effectDef, usesRuntime } from './src/effects.mjs';
 import { particlesAt, lightAt, FRAME, STRIDE, MAX_PARTICLES, MAX_LIGHTS } from './src/effects-particles.mjs';
@@ -83,8 +86,7 @@ void main() {
 const MAX = MAX_EFFECTS * MAX_PARTICLES;
 const still = () => document.documentElement.dataset.reduceMotion === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function mountEffectsView({ app, scene, invalidate, say }) {
-  const host = document.getElementById('viewport');
+export function mountEffectsView({ app, scene, invalidate, say, host = document.getElementById('viewport') }) {
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
@@ -107,7 +109,7 @@ export function mountEffectsView({ app, scene, invalidate, say }) {
   const lights = [];
   let items = [], epoch = performance.now(), known = '';
 
-  const player = createRuntimePlayer({ invalidate, say });
+  const player = createRuntimePlayer({ invalidate, say, host });
 
   // The moment each item is drawn at. A recording gives the frame's time on its camera; the Shoot preview gives its own time;
   // otherwise the view runs on the clock, starting again whenever the list of effects changes, and holds one good moment when motion is off.
@@ -115,16 +117,16 @@ export function mountEffectsView({ app, scene, invalidate, say }) {
     if (camera.userData.weatherTime !== undefined) return () => camera.userData.weatherTime;
     const preview = scene.userData.previewTime?.();
     if (preview !== null && preview !== undefined) return () => preview;
-    if (still()) {
+    if (still() || scene.userData.stillEffects) {
       return (item) => {
         const def = effectDef(item.effect), moment = FRAME[item.effect]?.[3] ?? 0.8;
         return item.start + (def?.once ? (moment * item.length) / def.length : Math.min(moment, item.length * 0.9));
       };
     }
-    const span = previewDuration(app.nlStore().getWorld());
-    const t = ((performance.now() - epoch) / 1000) % Math.max(span, 1);
+    const t = liveTime();
     return () => t;
   }
+  const liveTime = () => ((performance.now() - epoch) / 1000) % Math.max(previewDuration(app.nlStore().getWorld()), 1);
 
   const scratch = new Float32Array(MAX * STRIDE);
   let order = new Uint32Array(1024);
@@ -196,6 +198,8 @@ export function mountEffectsView({ app, scene, invalidate, say }) {
   refresh();
 
   return {
+    // the effects and the moment of the clip the live view is showing (the sounds follow it)
+    clock: () => ({ items, time: scene.userData.previewTime?.() ?? liveTime(), still: still() }),
     // true while the live view should keep redrawing
     animating: () => items.length > 0 && !still() && (scene.userData.previewTime?.() ?? null) === null,
     player,

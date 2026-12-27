@@ -22,6 +22,9 @@ import { onPictures } from './src/assetsurfaces.mjs';
 import { createFaces } from './faces.js';
 import { createFinish } from './finish.js';
 import { finishOf, envFor } from './src/finish.mjs';
+import { mountEffectsView } from './effects-view.js';
+import { mountWeatherView } from './weather-view.js';
+import { createWorld } from './src/world.mjs';
 
 const SPARK = '../vendor/spark/spark.module.min.js';
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -162,7 +165,18 @@ export function mountPage({ root, frame }) {
     s.add(hemi, sun, sun.target);
     const r = newRenderer('vm-world-gl', true);
     worldStage = { renderer: r, scene: s, draw, hemi, sun, group: null, owned: [], faces: null, pipe: createFinish(THREE, r) };
+    mountMoving(s);
   }
+  // Effects and weather are drawn by the same two views Scene Builder uses. They read the world that is open here and change nothing.
+  const moving = new Set();
+  function mountMoving(s) {
+    const empty = createWorld('empty');
+    const app = { nlStore: () => ({ getWorld: () => current?.world ?? empty }), getScene: () => ({ sky: current?.desc?.sky ?? { weather: 'clear' } }), subscribe: (f) => { moving.add(f); return () => moving.delete(f); } };
+    const invalidate = () => { drawn = ''; }, say = (r) => tell(r.ok, r.message);
+    worldStage.weather = mountWeatherView({ app, scene: s, invalidate, say, host: view, controls: false });
+    worldStage.effects = mountEffectsView({ app, scene: s, invalidate, say, host: view });
+  }
+  let movedAt = 0;
   function resize() {
     if (!renderer || busy || !view.clientWidth || !view.clientHeight) return;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -185,7 +199,10 @@ export function mountPage({ root, frame }) {
     }
     aim();
     const state = `${camera.position.toArray()}|${yaw}|${pitch}|${stamp}`;
-    if (current.kind === 'splat' || state !== drawn) { if (current.kind === 'world') worldStage.pipe.render(scene, camera); else renderer.render(scene, camera); drawn = state; }
+    // fire, smoke and falling rain or snow move, about thirty pictures a second
+    const alive = current.kind === 'world' && (worldStage.effects.animating() || worldStage.weather.animating()) && t - movedAt >= 33;
+    if (alive) movedAt = t;
+    if (current.kind === 'splat' || alive || state !== drawn) { if (current.kind === 'world') worldStage.pipe.render(scene, camera); else renderer.render(scene, camera); drawn = state; }
     view.dataset.eye = camera.position.toArray().map((v) => v.toFixed(4)).join(',');
     view.dataset.look = `${yaw.toFixed(4)},${pitch.toFixed(4)}`;
   }
@@ -286,6 +303,7 @@ export function mountPage({ root, frame }) {
       renderer.setPixelRatio(1); renderer.setSize(VIEW_WIDTH, VIEW_HEIGHT, false);
       camera.aspect = VIEW_WIDTH / VIEW_HEIGHT; camera.updateProjectionMatrix();
       markers.visible = false;
+      if (current.kind === 'world') scene.userData.stillEffects = true;   // a saved picture catches each effect at a good moment
       for (const c of list) {
         tell(true, `Drawing ${viewName(c)}...`);
         goTo(c.position, c.target);
@@ -310,6 +328,8 @@ export function mountPage({ root, frame }) {
       tell(false, `Could not save the view: ${e?.message ?? e}.`);
     } finally {
       busy = false; markers.visible = true;
+      if (scene) scene.userData.stillEffects = false;
+      drawn = '';
       camera.position.copy(eye); [yaw, pitch] = was; resize(); aim();
       for (const n of [setBtn, flipBtn, toScene, another, closeBtn]) n.disabled = false;
       drawList();
@@ -386,6 +406,7 @@ export function mountPage({ root, frame }) {
       const lone = !world.layers.build.items.length && !world.layers.ground.items.length && world.layers.cast.items.length > 0;   // a character or an animal on its own
       current = { kind: 'world', world, desc, plan, heads, name, key, centre, radius, boxes, lone, credits: collectCredits(world) };
       use(worldStage);
+      for (const f of moving) f();
       camera.near = Math.max(radius / 500, 0.05); camera.far = Math.max(radius * 100, 2000); camera.updateProjectionMatrix();
       ({ cameras } = readKept(kept, key)); flipped = false;
       const things = countThings(world);
@@ -420,7 +441,7 @@ export function mountPage({ root, frame }) {
     placing = false; setBtn.setAttribute('aria-pressed', 'false'); setBtn.textContent = 'Set cameras'; view.classList.remove('vm-placing');
     for (const n of [flipBtn, toScene, another]) n.hidden = world;
     view.setAttribute('aria-label', `${world ? 'World' : 'Splat'} view. Move with W A S D Q E, look with a right drag or a two-finger drag.`);
-    viewNote.textContent = world ? `Each view is a ${VIEW_WIDTH} x ${VIEW_HEIGHT} PNG of the world as it stands at the start of its clip.` : `Each view is a ${VIEW_WIDTH} x ${VIEW_HEIGHT} PNG drawn from the splat. Places the capture never saw stay empty.`;
+    viewNote.textContent = world ? `Each view is a ${VIEW_WIDTH} x ${VIEW_HEIGHT} PNG of the world as it stands at the start of its clip. Fire, rain and other moving things are caught mid-move.` : `Each view is a ${VIEW_WIDTH} x ${VIEW_HEIGHT} PNG drawn from the splat. Places the capture never saw stay empty.`;
     const note = world ? [notDrawn(current.world), ...current.credits].filter(Boolean).join(' ') : '';
     worldNote.textContent = note; worldNote.hidden = !note;
     screen(world ? 'world' : 'splat'); resize(); overview(); drawMarkers(); drawList(); crumb(); run();

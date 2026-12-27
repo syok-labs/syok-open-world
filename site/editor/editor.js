@@ -471,7 +471,7 @@ if (!renderer) {
   streetCam.useView({ scene, camera, controls, host, invalidate }); // so its Preview can look through the new camera
   // effects: fire, smoke, water and the rest, in the view and in the recording, and the box that places them
   const effectsView = mountEffectsView({ app, scene, invalidate, say });
-  mountEffectsPanel({ app, scene, say, player: effectsView.player, renderer });
+  mountEffectsPanel({ app, scene, say, player: effectsView.player, renderer, clock: effectsView.clock });
   // rock blocks: caves, tunnels and overhangs, carved by hand on the view or by a ready shape
   mountDigPanel({ app, THREE, scene, camera, renderer, host, say, invalidate, group: () => group });
   scene.userData.beforeRecord = async () => {

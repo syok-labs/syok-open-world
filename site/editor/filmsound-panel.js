@@ -2,7 +2,7 @@
 // Voices go through the free routes of ./src/soundgen.mjs only: estimate, tick, press; one line at a time; nothing is ever sent again by itself.
 // Ambience, effects and the temp track are made on this device from numbers (./src/soundmake.mjs): free, nothing is sent. Each group is one Undo.
 import { VOICES, sceneLines, sceneLength, setVoiceOp, voiceById, ambienceFromScene, walkers } from './src/scenesound.mjs';
-import { SOUNDS, SURFACES, DEFAULT_BPM, MIN_BPM, MAX_BPM, MAX_MAKE_SECONDS, soundRecipe, scoreRecipe, wavBytes } from './src/soundmake.mjs';
+import { SOUNDS, SURFACES, DEFAULT_BPM, MIN_BPM, MAX_BPM, MAX_MAKE_SECONDS, soundRecipe, scoreRecipe, wavBytes, SHORT_SECONDS } from './src/soundmake.mjs';
 import { placeSounds } from './src/soundfilm.mjs';
 import { planSound, confirmPlan, runSound, soundGate, UNVERIFIED, MAX_RUN_LINES, MAX_RUN_CHARS, MELO_NEURONS_PER_MINUTE, FREE_NEURONS_PER_DAY } from './src/soundgen.mjs';
 import { filmLength } from './src/timeline.mjs';
@@ -214,10 +214,10 @@ export function mountFilmSound({ host, frame, adapter, film, apply, refresh }) {
     if (list.length && await put('effects', list, `Put ${plural(list.length, 'sound')} on the Sound effects layer. Undo takes them out.`)) tell(`Put ${plural(list.length, 'sound')} on the Sound effects layer. Made on this device; nothing was sent.`);
     else if (!list.length) tell('Nothing is ticked.', false);
   });
-  const oneKind = el('select', { tip: 'Choose which single sound to add.', id: 'sf-one-kind' }, ...['door', 'whoosh', 'footsteps', 'rain', 'wind', 'waves', 'water', 'crowd', 'city', 'room'].map((k) => el('option', { value: k, textContent: SOUNDS[k] })));
+  const oneKind = el('select', { tip: 'Choose which single sound to add.', id: 'sf-one-kind' }, ...['door', 'whoosh', 'footsteps', 'rain', 'wind', 'waves', 'water', 'crowd', 'city', 'room', 'fire', 'blast', 'splash'].map((k) => el('option', { value: k, textContent: SOUNDS[k] })));
   const oneAt = el('input', { tip: 'Set when the sound plays, in seconds.', type: 'number', id: 'sf-one-at', value: '0', min: '0', step: '0.1' });
   const addOne = () => work(async () => {
-    const sound = oneKind.value, at = Math.max(0, Number(oneAt.value) || 0), seconds = sound === 'door' || sound === 'whoosh' || sound === 'footsteps' ? undefined : 5;
+    const sound = oneKind.value, at = Math.max(0, Number(oneAt.value) || 0), seconds = Object.hasOwn(SHORT_SECONDS, sound) ? undefined : 5;
     const recipe = soundRecipe(sound, { seconds, seed }), name = `${SOUNDS[sound]} ${recipe.seconds} s`;
     const s = await makeFree(`fx|${sound}|${recipe.seconds}|${seed}|${recipe.surface ?? ''}`, recipe, name, `Made on this device, variation ${seed}.`);
     if (await put('effects', [{ made: `fx:one-${sound}-${at}`, asset: s.id, name, seconds: s.seconds, at }], `Put ${name} at ${at} s. Undo takes it out.`)) tell(`Put ${SOUNDS[sound]} at ${at} s on the Sound effects layer. Made on this device; nothing was sent.`);
