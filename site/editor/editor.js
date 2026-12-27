@@ -411,6 +411,7 @@ if (!renderer) {
   const swayView = mountSway({ app, scene, say });
   scene.userData.poseMotion = (time) => { physics.pose(group, time); swayView.poseItems(group, time); scene.userData.poseModels?.(time); };
   scene.userData.prepareMotion = () => physics.ensure();
+  scene.userData.playMotion = (time) => { swayView.poseItems(group, time); scene.userData.poseModels?.(time); }; // Play moves the loose things itself
   mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces });
   streetCam.useView({ scene, camera, controls, host, invalidate }); // so its Preview can look through the new camera
   // effects: fire, smoke, water and the rest, in the view and in the recording, and the box that places them
@@ -454,7 +455,7 @@ if (!renderer) {
   mountLivePanel({ app, say, camera, renderer, host });
   // seam P9b end
   views?.attach({ scene, camera, controls, renderer, invalidate, groups: () => group });
-  mountPlay({ app, scene, camera, controls, renderer, invalidate, say }); // walk the scene at eye height
+  mountPlay({ app, scene, camera, controls, renderer, invalidate, say, groups: () => group }); // walk the scene at eye height
   walking.attachView({ scene, invalidate });
   controls.addEventListener('change', invalidate);
   app.subscribe(invalidate);
