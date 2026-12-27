@@ -8,6 +8,7 @@ export const CONVERT_EXT = ['obj', 'stl', 'fbx'];         // turned into a GLB i
 export const SIDE_EXT = ['mtl', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'];   // files that travel with an OBJ or FBX
 export const MAX_FILES = 100;
 export const MAX_FBX_UNPACKED = 400 * 1024 * 1024;        // what the packed lists inside an FBX may unpack to, together
+export const MAX_CURVE_ORDER = 16;                        // how smooth a drawn curve in an FBX may say it is (real files: 2 to 5)
 export const PICTURE_SIDE = 2048;                         // larger pictures are made this small
 export const ACCEPT = [...PLAIN_EXT, ...CONVERT_EXT, ...SIDE_EXT].map((e) => `.${e}`).join(',');
 export const LIMITS_TEXT = 'You can bring in a GLB, glTF, OBJ, STL or FBX model, up to 50 MB with its pictures and up to 1,000,000 triangles. '
@@ -39,8 +40,10 @@ export function checkStl(bytes) {
   const count = bytes.length >= 84 ? new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(80, true) : -1;
   const binary = count >= 0 && 84 + count * 50 === bytes.length;
   if (!binary) {
-    const start = new TextDecoder().decode(bytes.subarray(0, 256)).trimStart().toLowerCase();
-    if (!start.startsWith('solid') || bytes.subarray(0, 512).includes(0)) return no('That STL file is damaged: its size does not match what it says is inside.');
+    // The reader takes a file as text only when exactly "solid" starts within its first five bytes. Anything else it reads as binary,
+    // with the triangle count at byte 80 believed, so the same rule is used here.
+    const text = [0, 1, 2, 3, 4].some((at) => String.fromCharCode(...bytes.subarray(at, at + 5)) === 'solid');
+    if (!text || bytes.subarray(0, 512).includes(0)) return no('That STL file is damaged: its size does not match what it says is inside.');
     return { ok: true, binary: false };
   }
   if (!count) return no('That model has nothing to show (no triangles).');
@@ -50,47 +53,99 @@ export function checkStl(bytes) {
 
 const FBX_MAGIC = 'Kaydara FBX Binary  \u0000';
 const ELEMENT = { f: 4, d: 8, l: 8, i: 4, b: 1, c: 1 }, SCALAR = { Y: 2, C: 1, B: 1, I: 4, F: 4, D: 8, L: 8 };
-// Walks a binary FBX and adds up what its lists would take once unpacked. A text FBX cannot take more than its own size.
+const DAMAGED = 'That FBX file is damaged.';
+const TOO_SMOOTH = 'That FBX file holds a curve far more complex than a real one. It was not opened.';
+// A curve is worked out from its "Order" property, in a loop as long as that number says. No curve is ever needed for a model, so the
+// property is renamed: the reader then finds no order and leaves the curve empty.
+// -> {} when there is none, or { bytes (a changed copy to read instead), curves (how many) }.
+function dropCurves(bytes, spots) {
+  if (!spots.length) return {};
+  const out = bytes.slice();
+  for (const at of spots) out[at] = 0x78;                       // "Order" -> "Ordex"
+  return { bytes: out, curves: spots.length };
+}
+const orderTooHigh = (value) => parseInt(value, 10) > MAX_CURVE_ORDER;
+
+// A text FBX: its reader takes a property from a line that starts with tabs and then its name.
+function checkTextFbx(bytes) {
+  const text = new TextDecoder().decode(bytes.subarray(0, 4096));
+  if (!/FBXHeaderExtension|; FBX /.test(text)) return no('That file is not an FBX model this page can read.');
+  const spots = [];
+  const bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+  for (let line = bom; line < bytes.length;) {
+    let p = line;
+    while (bytes[p] === 9) p++;
+    let end = p;
+    while (end < bytes.length && bytes[end] !== 10 && bytes[end] !== 13) end++;
+    if (bytes[p] === 79 && String.fromCharCode(...bytes.subarray(p, p + 6)) === 'Order:') {
+      if (orderTooHigh(new TextDecoder().decode(bytes.subarray(p + 6, Math.min(end, p + 70))).trim().replace(/^"/, ''))) return no(TOO_SMOOTH);
+      spots.push(p + 4);
+    }
+    line = end + 1;
+  }
+  return { ok: true, binary: false, ...dropCurves(bytes, spots) };
+}
+
+// A binary FBX is walked record by record exactly as three.js's reader walks it (site/vendor/three, FBXLoader BinaryParser), adding up
+// what its lists would take once unpacked: a record this walk skipped, and the reader did not, would never be checked.
 export function checkFbx(bytes) {
   const head = String.fromCharCode(...bytes.subarray(0, FBX_MAGIC.length));
-  if (head !== FBX_MAGIC) {
-    const text = new TextDecoder().decode(bytes.subarray(0, 4096));
-    return /FBXHeaderExtension|; FBX /.test(text) ? { ok: true, binary: false } : no('That file is not an FBX model this page can read.');
-  }
+  if (head !== FBX_MAGIC) return checkTextFbx(bytes);
   if (bytes.length < 27) return no('That FBX file is damaged (it is cut short).');
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), version = v.getUint32(23, true), wide = version >= 7500;
   if (version < 6400) return no('That FBX file is too old to read. Save it again as FBX 2014 or newer.');
   const word = (at) => (wide ? Number(v.getBigUint64(at, true)) : v.getUint32(at, true));
-  const w = wide ? 8 : 4;
+  const w = wide ? 8 : 4, spots = [];
+  // Where the reader stops looking for more records: the closing part of the file.
+  const atFooter = (at) => (bytes.length % 16 === 0 ? ((at + 176) & ~0xf) >= bytes.length : at + 176 >= bytes.length);
   let unpacked = 0, nodes = 0;
+  // -> { next: where the reader is afterwards, empty: it was the record that closes a list }
   const walk = (at, depth) => {
     if (depth > 64 || ++nodes > 500000) throw new Error('deep');
     const end = word(at), count = word(at + w), nameAt = at + 3 * w;
-    if (end === 0) return 0;                                    // the empty record that closes a list
+    let p = nameAt + 1 + v.getUint8(nameAt);
+    if (p > bytes.length) throw new Error('cut');
+    if (end === 0) return { next: p, empty: true };
     if (end > bytes.length || end <= at) throw new Error('cut');
-    let p = nameAt + 1 + bytes[nameAt];
+    const zero = bytes.subarray(nameAt + 1, p).indexOf(0);
+    const isOrder = new TextDecoder().decode(bytes.subarray(nameAt + 1, zero < 0 ? p : nameAt + 1 + zero)) === 'Order';
+    const rAt = isOrder ? nameAt + 1 + bytes.subarray(nameAt + 1, p).indexOf(0x4f) + 4 : 0;   // the last letter of "Order", 4 after its "O"
     for (let i = 0; i < count; i++) {
       const type = String.fromCharCode(bytes[p++]);
-      if (SCALAR[type]) p += SCALAR[type];
-      else if (type === 'S' || type === 'R') p += 4 + v.getUint32(p, true);
-      else if (ELEMENT[type]) {
+      if (SCALAR[type]) {
+        if (isOrder && i === 0 && orderTooHigh(scalar(type, p))) throw new Error('curve');
+        p += SCALAR[type];
+      } else if (type === 'S' || type === 'R') {
+        const length = v.getUint32(p, true);
+        if (isOrder && i === 0 && orderTooHigh(new TextDecoder().decode(bytes.subarray(p + 4, p + 4 + Math.min(length, 64))))) throw new Error('curve');
+        p += 4 + length;
+      } else if (ELEMENT[type]) {
         const length = v.getUint32(p, true), encoding = v.getUint32(p + 4, true), packed = v.getUint32(p + 8, true);
         unpacked += length * ELEMENT[type];
         if (unpacked > MAX_FBX_UNPACKED) throw new Error('big');
+        if (isOrder && i === 0) throw new Error('curve');        // a list where one number belongs
         p += 12 + (encoding ? packed : length * ELEMENT[type]);
       } else throw new Error('cut');
       if (p > end) throw new Error('cut');
     }
-    while (p < end) { const next = walk(p, depth + 1); if (!next) break; p = next; }
-    return end;
+    while (p < end) p = walk(p, depth + 1).next;
+    if (p > end) throw new Error('cut');
+    if (isOrder) spots.push(rAt);
+    return { next: p, empty: false };
   };
+  const scalar = (type, p) => (type === 'I' ? v.getInt32(p, true) : type === 'Y' ? v.getInt16(p, true) : type === 'L' ? Number(v.getBigInt64(p, true))
+    : type === 'D' ? v.getFloat64(p, true) : type === 'F' ? v.getFloat32(p, true) : bytes[p]);
   try {
-    for (let at = 27; at + 3 * w < bytes.length;) { const next = walk(at, 0); if (!next) break; at = next; }
+    for (let at = 27; at + 3 * w < bytes.length;) {
+      const r = walk(at, 0); at = r.next;
+      if (r.empty && atFooter(at)) break;
+    }
   } catch (e) {
     if (e.message === 'big') return no('That FBX file says it holds far more than a model this size can. It was not opened.');
-    return no('That FBX file is damaged.');
+    if (e.message === 'curve') return no(TOO_SMOOTH);
+    return no(DAMAGED);
   }
-  return { ok: true, binary: true, unpacked };
+  return { ok: true, binary: true, unpacked, ...dropCurves(bytes, spots) };
 }
 
 // The only addresses a model reader may open: what is packed in the file, or one of the files picked with it (by name, whatever folder

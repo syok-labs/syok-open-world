@@ -3,6 +3,7 @@ import { el, icon, iconButton, download, openSplatFile, createStage } from './sp
 import { boxFromShares } from './src/meshmaker.mjs';
 import { makeHistory, BACKGROUNDS, ASPECTS, frameRect, pictureName, sizeText } from './src/splatview.mjs';
 import { makeSaved, savedName } from './src/splatsave.mjs';
+import { readFailure } from './src/splatlayer.mjs';
 
 const ACCEPT = '.ply,.splat,.spz';
 const WHOLE = { x: [0, 1], y: [0, 1], z: [0, 1] };
@@ -83,7 +84,7 @@ export function mountPage({ root, frame }) {
   const saveSpz = el('button', { id: 'sv-save-spz', type: 'button', textContent: 'Save as SPZ' });
   saveSpz.dataset.tip = 'Downloads the scan as you see it.';
   const savePly = el('button', { id: 'sv-save-ply', type: 'button', textContent: 'Save as PLY' });
-  savePly.dataset.tip = 'Downloads the cut scan for other programs.';
+  savePly.dataset.tip = 'Downloads the scan for other 3D programs.';
   const another = el('button', { id: 'sv-another', type: 'button', textContent: 'Load another file' });
   another.dataset.tip = 'Picks a different scan file.';
   const closeFile = el('button', { id: 'sv-close', type: 'button', textContent: 'Close this file' });
@@ -231,7 +232,7 @@ export function mountPage({ root, frame }) {
     if (!opened.ok) { root.dataset.state = file ? 'ready' : 'empty'; return tell(opened.message); }
     try {
       if (!(await stage.show(opened))) return;
-    } catch (e) { root.dataset.state = file ? 'ready' : 'empty'; return tell(`Could not draw that file: ${e?.message ?? e}`); }
+    } catch (e) { root.dataset.state = file ? 'ready' : 'empty'; return tell(`Could not draw that file. ${readFailure(e)}`); }
     file = opened; picked = f;
     view = { ...view, flip: false, crop: null };
     apply();
