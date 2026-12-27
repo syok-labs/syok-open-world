@@ -36,7 +36,9 @@ export function starterShootOps(world, fps = 24) {
   const solids = world ? solidsOf(world) : [], subject = world ? starterSubject(world) : null;
   for (const starterCam of starter.cameras) {
     if (have.has(starterCam.id)) { kept.push(starterCam.id); continue; }
-    const c = world ? fitCamera(world, aimCamera(world, starterCam, subject), starter.cuts.find((x) => x.camera === starterCam.id), { solids, fps: starter.fps, mustSee: !!subject }) : starterCam;
+    const at = starter.cuts.findIndex((x) => x.camera === starterCam.id), prev = at > 0 ? starter.cuts[at - 1] : null;
+    const before = prev && ops.find((o) => o.id === prev.camera) ? { cam: ops.find((o) => o.id === prev.camera), end: prev.end } : null;
+    const c = world ? fitCamera(world, aimCamera(world, starterCam, subject), starter.cuts[at], { solids, fps: starter.fps, mustSee: !!subject, before }) : starterCam;
     ops.push({ op: 'add_camera', id: c.id, name: c.name, focalLength: c.focalLength, sensorWidth: c.sensorWidth, aspect: c.aspect, aperture: c.aperture, near: c.near, far: c.far, interpolation: c.interpolation, keyframes: c.keyframes.map((k) => ({ ...k })) });
     added.push(c.id);
   }

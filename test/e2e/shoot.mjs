@@ -9,11 +9,17 @@ import fs from "node:fs"; import path from "node:path"; import { spawnSync } fro
 import { main, OUT } from "./page.mjs";
 import { parseMp4 } from "./mp4.mjs";
 import { validateCameraPath } from "../../src/package.mjs";
+import { castLooks } from "../../src/look.mjs";
 
 const HAVE_FFMPEG = spawnSync("ffmpeg", ["-version"]).status === 0;
 const save = async (dl, name) => { const f = path.join(OUT, name); await dl.saveAs(f); return { file: f, buf: fs.readFileSync(f) }; };
 const text = (page, sel) => page.locator(sel).innerText();
-const PERSON = [0, 229, 255], CROWD = [124, 255, 79], GLYPH = [255, 0, 255];
+const PERSON = [0, 229, 255], GLYPH = [255, 0, 255], SKY = [106, 158, 232];
+// updated: a crowd is no longer one green colour, everybody in it is dressed differently. These are the tops of the 12 people of crowd-1,
+// leaving out any too close to the sky or to the test person's own colour to be told apart.
+const CROWD_TOPS = [...new Set([...castLooks(Array.from({ length: 12 }, (_, i) => ({ id: `crowd-1:${i}`, kind: "person" }))).values()].map((l) => l.top))]
+  .map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)))
+  .filter((c) => [SKY, PERSON].every((o) => Math.hypot(c[0] - o[0], c[1] - o[1], c[2] - o[2]) > 100));
 // Pixels of frame n (0-based) of a clip that are close to a colour, and their mean x (H.264 blurs colours, so a tolerance, never an exact match).
 function findColour(file, n, colour, tol = 60, width = 1280) {
   const r = spawnSync("ffmpeg", ["-v", "error", "-i", file, "-vf", `select=eq(n\\,${n})`, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { maxBuffer: 1 << 29 });
@@ -105,8 +111,8 @@ const steps = [
       // Wide cut is frames 0..95 (the person walks left to right on screen), the medium cut starts at frame 96 and sees the person close up.
       const f12 = findColour(clip.file, 12, PERSON), f72 = findColour(clip.file, 72, PERSON), f110 = findColour(clip.file, 110, PERSON);
       let glyph = 0; for (const n of [0, 12, 24, 72, 100, 150, 239]) glyph += findColour(clip.file, n, GLYPH).count;
-      const crowd = findColour(clip.file, 12, CROWD).count; console.log(`     crowd pixels frame 12 = ${crowd}`);
-      assert.ok(crowd > 200, "the crowd (instanced) is not in the recorded frames: " + crowd);
+      const tops = CROWD_TOPS.map((c) => findColour(clip.file, 12, c, 40).count); console.log(`     crowd top pixels frame 12 = ${tops}`);
+      assert.ok(tops.filter((n) => n > 20).length >= 3 && tops.reduce((x, n) => x + n, 0) > 200, "the crowd (instanced, dressed person by person) is not in the recorded frames: " + tops);
       console.log(`     person pixels: frame 12 = ${f12.count} (x ${f12.x && Math.round(f12.x)}), frame 72 = ${f72.count} (x ${f72.x && Math.round(f72.x)}), frame 110 = ${f110.count}; camera-glyph pixels over 7 frames = ${glyph}`);
       assert.ok(f12.count > 50 && f72.count > 30, "the person is not in the wide frames");
       assert.ok(f72.x - f12.x > 50, `the person did not move across the frame (x ${f12.x} to ${f72.x})`);

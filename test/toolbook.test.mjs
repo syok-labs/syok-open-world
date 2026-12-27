@@ -92,6 +92,7 @@ const REACH = [
   ['turn on gravity', 'falling'], ['add physics', 'falling'],
   ['walk around my scene', 'play'], ['first person view', 'play'], ['explore it on foot', 'play'],
   ['make the tail move', 'sway'], ['sway settings', 'sway'], ['make it less floppy', 'sway'], ['turn off sway', 'sway'],
+  ['change clothes', 'clothes-and-hair'], ['dress my person', 'clothes-and-hair'], ['clothes and hair', 'clothes-and-hair'],
   ['show all cameras at once', 'multicam'], ['switch between cameras', 'multicam'],
   ['record a video', 'record'], ['record a clip', 'record'],
   ['use my phone as a camera', 'phone-camera'], ['connect my phone', 'phone-camera'],
@@ -106,6 +107,7 @@ const REACH = [
   ['add a real object', 'real-thing'], ['bring in a real object', 'real-thing'],
   ['what can you do', 'what-can-i-do'], ['what tools are there', 'what-can-i-do'], ['help', 'what-can-i-do'], ['What can I do here?', 'what-can-i-do'],
   ['walk the camera down a street', 'street-camera'],
+  ['save the captured place', 'save-scan'], ['export my scan as ply', 'save-scan'],
 ];
 
 test('every entry says truthfully what it can do to the world', () => {

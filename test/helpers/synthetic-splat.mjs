@@ -39,3 +39,16 @@ export function splat(count = 4000, side = 10, tiltX = 0) {
   });
   return out;
 }
+// The .ksplat layout (GaussianSplats3D, not packed): a 4096-byte header, one 1024-byte section header, then 44 bytes a point.
+export function ksplat(count = 4000, side = 10) {
+  const pts = planePoints(count, side), DATA = 4096 + 1024, out = new Uint8Array(DATA + pts.length * 44), dv = new DataView(out.buffer);
+  out[1] = 1;                                                     // version 0.1
+  [1, 1, pts.length, pts.length].forEach((v, i) => dv.setUint32(4 + i * 4, v, true));   // sections room, sections, points room, points
+  dv.setUint32(4096, pts.length, true); dv.setUint32(4100, pts.length, true);
+  pts.forEach((p, i) => {
+    const o = DATA + i * 44;
+    [p.x, p.y, p.z, p.r, p.r, p.r * 0.2, 1, 0, 0, 0].forEach((v, k) => dv.setFloat32(o + k * 4, v, true));
+    out.set([...p.rgb.map((c) => Math.round(c * 255)), 250], o + 40);
+  });
+  return out;
+}

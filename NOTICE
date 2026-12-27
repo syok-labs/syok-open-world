@@ -349,3 +349,7 @@ something that falls or collides, from this site's own folder.
 "Make a model from a picture" sends one picture to the person's own Modal account, where TRELLIS.2 (Microsoft, MIT) makes the model. Nothing of it is
 in this repository. TRELLIS.2 depends on Meta's DINOv3 weights, whose licence forbids military and warfare uses and the development or use of guns or
 illegal weapons; the page says so before anything is sent.
+
+three.js 0.188.0 readers and writer for model files (MIT, three.js authors, site/vendor/three/LICENSE): OBJLoader, MTLLoader, STLLoader, FBXLoader,
+GLTFExporter, NURBSCurve and NURBSUtils, unchanged, under site/vendor/three/addons/. They are loaded only when a person brings in an OBJ, STL or FBX file.
+fflate 0.8.4 by Arjun Barrett, MIT (site/vendor/three/addons/libs/LICENSE-FFLATE), the copy inside three.js, unchanged; used by FBXLoader to unzip.

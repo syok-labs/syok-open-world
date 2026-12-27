@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as core from '../site/vendor/recast/recast-core.mjs';
 import wasm from '../site/vendor/recast/recast-navigation.wasm-compat.js';
 import { createNavmesh, walkWorld } from '../src/navmesh.mjs';
-import { createCrowdWalk, crowdArea, crowdPaths, crowdKey, STEP } from '../src/crowdwalk.mjs';
+import { createCrowdWalk, crowdArea, crowdPaths, crowdKey, crowdObstacles, STEP } from '../src/crowdwalk.mjs';
 import { buildCastPlan } from '../src/editor/shoot-panel.mjs';
 import { createWorld } from '../src/world.mjs';
 import { applyOperations } from '../src/ops.mjs';
@@ -87,4 +87,25 @@ test('when somebody has nowhere to stand there is no walk, so the crowd stays on
   const built = createNavmesh(core, ww, crowdArea(ww, e));
   const nowhere = { ...built, query: { findClosestPoint: () => ({ success: false }) } };
   assert.equal(createCrowdWalk(core, nowhere, ww, e), null);
+});
+
+test('a crowd keeps out of the way of another crowd, a standing person and a parked vehicle', () => {
+  let w = world(10);
+  w = applyOperations(w, [{ op: 'remove_item', layer: 'build', id: 'house-1' },
+    { op: 'add_cast', id: 'person-1', kind: 'person', position: [0, 0, -8] }, { op: 'add_cast', id: 'vehicle-1', kind: 'vehicle', position: [0, 0, 2] },
+    { op: 'add_cast', id: 'crowd-2', kind: 'crowd', count: 10, position: [0, 0, 20] },
+    { op: 'add_item', layer: 'events', id: 'route~crowd-2~0', kind: 'route_point', position: [0, 0, 20] }, { op: 'add_item', layer: 'events', id: 'route~crowd-2~1', kind: 'route_point', position: [0, 0, -20] }]);
+  const plan = buildCastPlan(w), ww = walkWorld(w), walks = [];
+  for (const e of plan.filter((x) => x.kind === 'crowd')) {
+    const others = crowdObstacles(plan, e), built = createNavmesh(core, ww, crowdArea(ww, e)), walk = createCrowdWalk(core, built, ww, e, others);
+    e.walk = (t) => walk.at(t); walks.push({ walk, others });
+  }
+  assert.ok(walks[0].others && walks[1].others.at(0).length > walks[0].others.at(0).length, 'the second crowd also keeps clear of the first');
+  for (let t = 0; t <= 30; t += 0.25) {
+    for (const { walk, others } of walks) {
+      const discs = others.at(t);
+      for (const p of walk.at(t)) for (const d of discs) assert.ok(Math.hypot(p.x - d.x, p.z - d.z) > d.r + 0.15, `someone walks into another body at ${t} s: ${Math.hypot(p.x - d.x, p.z - d.z).toFixed(2)} of ${d.r}`);
+    }
+  }
+  assert.ok(walks[0].walk.at(30).every((p) => p.z > 12), 'and still gets where it was going');
 });

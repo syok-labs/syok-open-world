@@ -60,7 +60,8 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
     // updated: it waits until no such load is left AND none has started or ended for half a second (one often starts right after another), for up to 30 s
     // instead of 4 on a slow machine. The method is the one of physics.mjs.
     const loading = new Set(); let last = 0; const over = (r) => { if (loading.delete(r)) last = Date.now(); };
-    page.on("request", r => { if (r.url().startsWith("blob:")) { loading.add(r); last = Date.now(); } });
+    // updated: the same holds for the page's own pictures from this site (the Templates cards load many small ones as they come into view)
+    page.on("request", r => { if (r.url().startsWith("blob:") || (r.resourceType() === "image" && r.url().startsWith(srv.url))) { loading.add(r); last = Date.now(); } });
     page.on("requestfinished", over); page.on("requestfailed", over);
     const settle = async () => { const end = Date.now() + 30000; while ((loading.size || Date.now() - last < 500) && Date.now() < end) await new Promise(r => setTimeout(r, 25)); };
     for (const m of ["goto", "reload"]) { const leave = page[m].bind(page); page[m] = async (...a) => { await settle(); return leave(...a); }; }

@@ -6,6 +6,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# a newer push to the same pull request stops the tests of the older one; main is always tested to the end
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
 # Jobs run side by side so each stays well inside its limit (aim for 6 to 8 minutes; over 10, move steps or add a job).
 # e2e-editor: the long Captured panel file and the export files. e2e-film: the other editor files (record, shoot, film, sound, map).
@@ -1021,4 +1025,70 @@ jobs:
         if: always()
         with:
           name: e2e-view-starts-screenshots
+          path: test/e2e/out/*.png
+  e2e-living:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run living things e2e (animals' legs, follow camera, a car round a house, a look by sentence, check shots; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node living.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-living-screenshots
+          path: test/e2e/out/*.png
+  e2e-play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run live Play e2e (routes walked, weather and flags move, a loose crate is picked up, put down and kept only on request, touch help, short window and tour, software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node playlive.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-play-screenshots
+          path: test/e2e/out/*.png
+  e2e-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run files in and out e2e (OBJ, STL, FBX and hostile files; a model's own movement; a captured place kept and saved again; exports; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node files.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-files-screenshots
           path: test/e2e/out/*.png

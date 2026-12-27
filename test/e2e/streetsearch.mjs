@@ -83,6 +83,24 @@ const steps = [
     assert.ok(Math.abs(x2 + 150) < 2 && Math.abs(z2 - 200) < 2, `target ${x2},${z2} should be near -150,200`);
     assert.deepEqual(log.slice(afterLoad), [], "still no request");
   } },
+  { name: "Undo of the load takes the street list, the credit and About this place away; Redo brings them back", async run({ page, assert }) {
+    const credit = () => page.textContent("#area-credit");
+    assert.match(await credit(), /Credit saved with this project/);
+    assert.doesNotMatch(await page.textContent("#place-body"), /no real place yet/);
+    await page.locator("#undo").scrollIntoViewIfNeeded(); await page.click("#undo");
+    assert.equal(await page.isDisabled("#street-input"), true);
+    assert.equal(await page.inputValue("#street-input"), "");
+    assert.match(await status(page), /Load an area, then type a street name/);
+    assert.equal(await credit(), "");
+    assert.match(await page.textContent("#area-status"), /No loaded area is in the world now/);
+    assert.match(await page.textContent("#place-body"), /no real place yet/);
+    await page.click("#redo");
+    assert.equal(await page.isDisabled("#street-input"), false);
+    assert.match(await status(page), /^3 named streets ready/);
+    assert.match(await credit(), /Credit saved with this project/);
+    assert.doesNotMatch(await page.textContent("#place-body"), /no real place yet/);
+    await page.screenshot({ path: path.join(here, "out", "streetsearch-undo.png") });
+  } },
   { name: "phone 390x844: the box and its list fit the width and the page does not scroll sideways", async run({ page, assert }) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.fill("#street-input", "jalan");

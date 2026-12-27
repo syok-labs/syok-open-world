@@ -177,11 +177,22 @@ const steps = [
     assert.equal(await page.getAttribute("#captured-panel", "data-drawn"), "true");
     assert.equal(await num(page, "data-scale"), firstScale);
   } },
-  { name: "Save, reload, Load: label, scale and file name come back; the splat does not, and the page says to pick the file again", async run({ page, assert }) {
+  // updated: why - the scan's file is now kept in this browser, so after a reload it comes back by itself. The old rule (pick the file again) still
+  // holds when the browser has no copy, which the second half checks by taking the copy away first.
+  { name: "Save, reload, Load: label, scale and file name come back with the kept scan; with no kept copy the page says to pick the file again", async run({ page, assert }) {
     await page.click("#save");
     await page.reload({ waitUntil: "load" });
     await page.waitForSelector("#captured-panel #captured-file", { state: "attached" });
     assert.equal(await page.getAttribute("#captured-panel", "data-label"), "none");
+    await page.click("#load");
+    await page.waitForFunction(() => document.getElementById("captured-panel").dataset.drawn === "true", null, { timeout: 60000 });
+    assert.equal(await page.getAttribute("#captured-panel", "data-restored"), "true");
+    await page.evaluate(async () => {
+      const { getAsset, removeClip } = await import(new URL("editor/clipstore.js", location.href).href);
+      for (const key of JSON.parse(await getAsset("splat-kept"))) await removeClip(key);
+    });
+    await page.reload({ waitUntil: "load" });
+    await page.waitForSelector("#captured-panel #captured-file", { state: "attached" });
     await page.click("#load");
     await page.waitForFunction(() => document.getElementById("captured-panel").dataset.label === "captured", null, { timeout: 10000 });
     assert.equal(await page.getAttribute("#captured-panel", "data-file"), "synthetic-plane.ply");

@@ -3,7 +3,7 @@
 // pinned files of this site (site/vendor/recast).
 import * as THREE from 'three';
 import { createNavmesh, walkWorld, walkArea, meshKey, expandRouteOps, refineRouteOps, planRoute, routeNote, touchesRoutes } from './src/navmesh.mjs';
-import { createCrowdWalk, crowdArea, crowdKey } from './src/crowdwalk.mjs';
+import { createCrowdWalk, crowdArea, crowdKey, crowdObstacles } from './src/crowdwalk.mjs';
 import { buildCastPlan } from './src/editor/shoot-panel.mjs';
 
 const CORE = '../vendor/recast/recast-core.mjs';
@@ -11,7 +11,7 @@ const WASM = '../vendor/recast/recast-navigation.wasm-compat.js';
 const NO_MAP = 'The walking map could not load in this browser, so routes use simple detours.';
 const GREEN = 0x2f8f4e;
 const ONE_BLOCK = 'The walking map could not load in this browser, so the crowd moves as one block.';
-const EACH = 'The people in the crowd walk one by one and keep out of each other\'s way.';
+const EACH = 'The people in the crowd walk one by one and keep out of everyone\'s way.';
 const NO_GROUND = 'There is no walkable ground for this crowd, so it moves as one block.';
 const LOAD_WAIT_MS = 30000; // a library that has not arrived by then counts as not loadable, so a recording never waits for ever
 
@@ -113,11 +113,12 @@ export function createWalking({ app, say }) {
     if (state !== 'ready') { load().then((ok) => (ok ? changed() : sayOnce(ONE_BLOCK, false))); return; }
     const ww = walkWorld(world);
     for (const e of moving) {
-      const area = crowdArea(ww, e), key = meshKey(ww, area) + crowdKey(e);
+      const others = crowdObstacles(plan, e);   // people, animals, vehicles and the crowds listed before this one
+      const area = crowdArea(ww, e), key = meshKey(ww, area) + crowdKey(e) + (others?.key ?? '');
       if (crowds.get(e.id)?.key !== key) {
         drop(e.id);
         let built = null, walk = null;
-        try { built = createNavmesh(lib, ww, area); walk = createCrowdWalk(lib, built, ww, e); } catch (err) { walk = null; }
+        try { built = createNavmesh(lib, ww, area); walk = createCrowdWalk(lib, built, ww, e, others); } catch (err) { walk = null; }
         crowds.set(e.id, { key, built, walk });
       }
       const { walk } = crowds.get(e.id);
