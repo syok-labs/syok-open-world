@@ -15,6 +15,9 @@ export const OWNER_ONLY = 'Only the owner can change that.';
 export const VIEW_ONLY = 'You can only look. Ask the owner to let you build.';
 export const REPACK_MS = 2000;             // the owner packs the whole world for one guest at most this often
 export const MAX_BAD = 3;                  // failed updates in a row before a guest gives up and leaves
+export const CHAT_MAX = 500;               // characters in one chat line
+export const CHAT_BURST = 8, CHAT_WINDOW_MS = 10000;  // lines one friend may send in that time
+const line = (t) => String(t ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, CHAT_MAX);
 
 // The plain words for a refused operation: an operation that only the owner's own buttons may use says so.
 function guestError(o) {
@@ -117,7 +120,8 @@ const cleanAt = (p) => (Array.isArray(p) && p.length === 3 && p.every((v) => Num
 // ---- the owner's side ----
 // base(): the plain store of the world now open. send(message, to): to one guest id, or to every guest when `to` is left out.
 // changed(): something the screen shows has changed.
-export function createOwnerLink({ base, send, changed = () => {}, note = () => {}, now = () => Date.now(), later = (fn, ms) => setTimeout(fn, ms) }) {
+// onChat(line), onReady(id): a friend has the world and can be sent its files, onNeed(id, hashes): which of them that friend lacks.
+export function createOwnerLink({ base, send, changed = () => {}, note = () => {}, now = () => Date.now(), later = (fn, ms) => setTimeout(fn, ms), onChat = () => {}, onReady = () => {}, onNeed = () => {} }) {
   const people = new Map();   // id -> { id, name, canEdit, sel, at, ready }
   const hist = new Map();     // id -> { undo: [], redo: [], group: false, pushed: false }
   let seq = 0, closed = false;
@@ -175,7 +179,11 @@ export function createOwnerLink({ base, send, changed = () => {}, note = () => {
     p.ready = true;
     if (!text) { out({ k: 'toobig' }, p.id); return; }
     out({ k: 'welcome', you: { id: p.id, name: p.name, canEdit: p.canEdit }, seq, world: text, h: fingerprint(world) }, p.id);
-    stateTo(p.id); tellPeople();
+    stateTo(p.id); tellPeople(); onReady(p.id);
+  }
+  function chat(id, name, words) {
+    const msg = { k: 'chat', id, name, text: words };
+    out(msg); onChat(msg);
   }
   function askWorld(p) {
     if (p.waiting) return;
@@ -187,6 +195,7 @@ export function createOwnerLink({ base, send, changed = () => {}, note = () => {
 
   return {
     role: 'owner',
+    say(words) { const t = line(words); if (t) chat(OWNER, 'Owner', t); return !!t; },
     apply: (ops, opts) => applyAs(OWNER, ops, opts),
     replace(world) {
       const before = base().getWorld();
@@ -216,6 +225,15 @@ export function createOwnerLink({ base, send, changed = () => {}, note = () => {
       }
       if (m.k === 'hello' || m.k === 'resync') { askWorld(p); return; }
       if (!p.ready) return;
+      if (m.k === 'need') { onNeed(id, m.hashes); return; }
+      // Talking is not changing the world, so a friend who can only look may still talk. Relayed by the owner: friends never reach each other.
+      if (m.k === 'chat') {
+        const t = line(m.text), from = now() - CHAT_WINDOW_MS;
+        p.said = (p.said ?? []).filter((x) => x > from);
+        if (!t) return;
+        if (p.said.length >= CHAT_BURST) { refuse('Slow down a moment before sending more messages.'); return; }
+        p.said.push(now()); chat(id, p.name, t); return;
+      }
       if (m.k === 'sel') { p.sel = cleanSel(m.sel); p.at = cleanAt(m.at); for (const q of joined()) if (q.id !== id) out({ k: 'sel', id, name: p.name, sel: p.sel, at: p.at }, q.id); changed(); return; }
       if (m.k === 'group') { const h = of(id); h.group = m.on === true; h.pushed = false; return; }
       if (!p.canEdit) { refuse(VIEW_ONLY); return; }
@@ -229,7 +247,7 @@ export function createOwnerLink({ base, send, changed = () => {}, note = () => {
     },
     setEdit(id, canEdit) { const p = people.get(id); if (!p) return; p.canEdit = canEdit === true; out({ k: 'perm', canEdit: p.canEdit }, id); tellPeople(); },
     select(sel, at) { out({ k: 'sel', id: OWNER, name: 'Owner', sel: cleanSel(sel), at: cleanAt(at) }); },
-    people: () => joined().map(({ packed, waiting, ...p }) => ({ ...p })),
+    people: () => joined().map(({ packed, waiting, said, ...p }) => ({ ...p })),
     end() { closed = true; people.clear(); changed(); },
   };
 }
@@ -237,7 +255,7 @@ export function createOwnerLink({ base, send, changed = () => {}, note = () => {
 // ---- a guest's side ----
 // base(): the plain store holding the guest's copy. send(message): to the owner. A guest never changes the copy itself: it asks, and applies what comes back.
 // bail(why): the owner's side sent something this page will not accept, so the guest should leave.
-export function createGuestLink({ base, send, changed = () => {}, note = () => {}, leave = () => {}, bail = note }) {
+export function createGuestLink({ base, send, changed = () => {}, note = () => {}, leave = () => {}, bail = note, onChat = () => {}, onFiles = () => {} }) {
   let seq = 0, rid = 0, canEdit = true, canUndo = false, canRedo = false, waiting = false, failed = 0, dead = false;
   const giveUp = (why) => { dead = true; bail(`The owner's page sent something this page will not accept (${why}), so you left.`); };
   const others = new Map();
@@ -268,12 +286,16 @@ export function createGuestLink({ base, send, changed = () => {}, note = () => {
     group(on) { send({ k: 'group', on }); },
     replaced() { leave(); },                              // the guest opened something else
     hello() { send({ k: 'hello' }); },
+    say(words) { const t = line(words); if (t) send({ k: 'chat', text: t }); return !!t; },
+    need(hashes) { send({ k: 'need', hashes }); },
     // -> true when the message was taken in.
     receive(m) {
       if (dead) return false;
       const bad = checkToGuest(m);
       if (bad === 'unknown') return false;
       if (bad) { giveUp(bad); return false; }
+      if (m.k === 'chat') { onChat({ ...m, name: m.name.slice(0, 24), text: line(m.text) }); return true; }
+      if (m.k === 'files' || m.k === 'part') { onFiles(m); return true; }
       try {
         if (m.k === 'welcome') { waiting = false; if (!take(m.world)) return false; seq = m.seq; canEdit = m.you.canEdit; me = m.you; failed = 0; }
         else if (m.k === 'world') { waiting = false; if (!take(m.world)) return false; seq = m.seq; failed = 0; }

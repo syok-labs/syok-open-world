@@ -1,11 +1,14 @@
 // Share panel (browser layer): "Make share link" packs the whole world into the part of the address after "#", and opening such an
 // address restores it as a remix. The fragment is never sent to any server by the browser, so nothing is uploaded.
 // All logic is in ./src/share.mjs. Mounts into <div id="share-panel">. No network.
-import { worldToFragment, fragmentToWorld, hasShare, noticeFor, hasCaptured, MAP_NOTICE, MAX_FRAGMENT_CHARS } from './src/share.mjs';
+import { needsBundle, sizeWords, wantedFiles, carriedWords } from './src/worldbundle.mjs';
+import { bundleOf, download, missingWords } from './bundle-actions.js';
+import { worldFileName } from './src/viewmaker.mjs';
+import { worldToFragment, fragmentToWorld, hasShare, noticeFor, hasCaptured, hasMapData, MAP_NOTICE, MAX_FRAGMENT_CHARS } from './src/share.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
-export function mountSharePanel({ app, say }) {
+export function mountSharePanel({ app, say, storage }) {
   const root = document.getElementById('share-panel');
   if (!root) return;
   const status = el('p', { id: 'share-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
@@ -21,12 +24,45 @@ export function mountSharePanel({ app, say }) {
     el('div', { className: 'bar' }, make, out, copy), notice, status));
   app.subscribe(showNotice); showNotice();
 
+  // A link holds the world's text only, up to 100 KB. A bigger world, or one with imported models or a scan, goes as a whole world file:
+  // by a link to the person's own storage, or downloaded. Both buttons stay hidden until they are needed.
+  const carry = el('button', { tip: 'Uploads everything to your storage and links it.', id: 'share-carry', type: 'button', textContent: 'Make a link that carries everything', hidden: true });
+  const asFile = el('button', { tip: 'Downloads one file with everything in it.', id: 'share-file', type: 'button', textContent: 'Download it as a file', hidden: true });
+  const carryNote = el('p', { id: 'share-carry-note', className: 'note', hidden: true, textContent: 'Anyone who has that link can download everything in it, and the link shows your Worker address. Delete the file in My Syok storage below to end it.' });
+  make.parentElement.after(el('div', { className: 'bar' }, carry, asFile), carryNote);
+  const offerAll = (on) => { carry.hidden = !on || !storage; asFile.hidden = !on; carryNote.hidden = !on || !storage; };
+  app.subscribe(() => { offerAll(false); });
+  carry.addEventListener('click', async () => {
+    carry.disabled = true;
+    const r = await storage.link(tell);
+    if (r) {
+      out.value = r.url; copy.disabled = false;
+      // this link does carry the files, so the warnings that the short link leaves them out would be wrong now; the map credit stays
+      noticeText.textContent = MAP_NOTICE; notice.hidden = !hasMapData(app.nlStore().getWorld());
+      tell(true, `Link ready: it carries the world${r.words ? ` and ${r.words}` : ''} (${sizeWords(r.size)}, kept in your storage).${missingWords(r.missing)}`);
+    }
+    carry.disabled = false;
+  });
+  asFile.addEventListener('click', async () => {
+    try {
+      const world = app.nlStore().getWorld(), r = await bundleOf(world), name = `${worldFileName(world.name)}.world.zip`;
+      download(r.bytes, name);
+      tell(true, `Downloaded ${name} (${sizeWords(r.bytes.length)})${r.words ? ` with ${r.words}` : ''}. Send it any way you like; "Open a world file" opens it.${missingWords(r.missing)}`);
+    } catch (e) { tell(false, e.message); }
+  });
+
   make.addEventListener('click', () => {
     try {
       const link = location.href.split('#')[0] + worldToFragment(app.nlStore().getWorld());
-      out.value = link; copy.disabled = false; root.dataset.linkChars = String(link.length);
-      tell(true, `Link ready (${Math.ceil(link.length / 1024)} KB). Copy it and send it; opening it makes a remix.`);
-    } catch (e) { out.value = ''; copy.disabled = true; root.dataset.linkChars = ''; tell(false, e.message); }
+      out.value = link; copy.disabled = false; showNotice(); root.dataset.linkChars = String(link.length);
+      const world = app.nlStore().getWorld(), files = needsBundle(world) ? wantedFiles(world) : null;
+      offerAll(!!files);
+      tell(true, `Link ready (${Math.ceil(link.length / 1024)} KB). Copy it and send it; opening it makes a remix.${files ? ` It does not carry ${carriedWords(files.models.length, files.scan)}: use a button below for that.` : ''}`);
+    } catch (e) {
+      out.value = ''; copy.disabled = true; root.dataset.linkChars = '';
+      offerAll(e.code === 'too_big');
+      tell(false, e.code === 'too_big' ? `${e.message} Or use a button below: it carries everything.` : e.message);
+    }
   });
   copy.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(out.value); tell(true, 'Link copied.'); }

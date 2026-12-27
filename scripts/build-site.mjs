@@ -10,6 +10,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'splatsave.mjs',
   // fallen positions and camera moves for exports
   'exportrest.mjs',
+  // keep and share: world files with everything, the person's own storage, files for friends
+  'worldbundle.mjs', 'cloudworlds.mjs', 'livefiles.mjs',
   // the brief and Check my world
   'brief.mjs', 'worldcheck.mjs',
   // the words box: finding, links and files; lines the AI suggests; director defaults; the AI's look at the view

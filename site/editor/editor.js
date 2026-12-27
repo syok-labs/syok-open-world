@@ -93,6 +93,9 @@ import { mountCamrigPanel } from './camrig-panel.js';
 import { mountGlbimportPanel, withModels } from './glbimport-panel.js';
 // seam P5 end
 
+import { mountStoragePanel, mountStorageLinks } from './storage-panel.js';
+import { bundleOf, openBundle, missingWords, download } from './bundle-actions.js';
+import { needsBundle, isZip, sizeWords, MAX_BUNDLE_BYTES } from './src/worldbundle.mjs';
 // seam P9b begin
 import { mountLivePanel } from './live-panel.js';
 import { mountPhonecamPanel } from './phonecam-panel.js';
@@ -129,7 +132,8 @@ ui.undo.addEventListener('click', () => app.undo());
 ui.redo.addEventListener('click', () => app.redo());
 ui.del.addEventListener('click', () => say(app.removeSelected()));
 for (const b of ui.move) b.addEventListener('click', () => { const [dx, dz] = b.dataset.move.split(',').map(Number); say(app.nudgeSelected(dx, dz)); });
-ui.save.addEventListener('click', async () => say(await app.save()));
+const storage = mountStoragePanel({ app, say }); // "My Syok storage" in the Share menu; nothing is sent before a press or the person's tick
+ui.save.addEventListener('click', async () => { const r = await app.save(); say(r); await storage.afterSave(r); });
 ui.load.addEventListener('click', async () => { const r = await app.load(); say(r); if (r.ok) picker.value = app.template(); });
 // ---- a world as a file on this computer: open one, or download the one on screen. The file is the world text itself (the format Save writes). ----
 // It is read in this page only and sent nowhere. A file that is not a world changes nothing; Undo does not bring the old world back, as with a template.
@@ -138,6 +142,13 @@ $('open-file').addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', async () => {
   const f = fileInput.files?.[0]; fileInput.value = '';
   if (!f) return;
+  // a world file with everything in it (.world.zip), told by its first bytes
+  if (isZip(new Uint8Array(await f.slice(0, 4).arrayBuffer()))) {
+    const got = f.size > MAX_BUNDLE_BYTES ? { ok: false, message: 'That file is too big to be a world, so nothing was opened.' } : await openBundle(app, new Uint8Array(await f.arrayBuffer()));
+    say(got.ok ? { ok: true, message: `${got.message} It is not saved in this browser until you press Save world.` } : got);
+    appFrame.api.log({ task: 'Open a world file', status: got.ok ? 'Succeeded' : 'Failed', detail: got.ok ? f.name : `${f.name}: ${got.message}` });
+    return;
+  }
   let text = null;
   try { if (f.size <= MAX_WORLD_CHARS) text = await f.text(); } catch (e) { text = null; }
   const r = readWorldText(text);
@@ -145,7 +156,18 @@ fileInput.addEventListener('change', async () => {
   say(done.ok ? { ok: true, message: `${done.message} It is not saved in this browser until you press Save world.` } : done);
   appFrame.api.log({ task: 'Open a world file', status: done.ok ? 'Succeeded' : 'Failed', detail: done.ok ? f.name : `${f.name}: ${done.message}` });
 });
-$('save-file').addEventListener('click', () => {
+// A world with imported models or a captured scan downloads as one .world.zip that carries them; any other world is the plain text file.
+$('save-file').addEventListener('click', async () => {
+  const world = app.nlStore().getWorld();
+  if (needsBundle(world)) {
+    try {
+      const r = await bundleOf(world), name = `${worldFileName(app.worldName())}.world.zip`;
+      download(r.bytes, name);
+      say({ ok: true, message: `Downloaded ${name} (${sizeWords(r.bytes.length)})${r.words ? ` with ${r.words}` : ''}. Open it again with "Open a world file".${missingWords(r.missing)}` });
+      appFrame.api.log({ task: 'Download world file', status: 'Succeeded', detail: name });
+    } catch (e) { say({ ok: false, message: `Could not make the file: ${e.message}` }); }
+    return;
+  }
   let text;
   try { text = saveWorld(app.nlStore().getWorld()); } catch (e) { say({ ok: false, message: `Could not make the file: ${e.message}` }); return; }
   const name = `${worldFileName(app.worldName())}.world.json`;
@@ -550,4 +572,5 @@ if (!renderer) {
 say({ ok: true, message: 'Ready. Pick a template, click an object to move or delete it, then Save or Export.' + storageNote });
 
 // Share and remix links: opens a world from the address fragment (#world=...) and makes links. Last, so every panel already listens for world changes.
-mountSharePanel({ app, say });
+mountSharePanel({ app, say, storage });
+mountStorageLinks({ app, say }); // a link to a world kept in somebody's storage asks before it downloads
