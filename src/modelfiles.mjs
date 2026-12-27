@@ -9,6 +9,8 @@ export const SIDE_EXT = ['mtl', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'];   /
 export const MAX_FILES = 100;
 export const MAX_FBX_UNPACKED = 400 * 1024 * 1024;        // what the packed lists inside an FBX may unpack to, together
 export const MAX_CURVE_ORDER = 16;                        // how smooth a drawn curve in an FBX may say it is (real files: 2 to 5)
+export const MAX_KEY_JUMP = 100 * 360;                    // how far an animation value may move from one key to the next (100 full turns)
+export const MAX_KEY_TRAVEL = 100000 * 360;               // and all the keys of a file together
 export const PICTURE_SIDE = 2048;                         // larger pictures are made this small
 export const ACCEPT = [...PLAIN_EXT, ...CONVERT_EXT, ...SIDE_EXT].map((e) => `.${e}`).join(',');
 export const LIMITS_TEXT = 'You can bring in a GLB, glTF, OBJ, STL or FBX model, up to 50 MB with its pictures and up to 1,000,000 triangles. '
@@ -66,10 +68,59 @@ function dropCurves(bytes, spots) {
 }
 const orderTooHigh = (value) => parseInt(value, 10) > MAX_CURVE_ORDER;
 
+// The reader makes one step for every half turn between two animation keys, so a huge jump takes all the memory there is. Which list
+// turns a bone is only known once the whole file is linked up, so every key list is held to the same limit. Times must run forwards:
+// out of order, the reader would jump back and forth between keys that sit next to each other nowhere in the list.
+const KEY_LISTS = ['KeyTime', 'KeyValueFloat'];
+const WILD = 'That FBX file has an animation that jumps or spins far more than a real one can, so it was not opened.';
+function checkKeys(name, values, total) {
+  let last = null;
+  for (const value of values) {
+    if (name === 'KeyTime') {
+      if (!Number.isFinite(value) || (last !== null && value < last)) throw new Error('cut');
+    } else {
+      if (Number.isNaN(value)) continue;                       // the reader passes these over
+      const jump = last === null ? 0 : Math.abs(value - last);
+      total.travel += jump;
+      if (!Number.isFinite(value) || jump > MAX_KEY_JUMP || total.travel > MAX_KEY_TRAVEL) throw new Error('wild');
+    }
+    last = value;
+  }
+}
+// The key lists of a text FBX. Only the plain layout is accepted (one "a:" line, carried on across commas, then the closing bracket),
+// so that what is added up here is what the reader puts together.
+function checkTextKeys(text) {
+  const total = { travel: 0 };
+  let block = null;
+  for (const line of text.split(/[\r\n]+/)) {
+    if (/^\s*;/.test(line) || /^\s*$/.test(line)) continue;
+    if (!block) {
+      const head = /^(\t*)(KeyTime|KeyValueFloat):.*\{/.exec(line);
+      if (!head) continue;
+      if (!/\{\s*$/.test(line)) throw new Error('cut');
+      block = { tabs: head[1].length, name: head[2], list: null };
+    } else if (/^\t*\}\s*$/.test(line) && line.indexOf('}') === block.tabs) {
+      if (block.list !== null) checkKeys(block.name, block.list.split(',').map(parseFloat), total);
+      block = null;
+    } else if (block.list === null) {
+      const first = /^(\t*)a:\s([^{}:]*)$/.exec(line);
+      if (!first || first[1].length !== block.tabs + 1) throw new Error('cut');
+      block.list = first[2].replace(/^"/, '').replace(/"$/, '').trim();
+    } else {
+      // no comma at the join would glue two numbers into one
+      if (!/^[^\s{}:][^{}:]*$/.test(line) || !(block.list.endsWith(',') || line.startsWith(','))) throw new Error('cut');
+      block.list += line;
+    }
+  }
+  if (block) throw new Error('cut');
+}
+const fbxRefusal = (e) => no(e.message === 'wild' ? WILD : DAMAGED);
+
 // A text FBX: its reader takes a property from a line that starts with tabs and then its name.
 function checkTextFbx(bytes) {
   const text = new TextDecoder().decode(bytes.subarray(0, 4096));
   if (!/FBXHeaderExtension|; FBX /.test(text)) return no('That file is not an FBX model this page can read.');
+  try { checkTextKeys(new TextDecoder().decode(bytes)); } catch (e) { return fbxRefusal(e); }
   const spots = [];
   const bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
   for (let line = bom; line < bytes.length;) {
@@ -88,7 +139,8 @@ function checkTextFbx(bytes) {
 
 // A binary FBX is walked record by record exactly as three.js's reader walks it (site/vendor/three, FBXLoader BinaryParser), adding up
 // what its lists would take once unpacked: a record this walk skipped, and the reader did not, would never be checked.
-export function checkFbx(bytes) {
+// inflate(packed, size) -> size bytes: unpacks a zlib list the way the reader does, so that key lists can be looked at.
+export function checkFbx(bytes, { inflate } = {}) {
   const head = String.fromCharCode(...bytes.subarray(0, FBX_MAGIC.length));
   if (head !== FBX_MAGIC) return checkTextFbx(bytes);
   if (bytes.length < 27) return no('That FBX file is damaged (it is cut short).');
@@ -98,7 +150,20 @@ export function checkFbx(bytes) {
   const w = wide ? 8 : 4, spots = [];
   // Where the reader stops looking for more records: the closing part of the file.
   const atFooter = (at) => (bytes.length % 16 === 0 ? ((at + 176) & ~0xf) >= bytes.length : at + 176 >= bytes.length);
+  const total = { travel: 0 };
   let unpacked = 0, nodes = 0;
+  // the numbers of one list, as the reader would get them
+  const numbers = (type, p) => {
+    const length = v.getUint32(p, true), size = length * ELEMENT[type], packed = v.getUint32(p + 4, true) ? v.getUint32(p + 8, true) : null;
+    if (p + 12 + (packed ?? size) > bytes.length) throw new Error('cut');
+    const raw = packed === null ? bytes.subarray(p + 12, p + 12 + size) : inflate(bytes.subarray(p + 12, p + 12 + packed), size);
+    const data = new DataView(raw.buffer, raw.byteOffset, size), out = new Array(length);
+    for (let i = 0; i < length; i++) {
+      out[i] = type === 'd' ? data.getFloat64(i * 8, true) : type === 'f' ? data.getFloat32(i * 4, true) : type === 'i' ? data.getInt32(i * 4, true)
+        : type === 'l' ? Number(data.getBigInt64(i * 8, true)) : data.getUint8(i);
+    }
+    return out;
+  };
   // -> { next: where the reader is afterwards, empty: it was the record that closes a list }
   const walk = (at, depth) => {
     if (depth > 64 || ++nodes > 500000) throw new Error('deep');
@@ -108,7 +173,8 @@ export function checkFbx(bytes) {
     if (end === 0) return { next: p, empty: true };
     if (end > bytes.length || end <= at) throw new Error('cut');
     const zero = bytes.subarray(nameAt + 1, p).indexOf(0);
-    const isOrder = new TextDecoder().decode(bytes.subarray(nameAt + 1, zero < 0 ? p : nameAt + 1 + zero)) === 'Order';
+    const name = new TextDecoder().decode(bytes.subarray(nameAt + 1, zero < 0 ? p : nameAt + 1 + zero));
+    const isOrder = name === 'Order', isKeys = KEY_LISTS.includes(name);
     const rAt = isOrder ? nameAt + 1 + bytes.subarray(nameAt + 1, p).indexOf(0x4f) + 4 : 0;   // the last letter of "Order", 4 after its "O"
     for (let i = 0; i < count; i++) {
       const type = String.fromCharCode(bytes[p++]);
@@ -124,6 +190,7 @@ export function checkFbx(bytes) {
         unpacked += length * ELEMENT[type];
         if (unpacked > MAX_FBX_UNPACKED) throw new Error('big');
         if (isOrder && i === 0) throw new Error('curve');        // a list where one number belongs
+        if (isKeys) checkKeys(name, numbers(type, p), total);
         p += 12 + (encoding ? packed : length * ELEMENT[type]);
       } else throw new Error('cut');
       if (p > end) throw new Error('cut');
@@ -143,7 +210,7 @@ export function checkFbx(bytes) {
   } catch (e) {
     if (e.message === 'big') return no('That FBX file says it holds far more than a model this size can. It was not opened.');
     if (e.message === 'curve') return no(TOO_SMOOTH);
-    return no(DAMAGED);
+    return fbxRefusal(e);
   }
   return { ok: true, binary: true, unpacked, ...dropCurves(bytes, spots) };
 }
