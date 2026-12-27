@@ -271,8 +271,6 @@ export function mountFilmPanel({ app, say }) {
     out.hidden = !pkg || pkg.shotId !== s.id;
     if (!out.hidden) out.textContent = JSON.stringify(pkg, null, 2);
   }
-  for (const c of [upOn, upTarget, upMethod, upModel, upFps]) c.addEventListener('change', draw);
-  upFps.addEventListener('input', draw);
   // ---- earlier takes: draft number, engine, prompt, status, and the owner's pick (kept with the shot states on this device) ----
   function drawTakes(s) {
     const rows = takeRows(s);
