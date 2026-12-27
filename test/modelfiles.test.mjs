@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { deflateSync } from 'node:zlib';
+import { unzlibSync } from '../site/vendor/three/addons/libs/fflate.module.js';
 import assert from 'node:assert/strict';
 import { sortModelFiles, checkStl, checkFbx, resolveSide, unitScale, MAX_FBX_UNPACKED, LIMITS_TEXT } from '../src/modelfiles.mjs';
 import { MAX_MODEL_BYTES, MAX_TRIANGLES } from '../src/glbimport.mjs';
@@ -144,4 +146,40 @@ test('STL: text is only what the reader takes as text, so spaces before "solid" 
   assert.match(checkStl(sneaky).message, /damaged/);
   const marked = new TextEncoder().encode('\ufeffsolid x\nfacet normal 0 0 1\nendsolid x\n');
   assert.equal(checkStl(marked).ok, true, 'a byte order mark before "solid" is still text');
+});
+
+// a text FBX whose one animation curve turns the box from 0 to `values`
+const spinning = (values, times) => {
+  let text = new TextDecoder().decode(fbx()).replaceAll('Lcl Translation', 'Lcl Rotation').replaceAll('AnimCurveNode::T', 'AnimCurveNode::R').replace('a: 0,200', `a: ${values}`);
+  if (times) text = text.replace(/a: 0,\d{6,}/, `a: ${times}`);
+  return new TextEncoder().encode(text);
+};
+const keys = (type, values, encoding) => {
+  const size = type === 'f' ? 4 : 8, raw = Buffer.alloc(values.length * size);
+  values.forEach((v, i) => (type === 'f' ? raw.writeFloatLE(v, i * 4) : type === 'd' ? raw.writeDoubleLE(v, i * 8) : raw.writeBigInt64LE(BigInt(v), i * 8)));
+  const body = encoding ? deflateSync(raw) : raw;
+  return Buffer.concat([Buffer.from(type), u32(values.length), u32(encoding), u32(body.length), body]);
+};
+const inflate = (packed, size) => { const out = new Uint8Array(size); unzlibSync(packed, { out }); return out; };
+
+test('FBX: an animation that would make the reader step millions of times is refused, a real spin is not', () => {
+  for (const values of ['0,1000000000000', '0,1e999', '0,36001', '1000000,0']) assert.match(checkFbx(spinning(values)).message, /spins far more/, values);
+  assert.match(checkFbx(spinning('0,\n,1000000000000')).message, /spins far more/, 'a list carried on to the next line');
+  assert.equal(checkFbx(spinning('0,36000')).ok, true, '100 full turns between two keys is allowed');
+  assert.equal(checkFbx(spinning('0,\n,200')).ok, true);
+  assert.match(checkFbx(spinning('0,1\n000000000000')).message, /damaged/, 'two numbers glued together across lines');
+  assert.match(checkFbx(spinning('0,200', '100,0')).message, /damaged/, 'times must run forwards');
+  const many = Array.from({ length: 2002 }, (_, i) => (i % 2) * 36000).join(',');
+  assert.match(checkFbx(spinning(many)).message, /spins far more/, 'all keys together have a limit too');
+});
+
+test('FBX: binary key lists, packed or not, are held to the same limit', () => {
+  const file = (name, prop) => fbxRecords([['Objects', [], [['AnimationCurve', [int(1)], [[name, [prop]], 'null']], 'null']], 'null']);
+  for (const encoding of [0, 1]) {
+    for (const type of ['f', 'd', 'l']) assert.match(checkFbx(file('KeyValueFloat', keys(type, [0, 1e12], encoding)), { inflate }).message, /spins far more/, `${type} ${encoding}`);
+    assert.equal(checkFbx(file('KeyValueFloat', keys('f', [0, 360], encoding)), { inflate }).ok, true);
+    assert.match(checkFbx(file('KeyTime', keys('l', [5, 1], encoding)), { inflate }).message, /damaged/);
+    assert.equal(checkFbx(file('Vertices', keys('d', [0, 1e12], encoding)), { inflate }).ok, true, 'other lists may hold anything');
+  }
+  assert.equal(checkFbx(file('KeyValueFloat', keys('f', [0, 360], 1))).ok, false, 'a packed list that cannot be looked at is not let through');
 });
