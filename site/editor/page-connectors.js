@@ -418,7 +418,7 @@ export function mountPage({ root, frame }) {
     mcpLimit, mcpStatus, mcpLink, el('h2', { textContent: 'Ready-made' }), note('These need no adding. Their tools are in “Yours” above.'), readyList);
   const plugSet = panel('plugins', el('h2', { textContent: 'Add a plugin’s connectors' }),
     note('Paste the MCP config of a plugin (the text of its .mcp.json file, with "mcpServers" at the top). Each server with an https address can be added on its own.'),
-    note('Not available yet: installing a whole plugin, with its commands, skills or programs. Servers that run a program on a computer cannot be added.'),
+    note('Here a plugin means its online tool servers only: those with an https address. Its commands, skills and programs stay out.'),
     field('MCP config', plugText), el('div', { className: 'ws-bar' }, plugCheck), plugStatus, plugFound);
   const panels = [apiSet, mcpSet, plugSet];
   function block(p, message) { p.set.disabled = !!message; p.reason.textContent = message; p.reason.hidden = !message; }

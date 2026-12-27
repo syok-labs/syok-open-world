@@ -64,6 +64,7 @@ import { mountSharePanel } from './share-panel.js';
 import { mountShell } from './shell.js';
 import { mountAssetsPanel } from './assets-panel.js';
 import { mountFrame } from './frame.js';
+import { mountStatus } from './status-sheet.js';
 import { mountViewTools } from './viewtools.js';
 import { createWalking } from './walking.js';
 // seam P1 begin
@@ -108,6 +109,7 @@ const app = createEditorApp({ adapter, template: startTemplate(chosen, templateC
 mountGuide({ app, adapter, say }); // first-run tour + keyboard shortcuts; wraps app actions before any button is wired
 const appFrame = mountFrame({ adapter, bridge: window.SyokOpenWorldBridge ?? null }); // sidebar, top bar, routes and menus
 appFrame.setApp(app);
+const systemStatus = mountStatus({ app }); // account menu > System status
 mountFrontDoor({ adapter }); // first-view entry screen: three ways in, the facts, the privacy list; closed once, remembered, never over the editor
 mountTour({ adapter, say }); // spotlight tour of the page: offered in the first-run box, re-opened from the Help button
 
@@ -208,7 +210,13 @@ const wordsCtl = physics.wordsController(reportWords(createNlController({
 const directorCtl = mountDirectorPanel({ app, say, nlCtl: wordsCtl, walking });
 // seam P2 end
 // a sentence that clearly asks for another tool opens it (./src/toolpick.mjs); every other sentence goes on as before
-const opener = createToolOpener({ frame: appFrame.api });
+const opener = createToolOpener({ frame: appFrame.api, special: { 'system-status': () => systemStatus.open(), 'view-replay': () => openReplay() } });
+// View replay lives in the Layout Builder's scene menu: go there, wait for the plan to be drawn, and press it
+function openReplay(tries = 60) {
+  if (document.documentElement.dataset.route !== 'layout-builder') appFrame.api.navigate('layout-builder');
+  const button = document.getElementById('lb-canvas')?.dataset.ready === 'true' ? document.getElementById('lb-m-replay') : null;   // made by that page, not in index.html
+  if (button) button.click(); else if (tries > 0) setTimeout(() => openReplay(tries - 1), 100);
+}
 // Sway's slider sits in the Inspector, which starts closed: open it first, so the opener has something to show
 const openTool = (tool, sentence) => { if (tool.id === 'sway' && $('toggle-inspector').getAttribute('aria-pressed') !== 'true') $('toggle-inspector').click(); const opened = opener.open(tool, sentence);
   // Check my world runs at once, and its summary line joins the line that names the tool

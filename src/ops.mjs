@@ -31,6 +31,7 @@ import { checkAddEffect, checkSetEffect, checkRemoveEffect, applyAddEffect, appl
 import { checkAddDig, checkSetDig, applyAddDig, applySetDig, isDigItem } from './dig.mjs';
 import { checkSetFinish, applySetFinish } from './finish.mjs';
 import { fitSites } from './sitefit.mjs';
+import { checkCopy, applyCopy } from './duplicate.mjs';
 
 // Each check returns true (ok), false (generic "bad fields") or a string (specific reason, fed back to the model).
 // Parameter policy (same style as clampParams / terrain amplitude): a number outside a documented range is CLAMPED
@@ -147,8 +148,10 @@ const INTERNAL_OPS = { set_texture: checkSetTexture, set_name: checkSetName, set
   add_dig: checkAddDig, set_dig: checkSetDig,
   set_sway: checkSetSway,
   // the Look (src/finish.mjs): internal too
-  set_finish: checkSetFinish };
-const PACKAGE_APPLY = { set_actions: applySetActions, set_rig: applySetRig, place_model: applyPlaceModel, set_take: applySetTake, set_loose: applySetLoose, set_motion: applySetMotion, add_effect: applyAddEffect, set_effect: applySetEffect, remove_effect: applyRemoveEffect, add_dig: applyAddDig, set_dig: applySetDig, set_sway: applySetSway, set_finish: applySetFinish };
+  set_finish: checkSetFinish,
+  // Duplicate (src/duplicate.mjs): internal too
+  copy_item: checkCopy };
+const PACKAGE_APPLY = { set_actions: applySetActions, set_rig: applySetRig, place_model: applyPlaceModel, set_take: applySetTake, set_loose: applySetLoose, set_motion: applySetMotion, add_effect: applyAddEffect, set_effect: applySetEffect, remove_effect: applyRemoveEffect, add_dig: applyAddDig, set_dig: applySetDig, set_sway: applySetSway, set_finish: applySetFinish, copy_item: applyCopy };
 // A removed cast member takes their spoken lines and action rows with them, however they were removed (one undo step). Otherwise a new
 // member that gets the same id would inherit the old one's words.
 const dropCastText = (w, id) => { const ev = w.layers.events; ev.items = ev.items.filter((x) => !((x.kind === 'sound_dialogue' || x.kind === ACTION_ROW) && x.cast === id));

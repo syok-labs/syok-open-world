@@ -767,3 +767,12 @@ html.syh-on .live-card{max-height:calc(100dvh - 116px)}
 .world-check-list { list-style: none; margin: 0; padding: 0; }
 .world-check-row { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-top: 1px solid rgba(0, 0, 0, 0.1); align-items: flex-start; }
 #bible-brief > label { display: flex; flex-direction: column; gap: 2px; align-items: stretch; }
+
+/* System status sheet (site/editor/status-sheet.js) */
+.status-rows { list-style: none; margin: 0 0 12px; padding: 0; }
+.status-rows li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.status-rows small { grid-column: 1 / -1; color: var(--muted); }
+.status-state { font-weight: 600; }
+.status-rows li[data-state="ok"] .status-state { color: #2e7d32; }
+.status-rows li[data-state="problem"] .status-state { color: #b3402a; }
+.status-rows li[data-state="unknown"] .status-state { color: var(--muted); }

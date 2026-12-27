@@ -91,13 +91,13 @@ const steps = [
     await go(page, "#/settings");
     assert.equal(await page.isVisible("#pane-profile"), true);
     await page.waitForFunction(() => document.getElementById("profile-name").textContent === "you@example.com");
-    for (const id of ["security", "general", "members", "worlds", "billing", "keys", "advanced", "usage", "profile"]) {
+    for (const id of ["security", "general", "worlds", "billing", "keys", "advanced", "usage", "profile"]) {
       await page.click(`#route-settings .ws-nav a[data-section="${id}"]`);
       await page.waitForSelector(`#pane-${id}:not([hidden])`);
       assert.equal(await page.locator("#route-settings [data-settings-section]:visible").count(), 1);
       assert.equal(await page.getAttribute(`#route-settings a[data-section="${id}"]`, "aria-current"), "");
     }
-    assert.equal(await page.locator("#pane-members button").isDisabled(), true);
+    assert.equal(await page.locator("#pane-members, #route-settings .ws-nav a[data-section=\"members\"]").count(), 0);   // updated: the section with the switched-off Invite button is gone
     assert.equal(await page.locator("#adv-box").count(), 1);
     assert.equal(await page.locator("#route-settings select, #route-settings button").filter({ hasText: /theme|dark/i }).count(), 0, "no theme row");
   } },
@@ -169,7 +169,7 @@ const steps = [
   } },
   { name: "390x844: no sideways scroll on any page", async run({ page, assert }) {
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const h of ["#/library", "#/activity", "#/settings", "#/settings/security", "#/settings/general", "#/settings/members", "#/settings/worlds", "#/settings/billing", "#/settings/keys", "#/settings/advanced", "#/settings/usage",
+    for (const h of ["#/library", "#/activity", "#/settings", "#/settings/security", "#/settings/general", "#/settings/worlds", "#/settings/billing", "#/settings/keys", "#/settings/advanced", "#/settings/usage",
       "#/developer/quickstart", "#/developer/docs", "#/developer/api-keys", "#/developer/operations", "#/developer/playground"]) {
       await go(page, h);
       assert.ok((await sideways(page)) <= 0, `${h} scrolls sideways`);

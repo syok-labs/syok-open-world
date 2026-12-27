@@ -108,6 +108,9 @@ const REACH = [
   ['what can you do', 'what-can-i-do'], ['what tools are there', 'what-can-i-do'], ['help', 'what-can-i-do'], ['What can I do here?', 'what-can-i-do'],
   ['walk the camera down a street', 'street-camera'],
   ['save the captured place', 'save-scan'], ['export my scan as ply', 'save-scan'],
+  ['view replay', 'view-replay'], ['replay how i built it', 'view-replay'],
+  ['system status', 'system-status'], ['is everything working', 'system-status'],
+  ['how do i duplicate something', 'duplicate'], ['copy an object', 'duplicate'],
 ];
 
 test('every entry says truthfully what it can do to the world', () => {

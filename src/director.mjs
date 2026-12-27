@@ -32,7 +32,10 @@ import { rigPose } from './camrig.mjs';
 import { parseFall, compileFall } from './falling.mjs';
 import { parseSway, compileSway } from './swaywords.mjs';
 import { parseLook, compileLook } from './lookwords.mjs';
-import { effectIntent, effectDef, addEffectOp } from './effects.mjs';
+import { effectIntent, effectDef, addEffectOp, effectName } from './effects.mjs';
+import { planCopy, copyable } from './duplicate.mjs';
+import { itemName } from './editor/viewtools.mjs';
+import { LAYERS } from './world.mjs';
 import { parseGround, compileGround } from './ground.mjs';
 import { parseFinish, finishOf, raysOf } from './finish.mjs';
 import { digIntent, compileDig, isDigItem, shapesIn } from './dig.mjs';
@@ -307,6 +310,8 @@ export function parseIntents(sentence, world) {
   if (check) return [{ do: 'lookcheck', ...check }];
   const lk = parseFinish(sentence);      // the Look: "make it look like a film", "plain look"; drawing only, never asked of the model
   if (lk) return [{ do: 'look', ...lk }];
+  const dup = parseDuplicate(sentence, world);   // Duplicate: "duplicate the bench"; never asked of the model
+  if (dup) return [dup];
   const shape = parseGround(sentence);   // the Ground tool: "make the ground snowy" paints the ground, it is not the weather
   if (shape) return [shape];
   const sky = weatherIntent(sentence);
@@ -348,6 +353,37 @@ export function wants(sentence, world) {
   return person && /\b(?:walks?|runs?|jogs?|goes|go|heads?|circles?|follows?|chases?|moves?|sneaks?|strolls?|drives?|paces?|turns? back|path|route|film|shot)\b/i.test(s);
 }
 
+// "duplicate the bench", "make a copy of this". A bare "copy X" counts only when X is something in the world, so that "copy the map credits"
+// and "copy a picture into a scene" stay what they were.
+const NOT_THINGS = /\b(?:worlds?|links?|scenes?|maps?|credits?|projects?|files?|layouts?|pictures?|videos?)\b/i;
+const ITSELF = /^(?:|it|this|that|the selected(?: (?:object|thing|item|one))?|selection)$/i;
+function parseDuplicate(sentence, world) {
+  const s = lead(sentence);
+  const sure = /^(?:duplicate|clone|(?:make|create|add)\s+(?:a\s+|another\s+)?(?:copy|duplicate)\s+of)(?:\s+(.*))?$/i.exec(s), loose = /^copy\s+(.+)$/i.exec(s);
+  const what = (sure?.[1] ?? loose?.[1] ?? '').trim();
+  if ((!sure && !loose) || what.length > 60 || NOT_THINGS.test(what)) return null;
+  if (loose && !ITSELF.test(what) && !copyHits(world, what).length) return null;
+  return { do: 'duplicate', what };
+}
+// Everything the words could mean, as { layer, id, label }: cast members, cameras, effects and things on the ground.
+function copyHits(world, ref) {
+  const q = bare(ref), cast = world.layers.cast.items;
+  const as = (layer, list) => list.map((x) => ({ layer, id: x.id, label: x.name || x.id }));
+  const byId = LAYERS.flatMap((l) => as(l, world.layers[l].items.filter((x) => x.id === ref && copyable(l, x))));
+  if (byId.length) return byId;
+  // the name a copy is announced by ("Tree 2") works too
+  const named = LAYERS.flatMap((l) => as(l, world.layers[l].items.filter((x) => copyable(l, x) && bare(itemName(x)) === q)));
+  if (named.length) return named;
+  const cams = cameraList(world).filter((c) => bare(c.name) === q || bare(c.id) === q);
+  if (cams.length) return as('shoot', cams);
+  const someone = findPeople(world, ref);
+  const members = someone.length ? someone : cast.filter((m) => m.kind === q);   // "the crowd"
+  if (members.length) return as('cast', members);
+  const found = findPlaces(world, ref).hits.map((p) => ({ layer: p.layer, id: p.id, label: p.label, at: p.at }));
+  if (found.length) return found;
+  return as('events', world.layers.events.items.filter((x) => x.kind === 'effect' && [bare(effectName(x)), bare(x.effect)].includes(q)));
+}
+
 // ---- compiling ----
 class Ask { constructor(question, choices, path) { this.ask = { question, choices: choices.slice(0, 4), path }; } }
 class Refuse { constructor(message) { this.message = message; } }
@@ -375,7 +411,7 @@ export function compileIntents(world, intents, context = {}) {
     if (!Array.isArray(intents) || !intents.length || intents.length > MAX_INTENTS) throw new Refuse('The director could not read that request.');
     let w = world;
     const ops = [], notes = [];
-    let last = context.last ?? null, internal = false, needsWalkMap = false;
+    let last = context.last ?? null, internal = false, needsWalkMap = false, select = null;
     const run = (batch, opts) => { w = applyOperations(w, batch, opts); ops.push(...batch); };
 
     const person = (ref, path) => {
@@ -780,6 +816,25 @@ export function compileIntents(world, intents, context = {}) {
       const [ox, oy, oz] = t.position ?? [0, 0, 0];
       return r3(oy + sampleHeight(t, x - ox, z - oz));
     };
+    const duplicate = (it, i) => {
+      const word = String(it.what ?? '').trim();
+      let pick;
+      if (ITSELF.test(word) || word === context.selected) {
+        pick = context.selected ? copyHits(w, context.selected)[0] : null;
+        if (!pick) throw new Refuse('Click the thing you want copied first, or name it: “duplicate the bench”.');
+      } else {
+        const hits = copyHits(w, word);
+        if (!hits.length) throw new Refuse(`There is nothing called “${word}” that can be copied.`);
+        pick = hits.length === 1 ? hits[0] : hits.find((h) => h.id === context.selected);
+        if (!pick) throw new Ask(`Which “${word}” should be copied?`, hits.map((h) => ({ label: h.at ? `${h.label} (${whereWords(h.at)})` : h.label, value: h.id })), [i, 'what']);
+      }
+      const plan = planCopy(w, pick.layer, pick.id);
+      if (plan.error) throw new Refuse(plan.error);
+      later([plan.op], 'Copies');
+      select = { layer: plan.layer, id: plan.id };
+      notes.push(plan.message);
+    };
+
     const effect = (it) => {
       const def = effectDef(it.effect);
       if (!def) throw new Refuse('There is no effect of that kind.');
@@ -877,6 +932,7 @@ export function compileIntents(world, intents, context = {}) {
         notes.push(r.message);
       }
       else if (it.do === 'effect') effect(it);
+      else if (it.do === 'duplicate') duplicate(it, i);
       else if (it.do === 'look' && (it.rays !== undefined || it.raysAtLeast !== undefined || it.raysStep !== undefined)) {
         const was = raysOf(w), rays = it.rays ?? (it.raysAtLeast === undefined ? Math.round(Math.min(1, Math.max(0, was + it.raysStep)) * 100) / 100 : Math.max(was, it.raysAtLeast));
         later([{ op: 'set_finish', rays }], 'Look settings');
@@ -938,7 +994,7 @@ export function compileIntents(world, intents, context = {}) {
     // the brief's Keep list wins over whatever was asked: the refused part is left out, and the notes about it are not repeated as if done
     const guard = guardKeep(world, ops);
     if (guard.kept.length && !guard.ops.length) return { ok: false, ops: [], message: guard.line };
-    return { ok: true, ops: guard.ops, message: guard.kept.length ? `${guard.line} The other changes were made.` : notes.join(' '), last, internal, ...(needsWalkMap ? { needsWalkMap } : {}) };
+    return { ok: true, ops: guard.ops, message: guard.kept.length ? `${guard.line} The other changes were made.` : notes.join(' '), last, internal, ...(needsWalkMap ? { needsWalkMap } : {}), ...(select && !guard.kept.length ? { select } : {}) };
   } catch (e) {
     if (e instanceof Ask) {
       if (e.ask.choices.length < 2) return { ok: false, ops: [], message: e.ask.question };

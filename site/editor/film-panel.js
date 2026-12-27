@@ -16,7 +16,7 @@ import { runShotChecks, blockers, summariseChecks } from './src/shotchecks.mjs';
 import { checkClip, expectedFromShot, summariseClip } from './src/clipcheck.mjs';
 import { readClip } from './clip-reader.js';
 import { checkStage, buildStageCall, parseStage, stageErrorMessage, safeName, DEFAULT_NAME } from './src/clipupload.mjs';
-import { adapterFor, adapterById, engineOptions, newShotEngine, pickEngine, afterH3Refusal, H3_SWITCH_LINE } from './src/engines.mjs';
+import { adapterFor, adapterById, engineOptions, newShotEngine, pickEngine, afterH3Refusal, H3_SWITCH_LINE, replaceGone, GONE_LINE } from './src/engines.mjs';
 import { DEPTH_IDS, DEPTH_DONE, offerProblem, depthEngine, parseDepthQuote, quoteLine, quoteRefusal, startRefusal } from './src/filmsend-depth.mjs';
 import { JOB_KEY, jobText, readJob, finishedRecord } from './src/filmjob.mjs';
 import { createDepthBox } from './film-depth.js';
@@ -63,12 +63,12 @@ export function mountFilmPanel({ app, say }) {
 
   const list = el('ul', { id: 'film-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Shots');
   const engine = el('select', { tip: 'Choose which video engine makes this shot.', id: 'film-engine' }); engine.setAttribute('aria-label', 'Engine');
-  // The engine list: the ones that can send first; the optional engines only while switched on in Settings > Advanced (and a shot that already uses one keeps showing it); the not-built entry is disabled.
+  // The engine list: the ones that can send first; the optional engines only while switched on in Settings > Advanced (and a shot that already uses one keeps showing it); an engine that cannot send is not listed.
   function fillEngines(keep) {
     const ids = availableEngineIds(); if (keep && !ids.includes(keep) && engineInfo(keep)) ids.push(keep);
     if (engine.dataset.ids === ids.join('|')) return;
     engine.dataset.ids = ids.join('|');
-    engine.replaceChildren(...engineOptions(ids).map((o) => el('option', { value: o.id, textContent: o.label, disabled: o.disabled })));
+    engine.replaceChildren(...engineOptions(ids).map((o) => el('option', { value: o.id, textContent: o.label })));
   }
   fillEngines(null);
   const retakeCount = el('input', { tip: 'Set how many spare tries to count in the price.', id: 'film-retakes', type: 'number', min: 0, max: 20, step: 1, value: 0 });
@@ -230,6 +230,9 @@ export function mountFilmPanel({ app, say }) {
       if (kept !== null && keptIsFor(kept, world())) { const r = applyKept(kept, world(), shots); shots = r.shots; lastText = kept; if (r.restored) tell(true, `Brought back ${r.restored} shot state${r.restored === 1 ? '' : 's'} saved on this device.`); }
       else if (kept !== null) forget();   // stored states belong to another world
     }
+    // an old saved shot may name an engine that cannot send: it moves to the one a new shot gets, with one plain line
+    const gone = replaceGone(shots, startEngine());
+    if (gone.moved) { shots = gone.shots; tell(true, GONE_LINE(engineInfo(startEngine()).name)); }
     if (shots.length > 0) syncedKey = worldKey(world());
   }
   function draw() {

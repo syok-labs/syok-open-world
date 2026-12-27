@@ -4,7 +4,6 @@
 import { VOICES, sceneLines, sceneLength, setVoiceOp, voiceById, ambienceFromScene, walkers } from './src/scenesound.mjs';
 import { SOUNDS, SURFACES, DEFAULT_BPM, MIN_BPM, MAX_BPM, MAX_MAKE_SECONDS, soundRecipe, scoreRecipe, wavBytes } from './src/soundmake.mjs';
 import { placeSounds } from './src/soundfilm.mjs';
-import { MUSIC_ADAPTERS } from './src/musicengines.mjs';
 import { planSound, confirmPlan, runSound, soundGate, UNVERIFIED, MAX_RUN_LINES, MAX_RUN_CHARS, MELO_NEURONS_PER_MINUTE, FREE_NEURONS_PER_DAY } from './src/soundgen.mjs';
 import { filmLength } from './src/timeline.mjs';
 import { decodeSeconds } from './audio-length.js';
@@ -263,9 +262,7 @@ export function mountFilmSound({ host, frame, adapter, film, apply, refresh }) {
       el('p', { id: 'sf-music-estimate', className: 'sf-free', textContent: `Free, made on this device: a temp track of ${musicSeconds()} s, as long as the film.` }),
       el('p', { className: 'fe-hint', textContent: 'A temp track is a simple placeholder of soft chords and a pulse, not finished music.' }),
       el('div', { className: 'fe-row' }, el('label', { className: 'sf-field' }, el('span', { textContent: 'Tempo (beats a minute)' }), speed), el('label', { className: 'sf-field' }, el('span', { textContent: 'Mood' }), mood)),
-      el('div', { className: 'fe-row' }, btn('sf-music-make', 'Make temp track', 'Makes simple placeholder music as long as the film.', makeMusic, { className: 'fe-primary', disabled: busy })),
-      el('p', { className: 'fe-hint', textContent: 'Music engines: none can be used yet.' }),
-      el('ul', { id: 'sf-engines', className: 'sf-list' }, ...MUSIC_ADAPTERS.map((a) => el('li', {}, el('button', { tip: `${a.label} cannot be used yet.`, type: 'button', disabled: true, textContent: a.label }), el('span', { className: 'fe-hint', textContent: ` ${a.disabledReason}` })))));
+      el('div', { className: 'fe-row' }, btn('sf-music-make', 'Make temp track', 'Makes simple placeholder music as long as the film.', makeMusic, { className: 'fe-primary', disabled: busy })));
   }
 
   function draw() {

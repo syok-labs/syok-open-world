@@ -290,8 +290,8 @@ const steps = [
     assert.ok(m.h <= m.need + 3 && m.top >= 0 && m.bottom <= (await page.evaluate(() => innerHeight)), "the menu is only as tall as its items: " + JSON.stringify(m));
     assert.equal(await text(page, "#acct-who"), "Not signed in");
     assert.equal(await text(page, "#key-state"), "Not signed in");
-    for (const want of ["Personal workspace", "Usage", "Billing", "Settings", "Pause motion", "System status", "Not built yet"]) assert.ok((await text(page, "#menu-account")).includes(want), want);
-    assert.equal(await page.locator("#menu-account button[disabled]").count(), 1);
+    for (const want of ["Personal workspace", "Usage", "Billing", "Settings", "Pause motion", "System status"]) assert.ok((await text(page, "#menu-account")).includes(want), want);
+    assert.equal(await page.locator("#menu-account button[disabled]").count(), 0);   // updated: System status is built now
     await page.locator("#acct-motion").click();
     assert.equal(await attr(page, "html", "data-reduce-motion"), "true");
     assert.equal(await text(page, "#acct-motion"), "Play motion");
@@ -364,7 +364,7 @@ const steps = [
     await first.click();
     assert.equal(await attr(page, "#outline-list button >> nth=0", "aria-current"), "true");
     assert.equal(await text(page, "#inspector-title"), name);
-    assert.equal(await page.isEnabled("#insp-duplicate"), false);
+    assert.equal(await page.isEnabled("#insp-duplicate"), true);   // updated: Duplicate is built, so it is on for the selected thing (deadcontrols.mjs presses it)
     assert.equal(await page.isEnabled("#undo"), false);
     const before = await page.inputValue("#pos-x"), next = String(Number(before) + 3);
     await page.locator("#pos-x").fill(next); await page.locator("#pos-x").press("Enter");

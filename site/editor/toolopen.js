@@ -8,7 +8,8 @@ const FOCUSABLE = 'input:not([type="hidden"]):not([disabled]), select:not([disab
 const PREFILL = 'picture-maker:prefill';   // the one tool with a documented way to receive words (site/editor/page-picture-maker.js)
 const NOTE_MS = 9000, WAIT_MS = 100, TRIES = 50;
 
-export function createToolOpener({ frame }) {
+// special: { toolId: fn } for a tool that is a sheet rather than a place on a page
+export function createToolOpener({ frame, special = {} }) {
   const note = el('p', { id: 'tool-opened', className: 'tool-opened', hidden: true });
   note.setAttribute('role', 'status'); note.setAttribute('aria-live', 'polite');
   const title = el('h2', { id: 'toolbook-title', textContent: 'What can I do here?' });
@@ -37,6 +38,7 @@ export function createToolOpener({ frame }) {
     target.scrollIntoView({ block: 'nearest' });
   }
   function go(tool) {
+    if (special[tool.id]) { special[tool.id](); return; }
     const { route, sub, control } = tool.where;
     // a part of a page (Settings > Logbook) is opened even when the page itself is already showing
     if (frame.current().route !== route || (sub && frame.current().sub !== sub)) frame.navigate(route, sub);

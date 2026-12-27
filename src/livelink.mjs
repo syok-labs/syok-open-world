@@ -105,7 +105,7 @@ export function takeBack(world, changes) {
 // The store the editor uses: every call goes to the live link when there is one, otherwise straight to the plain store.
 export function hookStore(base, getLink) {
   const via = (name, linkName = name) => (...args) => { const l = getLink(); return l ? l[linkName](...args) : base[name](...args); };
-  return { base, getWorld: base.getWorld, subscribe: base.subscribe, historySize: base.historySize,
+  return { base, getWorld: base.getWorld, subscribe: base.subscribe, historySize: base.historySize, history: base.history,
     apply: via('apply'), replace: via('replace'), undo: via('undo'), redo: via('redo'), canUndo: via('canUndo'), canRedo: via('canRedo'),
     beginGroup: () => { const l = getLink(); if (l) l.group(true); else base.beginGroup(); },
     endGroup: () => { const l = getLink(); if (l) l.group(false); else base.endGroup(); } };

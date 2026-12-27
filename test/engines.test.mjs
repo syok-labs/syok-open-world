@@ -11,7 +11,7 @@ import * as S from '../src/filmsend.mjs';
 import * as M from '../src/filmsend-modal.mjs';
 import * as D from '../src/filmsend-depth.mjs';
 import { setSuccessorRuntime } from '../src/successor.mjs';
-import { ADAPTERS, adapterById, adapterFor, canEverSend, firstSendable, engineOptions } from '../src/engines.mjs';
+import { ADAPTERS, adapterById, adapterFor, canEverSend, firstSendable, engineOptions, replaceGone } from '../src/engines.mjs';
 
 const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==', PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const MP4 = 'data:video/mp4;base64,' + Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0]).toString('base64');
@@ -29,22 +29,21 @@ test('registry: every adapter has the same shape, ids are unique, and only the d
   assert.deepEqual(ADAPTERS.filter((a) => !a.built).map((a) => a.id), [M.DEPTH_GUIDED_ID]);
   assert.equal(adapterById('nope'), null);
 });
-test('registry: the depth-guided entry is disabled, last in the list, and cannot build or send', () => {
+test('registry: the depth-guided entry is not offered, and cannot build or send', () => {   // updated: was "is disabled, last in the list": an engine that cannot send is left out of the list
   const d = adapterById(M.DEPTH_GUIDED_ID), list = engineOptions(ENGINE_IDS);
-  assert.deepEqual(list[list.length - 1], { id: M.DEPTH_GUIDED_ID, label: 'Modal depth-guided (not built)', disabled: true });
-  assert.deepEqual(list.filter((o) => o.disabled).map((o) => o.id), [M.DEPTH_GUIDED_ID]);
+  assert.equal(list.some((o) => o.id === M.DEPTH_GUIDED_ID), false);
   assert.equal(d.canSend({ signedIn: true }).ok, false);
   assert.match(d.canSend({}).reasons[0], /^Not built/);
   assert.throws(() => d.buildRequest(shot(), {}), /Not built/);
   assert.equal(adapterFor(M.DEPTH_GUIDED_ID), null);
 });
-test('registry: a new shot gets an engine that can send, and the list puts it first and says which cannot', () => {
+test('registry: a new shot gets an engine that can send, and the list puts it first and offers no engine that cannot', () => {
   assert.equal(canEverSend(DEFAULT_ENGINE), false);                  // the data layer's old default has no way to send
   assert.equal(firstSendable(ENGINE_IDS), 'h3-modal');   // updated: a new shot gets MiniMax H3 on the person's own Modal
   const list = engineOptions(ENGINE_IDS);
   assert.equal(list[0].id, 'h3-modal');   // updated: the new default is listed first
-  for (const o of list.filter((x) => !x.disabled)) if (!canEverSend(o.id)) assert.match(o.label, /not built yet/, o.id);
-  assert.deepEqual(list.map((o) => canEverSend(o.id)), [true, true, true, true, true, true, true, true, true, true, false, false, false]); // updated: the two Wan 2.2 engines can send; before that the Modal app MiniMax H3 engine and the two hosted ones
+  for (const o of list) { assert.ok(canEverSend(o.id), o.id); assert.doesNotMatch(o.label, /not built/); }   // updated: was "says which cannot"
+  assert.deepEqual(list.map((o) => canEverSend(o.id)), Array(10).fill(true)); // updated: the three that cannot send are no longer listed; the two Wan 2.2 engines can send; before that the Modal app MiniMax H3 engine and the two hosted ones
   assert.equal(shotsFromWorld(worldWithShoot().getWorld(), [], firstSendable())[0].engine, 'h3-modal');   // updated: the new default
 });
 test('registry: the Alibaba routes map to their adapters and build the same requests as before', () => {
@@ -206,4 +205,13 @@ test('an A-B-A cut: three shots, each sendable with its own span of its camera a
     assert.deepEqual(adapterById('depth-ws-ltx2').canSend(dctx).reasons, [], s.id);
     assert.equal(adapterById('depth-ws-ltx2').buildRequest(draft, dctx).clip.seconds, s.seconds, s.id);
   }
+});
+
+test('an old shot that names an engine that cannot send is moved to the default one, others are left alone', () => {
+  const shots = ['wan21-vace-modal', 'hosted-own-key', 'h3-modal'].map((engine, i) => ({ id: `s${i}`, engine, status: 'approved', takes: [{ n: 1, engine }] }));
+  const r = replaceGone(shots, 'h3-modal');
+  assert.equal(r.moved, 2);
+  assert.deepEqual(r.shots.map((s) => s.engine), ['h3-modal', 'h3-modal', 'h3-modal']);
+  assert.equal(r.shots[0].takes[0].engine, 'wan21-vace-modal');
+  assert.equal(r.shots[2], shots[2]);
 });

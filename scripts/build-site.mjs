@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs', 'worlddraw.mjs', 'editor/app.mjs', 'editor/store.mjs', 'editor/selection.mjs', 'editor/scene.mjs', 'editor/ui-nl.mjs', 'editor/guide.mjs', 'editor/keys.mjs', 'editor/panels.mjs', 'editor/shoot-panel.mjs', 'nl.mjs', 'nl-bridge.mjs', 'voice.mjs', 'templates.mjs', 'glb.mjs', 'storage.mjs', 'world.mjs', 'recorder-ui.mjs', 'zip.mjs', 'city-search.mjs', 'film.mjs', 'filmsend.mjs', 'share.mjs', 'library.mjs', 'editexport.mjs', 'charsheet.mjs', 'shotcheck.mjs', 'clipupload.mjs', 'soundplan.mjs', 'soundshots.mjs', 'soundgen.mjs', 'levelexport.mjs', 'capturegate.mjs', 'advsettings.mjs', 'versions.mjs', 'bible.mjs', 'animate.mjs', 'shotchecks.mjs', 'clarify.mjs', 'videoedit.mjs', 'clipcheck.mjs', 'agentapi.mjs', 'tour.mjs', 'bibleref.mjs', 'splatlayer.mjs', 'frontdoor.mjs', 'splatjob.mjs', 'streetsearch.mjs', 'entrygate.mjs', 'editor/shell.mjs', 'activity.mjs', 'editor/frame.mjs', 'editor/viewtools.mjs', 'picturemaker.mjs', 'viewmaker.mjs', 'lighting.mjs', 'meshmaker.mjs', 'splatview.mjs', 'scanview.mjs', 'workspace.mjs', 'layoutbuilder.mjs', 'keepclear.mjs', 'timeline.mjs', 'engines.mjs', 'filmjob.mjs',
+export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs', 'worlddraw.mjs', 'editor/app.mjs', 'editor/store.mjs', 'editor/selection.mjs', 'editor/scene.mjs', 'editor/ui-nl.mjs', 'editor/guide.mjs', 'editor/keys.mjs', 'editor/panels.mjs', 'editor/shoot-panel.mjs', 'nl.mjs', 'nl-bridge.mjs', 'voice.mjs', 'templates.mjs', 'glb.mjs', 'storage.mjs', 'world.mjs', 'recorder-ui.mjs', 'zip.mjs', 'city-search.mjs', 'film.mjs', 'filmsend.mjs', 'share.mjs', 'library.mjs', 'editexport.mjs', 'charsheet.mjs', 'shotcheck.mjs', 'clipupload.mjs', 'soundplan.mjs', 'soundshots.mjs', 'soundgen.mjs', 'levelexport.mjs', 'capturegate.mjs', 'advsettings.mjs', 'versions.mjs', 'bible.mjs', 'animate.mjs', 'shotchecks.mjs', 'clarify.mjs', 'videoedit.mjs', 'clipcheck.mjs', 'agentapi.mjs', 'tour.mjs', 'bibleref.mjs', 'splatlayer.mjs', 'frontdoor.mjs', 'splatjob.mjs', 'streetsearch.mjs', 'entrygate.mjs', 'editor/shell.mjs', 'activity.mjs', 'editor/frame.mjs', 'editor/viewtools.mjs', 'picturemaker.mjs', 'viewmaker.mjs', 'lighting.mjs', 'meshmaker.mjs', 'splatview.mjs', 'scanview.mjs', 'workspace.mjs', 'layoutbuilder.mjs', 'keepclear.mjs', 'timeline.mjs', 'engines.mjs', 'filmjob.mjs', 'systemstatus.mjs',
   'skyphoto.mjs',
   // saving a captured place as .spz or .ply
   'splatsave.mjs',
@@ -53,7 +53,7 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   // seam P5 end
 
   // seam P8 begin
-  'scenesound.mjs', 'soundmake.mjs', 'soundfilm.mjs', 'musicengines.mjs',
+  'scenesound.mjs', 'soundmake.mjs', 'soundfilm.mjs',
   // seam P8 end
 
   // the Look: how a world is drawn (styles, levels, detailed shapes and surfaces)
