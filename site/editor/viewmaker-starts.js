@@ -69,14 +69,15 @@ export function createStarts({ frame, open, showStart, log }) {
     runBox.dataset.state = busy ? 'busy' : staged ? 'staged' : kept ? 'waiting' : 'idle';
   }
   const unstage = () => { staged = null; tick.checked = false; };
-  const changed = () => { unstage(); if (!busy && !kept) status.textContent = ''; draw(); };
+  let changes = 0;   // counted, so that an upload prepared before a change is never offered or sent after it
+  const changed = () => { changes++; unstage(); if (!busy && !kept) status.textContent = ''; draw(); };
   tick.addEventListener('change', draw);
 
   async function remember(rec) { kept = rec; if (rec) await put(S.SCAN_JOB_KEY, JSON.stringify(rec)); else await drop(S.SCAN_JOB_KEY); }
 
   // First press: is the connection saved? Then the upload is prepared and the estimate shown. Nothing is sent.
   async function review() {
-    const src = source, missing = needBridge();
+    const src = source, was = changes, missing = needBridge();
     if (missing) { tell(false, missing); return; }
     tell(true, 'Checking your connection...');
     try {
@@ -86,6 +87,7 @@ export function createStarts({ frame, open, showStart, log }) {
     tell(true, 'Getting it ready on this device...');
     const ready = await src.prepare();
     if (source !== src) return;
+    if (changes !== was) { tell(true, 'Something was changed meanwhile, so press Make the 3D place again.'); return; }
     staged = ready; tick.checked = false;
     tell(true, 'Read the estimate, tick the box, then press Make the 3D place again.');
   }
@@ -415,7 +417,7 @@ export function createStarts({ frame, open, showStart, log }) {
   }
   paint.addEventListener('click', async () => {
     if (painting || !words.value.trim()) return;
-    const id = P.engineOf(engine.value);
+    const id = P.engineOf(engine.value), asked = words.value;
     let job; try { job = { engine: id, body: P.buildBody({ prompt: words.value, engine: id, improve: true }) }; } catch (e) { say(false, e.message); return; }
     newWords();
     if (!P.ENGINES[id].spends) return fetchPicture(job);   // nothing of the person's can be charged: no price, no tick
@@ -425,6 +427,7 @@ export function createStarts({ frame, open, showStart, log }) {
     if (!no && id === 'providers') { try { keys = P.pictureKeys(await bridge().api(P.KEYS_ROUTE)); } catch { keys = null; } }
     painting = false;
     if (no) { say(false, no); drawText(); return; }
+    if (words.value !== asked || P.engineOf(engine.value) !== id) { say(true, 'Something was changed meanwhile, so press the button again.'); drawText(); return; }
     pending = job; price.textContent = [id === 'alibaba' ? P.estimateText(1) : P.providersEstimateText(1, keys), spendNote(id === 'alibaba' ? P.PRICE.usd : null)].filter(Boolean).join(' ');
     picTickText.textContent = ` ${P.TICK_TEXT[id]}`; priceBox.hidden = false; say(true, ''); drawText();
   });

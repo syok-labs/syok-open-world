@@ -257,7 +257,9 @@ function createBox({ app, say }) {
     } catch (e) { return tell(false, e.message); }
     if (!P.ENGINES[job.engine].spends) return run(job);
     let keys = null;
+    const asked = JSON.stringify([engine.value, subject, draft, name.value]);
     if (job.engine === 'providers') { try { keys = P.pictureKeys(await bridge().api(P.KEYS_ROUTE)); } catch { keys = null; } }
+    if (JSON.stringify([engine.value, subject, draft, name.value]) !== asked) { draw(); return tell(true, 'Something was changed meanwhile, so press the button again.'); }
     staged = job;
     estimate.textContent = [job.engine === 'alibaba' ? P.estimateText(1) : P.providersEstimateText(1, keys), spendNote(usdOf(job.engine))].filter(Boolean).join(' ');
     tick.checked = false; confirm.hidden = false; status.textContent = ''; draw(); tick.focus();
