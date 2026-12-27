@@ -55,3 +55,38 @@ test('one press cross-dissolves two neighbours on one layer and takes it off aga
   assert.throws(() => T.crossDissolve(a.film, a.id), /right next to another/);
   assert.equal(T.picturesAt(T.moveItem(on.film, b.id, 200), 200).length, 1, 'moved apart, nothing dissolves');
 });
+
+import { streetCamera, parseStreetSentence } from '../src/streetcamera.mjs';
+import { cutLongShot, carryShots } from '../src/longshot.mjs';
+import { shotsFromWorld, setPrompt } from '../src/film.mjs';
+import { pickEngine } from '../src/engines.mjs';
+import { createWorld } from '../src/world.mjs';
+import { createStore } from '../src/editor/store.mjs';
+
+const road = { name: 'Long Road', pieces: [[[0, 0], [100, 0]]] };
+
+test('a street camera stops at exactly 15 s unless the whole street is wanted', () => {
+  const short = streetCamera(createWorld(), road, { length: 'short' }), whole = streetCamera(createWorld(), road, { length: 'whole' });
+  assert.ok(short.ok && whole.ok, short.message);
+  assert.equal(short.end - short.start, 15);
+  assert.ok(Math.abs(short.metres - 15 * 1.4) < 0.05, String(short.metres));
+  assert.match(short.message, /stops after 15 s/);
+  assert.ok(whole.end - whole.start > 70); assert.match(whole.message, /Cut into 15 s shots/);
+  assert.equal(parseStreetSentence('walk the camera down Long Road the whole street').length, 'whole');
+  assert.ok(!('length' in parseStreetSentence('walk the camera down Long Road')));
+});
+
+test('a long shot is cut into equal parts of 15 s or less in one step, keeping words and a hand-picked engine', () => {
+  const store = createStore(createWorld());
+  store.apply(streetCamera(store.getWorld(), road).ops);
+  const world = store.getWorld(), before = shotsFromWorld(world, [], 'wan-modal').map((s) => pickEngine(setPrompt(s, 'a rainy evening'), 'modal-ltx-frames'));
+  const r = cutLongShot(world, before[0]);
+  assert.ok(r.ok, r.message); assert.equal(r.parts, Math.ceil((before[0].end) / 15));
+  store.apply(r.ops);
+  const after = store.getWorld(), shots = carryShots(after, before, shotsFromWorld(after, before, 'wan-modal').map((s) => ({ ...s, auto: true }))).shots;
+  assert.equal(shots.length, r.parts);
+  for (const s of shots) { assert.ok(s.seconds <= 15); assert.equal(s.prompt, 'a rainy evening'); assert.equal(s.engine, 'modal-ltx-frames'); }
+  assert.equal(shots.at(-1).end, before[0].end);
+  assert.equal(cutLongShot(after, shots[0]).ok, false);
+  store.undo(); assert.deepEqual(store.getWorld(), world);
+});

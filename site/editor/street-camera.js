@@ -13,18 +13,18 @@ export function mountStreetCamera({ app, say }) {
     const s = el('select', { id, tip }, ...options.map(([value, textContent]) => el('option', { value, textContent })));
     const l = el('label', { textContent: label }); l.append(s); return [s, l];
   };
-  const [direction, directionField] = select('street-direction', 'Direction', 'Choose which end of the street to start from.', [['this', 'This way'], ['other', 'The other way']]);
-  const [pace, paceField] = select('street-pace', 'Pace', 'Choose a calm walk or a slow drive.', [['walk', 'Walk'], ['drive', 'Drive']]);
-  const [look, lookField] = select('street-look', 'Look', 'Choose what the camera looks at while moving.', [['ahead', 'Ahead'], ['left', 'Left side'], ['right', 'Right side']]);
+  // one question only: how long. Everything else has a sensible start (walk, this way, look ahead) and can be said in words.
+  const [length, lengthField] = select('street-length', 'Length', 'Choose a short clip or the whole street.', [['short', '15 seconds, ready for Make it real'], ['whole', 'Whole street']]);
+  const hint = el('p', { id: 'street-walk-hint', className: 'note' });
   const title = el('p', { id: 'street-walk-title' });
   const make = el('button', { id: 'street-make', type: 'button', tip: 'Adds a camera that moves along this street.', textContent: 'Make the camera' });
   const play = el('button', { id: 'street-preview', type: 'button', tip: 'Shows the view from the new camera as it moves.', textContent: 'Preview it', hidden: true });
   const status = el('p', { id: 'street-walk-status', className: 'note', role: 'status' }); status.setAttribute('aria-live', 'polite');
-  const root = el('div', { id: 'street-walk', hidden: true }, title, el('div', { className: 'bar' }, directionField, paceField, lookField), el('div', { className: 'bar' }, make, play), status);
+  const root = el('div', { id: 'street-walk', hidden: true }, title, el('div', { className: 'bar' }, lengthField), el('div', { className: 'bar' }, make, play), status, hint);
   root.setAttribute('role', 'group'); root.setAttribute('aria-labelledby', 'street-walk-title');
   document.getElementById('street-box')?.after(root);   // right under "Find a street"
 
-  const show = (street) => { picked = street; root.hidden = !street; title.textContent = street ? `Walk the camera down ${street.name}` : ''; };
+  const show = (street) => { picked = street; root.hidden = !street; title.textContent = street ? `Walk the camera down ${street.name}` : ''; hint.textContent = street ? `To drive, start at the other end or look to one side, say so in the words box, for example: drive the camera down ${street.name} the other way, looking left.` : ''; };
   const answer = (r) => { status.textContent = r.message; status.dataset.ok = String(r.ok); say(r); return r; };
 
   function build(street, choices) {
@@ -45,8 +45,8 @@ export function mountStreetCamera({ app, say }) {
     const found = findStreet(streets, text);
     if (!found.street) return answer({ ok: false, message: found.choices ? `Which street: ${found.choices.join(', ')}? Say the whole name. Nothing was changed.` : `There is no street called "${text}" in the loaded area. Nothing was changed.` });
     show(found.street);
-    direction.value = choices.direction; pace.value = choices.pace; look.value = choices.look;
-    return build(found.street, choices);
+    length.value = choices.length ?? 'short';
+    return build(found.street, { ...choices, length: length.value });
   }
 
   // ---- preview: the 3D view follows the new camera in real time, then goes back to where it was ----
@@ -81,7 +81,7 @@ export function mountStreetCamera({ app, say }) {
     })(t0);
   }
 
-  make.addEventListener('click', () => { if (picked) build(picked, { direction: direction.value, pace: pace.value, look: look.value }); });
+  make.addEventListener('click', () => { if (picked) build(picked, { length: length.value }); });
   play.addEventListener('click', () => (running ? stop() : start()));
   document.addEventListener('syok:area-loaded', (ev) => {
     stop();

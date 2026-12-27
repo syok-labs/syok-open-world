@@ -14,6 +14,7 @@ import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackag
 import { ESTIMATE_EXPLAIN, STOPPED_NOTE, taskLine, SEND_ENGINE, POLL_MS, createGate, createTask, applyPoll, applyPollError, cancelTask, isTerminal, addResult, resultKey, isDataClip, dataClipBytes, SEND_ENGINES, SEND_ENGINE_NAMES, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, SUCCESSOR_ID, SUCCESSOR_RATE_NOTE, successorEstimate, DEFAULT_SEND_ENGINE, VIDEOEDIT, CONTROLS, CONTROL, maxSecondsFor, minSecondsFor, resolutionsFor, defaultResolutionFor, controlDisabledReason, videoeditEstimate, RATE_NOTE } from './src/filmsend.mjs';
 import { runShotChecks, blockers, summariseChecks } from './src/shotchecks.mjs';
 import { checkClip, expectedFromShot, summariseClip } from './src/clipcheck.mjs';
+import { cutLongShot, carryShots, isLong } from './src/longshot.mjs';
 import { readClip } from './clip-reader.js';
 import { checkStage, buildStageCall, parseStage, stageErrorMessage, safeName, DEFAULT_NAME } from './src/clipupload.mjs';
 import { adapterFor, adapterById, engineOptions, newShotEngine, pickEngine, afterH3Refusal, H3_SWITCH_LINE } from './src/engines.mjs';
@@ -93,6 +94,7 @@ export function mountFilmPanel({ app, say }) {
     el('div', { className: 'bar' }, el('label', {}, upOn, ' Write an upscale recipe into the edit files')),
     el('div', { className: 'bar' }, el('label', { textContent: 'Target size ' }, upTarget), el('label', { textContent: 'Method ' }, upMethod), el('label', { textContent: 'Model ' }, upModel), el('label', { textContent: 'Frame rate ' }, upFps)),
     upNote, upRecipe);
+  const cutLong = btn('film-cut-long', 'Cut into 15 s shots', 'Splits this long shot so each part can be made real.', { hidden: true });
   const make = btn('film-make-draft', 'Make draft', 'Makes a quick low-size version of this shot.'), approve = btn('film-approve', 'Approve', 'Marks this shot as good enough to keep.'), retake = btn('film-retake', 'Retake', 'Asks for another try of this shot.'), drop = btn('film-drop', 'Drop', 'Leaves this shot out of the film.');
   const missing = el('p', { id: 'film-send-missing', className: 'note' });
   // Alibaba route only: the clip file (name and size are checked, the file is not read or uploaded) and the public link to it.
@@ -157,12 +159,22 @@ export function mountFilmPanel({ app, say }) {
   const route = () => { const s = cur(); return s && s.engine === SUCCESSOR_ID ? SEND_ENGINE_WAN30 : (sendEngine.value === SEND_ENGINE_VIDEOEDIT ? SEND_ENGINE_VIDEOEDIT : DEFAULT_SEND_ENGINE); };
   const videoedit = (s) => s.engine === SEND_ENGINE && route() === SEND_ENGINE_VIDEOEDIT;   // videoedit applies only on the Alibaba shot engine
   const wan30 = (s) => s.engine === SUCCESSOR_ID && route() === SEND_ENGINE_WAN30;   // wan30 applies only on the successor test entry
+  // Cutting a long shot can move the ids of later parts of the same camera: what this page holds for them moves too.
+  function rekey(moved) {
+    const changed = [...moved].filter(([from, to]) => from !== to); if (!changed.length) return;
+    const to = new Map(changed), name = (key) => { const [id, take] = key.split('#'); return to.has(id) ? `${to.get(id)}#${take}` : key; };
+    results = Object.fromEntries(Object.entries(results).map(([k, v]) => [name(k), v]));
+    for (const map of [credits, held, h3Results]) { const rows = [...map].map(([k, v]) => [name(k), v]); map.clear(); for (const [k, v] of rows) map.set(k, v); }
+    const kept = [...inLibrary].map(name); inLibrary.clear(); for (const k of kept) inLibrary.add(k);
+    const checked = [...clipResults].map(([k, v]) => [to.get(k) ?? k, v]); clipResults.clear(); for (const [k, v] of checked) clipResults.set(k, v);
+  }
   function drawChecks(s) {
     try { checks = runShotChecks({ world: world(), shot: s, engine: s.engine, ...(videoedit(s) ? { maxClipSeconds: VIDEOEDIT.maxSeconds, engineName: VIDEOEDIT.model } : {}) }); } catch (e) { checks = [{ ok: false, rule: 'checker', severity: 'block', message: `The checker could not run (${e.message}).` }]; }
     const key = `${s.id}|${s.engine}|${blockers(checks).map((c) => `${c.rule}:${c.message}`).join('|')}`;
     if (key !== checksKey) { checksKey = key; overrideCheck.checked = false; overrideFor = ''; }   // any change to the problems takes the override back
     checksList.replaceChildren(...checks.map((c) => { const li = el('li', { textContent: `${c.ok ? 'OK' : (c.severity === 'block' ? 'Fix first' : 'Warning')}: ${c.message}` }); li.dataset.rule = c.rule; li.dataset.ok = String(c.ok); li.dataset.severity = c.severity; return li; }));
     checksNote.textContent = `Check this shot: ${summariseChecks(checks)}`;
+    cutLong.hidden = !isLong(s); cutLong.disabled = sending || !!active();
     overrideBox.hidden = blockers(checks).length === 0;
     root.dataset.checksBlocked = String(blockers(checks).length);
   }
@@ -201,7 +213,7 @@ export function mountFilmPanel({ app, say }) {
   const detail = el('div', { id: 'film-detail' },
     el('div', { className: 'bar' }, el('label', { textContent: 'Engine ' }, engine), el('label', { textContent: 'Retakes you expect ' }, retakeCount)),
     el('label', { textContent: 'Prompt text ' }, prompt), engineNote, estimate,
-    checksNote, checksList, overrideBox,
+    checksNote, checksList, el('div', { className: 'bar' }, cutLong), overrideBox,
     framesBox.node, h3Box.node, depthBox.node, confirmBox, el('div', { className: 'bar' }, real), realNote, missing, runBox,
     el('div', { className: 'bar' }, make, approve, retake, drop), clipBox, takesList, sendBox, out);
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Film: shots to finished video' }),
@@ -806,6 +818,16 @@ export function mountFilmPanel({ app, say }) {
     draw();
   };
   make.addEventListener('click', () => act('make_draft', 'Draft package built (not sent).'));
+  // A long shot becomes several of 15 s or less (one Undo step of the cut list). Each keeps the words and a hand-picked engine.
+  cutLong.addEventListener('click', () => {
+    const s = cur(); if (!s || sending || active()) return;
+    const r = cutLongShot(world(), s); if (!r.ok) { tell(false, r.message); return; }
+    const before = shots; unstage(); pkg = null;
+    app.nlStore().apply(r.ops);
+    const carried = carryShots(world(), before, shots); shots = carried.shots;
+    rekey(carried.moved);
+    draw(); tell(true, `Cut into ${r.parts} shots of about ${r.seconds} s each. Undo takes it back.`);
+  });
   approve.addEventListener('click', () => act('approve', 'Approved. Enlarging is a separate step, not built yet.'));
   retake.addEventListener('click', () => act('retake', 'Marked for retake. Change the prompt or engine, then Make draft.'));
   drop.addEventListener('click', () => act('drop', 'Dropped.'));
