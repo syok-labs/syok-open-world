@@ -31,7 +31,7 @@ const enter = async (page) => { await page.click("#view-play"); await page.waitF
 // walk forward in short taps until the walker can reach the crate (the pick button shows), so a slow machine does not walk straight past it
 const walkTo = async (page) => {
   for (let i = 0; i < 80; i++) {
-    if (await page.evaluate(() => !document.getElementById("play-pick").hidden)) return;
+    if (await page.evaluate(() => !!document.getElementById("play-pick"))) return;
     await page.keyboard.down("w"); await page.waitForTimeout(100); await page.keyboard.up("w"); await page.waitForTimeout(250);
   }
   throw new Error("never got within reach of the crate");
@@ -46,8 +46,9 @@ const text = (page, sel) => page.evaluate((s) => document.querySelector(s).textC
 let start, home;
 
 const steps = [
-  { name: "a preview left paused after a blast does not freeze effects in Play: the blast goes off again", async run({ page }) {
+  { name: "a preview left paused after a blast does not freeze effects in Play: the blast goes off again", async run({ page, url }) {
     await page.waitForSelector("#director-panel[data-mounted=true]", { state: "attached" });
+    home = url + worldToFragment(world);
     await page.evaluate(() => { const s = document.getElementById("shoot-scrub"); s.value = "8"; s.dispatchEvent(new Event("input", { bubbles: true })); });
     const particles = () => Number(document.getElementById("viewport").dataset.effectParticles);
     await page.waitForFunction(`(${particles})() === 0`, null, { timeout: 30000 });
@@ -56,7 +57,7 @@ const steps = [
     await page.keyboard.press("Escape");
   } },
   { name: "in Play the person walks their route, and the rain and the flag move", async run({ page, assert, url }) {
-    home = url;
+    home = url + worldToFragment(world);
     await page.waitForSelector("#director-panel[data-mounted=true]", { state: "attached" });
     start = await saved(page);
     await enter(page);
@@ -86,19 +87,20 @@ const steps = [
     await page.waitForFunction(() => Math.abs(JSON.parse(document.documentElement.dataset.playThings)[0].position[1] - 0.4) < 0.15);
     const c = await crate(page);
     assert.ok(Math.hypot(c.position[0] - before.position[0], c.position[2] - before.position[2]) > 1, `put down away from where it was: ${c.position}`);
-    await page.waitForSelector("#play-keep:not([hidden])");
+    await page.waitForSelector("#play-keep");
     await page.screenshot({ path: path.join(OUT, "play-keep.png") });
   } },
   { name: "leaving puts everything back: the saved world never changed", async run({ page, assert }) {
     await page.keyboard.press("Escape");
     assert.match(await text(page, "#status"), /back where they were/);
+    assert.equal(await page.evaluate(() => document.getElementById("play-hud").hidden), true);
     assert.deepEqual(await saved(page), start);
   } },
   { name: "Keep it like this saves where the crate lies, and one Undo takes it back", async run({ page, assert }) {
     await enter(page);
     await walkTo(page);
     await page.keyboard.down("w"); await page.waitForTimeout(1500); await page.keyboard.up("w");
-    await page.waitForSelector("#play-keep:not([hidden])");
+    await page.waitForSelector("#play-keep");
     await page.click("#play-keep");
     assert.equal(await data(page, "play"), null);
     assert.match(await text(page, "#status"), /Kept 1 moved thing.*Undo/);
@@ -118,6 +120,7 @@ const steps = [
     const help = await text(small, ".play-help");
     assert.match(help, /hold the arrows.*drag.*Leave goes back\./);
     assert.doesNotMatch(help, /W S|A D|Esc/);
+    assert.equal(await small.evaluate(() => document.documentElement.dataset.doorOpen ?? ""), "", "the world is open, not the start card");
     assert.equal(await small.evaluate(() => document.getElementById("play-leave").innerText.trim()), "Leave");
     await small.screenshot({ path: path.join(OUT, "play-phone.png") });
     await phone.close();
@@ -129,8 +132,8 @@ const steps = [
       await walkTo(page);
       const r = await page.evaluate(() => {
         const hud = document.getElementById("play-hud").getBoundingClientRect(), view = document.querySelector("#viewport canvas").getBoundingClientRect();
-        const off = [...document.querySelectorAll("#play-hud button:not([hidden])")].filter((b) => { const r = b.getBoundingClientRect(); return !(r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight); }).map((b) => b.id || b.dataset.walk);
-        const covered = [...document.querySelectorAll("#play-hud button:not([hidden])")].filter((b) => { const r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map((b) => b.id || b.dataset.walk);
+        const off = [...document.querySelectorAll("#play-hud button")].filter((b) => { const r = b.getBoundingClientRect(); return !(r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight); }).map((b) => b.id || b.dataset.walk);
+        const covered = [...document.querySelectorAll("#play-hud button")].filter((b) => { const r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map((b) => b.id || b.dataset.walk);
         return { off, covered, share: hud.height / view.height, view: [view.top, view.bottom, innerHeight] };
       });
       await page.screenshot({ path: path.join(OUT, `play-short-${width}x${height}.png`) });
@@ -161,7 +164,7 @@ const steps = [
     await page.setViewportSize({ width: 1280, height: 640 });
   } },
   { name: "nothing was asked of any other place", async run({ assert, responses }) {
-    assert.ok(responses.every((r) => r.url.startsWith(home.split("#")[0]) || /^(data|blob):/.test(r.url)));
+    assert.ok(responses.every((r) => r.url.startsWith(new URL(home).origin) || /^(data|blob):/.test(r.url)));
   } },
 ];
 await main(steps, { path: worldToFragment(world), screenshot: "playlive-end.png", timeout: 60000 });

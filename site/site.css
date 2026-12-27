@@ -613,7 +613,7 @@ html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wra
 .play-pad{display:grid;grid-template-columns:repeat(4,56px);gap:8px}
 .play-pad button{width:56px;height:48px;font-size:22px;touch-action:none;user-select:none}
 .play-acts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
-.play-acts button[hidden]{display:none}
+.play-acts:empty{display:none}
 @media (hover:none),(pointer:coarse){.play-key{display:none}}
 /* a short window (a phone on its side): the controls sit low in two tight rows, so most of the view stays free */
 @media (max-height:520px){

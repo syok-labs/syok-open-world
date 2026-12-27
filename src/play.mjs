@@ -17,6 +17,7 @@ export const LIFT = 1.6;                      // a thing wider or taller than th
 const LIGHT = 60;                             // kilograms: the most a thing small enough to lift weighs in Play, so a walker can push it
 const STRENGTH = 1200;                        // newtons the walker pushes with
 const MAX_LIVE = 200;                         // more loose things than this stay where they are
+const CARRY_TOP = 1.2;                        // metres above the feet: the top of what is carried (eyes are at EYE)
 const MOVED = 0.15;                           // metres: a thing further than this from where it was placed has been moved
 
 // ---- who is in the way: the cast as simple solid shapes ----
@@ -189,13 +190,13 @@ export function createWalk(J, world, from, cast = { solids: [], places: new Map(
     return best;
   };
   const nameOf = (t) => (t.item.name ?? t.item.kind).replace(/_/g, ' ');
-  // Where the carried thing is drawn: in front of the walker at waist height, turning with them.
+  // Where the carried thing is drawn: in front of the walker with its top below the eyes, so the way ahead stays in sight.
   const carry = (yaw) => {
     if (!held) return;
-    const [x, y, z] = feet(), [fx, fz] = ahead(yaw), d = radius + held.wide / 2 + 0.25, spin = (yaw - held.yaw) / 2;
+    const [x, y, z] = feet(), [fx, fz] = ahead(yaw), d = radius + held.wide / 2 + 0.6, spin = (yaw - held.yaw) / 2;
     const s = Math.sin(spin), c = Math.cos(spin), [, qy, , qw] = held.turn;
     held.turn4 = [0, qy * c + qw * s, 0, qw * c - qy * s];
-    held.at = [x + fx * d, y + 0.75 - held.low, z + fz * d];
+    held.at = [x + fx * d, y + CARRY_TOP - held.height - held.low, z + fz * d];
   };
   const wake = () => { for (const t of things) if (!t.carried) bodies.ActivateBody(t.body.GetID()); };
   // A free spot in front to set the held thing down: [x, y, z] of its origin, or null.

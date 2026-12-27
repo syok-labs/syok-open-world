@@ -17,7 +17,11 @@ const HELP = {
 export function mountPlay({ app, scene, camera, controls, renderer, invalidate, say, groups }) {
   const root = document.documentElement, $ = (id) => document.getElementById(id);
   const open = $('view-play'), hud = $('play-hud'), leaveButton = $('play-leave'), canvas = renderer.domElement;
-  const help = hud.querySelector('.play-help'), pickButton = $('play-pick'), keepButton = $('play-keep');
+  const help = hud.querySelector('.play-help'), acts = hud.querySelector('.play-acts');
+  // the two extra buttons are on the page only while they would do something
+  const extra = (id, tip, text) => { const b = Object.assign(document.createElement('button'), { id, type: 'button', textContent: text }); b.dataset.tip = tip; return b; };
+  const pickButton = extra('play-pick', 'Picks up the loose thing in front, or sets it down.', '');
+  const keepButton = extra('play-keep', 'Saves where you moved things, as one Undo step.', 'Keep it like this');
   const keys = new Set(), pads = new Map(); // keys held, and fingers on the on-screen arrows
   let play = null, starting = false;
   // a finger, not a mouse: the help then names touch, not keys
@@ -53,14 +57,15 @@ export function mountPlay({ app, scene, camera, controls, renderer, invalidate, 
     root.dataset.playThings = JSON.stringify([...now.values()].map((t) => ({ id: t.id, carried: t.carried, position: t.position.map((v, i) => Math.round((v + turnVector(t.turn, [0, 0.4, 0])[i]) * 100) / 100) })));
   };
 
-  // the two extra buttons are there only when they would do something; the help says what the keys or fingers do now
+  // shows the extra buttons that would do something now; the help says what the keys or fingers do
   function hints() {
     if (!play) return;
     const held = play.walker.holding(), seen = held ? null : play.walker.reach(play.yaw);
-    pickButton.hidden = !held && !(seen && !seen.big);
+    const canPick = !!held || !!(seen && !seen.big);
     const label = held ? `Put down the ${held.name}` : seen ? `Pick up the ${seen.name}` : '';
-    if (!pickButton.hidden) pickButton.textContent = touch ? label : `${label} (E)`;
-    if (keepButton.hidden && play.walker.kept().length) keepButton.hidden = false;
+    if (canPick) { const text = touch ? label : `${label} (E)`; if (pickButton.textContent !== text) pickButton.textContent = text; if (!pickButton.isConnected) acts.prepend(pickButton); }
+    else pickButton.remove();
+    if (!keepButton.isConnected && play.walker.kept().length) acts.append(keepButton);
     let line = touch ? HELP.touch : HELP.keys;
     if (play.walker.count()) line += held || (seen && !seen.big) ? '' : seen ? ` The ${seen.name} is too big to lift: walk into it.` : ' Walk into loose things to push them.';
     else line += ' To push a crate or ball here, tick Loose on it first.';
@@ -132,7 +137,7 @@ export function mountPlay({ app, scene, camera, controls, renderer, invalidate, 
       floor.add(plane, lines); scene.add(floor);
     }
     play = { ...made, lib, yaw, pitch: 0, clock: 0, hinted: 0, last: performance.now(), view, hidden, floor, look: null };
-    root.dataset.playing = 'true'; hud.hidden = false; keepButton.hidden = true; pickButton.hidden = true; open.setAttribute('aria-pressed', 'true');
+    root.dataset.playing = 'true'; hud.hidden = false; acts.replaceChildren(); open.setAttribute('aria-pressed', 'true');
     window.dispatchEvent(new Event('resize')); // the view may now be bigger
     leaveButton.focus({ preventScroll: true });
     show(); showThings(); hints();
