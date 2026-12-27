@@ -35,18 +35,138 @@ export function roadSegments(world) {
 }
 
 // Where two road lines cross, or where one ends on the side of another: the places a car can turn from one to the other.
-function joins(s, o) {
-  const d1 = [s.b[0] - s.a[0], s.b[1] - s.a[1]], d2 = [o.b[0] - o.a[0], o.b[1] - o.a[1]], den = d1[0] * d2[1] - d1[1] * d2[0];
-  const out = [];
+// Adds [i, place on i, k, place on k] to `out`. (Written without short-lived objects: a big map compares a great many pairs.)
+const along = (px, pz, a, b) => {
+  const dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz;
+  return l > 0 ? Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / l)) : 0;
+};
+const off = (px, pz, a, b, t) => { const x = px - (a[0] + (b[0] - a[0]) * t), z = pz - (a[1] + (b[1] - a[1]) * t); return x * x + z * z; };
+function joins(s, o, i, k, out) {
+  const ax = s.b[0] - s.a[0], az = s.b[1] - s.a[1], bx = o.b[0] - o.a[0], bz = o.b[1] - o.a[1], den = ax * bz - az * bx;
   if (Math.abs(den) > 1e-9) {
-    const u = ((o.a[0] - s.a[0]) * d2[1] - (o.a[1] - s.a[1]) * d2[0]) / den, v = ((o.a[0] - s.a[0]) * d1[1] - (o.a[1] - s.a[1]) * d1[0]) / den;
-    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) out.push({ s: u, o: v });
+    const u = ((o.a[0] - s.a[0]) * bz - (o.a[1] - s.a[1]) * bx) / den, v = ((o.a[0] - s.a[0]) * az - (o.a[1] - s.a[1]) * ax) / den;
+    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) out.push([i, u, k, v]);
   }
-  for (const [end, v] of [[o.a, 0], [o.b, 1]]) { const n = nearestOn(end, s.a, s.b); if (dist(end, n.at) <= s.half + JOIN) out.push({ s: n.t, o: v }); }
-  for (const [end, u] of [[s.a, 0], [s.b, 1]]) { const n = nearestOn(end, o.a, o.b); if (dist(end, n.at) <= o.half + JOIN) out.push({ s: u, o: n.t }); }
-  return out;
+  const rs = (s.half + JOIN) ** 2, ro = (o.half + JOIN) ** 2;
+  let t = along(o.a[0], o.a[1], s.a, s.b); if (off(o.a[0], o.a[1], s.a, s.b, t) <= rs) out.push([i, t, k, 0]);
+  t = along(o.b[0], o.b[1], s.a, s.b); if (off(o.b[0], o.b[1], s.a, s.b, t) <= rs) out.push([i, t, k, 1]);
+  t = along(s.a[0], s.a[1], o.a, o.b); if (off(s.a[0], s.a[1], o.a, o.b, t) <= ro) out.push([i, 0, k, t]);
+  t = along(s.b[0], s.b[1], o.a, o.b); if (off(s.b[0], s.b[1], o.a, o.b, t) <= ro) out.push([i, 1, k, t]);
 }
-// The roads as points and links, with the two ends of the trip put on the nearest road, and the shortest way between them (Dijkstra).
+// ---- the road graph: built once per set of roads and kept, so only the first leg pays for it ----
+const CELL = 24;   // metres: only roads whose outlines share a square are compared
+function pairsInReach(segments) {
+  const grid = new Map(), found = segments.map(() => new Set());
+  segments.forEach((s, i) => {
+    const m = s.half + JOIN;
+    const x0 = Math.floor((Math.min(s.a[0], s.b[0]) - m) / CELL), x1 = Math.floor((Math.max(s.a[0], s.b[0]) + m) / CELL);
+    for (let x = x0; x <= x1; x++) {
+      // only the squares the line itself passes near, column by column: a long slanting road does not fill its whole rectangle
+      const dx = s.b[0] - s.a[0], at = (px) => (Math.abs(dx) < 1e-9 ? null : Math.max(0, Math.min(1, (px - s.a[0]) / dx)));
+      const t0 = at(x * CELL - m), t1 = at((x + 1) * CELL + m);
+      const za = t0 === null ? s.a[1] : s.a[1] + (s.b[1] - s.a[1]) * t0, zb = t1 === null ? s.b[1] : s.a[1] + (s.b[1] - s.a[1]) * t1;
+      for (let z = Math.floor((Math.min(za, zb) - m) / CELL); z <= Math.floor((Math.max(za, zb) + m) / CELL); z++) {
+        const key = (x + 32768) * 65536 + (z + 32768);
+        let list = grid.get(key);
+        if (!list) grid.set(key, (list = []));
+        for (const k of list) found[k].add(i);
+        list.push(i);
+      }
+    }
+  });
+  return found.map((set) => [...set].sort((a, b) => a - b));   // the order all-against-all would meet them in
+}
+const at = (s, t) => [s.a[0] + (s.b[0] - s.a[0]) * t, s.a[1] + (s.b[1] - s.a[1]) * t];
+const cellKey = (cx, cz) => (Math.imul(cx, 46349) + cz) | 0;   // squares that share a number only cost a distance test
+function near(graph, p, reach) {
+  const cx = Math.floor(p[0] / JOIN), cz = Math.floor(p[1] / JOIN), span = Math.ceil(reach / JOIN);
+  for (let x = cx - span; x <= cx + span; x++) for (let z = cz - span; z <= cz + span; z++) {
+    const list = graph.cells.get(cellKey(x, z));
+    if (list) for (const n of list) if (dist(graph.nodes[n], p) < reach) return n;
+  }
+  return -1;
+}
+function allJoins(segments) {
+  const links = [];
+  pairsInReach(segments).forEach((others, i) => { for (const k of others) joins(segments[i], segments[k], i, k, links); });
+  return links;
+}
+// The road points and what links to what. `ends`: [[segment, place]] the two ends of a trip, when they are built in from the start.
+function buildGraph(segments, links, ends = []) {
+  const cuts = segments.map(() => [0, 1]);
+  for (const [i, t, k, u] of links) { cuts[i].push(t); cuts[k].push(u); }
+  for (const [i, t] of ends) cuts[i].push(t);
+  const graph = { nodes: [], edges: [], cells: new Map(), chains: [] };
+  const node = (p) => {
+    const found = near(graph, p, JOIN);
+    if (found >= 0) return found;
+    const n = graph.nodes.push(p) - 1, key = cellKey(Math.floor(p[0] / JOIN), Math.floor(p[1] / JOIN));
+    const list = graph.cells.get(key);
+    if (list) list.push(n); else graph.cells.set(key, [n]);
+    graph.edges.push([]);
+    return n;
+  };
+  const link = (m, n) => { if (m !== n) { graph.edges[m].push(n); graph.edges[n].push(m); } };
+  segments.forEach((s, i) => {
+    cuts[i].sort((a, b) => a - b);
+    const ts = [], ids = [];
+    for (const t of cuts[i]) if (t !== ts[ts.length - 1]) { ts.push(t); ids.push(node(at(s, t))); }
+    for (let k = 1; k < ids.length; k++) link(ids[k - 1], ids[k]);
+    graph.chains.push({ ts, ids });
+  });
+  for (const [i, t, k, u] of links) link(node(at(segments[i], t)), node(at(segments[k], u)));
+  return graph;
+}
+let kept = null;
+const same = (a, b) => a.length === b.length && a.every((s, i) => { const o = b[i]; return s.half === o.half && s.a[0] === o.a[0] && s.a[1] === o.a[1] && s.b[0] === o.b[0] && s.b[1] === o.b[1]; });
+export function roadGraph(segments) {
+  if (!kept || !same(kept.segments, segments)) { const links = allJoins(segments); kept = { segments: [...segments], links, graph: buildGraph(segments, links) }; }
+  return kept;
+}
+
+// Splices one end of a trip into the kept graph for the time of one search (there is no road point near it). -> { node, undo() }
+function splice(graph, p, i, t) {
+  const chain = graph.chains[i];
+  let k = 1;
+  while (k < chain.ts.length - 1 && chain.ts[k] < t) k++;
+  const before = chain.ids[k - 1], after = chain.ids[k], n = graph.nodes.push(p) - 1;
+  const { edges } = graph, old = [edges[before], edges[after]];
+  const swap = (list, was) => { const j = list.indexOf(was), out = [...list]; if (j >= 0) out[j] = n; else out.push(n); return out; };   // in the same place, so ties fall the same way
+  edges[before] = swap(edges[before], after);
+  if (after !== before) edges[after] = swap(edges[after], before);
+  edges.push(after !== before ? [before, after] : [before]);
+  chain.ids.splice(k, 0, n); chain.ts.splice(k, 0, t);
+  return { node: n, undo() {
+    chain.ids.splice(k, 1); chain.ts.splice(k, 1);
+    graph.nodes.pop(); edges.pop();
+    edges[before] = old[0]; edges[after] = old[1];
+  } };
+}
+
+// A binary heap of [distance, order, node]: nearest first, and of two as near the one put in last.
+const nearer = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] > b[1]);
+function push(heap, item) {
+  let i = heap.push(item) - 1;
+  while (i > 0) { const up = (i - 1) >> 1; if (!nearer(item, heap[up])) break; heap[i] = heap[up]; i = up; }
+  heap[i] = item;
+}
+function pop(heap) {
+  const top = heap[0], item = heap.pop();
+  if (heap.length) {
+    let i = 0;
+    for (;;) {
+      let next = 2 * i + 1;
+      if (next >= heap.length) break;
+      if (next + 1 < heap.length && nearer(heap[next + 1], heap[next])) next++;
+      if (!nearer(heap[next], item)) break;
+      heap[i] = heap[next]; i = next;
+    }
+    heap[i] = item;
+  }
+  return top;
+}
+
+// The two ends of the trip are put on the nearest road, and the shortest way between them is found (Dijkstra).
 // -> [[x,z]...] from the road point beside `from` to the road point beside `to`, or null.
 export function roadWay(segments, from, to) {
   const onto = (p) => {
@@ -56,40 +176,29 @@ export function roadWay(segments, from, to) {
   };
   const start = onto(from), goal = onto(to);
   if (!start || !goal) return null;
-  const cuts = segments.map(() => [0, 1]), links = [];
-  for (let i = 0; i < segments.length; i++) for (let k = i + 1; k < segments.length; k++) {
-    for (const j of joins(segments[i], segments[k])) { cuts[i].push(j.s); cuts[k].push(j.o); links.push([i, j.s, k, j.o]); }
-  }
-  cuts[start.i].push(start.t); cuts[goal.i].push(goal.t);
-  const nodes = [], cells = new Map(), edges = [];
-  const node = (p) => {
-    const cx = Math.floor(p[0] / JOIN), cz = Math.floor(p[1] / JOIN);
-    for (let x = cx - 1; x <= cx + 1; x++) for (let z = cz - 1; z <= cz + 1; z++) for (const n of cells.get(`${x},${z}`) ?? []) if (dist(nodes[n], p) < JOIN) return n;
-    const n = nodes.push(p) - 1, key = `${cx},${cz}`;
-    cells.set(key, [...(cells.get(key) ?? []), n]); edges.push([]);
-    return n;
-  };
-  const link = (m, n) => { if (m === n) return; const d = dist(nodes[m], nodes[n]); edges[m].push([n, d]); edges[n].push([m, d]); };
-  const at = (i, t) => { const s = segments[i]; return [s.a[0] + (s.b[0] - s.a[0]) * t, s.a[1] + (s.b[1] - s.a[1]) * t]; };
-  segments.forEach((s, i) => {
-    const ids = [...new Set(cuts[i])].sort((a, b) => a - b).map((t) => node(at(i, t)));
-    for (let k = 1; k < ids.length; k++) link(ids[k - 1], ids[k]);
-  });
-  for (const [i, t, k, u] of links) link(node(at(i, t)), node(at(k, u)));
-  const first = node(at(start.i, start.t)), last = node(at(goal.i, goal.t));
-  const best = new Array(nodes.length).fill(Infinity), back = new Array(nodes.length).fill(-1), heap = [[0, first]];
-  best[first] = 0;
-  while (heap.length) {
-    heap.sort((a, b) => b[0] - a[0]);
-    const [d, n] = heap.pop();
-    if (n === last) break;
-    if (d > best[n]) continue;
-    for (const [m, w] of edges[n]) if (d + w < best[m]) { best[m] = d + w; back[m] = n; heap.push([d + w, m]); }
-  }
-  if (!Number.isFinite(best[last])) return null;
-  const path = [];
-  for (let n = last; n !== -1; n = back[n]) path.unshift(nodes[n]);
-  return path;
+  const { links, graph: base } = roadGraph(segments);
+  const p = at(segments[start.i], start.t), q = at(segments[goal.i], goal.t);
+  // An end with no road point near it changes nothing else, so it goes into the kept graph. One at or near a road point decides where that
+  // point is, so the graph is put together again from the kept joins (the costly part is not repeated).
+  const clear = near(base, p, JOIN * 2) < 0 && near(base, q, JOIN * 2) < 0 && dist(p, q) >= JOIN * 2;
+  const graph = clear ? base : buildGraph(segments, links, [[start.i, start.t], [goal.i, goal.t]]);
+  const one = clear ? splice(graph, p, start.i, start.t) : null, two = clear ? splice(graph, q, goal.i, goal.t) : null;
+  try {
+    const first = one ? one.node : near(graph, p, JOIN), last = two ? two.node : near(graph, q, JOIN), { nodes, edges } = graph;
+    const best = new Float64Array(nodes.length).fill(Infinity), back = new Int32Array(nodes.length).fill(-1), heap = [[0, 0, first]];
+    let order = 0;
+    best[first] = 0;
+    while (heap.length) {
+      const [d, , n] = pop(heap);
+      if (n === last) break;
+      if (d > best[n]) continue;
+      for (const m of edges[n]) { const w = d + dist(nodes[n], nodes[m]); if (w < best[m]) { best[m] = w; back[m] = n; push(heap, [w, ++order, m]); } }
+    }
+    if (!Number.isFinite(best[last])) return null;
+    const path = [];
+    for (let n = last; n !== -1; n = back[n]) path.unshift(nodes[n]);
+    return path;
+  } finally { two?.undo(); one?.undo(); }
 }
 
 // Drops points that add nothing: within `by` metres of the straight line between the ones kept.
