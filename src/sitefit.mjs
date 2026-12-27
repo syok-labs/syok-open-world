@@ -5,6 +5,7 @@
 //  - a rock block (./dig.mjs) that is moved settles onto the ground where it lands.
 // Only a thing that stands on the ground is touched: one that a person lifted into the air, or set on a platform, keeps its height.
 import { buildKind, ALIASES } from './kinds.mjs';
+import { shapedGround } from './walkgrid.mjs';
 import { sampleHeight, validateTerrain, TERRAIN_ID, TERRAIN_KIND } from './terrain.mjs';
 
 export const BUILDING_KINDS = Object.freeze(['house', 'shop', 'warehouse', 'tower', 'lighthouse', 'tower_block', 'storage_tank', 'grandstand', 'gazebo', 'stage', 'food_stall', 'tent_marquee']);
@@ -79,6 +80,34 @@ function touched(before, after, ops) {
   return [...seen].map(([id, how]) => ({ id, how }));
 }
 
+// ---- standing things on shaped ground ----
+// Lie flat, are the ground, or are somewhere to stand themselves: these are not stood on anything.
+const NOT_SEATED = ['road', 'pond', 'stream', 'lily_pads', 'city_ground', 'sea_water', 'zebra_crossing', 'ceiling', 'hill_marker', 'floor_slab', 'raised_ground',
+  'pier', 'bridge', 'boat', 'rock', 'splat'];
+const ON_IT = 0.05;   // this close to what is under it counts as standing on it
+
+// A prop put down or moved goes on top of what is there. Somebody in the cast who was on the ground and is moved goes back to the stored
+// height 0, which is drawn on the ground wherever that is (./walkgrid.mjs standY).
+function seat(before, after, ops) {
+  let now, old;
+  for (const o of ops) {
+    const cast = o.op === 'set_cast' || (o.op === 'move_item' && o.layer === 'cast');
+    if (!(cast ? Array.isArray(o.position) : (o.op === 'add_item' || o.op === 'move_item') && (o.layer === 'build' || o.layer === 'ground'))) continue;
+    const layer = cast ? 'cast' : o.layer;
+    const it = after.layers[layer].items.find((i) => i.id === o.id), was = before.layers[layer].items.find((i) => i.id === o.id);
+    if (!it || !Array.isArray(it.position) || it.ring || it.points || it.kind === TERRAIN_KIND) continue;
+    if (!cast && (NOT_SEATED.includes(it.kind) || isBuilding(it) || isRock(it))) continue;
+    if (was && was.position?.[0] === it.position[0] && was.position?.[2] === it.position[2]) continue;   // only up or down: the person chose the height
+    old ??= shapedGround(before) ?? (() => 0);
+    const [x, y, z] = it.position;
+    const stood = was && was.position?.[1] === y && y !== 0 && Math.abs(y - old(was.position[0], was.position[2])) < ON_IT;
+    if (y !== 0 && !stood) continue;
+    now ??= shapedGround(after) ?? (() => 0);
+    const h = cast ? 0 : now(x, z);
+    if (h !== y) it.position = [x, h, z];
+  }
+}
+
 /** Fits what `ops` put down or moved. Changes `after` in place (it is the caller's own new copy) and returns it. */
 export function fitSites(before, after, ops) {
   for (const { id, how } of touched(before, after, ops)) {
@@ -113,6 +142,7 @@ export function fitSites(before, after, ops) {
     after.layers.ground.items[after.layers.ground.items.indexOf(t)] = next;
     it.position = [it.position[0], h, it.position[2]];
   }
+  seat(before, after, ops);
   return after;
 }
 

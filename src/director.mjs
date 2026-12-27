@@ -18,9 +18,10 @@
 //   { do:'trees', act:'add'|'turn'|'remove', ... }   blossom, autumn and bare trees (./treewords.mjs; never asked of the model)
 //   { do:'water', act:'add'|'remove', what:'stream'|'lily_pads', ... }   a water stream and lily pads (./waterwords.mjs; never asked of the model)
 //   { do:'lookcheck', act:'check'|'fix' }   what looks fake (./lookcheckwords.mjs and ./lookcheck.mjs; never asked of the model)
+import { shapedGround, standY } from './walkgrid.mjs';
 import { weatherIntent, weatherWords } from './weather.mjs';
 import { applyOperations } from './ops.mjs';
-import { castList, cameraList, addCastOps, addCameraOps, addWaypointOps, clearRouteOps, setSpeedOps, routeOf, buildCastPlan, poseAt, previewDuration } from './editor/shoot-panel.mjs';
+import { castList, cameraList, clearSpot, addCastOps, addCameraOps, addWaypointOps, clearRouteOps, setSpeedOps, routeOf, buildCastPlan, poseAt, previewDuration } from './editor/shoot-panel.mjs';
 import { buildKind, kindDef, ALIASES } from './kinds.mjs';
 import { FIGURE_HEIGHT } from './look.mjs';
 import { fovDegrees, SENSOR_36, MAX_DURATION } from './shoot.mjs';
@@ -380,8 +381,7 @@ export function compileIntents(world, intents, context = {}) {
 
     const person = (ref, path) => {
       if (ref && typeof ref === 'object' && ref.add) {
-        const spot = [0, 0];
-        while (people(w).some((m) => len(sub([m.position[0], m.position[2]], spot)) < 1)) spot[0] += 1.5;
+        const spot = clearSpot(w, [0, 0], people(w).map((m) => [m.position[0], m.position[2]]));
         const { id, ops: o } = addCastOps(w, 'person', { at: spot });
         o[0].name = String(ref.add).slice(0, 60);
         run(o); notes.push(`Added ${o[0].name}.`);
@@ -800,7 +800,7 @@ export function compileIntents(world, intents, context = {}) {
         thing = places(w).find((p) => p.id === context.selected) ?? null;
       }
       if (!spot && person) {
-        const h = ((person.heading ?? 0) * Math.PI) / 180, [x, , z] = person.position, y = person.position[1];
+        const h = ((person.heading ?? 0) * Math.PI) / 180, [x, , z] = person.position, y = standY(shapedGround(w), person.position);
         const ahead = (d) => [r3(x + Math.sin(h) * d), r3(z + Math.cos(h) * d)];
         if (it.effect === 'sparks') { const [px, pz] = ahead(0.6); spot = [px, y + 1, pz]; }
         else if (person.kind === 'vehicle') spot = it.effect.includes('explosion') ? [x, y + 0.6, z] : [r3(x + 2), y, z];

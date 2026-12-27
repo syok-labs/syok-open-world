@@ -146,7 +146,10 @@ export function visibleCast(world, shot) {
     const h = (e.look?.height ?? e.height ?? SUBJECT_HEIGHT[e.kind] ?? 1.7) * (e.scale ?? 1);
     return views.some(({ t, s }) => {
       const pose = poseAt(e, t);
-      return (e.people ?? [{ dx: 0, dz: 0 }]).some((p) => bodyInFrame(s, [pose.position[0] + p.dx, pose.position[1], pose.position[2] + p.dz], h));
+      return (e.people ?? [{ dx: 0, dz: 0 }]).some((p) => {
+        const x = pose.position[0] + p.dx, z = pose.position[2] + p.dz;
+        return bodyInFrame(s, [x, e.people && e.ground ? e.ground(x, z) : pose.position[1], z], h);
+      });
     });
   }).map((e) => ({ member: members.get(e.id), plan: e }));
 }

@@ -21,9 +21,8 @@ test('the limits are exactly the ones that were measured and kept (change one on
 // ---------- A. shots ----------
 test('the starter 3-camera shoot fires no numeric rule on any template; its close-up is not called "nobody in frame" (measured false alarm, fixed)', () => {
   assert.ok(H.TEMPLATE_NAMES.length >= 18);
-  // updated: buildings hide a subject now. On these two templates the helper's person at the origin stands inside a house, so nobody can see them.
-  const indoors = new Set(['farm', 'castle_ground']);
-  for (const t of H.TEMPLATE_NAMES) for (const s of H.starter(t).shots) assert.deepEqual(firedNumeric(s.results), indoors.has(t) ? ['subject_in_frame:block'] : [], `${t} ${s.cam}`);
+  // updated: why: on farm and castle_ground the helper's person used to be put inside a house; a new person now goes to a clear spot, so these two hide nobody either
+  for (const t of H.TEMPLATE_NAMES) for (const s of H.starter(t).shots) assert.deepEqual(firedNumeric(s.results), [], `${t} ${s.cam}`);
 });
 test('sensible shots (static, close-ups, dolly, orbit, crane, zoom, walking, running, bike, car at 50 km/h) fire no numeric rule on any template; only a car followed at 80 km/h warns on speed', () => {
   const walk = (o) => (q) => H.walkShot(q.s, q.id, o);

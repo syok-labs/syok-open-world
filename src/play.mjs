@@ -50,7 +50,8 @@ export function castPlaces(plan, t) {
     const each = e.walk?.(t) ?? null;
     e.people.forEach((c, i) => {
       const own = each?.[i];
-      out.set(`${e.id}#${i}`, { x: own ? own.x : p.position[0] + c.dx, y: p.position[1], z: own ? own.z : p.position[2] + c.dz, heading: own ? own.heading : c.heading });
+      const x = own ? own.x : p.position[0] + c.dx, z = own ? own.z : p.position[2] + c.dz;
+      out.set(`${e.id}#${i}`, { x, y: e.ground ? e.ground(x, z) : p.position[1], z, heading: own ? own.heading : c.heading });
     });
   }
   return out;

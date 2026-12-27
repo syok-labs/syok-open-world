@@ -469,7 +469,7 @@ export function createWorldDraw(THREE) {
         const own = each?.[i], look = looks[i];
         const a = poseAngles({ moving: own ? own.moving : lead.moving, speed: e.route?.speed, t: time, phase: phaseOf(`${e.id}:${i}`) });
         const x = own ? own.x : p.position[0] + c.dx, z = own ? own.z : p.position[2] + c.dz, k = e.scale * figureScale(look);
-        q.setFromAxisAngle(up, (own ? own.heading : c.heading) * deg); pos.set(x, p.position[1] + a.bob * e.scale, z); sc.setScalar(k);
+        q.setFromAxisAngle(up, (own ? own.heading : c.heading) * deg); pos.set(x, (e.ground ? e.ground(x, z) : p.position[1]) + a.bob * e.scale, z); sc.setScalar(k);
         mid[0] += x / e.people.length; mid[2] += z / e.people.length;
         const stride = strideOf(look), swing = { legL: -a.legL * stride, legR: -a.legR * stride, armL: -a.armL, armR: -a.armR };
         return { matrix: m4.compose(pos, q, sc).clone(), swing };

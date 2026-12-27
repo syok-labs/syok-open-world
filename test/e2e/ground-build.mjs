@@ -1,12 +1,13 @@
 // e2e for ground and buildings: a house moved onto a slope gets a level pad (one Undo); the Dig box's Bigger, Smaller and Fill back; a material
 // on a rock block; a stream and lily pads from typed sentences with no model call; a furnished room has a ceiling seen from inside; the castle
-// and a painted path are drawn. Nothing is asked of any other site.
+// and a painted path are drawn; a person added on the castle is outside the house and on the hill. Nothing is asked of any other site.
 import fs from "node:fs"; import path from "node:path";
 import { main, reveal, OUT } from "./page.mjs";
 import { createWorld } from "../../src/world.mjs";
 import { applyOperations } from "../../src/ops.mjs";
 import { worldToFragment } from "../../src/share.mjs";
 import { buildTemplate } from "../../src/templates.mjs";
+import { buildingsOf, pointInBuilding } from "../../src/shotcheck.mjs";
 
 // flat to the west; from 24 m east the ground rises 4 m in every 10
 const slope = applyOperations(createWorld("Slope"), [{ op: "terrain_create", size: 65, cell: 1 }, { op: "add_item", layer: "build", id: "house-1", kind: "house", position: [10, 0, 32] }]);
@@ -116,6 +117,21 @@ const steps = [
     await open(page, url, path9);
     await picture(page, "ground-path.png");
     assert.deepEqual(outside, []);
+  } },
+  { name: "Add person on the castle puts them outside the house, and they are drawn standing on the hill", async run({ page, assert, url }) {
+    const world = applyOperations(buildTemplate("castle_ground"), [{ op: "add_camera", id: "cam-a", name: "court", keyframes: [{ t: 0, position: [-6, 36, 22], target: [-4, 6, 0], focalLength: 35 }] }]);
+    await open(page, url, world);
+    await reveal(page, "#shoot-add-person");
+    await page.click("#shoot-add-person");
+    const [person] = (await saved(page)).layers.cast.items;
+    assert.equal(person.position[1], 0, "stored as standing on the ground");
+    assert.ok(buildingsOf(world).every((b) => !pointInBuilding([person.position[0], b.y0 + 0.5, person.position[2]], b)), `not in a house: ${person.position}`);
+    const frame = await page.evaluate(async () => {
+      const detail = { shot: { cameraId: "cam-a", start: 0, end: 0.1 }, want: "ends" };
+      document.dispatchEvent(new CustomEvent("syok-shot-render", { detail }));
+      return (await detail.promise).first;
+    });
+    fs.writeFileSync(path.join(OUT, "ground-castle-person.png"), Buffer.from(frame.split(",")[1], "base64"));
   } },
 ];
 await main(steps, { path: worldToFragment(slope), screenshot: "ground-build.png", timeout: 60000 });
