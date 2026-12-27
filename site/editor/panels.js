@@ -107,7 +107,7 @@ export function mountPanels({ app, scene, camera, controls, renderer, host, hemi
     if (m) {
       terrainObj = draw.terrainObject(m, { finish });
       scene.add(terrainObj);
-      if (extras) { extrasObj = extras; scene.add(extrasObj); }
+      if (extras) { extrasObj = extras; extrasObj.userData.groundExtras = true; scene.add(extrasObj); }
     }
     if (!old.size) return;
     if (scene.userData.finish?.retire) scene.userData.finish.retire(old);
