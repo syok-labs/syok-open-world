@@ -6,6 +6,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# a newer push to the same pull request stops the tests of the older one; main is always tested to the end
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
 # Jobs run side by side so each stays well inside its limit (aim for 6 to 8 minutes; over 10, move steps or add a job).
 # e2e-editor: the long Captured panel file and the export files. e2e-film: the other editor files (record, shoot, film, sound, map).

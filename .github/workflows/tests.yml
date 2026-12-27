@@ -3,6 +3,10 @@ on:
   push:
     branches: [main]
   pull_request:
+# a newer push to the same pull request stops the tests of the older one; main is always tested to the end
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
   t:
     runs-on: ubuntu-latest
