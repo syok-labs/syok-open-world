@@ -234,6 +234,7 @@ export function mountFrame({ adapter, bridge = null }) {
     if (c.parent) parentCrumb.replaceChildren(icon(c.parent.icon), el('span', { textContent: c.parent.label }), icon('chev'));
     toolCrumb.replaceChildren(icon(c.icon), el('span', { textContent: c.label }), ...(c.menu ? [icon('chev')] : []));
     toolCrumb.disabled = !c.menu;
+    toolCrumb.dataset.tip = c.menu ? 'Lists every tool so you can switch pages.' : 'Names the page you are on now.';
     const scene = route === 'scene-builder', tool = c.kind === 'tool';
     $('crumb-sep').hidden = !tool;
     sessionCrumb.hidden = !scene;

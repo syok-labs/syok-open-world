@@ -2,6 +2,7 @@
 // load, and fails on a control that does nothing. Imported by the everybutton*.mjs files; see those for which combinations each CI job runs.
 // No network: the page's own server only, plus a stand-in for the Syok router; every other request is aborted (and counts as something the control did).
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -20,7 +21,10 @@ const EMPTY_WORLD = JSON.stringify({ format: "syok-open-world", version: 1, name
 
 /* Controls that are allowed to show no effect, or to stay switched off. Every entry is [pattern matched against the control's key, reason].
    Keep this short: the rule is that a control does something. */
-export const EXCEPTIONS = [];
+const P1 = "waiting for P1 (branch later-p1-dead-controls builds it)";
+export const EXCEPTIONS = [
+  [/^#insp-duplicate$/, P1], [/System status/, P1], [/^#lb-m-replay$/, P1], [/Invite|#route-settings button.*[Ii]nvite/, P1], [/[Ss]ign out/, P1],
+];
 
 /* ---------------------------------------------------------------- in the page ---------------------------------------------------------------- */
 
@@ -72,7 +76,7 @@ function collect() {
   for (const n of document.querySelectorAll("[data-eb]")) n.removeAttribute("data-eb");
   let i = 0;
   for (const n of list) {
-    if (n.closest("[hidden], [inert]") || !n.getClientRects().length || getComputedStyle(n).visibility === "hidden") continue;
+    if (n.closest("[hidden], [inert]") || !n.getClientRects().length || !n.checkVisibility({ visibilityProperty: true })) continue;
     const r = n.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) continue;
     const owner = n.parentElement?.closest("[id]")?.id ?? "";
@@ -86,7 +90,7 @@ function collect() {
     out.push({
       i: i++, key, label, tag: n.tagName.toLowerCase(), type: (n.getAttribute("type") || "").toLowerCase(), id: n.id, off,
       tip: clean(n.dataset.tip || n.title), href: n.tagName === "A" ? n.getAttribute("href") : null,
-      chosen: n.getAttribute("aria-selected") === "true" || !!n.getAttribute("aria-current") || (n.type === "radio" && n.checked) || (n.getAttribute("aria-pressed") === "true" && [...n.parentElement.children].filter((c) => c.hasAttribute("aria-pressed")).length > 1),
+      chosen: n.getAttribute("aria-selected") === "true" || !!n.getAttribute("aria-current") || (n.tagName === "A" && n.getAttribute("href") === location.hash) || (n.type === "radio" && n.checked) || (n.getAttribute("aria-pressed") === "true" && [...n.parentElement.children].filter((c) => c.hasAttribute("aria-pressed")).length > 1),
       near: off ? clean((n.closest("section, details, .panel, .bar, .fl, form, div")?.textContent ?? "")).slice(0, 200) : "",
     });
   }
@@ -99,6 +103,8 @@ function snapshot() {
   const skip = new Set(["SCRIPT", "STYLE", "LINK", "META"]);
   const walk = (n, at) => {
     if (skip.has(n.tagName) || n.id === "tip-bubble" || n.hasAttribute("data-eb-target")) return;
+    // only what a person can see counts: a change in a hidden part is not an effect
+    if (n.hidden || (!["OPTION", "OPTGROUP"].includes(n.tagName) && n.getClientRects().length === 0 && getComputedStyle(n).display !== "contents")) return;
     const attrs = [...n.attributes].filter((a) => !/^(data-eb|aria-describedby)/.test(a.name)).map((a) => `${a.name}=${a.value.slice(0, 200)}`).join(" ");
     const text = [...n.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join(" ").replace(/\s+/g, " ").trim().slice(0, 300);
     const state = n.matches("input, select, textarea") ? `v=${n.value} c=${n.checked}` : "";
@@ -129,6 +135,7 @@ async function open(env, combo, seed) {
   await context.route("**/*", (route) => {
     const u = route.request().url();
     if (u.startsWith(env.srv.url) || /^(data|blob):/.test(u)) return route.continue();
+    if (u.startsWith(new URL("/app/", env.srv.url).href)) { happened.push("went to sign-in"); return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>sign in</title>" }); }
     if (u.startsWith(ROUTER) || u.startsWith(WORKER)) {
       const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
       if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
@@ -136,13 +143,14 @@ async function open(env, combo, seed) {
       return route.fulfill({ status: 200, headers, contentType: "application/json", body: JSON.stringify(standIn(u, route.request().method())) });
     }
     outside.push(u); happened.push("request to " + new URL(u).host);
+    if (route.request().resourceType() === "document") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>elsewhere</title>" });
     return route.abort();
   });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   page.on("request", (r) => { if (r.url().startsWith(env.srv.url)) happened.push("loaded " + r.url().slice(env.srv.url.length)); });
   page.on("response", (r) => { if (r.url().startsWith(env.srv.url) && r.status() >= 400) errors.push(`HTTP ${r.status()} ${r.url().slice(env.srv.url.length)}`); });
-  page.on("pageerror", (e) => errors.push("page error: " + e.message));
+  page.on("pageerror", (e) => { if (page.url().startsWith(env.srv.url)) errors.push("page error: " + e.message); });
   page.on("download", (d) => happened.push("download " + d.suggestedFilename()));
   page.on("filechooser", () => happened.push("file chooser"));
   page.on("popup", (p) => { happened.push("new window"); p.close().catch(() => {}); });
@@ -208,6 +216,9 @@ async function act(s, c) {
 
 const shot = async (s, c) => crypto.createHash("sha1").update(await s.page.screenshot({ mask: [s.page.locator(`[data-eb="${c.i}"]`), s.page.locator("#tip-bubble")], animations: "disabled", caret: "hide" })).digest("hex");
 
+// What the control itself says about being on or chosen.
+const ownState = (s, c) => s.page.locator(`[data-eb="${c.i}"]`).evaluate((n) => ["aria-checked", "aria-pressed", "aria-selected", "aria-expanded", "open"].map((a) => n.getAttribute(a)).join() + "|" + !!n.checked + "|" + !!n.selected + "|" + !!n.parentElement?.open, null, { timeout: 2000 }).catch(() => null);
+
 // Presses one control and says what changed outside it.
 async function press(s, c) {
   const page = s.page;
@@ -218,7 +229,7 @@ async function press(s, c) {
   const b = await page.evaluate(snapshot);
   const noise = new Set([...a.lines.filter((l) => !b.lines.includes(l)), ...b.lines.filter((l) => !a.lines.includes(l))].map((l) => l.split("<")[0]));
   const px = await shot(s, c);
-  const pxStill = px === await shot(s, c);
+  const own = await ownState(s, c);
   const mark = s.happened.length, errMark = s.errors.length, logMark = b.log;
   let note = "";
   try { note = await act(s, c); } catch (e) {
@@ -243,8 +254,14 @@ async function press(s, c) {
     const gone = b.lines.filter((l) => !now.has(l) && !noise.has(l.split("<")[0]));
     if (changed.length || gone.length) effects.push("page: " + (changed.length ? changed : gone.map((l) => "gone " + l)).slice(0, 6).map((l) => l.replace(/^[b.\d]+/, "").slice(0, 160)).join(" | "));
     // nothing in the page changed: compare what it looks like (the 3D view), when that stands still
-    if (!effects.length && pxStill && (await shot(s, c).catch(() => px)) !== px) effects.push("the view changed");
+    if (!effects.length) {
+      const one = await shot(s, c).catch(() => px);
+      if (one !== px && one === await shot(s, c).catch(() => "")) effects.push("the view changed");
+    }
   }
+  // a switch or check box that only turned itself over: that is a change of state, listed for a person to look at
+  const now = effects.length ? null : await ownState(s, c);
+  if (!effects.length && own !== null && now !== null && now !== own) effects.push("only its own on or off state changed");
   return { effects, note, errors: s.errors.slice(errMark) };
 }
 
@@ -278,7 +295,7 @@ export function seedsFor(group) {
   return all[group];
 }
 
-export async function crawl({ groups, combos, name, workers = 2, minutes = 18, depth = 3 }) {
+export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpus().length), minutes = 14, depth = 3 }) {
   fs.mkdirSync(OUT, { recursive: true });
   const srv = await startServer();
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true, args: ["--no-sandbox"] });
@@ -321,12 +338,27 @@ export async function crawl({ groups, combos, name, workers = 2, minutes = 18, d
             const c = (await visible(s)).find((x) => x.key === t.key);
             if (!c) { done.delete(t.key); await s.context.close(); s = null; continue; }
             if (c.off) { if (!disabled.has(c.key)) disabled.set(c.key, { where: `${tag}: ${where}`, tip: c.tip, label: c.label, near: c.near }); done.delete(c.key); continue; }
-            const r = await press(s, c);
+            // the option already chosen may rightly do nothing: choose another beside it first, then press it
+            let target = c;
+            if (c.chosen) {
+              const other = await s.page.locator(`[data-eb="${c.i}"]`).evaluate((n) => {
+                const group = n.closest('[role="radiogroup"], [role="tablist"], [role="group"], nav, ul, .ws-seg, .bar') ?? n.parentElement;
+                const o = [...group.querySelectorAll('[data-eb]')].find((x) => x !== n && !x.disabled && x.tagName === n.tagName);
+                return o ? o.getAttribute("data-eb") : null;
+              });
+              if (other !== null) {
+                await act(s, { ...c, i: other, chosen: false }).catch(() => {}); await quiet(s);
+                target = (await visible(s)).find((x) => x.key === t.key) ?? null;
+                if (!target) { await s.context.close(); s = await replay(state); target = (await visible(s)).find((x) => x.key === t.key); }
+              }
+            }
+            const r = await press(s, target);
             pressed++;
             results.push({ combo: tag, where, key: c.key, tag: c.tag, type: c.type, label: c.label, tip: c.tip, chosen: c.chosen, id: c.id, ...r });
-            if (process.env.EB_LOG) console.log(`${r.effects.length ? "  " : "??"} [${where}] ${c.key} -> ${r.cannot || r.effects.join("; ").slice(0, 200)}${r.errors.length ? " ERR " + r.errors[0] : ""}`);
+            if (process.env.EB_LOG || !r.effects.length) console.log(`${r.effects.length ? "  " : "??"} [${where}] ${c.key} -> ${r.cannot || r.effects.join("; ").slice(0, 200)}${r.errors.length ? " ERR " + r.errors[0] : ""}`);
             // did it show controls not seen before? then that is a state of its own
-            if (state.path.length < depth) {
+            // (another page is not: every page is a start of its own)
+            if (state.path.length < depth && !r.effects.some((e) => e.startsWith("address "))) {
               const fresh = await visible(s).then((l) => l.filter((x) => !base.has(x.key) && !done.has(x.key) && !queued.has(x.key))).catch(() => []);
               if (fresh.length) { for (const x of fresh) queued.add(x.key); queue.push({ ...state, path: [...state.path, c.key] }); }
             }
@@ -386,11 +418,15 @@ function report({ name, results, disabled, problems, outsideLinks, pressed, stop
   }
   const neverOn = [...disabled].filter(([key]) => !enabled.has(key) && !allowed(key)).map(([key, d]) => `[${d.where}] ${key} "${d.label}" hover: ${d.tip || "(none)"}`);
   const summary = { pressed, controls: enabled.size, dead, neverOn, problems, errors: [...new Set(errors)], outsideLinks: [...outsideLinks].sort(), selected: [...new Set(selected)], deferred: [...new Set(deferred)], stopped };
+  summary.own = [...new Set(results.filter((r) => r.effects[0] === "only its own on or off state changed").map((r) => r.key))];
+  summary.words = [...new Set(results.flatMap((r) => r.effects.filter((e) => /coming soon|not built|not yet/i.test(e)).map((e) => `${r.key}: ${e.slice(0, 200)}`)))];
   fs.writeFileSync(path.join(OUT, `${name}.json`), JSON.stringify({ summary, results, disabled: [...disabled] }, null, 1));
-  console.log(`\n${pressed} presses on ${enabled.size} different controls (${worked.size} did something)`);
-  for (const [title, list] of [["DEAD", dead], ["SWITCHED OFF EVERYWHERE HERE", neverOn], ["PROBLEMS", problems], ["ERRORS WHILE PRESSING", summary.errors], ["OUTSIDE LINKS (not fetched)", summary.outsideLinks], ["READ LATER BY A BUTTON", summary.deferred]]) {
-    console.log(`\n${title}: ${list.length}`); for (const l of list) console.log("  " + l);
+  const text = [`${pressed} presses on ${enabled.size} different controls (${worked.size} did something)`];
+  for (const [title, list] of [["DEAD", dead], ["SWITCHED OFF EVERYWHERE HERE", neverOn], ["PROBLEMS", problems], ["ERRORS WHILE PRESSING", summary.errors], ["ONLY ITS OWN STATE CHANGED", summary.own], ["SAYS NOT BUILT OR SOON AFTER A PRESS", summary.words], ["OUTSIDE LINKS (not fetched)", summary.outsideLinks], ["READ LATER BY A BUTTON", summary.deferred], ["ALLOWED (with reason)", EXCEPTIONS.map(([re, why]) => `${re}: ${why}`)]]) {
+    text.push("", `${title}: ${list.length}`, ...list.map((l) => "  " + l));
   }
-  if (stopped) console.log("\nSTOPPED: " + stopped);
+  if (stopped) text.push("", "STOPPED: " + stopped);
+  fs.writeFileSync(path.join(OUT, `${name}.txt`), text.join("\n") + "\n");
+  console.log("\n" + text.join("\n"));
   return !dead.length && !neverOn.length && !problems.length && !summary.errors.length && !stopped;
 }

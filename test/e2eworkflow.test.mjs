@@ -7,6 +7,7 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
 // Files in test/e2e that are not tests: other e2e files import them and they do nothing when run alone.
 const HELPERS = {
+  'everybutton-lib.mjs': 'the crawler used by the everybutton*.mjs files',
   'fakeroom.mjs': 'a stand-in live room used by livelink.mjs',
   'mp4.mjs': 'a small MP4 reader used by the recording tests',
   'page.mjs': 'the shared page harness (server, Chrome, error recording)',
