@@ -45,7 +45,14 @@ const ready = async (page) => {
   await page.waitForFunction(() => document.querySelector("#viewport")?.dataset.shapes > 0 && document.querySelector("#viewport canvas")?.dataset.draws > 2);
   await page.waitForTimeout(800);
 };
-const picture = (page) => page.locator("#viewport canvas").screenshot();
+// the 3D picture alone, without the buttons and words that lie over it (Chrome draws their text a shade differently now and then)
+async function picture(page) {
+  const style = await page.addStyleTag({ content: "* { visibility: hidden !important; } #viewport canvas { visibility: visible !important; }" });
+  await page.waitForTimeout(300);
+  const png = await page.locator("#viewport canvas").screenshot();
+  await style.evaluate((n) => n.remove());
+  return png;
+}
 async function record(page) {
   await page.evaluate(() => { delete document.documentElement.dataset.recorded; document.getElementById("record").click(); });
   await page.waitForFunction(() => !!document.documentElement.dataset.recorded || /stopped|cannot/i.test(document.getElementById("record-status").textContent), null, { timeout: 180000 });
