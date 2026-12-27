@@ -43,6 +43,7 @@ export const modelSteps = [
     }, it.model.hash);
     const { json } = parseGlb(new Uint8Array(glb));
     assert.equal(json.images.length, 1, "the picture is packed inside what is kept");
+    await page.locator("#glbimport-limits").scrollIntoViewIfNeeded();
     await shot(page, "obj");
   } },
   { name: "the same OBJ again gives the very same bytes, so a missing file can be picked again", async run({ page, assert }) {
@@ -114,6 +115,7 @@ export const moveSteps = [
     await reveal(page, "#undo"); await page.click("#undo");
     assert.equal((await models(page)).find((i) => i.id === it.id).clip, 1);
     await reveal(page, "#glbimport-clip");
+    await page.locator("#glbimport-clip").scrollIntoViewIfNeeded();
     await shot(page, "movement");
   } },
   { name: "an FBX brings its movement with it", async run({ page, assert }) {
