@@ -362,7 +362,7 @@ if (!renderer) {
     // materials that something outside rebuild() took out of the scene (the ground's): let go by the keeper, not at once
     retire(materials) { keeper.retire(materials); invalidate(); },
     // a pipeline for another renderer of this scene, at the level the scene is drawn at now
-    pipeFor(other) { const p = createFinish(THREE, other); p.setFinish({ style: look.style, level: finishNow().level }); return p; },
+    pipeFor(other, options) { const p = createFinish(THREE, other, options); p.setFinish({ style: look.style, level: finishNow().level }); return p; },
     // the level for one recording, kept until the returned function is called; the scene is drawn again only when it differs from the view's
     beginRecording() {
       const level = testRecordLevel ?? pipe.recordLevel(), differs = level !== finishNow().level;
@@ -460,7 +460,7 @@ if (!renderer) {
   app.subscribe(invalidate);
   for (const type of ['pointerdown', 'pointerup', 'wheel', 'keydown', 'input', 'change', 'click', 'syok:fly-to', 'syok-film-changed', 'syok:route']) document.addEventListener(type, invalidate, { capture: true, passive: true });
   faces.on(invalidate);
-  const resize = () => { if (!host.clientWidth) return; renderer.setSize(W(), H(), false); pipe.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };
+  const resize = () => { if (!host.clientWidth) return; pipe.rebase(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(W(), H(), false); pipe.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };
   window.addEventListener('resize', resize);
   // the view also changes size with no window resize (the sidebar collapsing, a panel opening): the picture must be drawn again at the new shape, not stretched
   if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(host);

@@ -95,7 +95,7 @@ a.agent-pill[hidden]{display:none}
 #route-settings > .panels,#route-library > .panels,#route-activity > .panels{max-width:860px}
 
 /* ===== Scene Builder: the canvas and the groups floating on it ===== */
-#editor{position:absolute;inset:0;overflow:hidden;border:1px solid var(--line);border-radius:18px;background-color:var(--surface);background-image:linear-gradient(var(--tile-2) 1px,transparent 1px),linear-gradient(90deg,var(--tile-2) 1px,transparent 1px);background-size:48px 48px}
+#editor{position:absolute;inset:0;overflow:clip;border:1px solid var(--line);border-radius:18px;background-color:var(--surface);background-image:linear-gradient(var(--tile-2) 1px,transparent 1px),linear-gradient(90deg,var(--tile-2) 1px,transparent 1px);background-size:48px 48px}
 .viewport{position:absolute;inset:0;z-index:0;overflow:hidden}
 .viewport canvas{display:block;width:100%;height:100%}
 .viewport.nogl{padding:80px 120px 120px 200px}
