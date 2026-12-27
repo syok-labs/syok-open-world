@@ -2,6 +2,7 @@
 // no-model fallback that only takes colours. Pure functions, no DOM. Only object kinds the editor already has are ever used.
 import { KINDS, ALIASES, clampParams } from './kinds.mjs';
 import { applyOperations } from './ops.mjs';
+import { guardKeep } from './brief.mjs';
 import { extractJson } from './words.mjs';
 import { WEATHER } from './sky.mjs';
 import { MATERIALS, MATERIAL_COLOURS, TERRAIN_ID, createTerrain, applyBrush, sampleHeight } from './terrain.mjs';
@@ -82,9 +83,13 @@ function groundOps(material, hills) {
 // The description as one list of checked operations (apply them together: one Undo step). replace: take away what is there first.
 export function pictureOps(world, description, { replace = true } = {}) {
   const ops = [];
+  let kept = '';
   if (replace) {
-    for (const layer of ['ground', 'build']) for (const it of world.layers[layer].items) ops.push({ op: 'remove_item', layer, id: it.id });
-    for (const m of world.layers.cast.items) ops.push({ op: 'remove_cast', id: m.id });
+    const removals = [];
+    for (const layer of ['ground', 'build']) for (const it of world.layers[layer].items) removals.push({ op: 'remove_item', layer, id: it.id });
+    for (const m of world.layers.cast.items) removals.push({ op: 'remove_cast', id: m.id });
+    const guard = guardKeep(world, removals);   // what the brief says to keep stays in the scene
+    ops.push(...guard.ops); kept = guard.line;
   }
   if (description.sky) ops.push({ op: 'set_sky', ...(world.sky?.wind ? { wind: 0 } : {}), ...description.sky });
   // ground that the person already has is kept unless they asked to replace the scene
@@ -100,6 +105,7 @@ export function pictureOps(world, description, { replace = true } = {}) {
   }
   description.people.forEach((p, i) => ops.push({ op: 'add_cast', id: freshId('pic-person'), kind: 'person', name: `Stand-in ${i + 1}`, position: [p.x, height(p.x, p.z), p.z], heading: p.heading }));
   applyOperations(world, ops, { strictKinds: true });   // every operation is checked before the page applies any of them
+  if (kept) ops.kept = kept;   // the line the page shows
   return ops;
 }
 

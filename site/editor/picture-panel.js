@@ -110,8 +110,9 @@ export function mountPicturePanel({ app }) {
       const reply = await complete([{ role: 'system', content: picturePrompt() }, { role: 'user', content: 'Describe the place in this picture as the JSON object.' }]);
       if (app.nlStore().getWorld() !== world && JSON.stringify(app.nlStore().getWorld()) !== JSON.stringify(world)) return tell('The scene changed while the picture was being read, so nothing was applied. Press Send again.', false);
       const d = readDescription(reply);
-      apply(pictureOps(world, d, { replace: replace.checked }),
-        `Built from the picture: ${d.items.length} object${d.items.length === 1 ? '' : 's'} and ${d.people.length} stand-in${d.people.length === 1 ? '' : 's'}.${d.skipped ? ` ${d.skipped} thing${d.skipped === 1 ? ' was' : 's were'} left out because the editor has no such object or no room.` : ''}${d.summary ? ` ${d.summary}` : ''}`);
+      const ops = pictureOps(world, d, { replace: replace.checked });
+      apply(ops,
+        `${ops.kept ? `${ops.kept} ` : ''}Built from the picture: ${d.items.length} object${d.items.length === 1 ? '' : 's'} and ${d.people.length} stand-in${d.people.length === 1 ? '' : 's'}.${d.skipped ? ` ${d.skipped} thing${d.skipped === 1 ? ' was' : 's were'} left out because the editor has no such object or no room.` : ''}${d.summary ? ` ${d.summary}` : ''}`);
     } catch (e) {
       const text = e.code === 'not_paid' ? 'Reading a picture needs a paid Syok plan. You can still use the colours only.'
         : e.code === 'signed_out' ? 'Your Syok session ended. Sign in again, or use the colours only.' : e.message;

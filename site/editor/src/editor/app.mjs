@@ -230,7 +230,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       if (!op || op.op !== 'set_bible') return { ok: false, message: 'Could not do that: this is not a Bible change.' };
       try { store.apply([op], { internal: true }); } catch (e) { return fail(e); }
       emit(true);
-      return { ok: true, message: `Saved the Bible: ${op.bible.characters.length} character${op.bible.characters.length === 1 ? '' : 's'}, ${op.bible.locations.length} location${op.bible.locations.length === 1 ? '' : 's'}. Undo takes it back.` };
+      return { ok: true, message: `Saved the Bible: ${op.bible.characters.length} character${op.bible.characters.length === 1 ? '' : 's'}, ${op.bible.locations.length} location${op.bible.locations.length === 1 ? '' : 's'}${op.bible.brief ? ', and your brief' : ''}. Undo takes it back.` };
     },
     // ---- camera feel (src/camrig.mjs; site/editor/camrig-panel.js). ONE undo step. rig null = back to a plain tripod. ----
     setRig(id, rig) {

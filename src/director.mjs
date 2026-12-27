@@ -36,6 +36,7 @@ import { parseTrees, compileTrees } from './treewords.mjs';
 import { sampleHeight, TERRAIN_ID, TERRAIN_KIND, validateTerrain } from './terrain.mjs';
 import { parseLookCheck } from './lookcheckwords.mjs';
 import { planFixes, fixedSentence } from './lookcheck.mjs';
+import { briefPromptText, guardKeep } from './brief.mjs';
 
 export const DIRECTOR_PROMPT_MAX = 2000;
 export const PACES = Object.freeze({ sneak: 0.7, stroll: 1, walk: 1.4, jog: 2.5, run: 4, sprint: 6, drive: 8 });
@@ -907,7 +908,10 @@ export function compileIntents(world, intents, context = {}) {
       } else throw new Refuse('The director cannot do that yet. It makes paths, shots, follow cameras and reverse shots.');
     });
     if (!ops.length) return { ok: false, ops: [], message: 'Nothing to change.' };
-    return { ok: true, ops, message: notes.join(' '), last, internal, ...(needsWalkMap ? { needsWalkMap } : {}) };
+    // the brief's Keep list wins over whatever was asked: the refused part is left out, and the notes about it are not repeated as if done
+    const guard = guardKeep(world, ops);
+    if (guard.kept.length && !guard.ops.length) return { ok: false, ops: [], message: guard.line };
+    return { ok: true, ops: guard.ops, message: guard.kept.length ? `${guard.line} The other changes were made.` : notes.join(' '), last, internal, ...(needsWalkMap ? { needsWalkMap } : {}) };
   } catch (e) {
     if (e instanceof Ask) {
       if (e.ask.choices.length < 2) return { ok: false, ops: [], message: e.ask.question };
@@ -948,7 +952,7 @@ export function directorPrompt(world) {
   const lines = [['People (id "name" role x,z):', people(world).map((m) => `${m.id} ${q(shownName(m))}${m.role ? ` ${q(m.role)}` : ''} ${xz(m.position[0], m.position[2])}`)],
     ['Cameras (id "name"):', cameraList(world).map((c) => `${c.id} ${q(c.name)}`)],
     ['Places (id "name" x,z):', places(world).map((p) => `${p.id} ${q(p.label)} ${xz(...p.at)}`)]];
-  let text = SYSTEM;
+  let text = SYSTEM + briefPromptText(world);   // the brief's Keep and Avoid come first; the lists below get the room that is left
   for (const [head, rows] of lines) {
     let block = `\n${head}`;
     for (const row of rows) { if (text.length + block.length + row.length + 2 > DIRECTOR_PROMPT_MAX) break; block += `\n${row}`; }

@@ -1,6 +1,7 @@
 // Words to applied operations, in the browser. The model call is injected (`complete(messages)`),
 // so this is testable. Uses words.mjs for the prompt, the JSON reading and the validate-and-retry.
 import { wordsToOps, extractJson } from './words.mjs';
+import { briefPromptText, guardKeep } from './brief.mjs';
 
 export const DEFAULT_SUMMARY_CHARS = 2500;
 export const RETRY_SUMMARY_CHARS = 600; // a retry never resends the whole world, only this much
@@ -58,6 +59,7 @@ export function createNl({ store, complete, maxAttempts = 3, summaryChars = DEFA
       const t0 = now();
       const world = store.getWorld();
       const summary = summaryText(world, summaryChars);
+      const brief = briefPromptText(world);   // goes with the request, not in the fixed instructions (words.mjs is unchanged)
       const retrySummary = summaryText(world, RETRY_SUMMARY_CHARS);
       const timing = { attempts: [], totalMs: 0 };
       let lastReply = '';
@@ -65,7 +67,7 @@ export function createNl({ store, complete, maxAttempts = 3, summaryChars = DEFA
       const callModel = async (messages) => {
         const m = messages.map((x) => ({ ...x }));
         const first = m.length <= 2; // later calls carry the failed reply and the error; they get only a small world excerpt
-        m[1].content = first ? `Current world (summary):\n${summary}\n\nRequest: ${sentence}` : `Request: ${sentence}\nWorld excerpt (partial):\n${retrySummary}`;
+        m[1].content = first ? `Current world (summary):\n${summary}${brief}\n\nRequest: ${sentence}` : `Request: ${sentence}${brief}\nWorld excerpt (partial):\n${retrySummary}`;
         const promptChars = m.reduce((n, x) => n + String(x.content).length, 0);
         const t = now();
         const rec = { n: timing.attempts.length + 1, ms: 0, promptChars, replyChars: 0, ok: false };
@@ -80,8 +82,10 @@ export function createNl({ store, complete, maxAttempts = 3, summaryChars = DEFA
       let ops = extractJson(lastReply);
       if (ops && !Array.isArray(ops) && Array.isArray(ops.operations)) ops = ops.operations;
       if (!ops.length) return finish({ ok: false, applied: 0, attempts: r.attempts, error: 'That request cannot be done with the available operations.' });
-      try { store.apply(ops); } catch (e) { return finish({ ok: false, applied: 0, attempts: r.attempts, error: e.message }); }
-      return finish({ ok: true, applied: ops.length, attempts: r.attempts, error: null });
+      const guard = guardKeep(store.getWorld(), ops);   // the brief's Keep list: the AI may not remove or rename those
+      if (!guard.ops.length) return finish({ ok: false, applied: 0, attempts: r.attempts, error: guard.line });
+      try { store.apply(guard.ops); } catch (e) { return finish({ ok: false, applied: 0, attempts: r.attempts, error: e.message }); }
+      return finish({ ok: true, applied: guard.ops.length, attempts: r.attempts, error: null, ...(guard.line ? { note: guard.line } : {}) });
     },
   };
 }

@@ -4,7 +4,7 @@
 import { readReference, readDocumentReference, readOcrReference, documentKind, addReference, refFileLimit, REF_ACCEPT, OCR_ACCEPT, MAX_REFERENCES, MAX_OCR_PAGES, MAX_OCR_BYTES, OCR_TIMEOUT_MS } from './src/bibleref.mjs';
 import { extractDocument, renderPdfPages } from './docread.js';
 import { recognizeText } from './ocr.js';
-import { parseScreenplay, mergeImport, normalizeBible, checkBible, MAX_CHARACTERS, MAX_LOCATIONS, MAX_NAME, MAX_TEXT, MAX_STYLE, MAX_INPUT } from './src/bible.mjs';
+import { parseScreenplay, mergeImport, normalizeBible, checkBible, MAX_CHARACTERS, MAX_LOCATIONS, MAX_NAME, MAX_TEXT, MAX_STYLE, MAX_INPUT, MAX_BRIEF_WORDS, MAX_BRIEF_LINES, MAX_BRIEF_LINE, MAX_BRIEF_FIRST, BRIEF_BY } from './src/bible.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
@@ -28,7 +28,41 @@ export function mountBiblePanel({ app, say }) {
   const ocrPages = el('input', { tip: 'Type which pages of the document to read.', id: 'bible-ocr-pages', type: 'text', size: 8, maxLength: 12, placeholder: 'e.g. 1-5' });
   const ocrLang = el('select', { tip: 'Choose the language written in the picture.', id: 'bible-ocr-lang' }, el('option', { value: 'eng', textContent: 'English (default)' }), el('option', { value: 'chi_sim', textContent: '简体中文 Simplified Chinese' })); ocrLang.setAttribute('aria-label', 'Language of the text in the picture');
   const ocrRun = btn('bible-ocr-run', 'Read text from picture (OCR)', 'Turns the words in the picture into typed text.'); ocrRun.disabled = true;
-  root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Bible: characters, locations, style' }),
+  // ---- the brief: what the person wants, at the top of the page ----
+  const area = (id, label, max, rows, tip, placeholder) => { const t = el('textarea', { tip, id, rows, cols: 60, maxLength: max, placeholder }); t.setAttribute('aria-label', label); return t; };
+  const briefWords = area('bible-brief-words', 'In your words', MAX_BRIEF_WORDS, 3, 'Say what you want made, in your own words.', 'What do you want to make?');
+  const briefFirst = area('bible-brief-first', 'First ten seconds', MAX_BRIEF_FIRST, 2, 'Say what the viewer should see first.', 'What the viewer sees first');
+  const LISTS = [['keep', 'keep', 'Keep', 'Adds a thing that must stay.'], ['avoid', 'avoid', 'Avoid', 'Adds a thing you do not want.'], ['outOfScope', 'out', 'Out of scope', 'Adds a thing not to try for now.']];
+  const boxes = Object.fromEntries(LISTS.map(([key, short]) => [key, el('div', { id: `bible-brief-${short}` })]));
+  const adds = Object.fromEntries(LISTS.map(([key, short, label, tip]) => [key, btn(`bible-${short}-add`, `Add to ${label}`, tip)]));
+  const briefBox = el('div', { id: 'bible-brief' }, el('h3', { textContent: 'My brief' }),
+    el('p', { className: 'note', textContent: 'All of this is optional. The built-in AI will not remove or rename a thing named under Keep; what you do by hand is never stopped.' }),
+    el('label', { textContent: 'In your words ' }, briefWords),
+    ...LISTS.flatMap(([key, , label]) => [el('h4', { textContent: label }), boxes[key], adds[key]]),
+    el('label', { textContent: 'First ten seconds ' }, briefFirst));
+  const brief = () => (draft.brief ??= {});
+  function drawBrief() {
+    if (briefWords.value !== (draft.brief?.words ?? '')) briefWords.value = draft.brief?.words ?? '';
+    if (briefFirst.value !== (draft.brief?.first ?? '')) briefFirst.value = draft.brief?.first ?? '';
+    for (const [key, short, label] of LISTS) {
+      const rows = draft.brief?.[key] ?? [];
+      boxes[key].replaceChildren(...rows.map((line, i) => {
+        const who = el('span', { className: 'note', id: `bible-${short}-${i}-by`, textContent: BRIEF_BY[line.by] ?? BRIEF_BY.you });
+        const text = el('input', { tip: `Type one short line for ${label}.`, id: `bible-${short}-${i}`, type: 'text', size: 32, maxLength: MAX_BRIEF_LINE, value: line.text }); text.setAttribute('aria-label', `${label} line ${i + 1}`);
+        text.addEventListener('input', () => { line.text = text.value; line.by = 'you'; who.textContent = BRIEF_BY.you; touched(); });
+        const del = btn(`bible-${short}-${i}-remove`, 'Remove', 'Takes this line out of your brief.');
+        del.addEventListener('click', () => { brief()[key] = rows.filter((x) => x !== line); dirty = true; drawBrief(); drawState(); });
+        return el('div', { className: 'bar' }, text, who, del);
+      }));
+      adds[key].disabled = rows.length >= MAX_BRIEF_LINES;
+    }
+  }
+  for (const [key] of LISTS) adds[key].addEventListener('click', () => { brief()[key] = [...(draft.brief[key] ?? []), { text: '', by: 'you' }]; dirty = true; drawBrief(); drawState(); boxes[key].lastElementChild?.querySelector('input')?.focus(); });
+  briefWords.addEventListener('input', () => { brief().words = briefWords.value; touched(); });
+  briefFirst.addEventListener('input', () => { brief().first = briefFirst.value; touched(); });
+  // the offer under the words box saved "In your words" while this page held unsaved edits: keep it in them too
+  document.addEventListener('syok:brief-words', (e) => { if (dirty) { brief().words = e.detail; drawBrief(); } });
+  root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Bible: characters, locations, style' }), briefBox,
     el('p', { className: 'note', textContent: 'Notes for the whole project, saved in the world file with Save Bible (one Undo step). Pasted text is read in this page only and is not sent anywhere.' }),
     el('h3', { textContent: 'Characters' }), chars, addChar, el('h3', { textContent: 'Locations' }), locs, addLoc,
     el('h3', { textContent: 'Style notes' }), style,
@@ -128,7 +162,7 @@ export function mountBiblePanel({ app, say }) {
     save.disabled = !dirty || !!checkBible(n); revert.disabled = !dirty;
     if (dropped > 0 && dirty) status.textContent = `${dropped} row${dropped === 1 ? '' : 's'} with an empty or repeated name will be left out when you save.`;
   }
-  const load = () => { draft = structuredClone(app.bible()); dirty = false; style.value = draft.style; drawRows(); drawRefs(); drawState(); };
+  const load = () => { draft = structuredClone(app.bible()); dirty = false; style.value = draft.style; drawBrief(); drawRows(); drawRefs(); drawState(); };
   const fresh = (prefix) => { let id; do { id = `${prefix}${++counter}`; } while ([...draft.characters, ...draft.locations].some((x) => x.id === id)); return id; };
   addChar.addEventListener('click', () => { draft.characters.push({ id: fresh('c'), name: '' }); dirty = true; drawRows(); drawState(); });
   addLoc.addEventListener('click', () => { draft.locations.push({ id: fresh('l'), name: '' }); dirty = true; drawRows(); drawState(); });
