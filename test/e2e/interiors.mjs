@@ -63,7 +63,9 @@ const steps = [
     const door = mine.find((i) => i.kind === "door"), win = mine.find((i) => i.kind === "window_frame");
     assert.ok(door && win, "a door and a window were made");
     assert.equal(door.position[0], ox - 3); assert.equal(door.rotationY, 90);       // west wall: x = -width/2, facing into the room
-    assert.equal(win.position[0], ox + 3); assert.equal(win.rotationY, 270);        // east wall: x = +width/2
+    // updated: why: a window is now a pane on each face of the 0.2 m east wall (0.11 m from its line at x = +width/2), or the wall hid the glass
+    assert.ok(Math.abs(win.position[0] - (ox + 2.89)) < 1e-9, `inner pane ${win.position[0]}`); assert.equal(win.rotationY, 270);
+    assert.ok(mine.some((i) => i.kind === "window_frame" && Math.abs(i.position[0] - (ox + 3.11)) < 1e-9 && i.rotationY === 90), "the outer pane");
     assert.ok(mine.filter((i) => i.kind === "wall").length >= 4);
     await page.click("#room-furnish");
     assert.equal((await shapes(page)) - before - added, added, "same choice, same number of pieces");
