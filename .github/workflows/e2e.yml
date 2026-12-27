@@ -797,7 +797,7 @@ jobs:
           path: test/e2e/out/*.png
   e2e-assets-c:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

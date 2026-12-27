@@ -175,7 +175,10 @@ const steps = [
   { name: "a recorded clip has the photo in it", async run({ page, assert }) {
     await page.locator("#starter-shoot").click();
     await page.waitForFunction(() => /Starter shoot ready/.test(document.getElementById("record-status").textContent));
-    const clip = page.waitForEvent("download", { timeout: 400000 });
+    // updated: the wait for the recording, not what is checked. Recording the 10 s clip took 220 to 270 s on the usual test machine, but about
+    // 1.8 times longer on slow ones (27 Dec 2026: three runs passed the old 400 s wait while every earlier 3D step was slower too), so the wait
+    // is 900 s. What the clip must contain is unchanged.
+    const clip = page.waitForEvent("download", { timeout: 900000 });
     await page.locator("#record").click();
     const path = await (await clip).path();
     const fs = await import("node:fs");
@@ -196,7 +199,7 @@ const steps = [
             return out.n;
     }, fs.readFileSync(path).toString("base64"));
     assert.ok(found > 300, `the photo's colours are in the recorded frames (${found})`);
-    await page.waitForFunction(() => !!document.documentElement.dataset.recorded, null, { timeout: 400000 });
+    await page.waitForFunction(() => !!document.documentElement.dataset.recorded, null, { timeout: 900000 });   // updated: same wait as above
   } },
   { name: "a photo that cannot be fetched leaves the drawn sky and says so in one line", async run({ page, assert, url }) {
     await open(page, url, "plain");
