@@ -1,6 +1,7 @@
 // e2e for package P10 (looks and sheets), headless Chrome with software GL, a FAKE bridge and no request that leaves this machine.
 // Reference sheets: a cast card and a thing can get one; the free maker is sent at once, a paid engine waits for the estimate and the tick; the
 // picture is kept with the character, survives a reload, and can be chosen in the Film step for an engine that takes a picture.
+// The view: the Multicam tiles are drawn with the Look, the picture stays sharp after a browser zoom, and the editor box cannot be scrolled.
 import zlib from "node:zlib";
 import { main, goRoute } from "./page.mjs";
 
@@ -109,4 +110,42 @@ const sheets = [
   } },
 ];
 
-await main([...sheets], { beforeGoto, screenshot: "p10-looks-sheets.png", timeout: 60000 });
+
+const ratio = (page) => page.evaluate(() => { const c = document.querySelector("#viewport canvas"); return c.width / c.clientWidth; });
+const tile = async (page, url, level) => {
+  await page.goto(`${url}?finish=${level}&tile=${level}`, { waitUntil: "load" });
+  await page.waitForSelector("#starter-shoot", { state: "attached" });
+  await page.click("#starter-shoot");
+  await page.click("#multicam-open");
+  await page.waitForFunction(() => Number(document.getElementById("multicam-view").dataset.draws) > 1);
+  return page.evaluate(() => ({ look: document.getElementById("multicam-view").dataset.look ?? "", picture: document.querySelector("#multicam-tile-1 canvas").toDataURL() }));
+};
+const view = [
+  { name: "the Multicam tiles are drawn with the Look the view has", async run({ page, url, assert }) {
+    const plain = await tile(page, url, "plain"), good = await tile(page, url, "good");
+    assert.equal(plain.look, "plain");
+    assert.equal(good.look, "good");
+    assert.ok(good.picture !== plain.picture, "the tile looks the same with and without the Look");
+    await page.screenshot({ path: new URL("./out/p10-multicam.png", import.meta.url).pathname });
+    await page.click("#multicam-close");
+  } },
+  { name: "after a browser zoom the view is drawn at the new pixel ratio", async run({ page, url, assert }) {
+    await page.goto(`${url}?finish=plain&zoom=1`, { waitUntil: "load" });
+    await page.waitForFunction(() => document.querySelector("#viewport canvas")?.dataset.draws > 1);
+    assert.equal(Math.round(await ratio(page) * 100), 100);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 900, height: 500, deviceScaleFactor: 1.5, mobile: false });
+    await page.waitForFunction(() => { const c = document.querySelector("#viewport canvas"); return Math.round((c.width / c.clientWidth) * 10) === 15; });
+    await cdp.send("Emulation.clearDeviceMetricsOverride");
+  } },
+  { name: "the editor box cannot be scrolled, even by a script", async run({ page, assert }) {
+    const top = await page.evaluate(() => {
+      const box = document.getElementById("editor"), tall = document.createElement("div");
+      tall.style.cssText = "position:absolute;top:0;width:10px;height:5000px"; box.append(tall);
+      box.scrollTop = 400; const top = box.scrollTop; tall.remove(); return top;
+    });
+    assert.equal(top, 0);
+  } },
+];
+
+await main([...sheets, ...view], { beforeGoto, screenshot: "p10-looks-sheets.png", timeout: 60000 });

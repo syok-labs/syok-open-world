@@ -1,4 +1,4 @@
-// Mesh Maker: turns the points of a splat file from your own device into a blocky surface and saves it as a .glb. Nothing is uploaded.
+// Mesh Maker: turns the points of a splat file from your own device into a coloured surface and saves it as a .glb. Nothing is uploaded.
 import { el, icon, iconButton, download, openSplatFile, createStage } from './splat-stage.js';
 import { buildMesh, meshScene, boundsOf, boxFromShares, suggestCell, TARGETS, MAX_SMOOTH } from './src/meshmaker.mjs';
 import { meshName, sizeText } from './src/splatview.mjs';
@@ -33,7 +33,7 @@ export function mountPage({ root, frame }) {
   const num = (id, props, label, tip) => { const n = el('input', { id, type: 'number', ...props }); n.dataset.tip = tip; n.addEventListener('input', stale); return el('label', { className: 'mm-field' }, el('span', { textContent: label }), n); };
   const cellRow = num('mm-cell', { min: 0.0001, step: 'any', value: 0.25 }, 'Cell size (the file\'s units; metres if the splat is to scale)', 'Smaller cells give finer detail and take longer.');
   const minRow = num('mm-min', { min: 1, max: 1000, step: 1, value: 2 }, 'Points in a cell to count it as solid', 'Raise this to leave out stray faint points.');
-  const smoothRow = num('mm-smooth', { min: 0, max: MAX_SMOOTH, step: 1, value: 0 }, `Smoothing passes (0 to ${MAX_SMOOTH})`, 'Rounds off the blocky edges of the shape.');
+  const smoothRow = num('mm-smooth', { min: 0, max: MAX_SMOOTH, step: 1, value: 3 }, `Smoothing passes (0 to ${MAX_SMOOTH})`, 'Rounds off the blocky edges of the shape.');
   const cellIn = cellRow.querySelector('input'), minIn = minRow.querySelector('input'), smoothIn = smoothRow.querySelector('input');
   const summary = el('summary', {}, icon('chevron', 14), el('span', { textContent: 'Advanced' }));
   summary.dataset.tip = 'Opens finer settings for how the shape is made.';
@@ -70,7 +70,7 @@ export function mountPage({ root, frame }) {
       el('h3', { textContent: 'Choose the area to mesh' }), el('small', { textContent: 'Mesh the whole scene, or mark a region with a box.' }),
       el('div', { className: 'mm-areas' }, el('label', {}, whole, el('span', { textContent: 'Whole scene' })), el('label', {}, boxed, el('span', { textContent: 'A box' }))),
       sliderBox,
-      el('small', { id: 'mm-honest', textContent: 'The result is a blocky surface made from where the splat\'s points sit. It is not a photo-real mesh and has no colours.' })),
+      el('small', { id: 'mm-honest', textContent: 'The result is a surface made from where the splat\'s points sit, coloured from those points. It is not a photo-real mesh. The download also carries a collision shape for Godot.' })),
     note, create);
 
   const canvasBox = el('div', { className: 'mm-stage' });
@@ -119,7 +119,7 @@ export function mountPage({ root, frame }) {
   function dropMesh() {
     made = null; result.textContent = '';
     if (meshObject) { stage.scene.remove(meshObject); meshObject.geometry.dispose(); meshObject.material.dispose(); meshObject = null; }
-    for (const key of ['quads', 'triangles', 'vertices', 'solid']) delete root.dataset[key];
+    for (const key of ['quads', 'triangles', 'vertices', 'solid', 'coloured']) delete root.dataset[key];
     showLayers();
   }
   function showLayers() {
@@ -178,7 +178,7 @@ export function mountPage({ root, frame }) {
     const task = 'Make mesh', source = file;
     try {
       const centres = stage.centres();
-      const options = { target: target(), cell: Number(cellIn.value), minPoints: Number(minIn.value), smooth: Number(smoothIn.value), box: boxed.checked ? boxFromShares(boundsOf(centres), shares) : undefined };
+      const options = { target: target(), cell: Number(cellIn.value), minPoints: Number(minIn.value), smooth: Number(smoothIn.value), box: boxed.checked ? boxFromShares(boundsOf(centres), shares) : undefined, colours: source.colours ?? undefined };
       const r = buildMesh(centres, options);
       dropMesh();
       if (!r.ok) { frame.log({ task, status: 'Failed', detail: `${source.fileName}: ${r.message}` }); return tell(r.message); }
@@ -186,12 +186,18 @@ export function mountPage({ root, frame }) {
       g.setAttribute('position', new THREE.Float32BufferAttribute(r.positions, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(r.normals, 3));
       g.setIndex(new THREE.BufferAttribute(Uint32Array.from(r.indices), 1));
-      meshObject = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xb9b7ae, roughness: 0.9, side: THREE.DoubleSide }));
+      if (r.colours) {   // the file holds screen colours; three.js wants linear light
+        const c = new THREE.Color(), out = new Float32Array(r.colours.length);
+        for (let i = 0; i < out.length; i += 3) c.setRGB(r.colours[i], r.colours[i + 1], r.colours[i + 2], THREE.SRGBColorSpace).toArray(out, i);
+        g.setAttribute('color', new THREE.BufferAttribute(out, 3));
+      }
+      meshObject = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: r.colours ? 0xffffff : 0xb9b7ae, vertexColors: !!r.colours, roughness: 0.9, side: THREE.DoubleSide }));
       stage.scene.add(meshObject);
       made = { ...r, fileName: source.fileName, stale: false };
       showLayers();
       const text = `${r.quads.toLocaleString('en-US')} faces (${r.triangles.toLocaleString('en-US')} triangles) from ${r.stats.solid.toLocaleString('en-US')} solid cells of ${r.stats.cell}.`;
-      result.textContent = `Blocky surface, not a photo-real mesh: ${text}${r.stats.left ? ` ${r.stats.left.toLocaleString('en-US')} cells apart from the largest part were left out.` : ''}`;
+      result.textContent = `${r.colours ? 'Coloured surface' : 'Surface with no colours (the file has none)'}, not a photo-real mesh: ${text}${r.stats.left ? ` ${r.stats.left.toLocaleString('en-US')} cells apart from the largest part were left out.` : ''}`;
+      root.dataset.coloured = String(!!r.colours);
       Object.assign(root.dataset, { quads: String(r.quads), triangles: String(r.triangles), vertices: String(r.vertices), solid: String(r.stats.solid) });
       frame.log({ task, status: 'Succeeded', detail: `${source.fileName}, ${TARGETS[r.stats.target].text}: ${text}` });
       tell('Mesh made. Download it from the menu at the top right.');

@@ -53,7 +53,7 @@ export async function openSplatFile(file) {
     if (!info.ok) return info;
     const bytes = new Uint8Array(await file.arrayBuffer());
     const c = await readSplatCentres({ fileName: info.fileName, bytes, format: info.format });
-    return { ok: true, bytes, fileName: info.fileName, format: info.format, count: info.count, size: file.size, centres: c.ok ? c.centres : null, read: c.ok ? c.read : 0, centresNote: c.ok ? '' : c.message };
+    return { ok: true, bytes, fileName: info.fileName, format: info.format, count: info.count, size: file.size, centres: c.ok ? c.centres : null, colours: c.ok ? (c.colours ?? null) : null, read: c.ok ? c.read : 0, centresNote: c.ok ? '' : c.message };
   } catch (e) { return { ok: false, message: `Could not read that file: ${e?.message ?? e}` }; }
 }
 
