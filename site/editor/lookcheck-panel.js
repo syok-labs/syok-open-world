@@ -1,6 +1,8 @@
 // The "Look check" box: what makes the world look fake, one plain sentence each, with a tick and one button that fixes what is ticked.
 // The checks and the fixes are ./src/lookcheck.mjs. Nothing changes until a press, one press is one Undo step, and nothing leaves this device.
 import { checkLook, planFixes, fixedSentence } from './src/lookcheck.mjs';
+import { lookPrompt, readNotes, LOOK_ESTIMATE } from './src/lookvision.mjs';
+import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { reportChange, changeNote } from './ai-changes.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -17,6 +19,51 @@ export function mountLookCheck({ app, say = () => {} }) {
   const status = el('p', { id: 'look-check-status', className: 'note' });
   status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   box.append(intro, list, el('div', { className: 'bar' }, fix, again), status);
+
+  // ---- the AI's own eyes: a picture of the view, only after the estimate, the tick and the press ----
+  const ask = el('button', { id: 'look-ai-ask', type: 'button', textContent: 'Ask the AI to look at the picture', tip: 'Shows what would be sent and what it costs.' });
+  const shot = el('img', { id: 'look-ai-picture', alt: 'The picture of the view that would be sent' });
+  const tick = el('input', { id: 'look-ai-tick', type: 'checkbox', tip: 'Tick to agree before the picture is sent.' });
+  const send = el('button', { id: 'look-ai-send', type: 'button', textContent: 'Send the picture', disabled: true, tip: 'Sends this picture once and shows what it sees.' });
+  const said = el('p', { id: 'look-ai-status', className: 'note' });
+  said.setAttribute('role', 'status'); said.setAttribute('aria-live', 'polite');
+  const notes = el('ul', { id: 'look-ai-notes' });
+  const confirm = el('div', { id: 'look-ai-confirm', hidden: true }, shot, el('p', { className: 'note', textContent: LOOK_ESTIMATE }),
+    el('details', {}, el('summary', { textContent: 'Show the words sent with it', tip: 'Shows the exact words sent with the picture.' }), el('pre', { className: 'look-ai-words', textContent: lookPrompt() })),
+    el('label', {}, tick, ' Send this picture to my Syok account'), el('div', { className: 'bar' }, send));
+  box.append(el('div', { id: 'look-ai' }, el('div', { className: 'bar' }, ask), confirm, said, notes));
+  let picture = '', asking = false;
+  function missing() {
+    const b = window.SyokOpenWorldBridge;
+    if (!b || typeof b.api !== 'function') return 'This needs your Syok account, which cannot be reached from this page.';
+    if (typeof b.signedIn === 'function' && !b.signedIn()) return 'Sign in to Syok first: the AI reads the picture on your account.';
+    if (typeof b.isPaid === 'function' && !b.isPaid()) return 'Reading a picture needs a paid Syok plan. The list above is free.';
+    return '';
+  }
+  ask.addEventListener('click', () => {
+    notes.replaceChildren(); tick.checked = false; send.disabled = true;
+    picture = app.viewPicture?.() ?? '';
+    const why = picture ? missing() : 'This browser cannot draw 3D, so there is no picture to send.';
+    said.textContent = why || 'Nothing has been sent yet.';
+    confirm.hidden = !!why;
+    if (!why) shot.src = picture;
+  });
+  tick.addEventListener('change', () => { send.disabled = !tick.checked || asking; });
+  send.addEventListener('click', async () => {
+    if (asking || !tick.checked || !picture || missing()) return;
+    asking = true; tick.checked = false; send.disabled = true; ask.disabled = true;
+    said.textContent = 'Sending the picture and waiting for the answer…';
+    try {
+      const complete = createBridgeComplete(window.SyokOpenWorldBridge, { maxTokens: 1500, image: picture });
+      const got = readNotes(await complete([{ role: 'system', content: lookPrompt() }, { role: 'user', content: 'Look at this picture and answer with the JSON list.' }]));
+      if (!got) said.textContent = 'The answer could not be read. Nothing was changed.';
+      else {
+        notes.replaceChildren(...got.map((n) => el('li', {}, el('strong', { textContent: n.what }), el('span', { className: 'note', textContent: n.try ? ` Try: ${n.try}` : '' }))));
+        said.textContent = got.length ? `The AI noted ${got.length} ${got.length === 1 ? 'thing' : 'things'}. It is advice only: nothing was changed.` : 'The AI saw nothing that looks fake. Nothing was changed.';
+        confirm.hidden = true;
+      }
+    } catch (e) { said.textContent = `${e.message} Nothing was changed.`; } finally { asking = false; ask.disabled = false; }
+  });
 
   const unticked = new Set();   // what the person unticked stays unticked when the list is drawn again
   let found = [], timer = 0;

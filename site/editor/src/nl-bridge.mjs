@@ -10,19 +10,26 @@ function friendly(message, code) { const e = new Error(message); e.friendly = tr
 // `image` (a data: picture URL) is sent only by "Start from a picture", after the person presses Send.
 // `model` and `mode` are therefore opt-in and unset by default; the default only caps the reply length.
 export const DEFAULT_MAX_TOKENS = 2000;
-export function createBridgeComplete(bridge, { temperature = 0, timeoutMs = 90000, maxTokens = DEFAULT_MAX_TOKENS, model, mode, image } = {}) {
+export function createBridgeComplete(bridge, { temperature = 0, timeoutMs = 90000, maxTokens = DEFAULT_MAX_TOKENS, model, mode, image, stop } = {}) {
+  const stopped = () => friendly('Stopped, so nothing was changed.', 'stopped');
   return async function complete(messages) {
     if (!bridge || typeof bridge.api !== 'function') throw friendly('The Syok connection is not available on this page.', 'no_bridge');
     if (typeof bridge.signedIn === 'function' && !bridge.signedIn()) throw friendly('Please sign in to Syok AI to use words and voice.', 'signed_out');
     if (typeof bridge.isPaid === 'function' && !bridge.isPaid()) throw friendly('Words and voice need a paid Syok AI plan.', 'not_paid');
+    const signal = stop?.();   // Talk's Stop: the request is dropped and its answer is never used
+    if (signal?.aborted) throw stopped();
     const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const abort = () => ctl?.abort();
+    signal?.addEventListener('abort', abort);
     const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
     try {
       const r = await bridge.api('/v1/chat', { method: 'POST', ...(mode ? { headers: { 'X-Syok-Mode': mode } } : {}), ...(ctl ? { signal: ctl.signal } : {}), body: JSON.stringify({ bare: true, privateChat: true, temperature, ...(maxTokens ? { maxTokens } : {}), ...(model ? { model } : {}), messages, ...(image ? { image } : {}) }) });
+      if (signal?.aborted) throw stopped();
       const text = r && (typeof r.text === 'string' ? r.text : r.reply);
       if (typeof text !== 'string' || !text.trim()) throw friendly('The AI sent an empty answer. Please try again.', 'empty');
       return text;
     } catch (e) {
+      if (signal?.aborted) throw stopped();
       if (e && e.friendly) throw e;
       if (e && (e.status === 401)) throw friendly('Your Syok session ended. Please sign in again.', 'signed_out');
       if (e && (e.status === 402 || e.code === 'paid_feature')) throw friendly('Words and voice need a paid Syok AI plan.', 'not_paid');
@@ -30,6 +37,6 @@ export function createBridgeComplete(bridge, { temperature = 0, timeoutMs = 9000
       if (e && e.status >= 500) throw friendly('Syok AI is busy right now. Please try again shortly.', 'server');
       if (e && e.name === 'AbortError') throw friendly('The AI took too long to answer. Please try again.', 'timeout');
       throw friendly('Could not reach Syok AI. Check your connection and try again.', 'network');
-    } finally { if (timer) clearTimeout(timer); }
+    } finally { if (timer) clearTimeout(timer); signal?.removeEventListener('abort', abort); }
   };
 }

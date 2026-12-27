@@ -18,7 +18,7 @@ import { modelItems } from './glbimport.mjs';
 import { saveVersion, createVersions } from './versions.mjs';
 import { textureId } from './polyhaven-refs.mjs';
 import { findPlaces } from './director.mjs';
-import { namedThings, lineNames, keepLines } from './brief.mjs';
+import { namedThings, keepTargets, keepLines } from './brief.mjs';
 import { kindDef, ALIASES } from './kinds.mjs';
 
 export const PASSED = 'Passed', PROBLEM = 'Problem', NOT_CHECKED = 'Not checked';
@@ -56,7 +56,7 @@ function keepRows(world) {
   const known = [...(world.bible?.characters ?? []), ...(world.bible?.locations ?? [])].map((x) => x.name.toLowerCase());
   return lines.map((line, i) => {
     const id = `keep:${i}`, title = `Keep: ${line}`;
-    if (things.some((t) => lineNames(line, t)) || findPlaces(world, line.replace(/^(?:keep )?/i, '')).hits.length) return row(id, title, PASSED, 'It is still in the world.', panel('bible-brief'));
+    if (keepTargets(world, line, things).size || findPlaces(world, line.replace(/^(?:keep )?/i, '')).hits.length) return row(id, title, PASSED, 'It is still in the world.', panel('bible-brief'));
     const words = line.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
     const isThing = words.some((w) => [w, w.replace(/s$/, '')].some((x) => kindDef(x) || Object.hasOwn(ALIASES, x))) || known.some((n) => line.toLowerCase().includes(n));
     return isThing ? row(id, title, PROBLEM, 'Nothing in the world has that name now. Press Undo, or change the line.', panel('bible-brief'))

@@ -5,7 +5,7 @@ import { assetsService } from './assets-service.js';
 import { registerAssetAction, assetAction } from './assets-actions.js';
 import { fitsImport } from './src/polyhaven.mjs';
 import { parseThing, bestThing } from './src/thingwords.mjs';
-import { reportChange } from './ai-changes.js';
+import { reportChange, aiInput, STOPPED } from './ai-changes.js';
 
 const BIG = 10 * 1024 * 1024;
 const mb = (n) => `${Math.round(n / 1048576)} MB`;
@@ -37,6 +37,7 @@ export function withThings(ctl, { app }) {
   async function run(sentence, ask, said) {
     const on = () => { own = null; return ctl.submit(sentence); };
     busy = true;
+    aiInput.begin();
     try {
       tell('working', 'Looking for that in the free assets…');
       const found = await assetsService().search(ask.noun.join(' '), 'thing', 100);
@@ -46,7 +47,9 @@ export function withThings(ctl, { app }) {
         tell('error', found.ok ? `Poly Haven has no free ${ask.noun.join(' ')}. Try another word, or leave out “real” to have one drawn.` : found.message);
         return { ok: false };
       }
+      if (aiInput.stopped) { tell('error', STOPPED); return { ok: false, applied: 0 }; }
       const r = await assetAction('thing')(entry, { say: (text) => tell('working', text) });
+      if (aiInput.stopped) { if (r.ok) app.undo(); tell('error', STOPPED); return { ok: false, applied: 0 }; }   // stopped while it downloaded: taken back
       if (!r.ok) { tell('error', r.message); return { ok: false, applied: 0 }; }
       const what = reportChange(app, { tool: 'real-thing', sentence: said, before: r.before ?? app.nlStore().getWorld(), after: r.after });
       if (!what.changed) { tell('idle', what.line); return { ok: false, unchanged: true, applied: 0 }; }
