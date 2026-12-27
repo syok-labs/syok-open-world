@@ -12,6 +12,7 @@ import { createCamera, addKeyframe, MAX_DURATION, MAX_FPS } from './shoot.mjs';
 import { createTerrain, applyBrush, checkBrush, validateTerrain, TERRAIN_ID, TERRAIN_KIND } from './terrain.mjs';
 import { validateSoundItem, MAX_CUES } from './soundplan.mjs';
 import { checkBible, normalizeBible } from './bible.mjs';
+import { checkPlace } from './place.mjs';
 import { checkExtrusion, checkRibbon, EXTRUSION_KIND, RIBBON_KIND } from './mapitems.mjs';
 import { CREDIT_SOURCES, checkCreditCovers } from './mapplan.mjs';
 import { checkRoom, roomItems, PREFIX_RE } from './interiors.mjs';
@@ -185,11 +186,11 @@ const isStr = (s) => typeof s === 'string' && s.length > 0;
 // feature never offers it, and checkOperation refuses it unless the caller passes { internal: true } (the editor app does; words do not).
 // Shape: { op, sources: [source names of src/mapplan.mjs], credit, terrain?: height grid item, buildings: [extrusion items], roads: [ribbon items], clearOthers?: bool }
 // One apply is one undo step. It replaces every earlier map_data item in the ground and build layers, saves `credit` on the layers that
-// hold map data (checkMapCredits then passes), and with clearOthers also empties those two layers first.
+// hold map data (checkMapCredits then passes), sets world.place from `place` (without one, the old record goes), and with clearOthers also empties those two layers first.
 export const MAX_LOAD_BUILDINGS = 3000;
 export const MAX_LOAD_ROADS = 3000;
 const MAP_LAYERS = ['ground', 'build'];
-const LOAD_FIELDS = ['sources', 'credit', 'terrain', 'buildings', 'roads', 'clearOthers'];
+const LOAD_FIELDS = ['sources', 'credit', 'terrain', 'buildings', 'roads', 'clearOthers', 'place'];
 const idOk = (id, prefix) => typeof id === 'string' && new RegExp(`^${prefix}-\\d{1,6}$`).test(id);
 function checkLoadMap(o) {
   const u = unknownMsg(o, LOAD_FIELDS); if (u) return u;
@@ -199,6 +200,7 @@ function checkLoadMap(o) {
   const ce = checkCreditCovers(o.credit, o.sources); if (ce.length) return ce[0];
   if (o.credit.length > 2000) return 'credit is longer than 2000 characters';
   if (o.clearOthers !== undefined && typeof o.clearOthers !== 'boolean') return 'clearOthers must be true or false';
+  const pe = o.place === undefined ? null : checkPlace(o.place); if (pe) return pe;
   const B = o.buildings ?? [], R = o.roads ?? [];
   if (!Array.isArray(B) || !Array.isArray(R)) return 'buildings and roads must be lists';
   if (B.length > MAX_LOAD_BUILDINGS || R.length > MAX_LOAD_ROADS) return `at most ${MAX_LOAD_BUILDINGS} buildings and ${MAX_LOAD_ROADS} road pieces`;
@@ -340,6 +342,7 @@ function applyAll(world, ops, opts, at) {
       if (o.terrain) w.layers.ground.items.push(structuredClone(o.terrain));
       w.layers.ground.items.push(...structuredClone(o.roads ?? []));
       w.layers.build.items.push(...structuredClone(o.buildings ?? []));
+      if (o.place) w.place = structuredClone(o.place); else delete w.place;
       for (const name of MAP_LAYERS) {
         const layer = w.layers[name];
         if (layer.items.some((x) => (x.label ?? layer.label) === 'map_data')) layer.credit = o.credit; else delete layer.credit;

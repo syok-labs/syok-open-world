@@ -12,6 +12,7 @@ import { mountEffectsPanel } from './effects-panel.js';
 import { mountDigPanel } from './dig-panel.js';
 import { mountPicturePanel } from './picture-panel.js';
 import { mountAreaPanel } from './area-panel.js';
+import { mountPlacePanel } from './place-panel.js';
 import { mountLookCheck } from './lookcheck-panel.js';
 import { mountWorldCheck } from './worldcheck-panel.js';
 import { mountBriefOffer } from './brief-offer.js';
@@ -185,6 +186,7 @@ function refreshButtons() {
 mountVersionsPanel({ app, say }); // named snapshots of the world, kept on this device
 mountLibraryPanel({ app, say, adapter }); // takes, clips, references and sounds with stars, kept in this browser
 mountInteriorsPanel({ app, say });
+mountPlacePanel({ app }); // About this place: what the world's record says about its map data
 mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
 mountPicturePanel({ app }); // "Start from a picture": nothing is sent before its button is pressed
 app.lookCheck = mountLookCheck({ app, say }); // "Look check": lists what looks fake; nothing changes until a press

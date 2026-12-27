@@ -26,6 +26,10 @@ export function mountAreaPanel({ app, say }) {
   const status = el('p', { id: 'area-status', className: 'note', role: 'status', textContent: `Example: ${EXAMPLE.name}, ${EXAMPLE.side} m box. Pressing the button downloads map data from OpenFreeMap and Mapterhorn.` });
   status.setAttribute('aria-live', 'polite');
   const credit = el('p', { id: 'area-credit', className: 'note' });
+  // shown only when some building tiles did not arrive
+  const again = el('button', { tip: 'Asks only for the parts that did not arrive.', id: 'area-retry', type: 'button', textContent: 'Try the missing parts again' });
+  const arrived = el('button', { tip: 'Builds what arrived and writes down what is missing.', id: 'area-load-arrived', type: 'button', textContent: 'Load what arrived' });
+  const choice = el('div', { id: 'area-choice', className: 'bar', hidden: true }, again, arrived);
   // "Find a street in this area": searches the street names of the area already loaded above. No request is made; the camera flies there.
   const street = el('input', { tip: 'Type a street name to jump to it.', id: 'street-input', type: 'text', disabled: true, autocomplete: 'off', spellcheck: false, placeholder: 'Load an area first', role: 'combobox' });
   street.setAttribute('aria-expanded', 'false'); street.setAttribute('aria-controls', 'street-list'); street.setAttribute('aria-autocomplete', 'list');
@@ -36,14 +40,16 @@ export function mountAreaPanel({ app, say }) {
   const box = el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Area' }),
     el('p', { className: 'note', textContent: 'Load the real buildings, roads and ground height around a point, in metres. The credit lines of the map data are saved in the project and written into the exported GLB.' }),
     el('div', { className: 'bar' }, field('Latitude', lat), field('Longitude', lon), field('Box side (metres)', side)),
-    el('div', { className: 'bar' }, field('Replace the ground and buildings now in the world', clear), go), status, credit, streetBox);
+    el('div', { className: 'bar' }, field('Replace the ground and buildings now in the world', clear), go), status, choice, credit, streetBox);
   root.append(box);
 
   // The city search box (cities-box.js) announces a picked city; only the two fields are filled, nothing is loaded until the button is pressed.
+  let picked = null; // the last named place that filled the fields, so the saved record can carry its name
   document.addEventListener('syok:area-picked', (ev) => {
     const d = ev.detail;
     if (!d || !Number.isFinite(d.lat) || !Number.isFinite(d.lon)) return;
     lat.value = String(Math.round(d.lat * 1e4) / 1e4); lon.value = String(Math.round(d.lon * 1e4) / 1e4);
+    picked = { lat: lat.value, lon: lon.value, name: typeof d.name === 'string' ? d.name : '' };
     status.textContent = `${typeof d.name === 'string' ? d.name : 'The chosen place'}: latitude and longitude filled in. Press "Load this area" to download it.`; status.dataset.state = 'idle';
   });
 
@@ -85,32 +91,57 @@ export function mountAreaPanel({ app, say }) {
     else if (e.key === 'Escape') closeList();
   });
 
-  let busy = false;
+  let busy = false, pending = null; // pending: a load with parts missing, { input, build }
   const show = (state, text) => { status.textContent = text; status.dataset.state = state; };
-  go.addEventListener('click', async () => {
+  const setBusy = (on) => { busy = on; go.disabled = on; again.disabled = on; arrived.disabled = on; };
+  const offer = (p) => { pending = p; choice.hidden = !p; };
+  const nameFor = () => [picked, EXAMPLE].find((p) => p && p.lat === lat.value.trim() && p.lon === lon.value.trim())?.name ?? '';
+  go.addEventListener('click', () => {
     if (busy) return;
     let input;
     try {
-      input = { lat: parseNum(lat.value, 'Latitude'), lon: parseNum(lon.value, 'Longitude'), sideMetres: parseNum(side.value, 'Box side'), clearOthers: clear.checked };
+      input = { lat: parseNum(lat.value, 'Latitude'), lon: parseNum(lon.value, 'Longitude'), sideMetres: parseNum(side.value, 'Box side'), clearOthers: clear.checked, name: nameFor() };
     } catch (e) { show('error', e.message); return; }
-    busy = true; go.disabled = true;
+    offer(null);
+    run(input, false);
+  });
+  again.addEventListener('click', () => { if (!busy && pending) run(pending.input, true); });
+  arrived.addEventListener('click', () => {
+    if (busy || !pending) return;
+    try { finish(pending.input, pending.build(), 0); offer(null); } catch (e) { failed(e); }
+  });
+  const failed = (e) => {
+    show('error', e && e.code === 'connections_off' ? `${e.message}. Nothing was downloaded and nothing in the world was changed.` : `Could not load this area: ${e.message}. Nothing in the world was changed.`);
+    credit.textContent = '';
+  };
+  function finish(input, r, requests) {
+    const done = app.loadMap(r.op);
+    const left = Object.entries(r.report.skipped).filter(([k]) => !/outside/.test(k)).reduce((n, [, v]) => n + v, 0);
+    const gone = r.op.place.missing.filter((t) => /did not load for|more than the limit/.test(t));
+    show(done.ok ? 'done' : 'error', [done.message, ...gone, ...r.notes, left ? `${left} map features were left out (tunnels, rail, hidden or unusable shapes).` : '', r.report.holesIgnored ? `${r.report.holesIgnored} courtyards are filled in.` : ''].filter(Boolean).join(' '));
+    credit.textContent = done.ok ? `Credit saved with this project: ${r.report.credit}` : '';
+    if (done.ok) {
+      streets = Array.isArray(r.streets) ? r.streets : []; street.value = ''; closeList(); street.disabled = streets.length === 0;
+      street.placeholder = streets.length ? 'Type a street name' : 'No street names in this area';
+      sayStreet(streets.length ? `${streets.length} named streets ready. Type at least ${MIN_QUERY} letters.` : 'This area has no street names in the map data.');
+    }
+    say(done);
+    status.dataset.requests = String(requests);
+    if (done.ok) document.dispatchEvent(new CustomEvent('syok:area-loaded', { detail: { lat: input.lat, lon: input.lon, sideMetres: input.sideMetres, polygon: input.polygon ?? null, streets, report: r.report, notes: r.notes } }));
+  }
+  async function run(input, resume) {
+    setBusy(true);
     show('loading', 'Loading...');
     try {
-      const r = await loadArea({ ...input, onProgress: (t) => show('loading', t) });
-      const done = app.loadMap(r.op);
-      const left = Object.entries(r.report.skipped).filter(([k]) => !/outside/.test(k)).reduce((n, [, v]) => n + v, 0);
-      show(done.ok ? 'done' : 'error', [done.message, ...r.notes, left ? `${left} map features were left out (tunnels, rail, hidden or unusable shapes).` : '', r.report.holesIgnored ? `${r.report.holesIgnored} courtyards are filled in.` : ''].filter(Boolean).join(' '));
-      credit.textContent = done.ok ? `Credit saved with this project: ${r.report.credit}` : '';
-      if (done.ok) {
-        streets = Array.isArray(r.streets) ? r.streets : []; street.value = ''; closeList(); street.disabled = streets.length === 0;
-        street.placeholder = streets.length ? 'Type a street name' : 'No street names in this area';
-        sayStreet(streets.length ? `${streets.length} named streets ready. Type at least ${MIN_QUERY} letters.` : 'This area has no street names in the map data.');
-      }
-      say(done);
-      status.dataset.requests = String(r.requests);
+      const r = await loadArea({ ...input, resume, onProgress: (t) => show('loading', t) });
+      finish(input, r, r.requests); offer(null);
     } catch (e) {
-      show('error', e && e.code === 'connections_off' ? `${e.message}. Nothing was downloaded and nothing in the world was changed.` : `Could not load this area: ${e.message}. Nothing in the world was changed.`);
-      credit.textContent = '';
-    } finally { busy = false; go.disabled = false; }
-  });
+      if (e?.code === 'tiles_missing') {
+        offer({ input, build: e.loadWhatArrived });
+        status.dataset.requests = String(e.requests);
+        show('partial', `${e.message} Nothing in the world has changed yet. Try the missing parts again, or load what arrived.`);
+        credit.textContent = '';
+      } else failed(e);
+    } finally { setBusy(false); }
+  }
 }

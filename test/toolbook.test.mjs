@@ -69,6 +69,7 @@ const REACH = [
   ['change the weather', 'weather'], ['weather settings', 'weather'],
   ['stand things in the photo', 'sky-photo'], ['turn the sky photo', 'sky-photo'], ['remove the sky photo', 'sky-photo'],
   ['load a real place', 'area'], ['find a street', 'area'],
+  ['about this place', 'about-place'], ['where is this map from', 'about-place'], ['copy the map credits', 'about-place'],
   ['jump to a city', 'city-jump'], ['search for a city', 'city-jump'],
   ['furnish a room', 'interiors'],
   ['add my scan to the world', 'captured'],

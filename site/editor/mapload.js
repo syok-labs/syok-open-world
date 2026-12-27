@@ -6,10 +6,12 @@
 //   - the page also carries a connect-src policy in index.html that names exactly the hosts of HOSTS
 // Decoding and building happen in the pure modules (src/mvt.mjs, src/elevation.mjs, src/mapbuild.mjs); this file only downloads and
 // turns the elevation image into numbers (createImageBitmap with no colour conversion, then the canvas pixels).
-import { planTerrain, planTileJson, planVectorTiles, versionFromTileJson, checkRequest, checkPlan, checkResponse, makeByteLimiter, hostFor, FETCH_TIMEOUT_MS, MAX_TOTAL_BYTES, TERRAIN_PROVIDERS } from './src/mapplan.mjs';
-import { decodeTerrarium } from './src/elevation.mjs';
+// While a load is unfinished (some building tiles failed) the good tiles stay in memory, at most 32 MB, so a second try asks only for the rest.
+import { planTerrain, planTileJson, planVectorTiles, versionFromTileJson, checkRequest, checkPlan, checkResponse, makeByteLimiter, hostFor, creditFor, FETCH_TIMEOUT_MS, MAX_TOTAL_BYTES, TERRAIN_PROVIDERS } from './src/mapplan.mjs';
+import { decodeTerrarium, tileToLatLon } from './src/elevation.mjs';
 import { buildMap, areaBox } from './src/mapbuild.mjs';
 import { mapDownloadBlocked } from './src/advsettings.mjs';
+import { makePlace, makeKeep } from './src/place.mjs';
 
 const SCHEME = 'https://';
 export const MAX_IN_FLIGHT = 4;
@@ -83,14 +85,17 @@ async function decodeElevationImage(bytes, contentType, tileSize) {
   } finally { bmp.close(); }
 }
 
-async function loadTerrain(box, provider, budget) {
+async function loadTerrain(box, provider, budget, keep) {
   const plan = planTerrain(box, { provider });
   const errs = checkPlan(plan);
   if (errs.length) throw new Error(errs[0]);
   const p = TERRAIN_PROVIDERS[provider];
   const res = await runAll(plan.requests.map((req) => async () => {
+    const had = keep.get(req.path);
+    if (had) return had;
     const { bytes } = await getBytes(req, budget);
     const dec = await decodeElevationImage(bytes, req.path.endsWith('.webp') ? 'image/webp' : 'image/png', p.tileSize);
+    keep.put(req.path, dec, dec.heights.byteLength ?? dec.heights.length * 8);
     return dec;
   }));
   const failed = res.find((x) => !x.ok);
@@ -98,42 +103,91 @@ async function loadTerrain(box, provider, budget) {
   return plan.tiles.map((t, i) => ({ ...t, ...res[i].value }));
 }
 
-// input: { lat, lon, sideMetres, clearOthers?, onProgress?(text) }. Returns { op, report, notes }.
+// "the south part", for the piece of the box that a tile covers, and about how much of the box that is.
+function partOf(box, t) {
+  const nw = tileToLatLon(t.x, t.y, t.z), se = tileToLatLon(t.x + 1, t.y + 1, t.z);
+  const s = Math.max(box.south, se.lat), n = Math.min(box.north, nw.lat), w = Math.max(box.west, nw.lon), e = Math.min(box.east, se.lon);
+  const dy = ((s + n) / 2 - (box.south + box.north) / 2) / (box.north - box.south), dx = ((w + e) / 2 - (box.west + box.east) / 2) / (box.east - box.west);
+  const way = [dy > 0.03 ? 'north' : dy < -0.03 ? 'south' : '', dx > 0.03 ? 'east' : dx < -0.03 ? 'west' : ''].filter(Boolean).join('-');
+  const share = Math.max(1, Math.round((100 * Math.max(0, n - s) * Math.max(0, e - w)) / ((box.north - box.south) * (box.east - box.west))));
+  return { way: way || 'middle', share };
+}
+
+// The load that is not finished: { key, version, terrain, keep }. A fresh press of Load starts a new one; only a resume uses it again.
+let current = null;
+
+// input: { lat, lon, sideMetres, clearOthers?, name?, polygon?, resume?, onProgress?(text) }. Returns { op, report, notes }.
 // Throws a plain Error when the buildings and roads cannot be loaded; a failure of only the terrain gives flat ground and a note.
-export async function loadArea({ lat, lon, sideMetres, clearOthers = false, onProgress = () => {} }) {
+// When only some building tiles fail, the Error has code "tiles_missing", missing (sentences) and loadWhatArrived(), which makes no request.
+export async function loadArea({ lat, lon, sideMetres, clearOthers = false, name = '', polygon = null, resume = false, onProgress = () => {} }) {
   refuseIfOff();                                                    // the connection switch is OFF: nothing is requested
   const box = areaBox({ lat, lon, sideMetres });                    // refuses a bad box before any request
   let total = 0;
   const spend = { requests: 0, add(n) { total += n; if (total > MAX_TOTAL_BYTES) throw new Error(`the downloads passed the ${MAX_TOTAL_BYTES} byte limit for one load`); } };
-  const notes = [];
-  onProgress('Asking the map server which tile version is current...');
-  let version;
-  try { version = versionFromTileJson(JSON.parse(decoder.decode((await getBytes(planTileJson(), spend)).bytes))); }
-  catch (e) { throw new Error(`could not read the current map version: ${e.message}`); }
-  const vplan = planVectorTiles(box, version);
+  const key = `${lat},${lon},${sideMetres}`;
+  if (!resume || current?.key !== key) current = { key, version: null, terrain: null, keep: makeKeep() };
+  const load = current;
+  if (!load.version) {
+    onProgress('Asking the map server which tile version is current...');
+    try { load.version = versionFromTileJson(JSON.parse(decoder.decode((await getBytes(planTileJson(), spend)).bytes))); }
+    catch (e) { throw new Error(`could not read the current map version: ${e.message}`); }
+  }
+  const vplan = planVectorTiles(box, load.version);
   const verrs = checkPlan(vplan);
   if (verrs.length) throw new Error(verrs[0]);
-  onProgress(`Downloading ${vplan.requests.length} building and road tile${vplan.requests.length === 1 ? '' : 's'} and the terrain...`);
+  const wanted = vplan.requests.filter((req) => !load.keep.get(req.path)).length;
+  onProgress(`Downloading ${wanted} building and road tile${wanted === 1 ? '' : 's'}${load.terrain ? '' : ' and the terrain'}...`);
+  const notes = [];
   // buildings and roads are required; terrain is tried from Mapterhorn first, then AWS, and may fail without stopping the load
   const [vres, terrain] = await Promise.all([
-    runAll(vplan.requests.map((req) => async () => (await getBytes(req, spend)).bytes)),
+    runAll(vplan.requests.map((req) => async () => {
+      const had = load.keep.get(req.path);
+      if (had) return had;
+      const { bytes } = await getBytes(req, spend);
+      load.keep.put(req.path, bytes, bytes.length);
+      return bytes;
+    })),
     (async () => {
+      if (load.terrain) { notes.push(...load.terrain.notes); return load.terrain; }
       for (const provider of ['mapterhorn', 'aws']) {
-        try { return { provider, tiles: await loadTerrain(box, provider, spend) }; }
+        try { const tiles = await loadTerrain(box, provider, spend, load.keep); load.terrain = { provider, tiles, notes: [...notes] }; return load.terrain; }
         catch (e) { notes.push(`Terrain from ${provider === 'mapterhorn' ? 'Mapterhorn' : 'AWS Terrain Tiles'} could not be loaded (${e.message}).`); }
       }
       return null;
     })(),
   ]);
-  const vfail = vres.find((x) => !x.ok);
-  if (vfail) throw new Error(`could not load the building and road tiles: ${vfail.error.message}`);
+  const failed = vres.filter((x) => !x.ok);
+  const off = failed.find((x) => x.error.code === 'connections_off');
+  if (off || failed.length === vres.length) throw new Error(`could not load the building and road tiles: ${(off ?? failed[0]).error.message}`);
   if (!terrain) notes.push('The buildings and roads stand on flat ground.');
   else if (terrain.provider === 'aws') notes.push('Terrain came from the AWS fallback.');
-  onProgress('Building the neighbourhood...');
-  const built = buildMap({
-    lat, lon, sideMetres, clearOthers,
-    vectorTiles: vplan.tiles.map((t, i) => ({ ...t, bytes: vres[i].value })),
-    terrainTiles: terrain ? terrain.tiles : null, terrainProvider: terrain ? terrain.provider : 'mapterhorn',
+  const missing = vplan.tiles.flatMap((t, i) => {
+    if (vres[i].ok) return [];
+    const { way, share } = partOf(box, t);
+    return [`Buildings and roads did not load for the ${way} part of the area (about ${share}% of it).`];
   });
-  return { op: built.op, streets: built.streets, report: built.report, notes, requests: spend.requests };
+  if (!terrain) missing.push('The ground height did not load, so the ground is flat.');
+
+  const build = () => {
+    onProgress('Building the neighbourhood...');
+    const built = buildMap({
+      lat, lon, sideMetres, clearOthers, polygon,
+      vectorTiles: vplan.tiles.flatMap((t, i) => (vres[i].ok ? [{ ...t, bytes: vres[i].value }] : [])),
+      terrainTiles: terrain ? terrain.tiles : null, terrainProvider: terrain ? terrain.provider : 'mapterhorn',
+    });
+    if (built.report.truncated) missing.push('Some buildings or roads were left out: the area holds more than the limit.');
+    built.op.place = makePlace({
+      name, lat, lon, sideMetres, polygon, loadedAt: new Date().toISOString(), missing,
+      sources: built.op.sources.map((id) => ({ id, credit: creditFor([id]), dataVersion: id === 'osm_ofm' ? load.version : null })),
+      counts: { buildings: built.op.buildings.length, roads: built.op.roads.length },
+    });
+    if (current === load) current = null;                           // finished: the kept tiles are let go
+    return { op: built.op, streets: built.streets, report: built.report, notes, requests: spend.requests };
+  };
+  if (failed.length) {
+    const gone = missing.slice(0, failed.length);
+    throw Object.assign(new Error(`Part of the area did not arrive: ${failed.length} of ${vres.length} building and road tiles (${failed[0].error.message}). ${gone.join(' ')}`),
+      { code: 'tiles_missing', missing: [...missing], requests: spend.requests, loadWhatArrived: build });
+  }
+  return build();
 }
