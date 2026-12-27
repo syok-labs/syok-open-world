@@ -15,7 +15,7 @@ const r3 = (v) => Math.round(v * 1000) / 1000 || 0;
 const r4 = (v) => Math.round(v * 10000) / 10000 || 0;
 
 // q * conj(q0): how a thing has turned from the way it was placed (q0 is a turn about the vertical axis).
-const turnFrom = ([x, y, z, w], [, y0, , w0]) => [x * w0 + z * y0, y * w0 - w * y0, z * w0 - x * y0, w * w0 + y * y0];
+export const turnFrom = ([x, y, z, w], [, y0, , w0]) => [x * w0 + z * y0, y * w0 - w * y0, z * w0 - x * y0, w * w0 + y * y0];
 
 export const partsOf = (item) => buildKind(item.kind, item.params).filter((p) => p.shape !== 'plane' && p.size.every((v) => v > 0.001));
 
@@ -136,6 +136,23 @@ export function addScenery(J, made, add, world, near, without) {
   return groundAt;
 }
 
+// One loose thing as a body whose origin is the item's origin: baking a shot and walking in Play (play.mjs) build the same one.
+// `weigh(mass, size)` may give another mass. Returns what both need to know about it.
+export function looseBody(J, made, add, item, groundAt, weigh = (mass) => mass) {
+  const parts = partsOf(item), compound = new J.StaticCompoundShapeSettings();
+  const none = made(new J.Quat(0, 0, 0, 1));
+  for (const p of parts) compound.AddShape(made(new J.Vec3(...p.offset)), none, partSettings(J, made, p), 0);
+  const low = Math.min(...parts.map((p) => p.offset[1] - p.size[1] / 2)), high = Math.max(...parts.map((p) => p.offset[1] + p.size[1] / 2));
+  const wide = 2 * Math.max(...parts.map((p) => Math.max(Math.abs(p.offset[0]) + p.size[0] / 2, Math.abs(p.offset[2]) + p.size[2] / 2)));
+  const [x = 0, y = 0, z = 0] = item.position ?? [];
+  const a = rad(item.rotationY ?? 0) / 2, turn = [0, Math.sin(a), 0, Math.cos(a)];
+  const from = [x, Math.max(y, groundAt(x, z) - low), z];             // a thing placed inside the ground starts on it
+  const size = [wide, high - low];
+  const mass = weigh(Math.min(5000, Math.max(1, DENSITY * parts.reduce((s, p) => s + volume(p), 0))), size);
+  const round = parts.every((p) => p.shape === 'sphere');
+  return { turn, from, pivot: [0, r3((low + high) / 2), 0], low, height: high - low, wide, round, body: add(compound, from, turn, { mass, round }) };
+}
+
 // Works out the motion for a shot of `seconds`. Returns { ok: true, motion } or { ok: false, message }; on false nothing is baked.
 export function bakeMotion(J, world, seconds) {
   const loose = looseItems(world);
@@ -152,18 +169,7 @@ export function bakeMotion(J, world, seconds) {
     const groundAt = addScenery(J, made, add, world, near, (item) => item.loose === true);
 
     // loose things: one body each, its origin where the item's origin is
-    const things = loose.map(({ layer, item }) => {
-      const parts = partsOf(item), compound = new J.StaticCompoundShapeSettings();
-      const none = made(new J.Quat(0, 0, 0, 1));
-      for (const p of parts) compound.AddShape(made(new J.Vec3(...p.offset)), none, partSettings(J, made, p), 0);
-      const low = Math.min(...parts.map((p) => p.offset[1] - p.size[1] / 2)), high = Math.max(...parts.map((p) => p.offset[1] + p.size[1] / 2));
-      const [x = 0, y = 0, z = 0] = item.position ?? [];
-      const a = rad(item.rotationY ?? 0) / 2, turn = [0, Math.sin(a), 0, Math.cos(a)];
-      const from = [x, Math.max(y, groundAt(x, z) - low), z];           // a thing placed inside the ground starts on it
-      const mass = Math.min(5000, Math.max(1, DENSITY * parts.reduce((s, p) => s + volume(p), 0)));
-      const round = parts.every((p) => p.shape === 'sphere');
-      return { layer, item, turn, from, pivot: [0, r3((low + high) / 2), 0], height: high - low, round, body: add(compound, from, turn, { mass, round }), frames: [] };
-    });
+    const things = loose.map(({ layer, item }) => ({ layer, item, ...looseBody(J, made, add, item, groundAt), frames: [] }));
 
     // pushes: higher things in a pushed pile go faster, so the pile topples instead of sliding
     const pushed = things.filter((t) => t.item.push);

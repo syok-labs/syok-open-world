@@ -340,7 +340,10 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
 
   // ---- preview ----
   scene.userData.previewPlaying = () => playing; // the view keeps drawing while the preview runs
-  scene.userData.previewTime = () => (playing || t > 0 ? t : null); // effects show the moment the preview is at
+  scene.userData.previewTime = () => (!root.dataset.playing && (playing || t > 0) ? t : null); // effects show the moment the preview is at; in Play they run on their own
+  // Play (play-panel.js): the preview stops, then everyone is placed at Play's own time. Returns the cast plan, for walking among them.
+  scene.userData.stopPreview = () => { if (playing) play.click(); };
+  scene.userData.playCast = (time) => { placeCast(time); return plan; };
   scrub.addEventListener('input', () => {
     t = Number(scrub.value); if (!scene.userData.recording) applyPreview();
     scene.userData.prepareMotion?.();   // loose things with no motion yet get it now

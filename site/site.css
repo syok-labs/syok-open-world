@@ -612,6 +612,16 @@ html[data-live-guest="true"] :is(#film-panel,#sound-panel,#nl-form,#settings-wra
 .play-help{margin:0;padding:7px 12px;border-radius:10px;background:var(--surface);color:var(--fg);text-align:center;font-size:14px}
 .play-pad{display:grid;grid-template-columns:repeat(4,56px);gap:8px}
 .play-pad button{width:56px;height:48px;font-size:22px;touch-action:none;user-select:none}
+.play-acts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.play-acts button[hidden]{display:none}
+@media (hover:none),(pointer:coarse){.play-key{display:none}}
+/* a short window (a phone on its side): the controls sit low in two tight rows, so most of the view stays free */
+@media (max-height:520px){
+  .play-hud{bottom:6px;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:6px;width:min(780px,calc(100% - 16px))}
+  .play-help{flex-basis:100%;padding:3px 8px;font-size:12px}
+  .play-pad{grid-template-columns:repeat(4,48px);gap:6px}
+  .play-pad button{width:48px;height:40px}
+}
 /* Look check: the findings, one row each */
 .look-check-list{list-style:none;margin:8px 0;padding:0}
 .look-check-row{padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
