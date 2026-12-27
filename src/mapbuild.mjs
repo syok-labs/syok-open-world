@@ -6,6 +6,7 @@ import { areaBounds, tileToLatLon, resampleToTerrain } from './elevation.mjs';
 import { sampleHeight } from './terrain.mjs';
 import { decodeTile, groupRings } from './mvt.mjs';
 import { createStreetCollector } from './streetsearch.mjs';
+import { latLonShapeProblem, pointInShape, cutLineToShape } from './polygon.mjs';
 import { creditFor, checkCreditCovers, TERRAIN_PROVIDERS } from './mapplan.mjs';
 import { EXTRUSION_KIND, RIBBON_KIND, MAX_RING_POINTS, MAX_PATH_POINTS, checkExtrusion, checkRibbon } from './mapitems.mjs';
 
@@ -97,10 +98,15 @@ export function buildTerrain(tiles, { lat, lon, sideMetres, size = TERRAIN_SIZE 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 // vectorTiles: [{ z, x, y, bytes }]. terrainItem: the item from buildTerrain, or null for flat ground.
 // Returns { buildings, roads, report }.
-export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem = null }) {
+export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem = null, polygon = null }) {
   const box = areaBox({ lat, lon, sideMetres });
   const c = bboxCentre(box), proj = makeProjection(c.lat, c.lon), size = bboxSizeMetres(box);
   const hw = size.width / 2, hh = size.height / 2;
+  // the drawn shape, when there is one: buildings are kept by their middle, roads and street names are cut at its edge
+  const badShape = polygon ? latLonShapeProblem(polygon) : '';
+  if (badShape) throw new Error(badShape);
+  const shape = polygon ? polygon.map(([a, o]) => { const p = proj.toScene(a, o); return [p.x, p.z]; }) : null;
+  const inShape = (line) => (shape ? cutLineToShape(line, shape) : [line]);
   const groundAt = terrainItem ? (x, z) => sampleHeight(terrainItem, x - terrainItem.position[0], z - terrainItem.position[2]) : () => 0;
   const step = Math.max(ROAD_STEP_MIN, terrainItem ? terrainItem.cell : 10);
   const buildings = [], roads = [], skipped = new Map(), streets = createStreetCollector();
@@ -134,6 +140,7 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
         const sc = fp.ring.map(([e, n]) => [e, -n]);                         // back to scene x, z
         const cx = fp.centroid[0], cz = -fp.centroid[1];
         const ground = Math.min(...sc.map((p) => groundAt(p[0], p[1])), groundAt(cx, cz));
+        if (shape && !pointInShape(cx, cz, shape)) { skip('outside the drawn shape'); continue; }
         const floating = fp.base > 0;
         const item = {
           id: `map-b-${buildings.length}`, kind: EXTRUSION_KIND, label: 'map_data', position: [r2(cx), 0, r2(cz)],
@@ -158,7 +165,7 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
       for (const line of f.geometry) {
         for (const run of clipLineToRect(line, 0, 0, T.extent, T.extent)) {          // each tile keeps only its own part (tiles overlap by a margin)
           const sc = run.map((p) => { const s = toScene(T.extent, p); return [s.x, s.z]; });
-          for (const piece of clipLineToRect(sc, -hw, -hh, hw, hh)) {
+          for (const piece of clipLineToRect(sc, -hw, -hh, hw, hh).flatMap(inShape)) {
             const dense = dropRepeats(densify(piece, step));
             if (dense.length < 2) continue;
             for (let s = 0; s < dense.length - 1; s += MAX_PATH_POINTS - 1) {
@@ -187,7 +194,7 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
       const names = [f.props.name, f.props.name_en, f.props['name:latin']].filter((n) => typeof n === 'string');
       for (const line of f.geometry) for (const run of clipLineToRect(line, 0, 0, N.extent, N.extent)) {
         const sc = run.map((p) => { const s = toScene(N.extent, p); return [s.x, s.z]; });
-        for (const piece of clipLineToRect(sc, -hw, -hh, hw, hh)) streets.add(names, f.props.class, piece);
+        for (const piece of clipLineToRect(sc, -hw, -hh, hw, hh).flatMap(inShape)) streets.add(names, f.props.class, piece);
       }
     }
   }
@@ -198,7 +205,7 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
 /* ---------- the whole import ---------- */
 // input: { lat, lon, sideMetres, vectorTiles, terrainTiles (or null), terrainProvider ('mapterhorn' | 'aws', needed with terrainTiles), clearOthers }
 // Returns { op, report }: op is a "load_map" operation for the editor store; report counts what went in and what was left out.
-export function buildMap({ lat, lon, sideMetres, vectorTiles, terrainTiles = null, terrainProvider = 'mapterhorn', clearOthers = false }) {
+export function buildMap({ lat, lon, sideMetres, vectorTiles, terrainTiles = null, terrainProvider = 'mapterhorn', clearOthers = false, polygon = null }) {
   const sources = ['osm_ofm'];
   let terrain = null, terrainReport = null;
   if (terrainTiles) {
@@ -207,7 +214,7 @@ export function buildMap({ lat, lon, sideMetres, vectorTiles, terrainTiles = nul
     const t = buildTerrain(terrainTiles, { lat, lon, sideMetres });
     terrain = t.item; terrainReport = t.report; sources.push(p.creditSource);
   }
-  const f = buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem: terrain });
+  const f = buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem: terrain, polygon });
   if (!f.buildings.length && !f.roads.length && !terrain) throw new Error('the map data holds no buildings, roads or terrain for this area');
   const credit = creditFor(sources);
   const bad = checkCreditCovers(credit, sources);

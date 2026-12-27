@@ -96,6 +96,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'thingwords.mjs',
   // what the AI really changed, and the logbook of it
   'worlddiff.mjs', 'logbook.mjs',
+  // Draw the area on a small map
+  'drawarea.mjs',
 ];
 const root = new URL('../', import.meta.url);
 
