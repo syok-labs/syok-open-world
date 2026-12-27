@@ -38,6 +38,8 @@ test('water words: a stream goes where it was asked, lily pads go on the pond, a
   assert.notDeepEqual(a.position, b.position);
   for (const p of [a, b]) assert.ok(Math.hypot(p.position[0] - pond.position[0], p.position[2] - pond.position[2]) + p.params.radius <= pond.params.radius + 0.01, 'on the water');
   assert.equal(of(say(more, 'remove the lily pads').world, 'lily_pads').length, 0);
+  const crossed = say(say(createWorld('s'), 'add a stream').world, 'add lily pads').world;
+  assert.ok(of(crossed, 'pond')[0].position[2] - of(crossed, 'stream')[0].position[2] >= 6.4, 'the new pond does not lie across the stream');
 });
 
 test('water kinds: the pads float above the pond water, and both stay small enough to draw', () => {

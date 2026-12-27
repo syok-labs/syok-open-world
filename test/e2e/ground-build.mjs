@@ -55,6 +55,7 @@ const steps = [
     const w = await saved(page), [house] = items(w, "house");
     assert.ok(house.position[1] > 5, `the house is up on the slope: ${house.position}`);
     for (const x of [36, 40, 44]) for (const z of [29, 32, 35]) assert.ok(Math.abs(height(w, x, z) - house.position[1]) < 0.02, `level at ${x},${z}: ${height(w, x, z)}`);
+    await page.keyboard.press("Escape");
     await picture(page, "ground-pad.png");
     await undo(page);
     assert.deepEqual(await saved(page), start);
@@ -76,6 +77,7 @@ const steps = [
     await reveal(page, "#object-material");
     await page.selectOption("#object-material", "brick");
     assert.equal(items(await saved(page), "dig_block")[0].material, "brick");
+    await reveal(page, "#dig-add");
     await picture(page, "ground-rock-brick.png");
   } },
   { name: "typed sentences add a stream and lily pads with no model call", async run({ page, assert, url }) {

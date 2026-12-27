@@ -54,7 +54,16 @@ export function compileWater(world, it, { find, all = [], selected = null, centr
     const ops = [];
     let px = centre[0], pz = centre[1], py = null, R = 5;
     if (pond) { [px, py, pz] = pond.position ?? [0, 0, 0]; R = clampParams('pond', pond.params).radius; }
-    else ops.push(add('pond', px, pz, { radius: R }));
+    else {
+      // a new pond goes beside whatever is already there, not across it
+      const reach = R * 1.1;
+      const taken = (z) => all.some((p) => {
+        const c = Math.abs(Math.cos((p.rot * Math.PI) / 180)), s = Math.abs(Math.sin((p.rot * Math.PI) / 180)), w = (p.box.x1 - p.box.x0) / 2, d = (p.box.z1 - p.box.z0) / 2;
+        return Math.abs(p.at[0] - px) < reach + w * c + d * s && Math.abs(p.at[1] - z) < reach + w * s + d * c;
+      });
+      for (let k = 0; k < 60 && taken(pz); k++) pz += 1;
+      ops.push(add('pond', px, pz, { radius: R }));
+    }
     const n = items.filter((x) => x.item.kind === 'lily_pads').length, turn = n * 2.4 + 0.7;   // a second patch goes somewhere else on the water
     const radius = r2(Math.min(4, Math.max(0.3, R * 0.3)));
     const x = px + Math.cos(turn) * R * 0.45, z = pz + Math.sin(turn) * R * 0.45;

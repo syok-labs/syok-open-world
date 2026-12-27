@@ -166,12 +166,12 @@ const r6 = (n) => { const v = Math.round(n * 1e6) / 1e6; return v === 0 ? 0 : v;
 // round it (a smooth blend of the nine points nearest to it). Nothing is saved: the grid and its paint stay as they are.
 export const PAINT_STEP = 0.5;   // metres: how fine a border is drawn
 const spline = (d) => [0.5 * (0.5 - d) ** 2, 0.75 - d * d, 0.5 * (0.5 + d) ** 2];
-function paintAt(terrain, u, v) {   // u, v in grid squares
+function paintAt(terrain, u, v) {   // u, v in grid squares: how much each paint counts there, and which counts most
   const { size, materials } = terrain, i = Math.round(u), j = Math.round(v), wu = spline(u - i), wv = spline(v - j), sum = new Array(MATERIALS.length).fill(0);
   for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++) sum[materials[clamp(j + b - 1, 0, size - 1) * size + clamp(i + a - 1, 0, size - 1)]] += wu[a] * wv[b];
   let best = materials[j * size + i];
   for (let m = 0; m < sum.length; m++) if (sum[m] > sum[best] + 1e-9) best = m;
-  return best;
+  return { best, sum };
 }
 // { positions, normals, paint (a material number per point), indices, groups: [{ material, indices }] }. Ground of one paint is exactly terrainMesh.
 // The grid's own points come first, in their usual order; the extra ones follow (gridPositions gives the grid back).
@@ -182,12 +182,41 @@ export function paintedMesh(terrain) {
     for (let b = Math.max(0, j - 1); b <= Math.min(size - 1, j + 2); b++) for (let a = Math.max(0, i - 1); a <= Math.min(size - 1, i + 2); a++) if (materials[b * size + a] !== m) return true;
     return false;
   };
-  const { positions, normals } = base, paint = materials.slice(), indices = [], byMat = new Map(), made = new Map();
-  const tri = (a, b, c) => {
-    const p = paint[a], q = paint[b], r = paint[c], m = q === r ? q : p;
+  const { positions, normals } = base, paint = materials.slice(), indices = [], byMat = new Map(), made = new Map(), counts = new Map(), cuts = new Map();
+  const flat = (m, a, b, c) => {
     indices.push(a, b, c);
     if (!byMat.has(m)) byMat.set(m, []);
     byMat.get(m).push(a, b, c);
+  };
+  // a new point a fraction f of the way from point p to point q, painted m
+  const between = (p, q, f, m) => {
+    const key = `${p},${q},${m}`;
+    let k = cuts.get(key);
+    if (k !== undefined) return k;
+    k = positions.length / 3;
+    for (let x = 0; x < 3; x++) positions.push(r6(positions[p * 3 + x] * (1 - f) + positions[q * 3 + x] * f));
+    const nn = [0, 1, 2].map((x) => normals[p * 3 + x] * (1 - f) + normals[q * 3 + x] * f), len = Math.hypot(...nn) || 1;
+    normals.push(...nn.map((x) => r6(x / len)));
+    paint[k] = m;
+    cuts.set(key, k);
+    return k;
+  };
+  // one small triangle. Where two paints meet inside it, it is cut along the line where they count the same, so a border runs straight
+  const tri = (a, b, c) => {
+    const p = paint[a], q = paint[b], r = paint[c];
+    if (p === q && q === r) return flat(p, a, b, c);
+    if (p !== q && q !== r && p !== r) return flat(p, a, b, c);   // three paints in one tiny triangle: it takes the first
+    const [l, m, n] = q === r ? [a, b, c] : p === r ? [b, c, a] : [c, a, b];   // l is the odd one out; the order keeps the facing
+    const own = paint[l], other = paint[m];
+    const lead = (k) => counts.get(k)[own] - counts.get(k)[other];
+    const cut = (to) => {   // the fraction of the way from l to `to` where the two paints count the same, never on a corner
+      const f = lead(l) / (lead(l) - lead(to));
+      return Number.isFinite(f) ? clamp(f, 0.02, 0.98) : 0.5;
+    };
+    const fm = cut(m), fn = cut(n);
+    flat(own, l, between(l, m, fm, own), between(l, n, fn, own));
+    const em = between(l, m, fm, other), en = between(l, n, fn, other);
+    flat(other, em, m, n); flat(other, em, n, en);
   };
   for (let j = 0; j < size - 1; j++) for (let i = 0; i < size - 1; i++) {
     const a = j * size + i, b = a + size, c = a + 1, d = b + 1;
@@ -201,7 +230,11 @@ export function paintedMesh(terrain) {
     // the small points of this square, on the same two flat triangles as the square itself, so no height changes
     const id = (s, t) => {
       const gu = i * n + s, gv = j * n + t;
-      if (gu % n === 0 && gv % n === 0) { const k = (gv / n) * size + gu / n; paint[k] = paintAt(terrain, gu / n, gv / n); return k; }
+      if (gu % n === 0 && gv % n === 0) {
+        const k = (gv / n) * size + gu / n, at = paintAt(terrain, gu / n, gv / n);
+        paint[k] = at.best; counts.set(k, at.sum);
+        return k;
+      }
       const key = `${gu},${gv}`;
       let k = made.get(key);
       if (k !== undefined) return k;
@@ -211,7 +244,8 @@ export function paintedMesh(terrain) {
       for (let x = 0; x < 3; x++) positions.push(r6(positions[p * 3 + x] * wp + positions[q * 3 + x] * wq + positions[r * 3 + x] * wr));
       const nn = [0, 1, 2].map((x) => normals[p * 3 + x] * wp + normals[q * 3 + x] * wq + normals[r * 3 + x] * wr), len = Math.hypot(...nn) || 1;
       normals.push(...nn.map((x) => r6(x / len)));
-      paint[k] = paintAt(terrain, gu / n, gv / n);
+      const at = paintAt(terrain, gu / n, gv / n);
+      paint[k] = at.best; counts.set(k, at.sum);
       made.set(key, k);
       return k;
     };

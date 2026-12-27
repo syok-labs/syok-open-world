@@ -113,3 +113,8 @@ test('painted ground: a path border is drawn in half metre steps and no height c
   t.materials.fill(0);
   assert.equal(paintedMesh(t).positions.length, plain.positions.length, 'one paint: nothing is added');
 });
+
+test('a ceiling never throws a shadow, in either look: the room under it stays lit', async () => {
+  const fs = await import('node:fs');
+  for (const f of ['../src/worlddraw.mjs', '../site/editor/finish-scene.js']) assert.match(fs.readFileSync(new URL(f, import.meta.url), 'utf8'), /castShadow = !(m|o\.userData)\.ceiling && castsShadow/, f);
+});

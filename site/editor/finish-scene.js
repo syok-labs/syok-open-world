@@ -241,7 +241,8 @@ export function createSceneLook(THREE, renderer) {
     scene.traverse((o) => {
       if (!o.isMesh || o.userData.rich || o.userData.finishOnly || o.userData.helper) return;
       const m = o.material;
-      if (m?.isMeshStandardMaterial) { o.receiveShadow = true; o.castShadow = castsShadow(m); }
+      // a ceiling throws no shadow: the room under it would be left in the dark, and it cannot be seen from above anyway
+      if (m?.isMeshStandardMaterial) { o.receiveShadow = true; o.castShadow = !o.userData.ceiling && castsShadow(m); }
     });
   }
 
