@@ -123,5 +123,5 @@ export function compileLook(world, intent, context, find) {
   }
   const who = targets.length > 4 ? `${targets.length} people` : list(targets.map((t) => t.name ?? t.id));
   if (!ops.length) return { error: intent.clear ? `${who} already has the automatic look.` : `${who} already looks like that.` };
-  return { ops, message: intent.clear ? `${who} is back to the automatic look.` : `Changed the ${list([...changed])} of ${who}. Undo takes it back.` };
+  return { ops, message: intent.clear ? `${who} is back to the automatic look.` : `Changed the ${list([...changed])} of ${who}.` };
 }

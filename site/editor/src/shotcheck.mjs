@@ -306,7 +306,8 @@ export function checkShots(world, { prepare } = {}) {
     }
     if (gap) gaps.push(gap);
     const them = crowd ? `most of ${m.name}` : m.name;
-    if (hidden >= MIN_HIDDEN_SECONDS - 1e-9) results.push({ code: 'subject_hidden', level: 'warn', ids: [m.id, hiddenBy.id], message: `${them[0].toUpperCase()}${them.slice(1)} is hidden behind ${hiddenBy.label} for ${r1(hidden)} s (from ${r1(hiddenAt)} s), so the camera cannot see them. Move the camera or ${crowd ? 'the crowd' : 'the person'}.` });
+    const thing = crowd || m.kind === 'person' || m.kind === 'vehicle' ? m.kind : 'animal';
+    if (hidden >= MIN_HIDDEN_SECONDS - 1e-9) results.push({ code: 'subject_hidden', level: 'warn', ids: [m.id, hiddenBy.id], message: `${them[0].toUpperCase()}${them.slice(1)} is hidden behind ${hiddenBy.label} for ${r1(hidden)} s (from ${r1(hiddenAt)} s), so the camera cannot see ${thing === 'person' || crowd ? 'them' : 'it'}. Move the camera or the ${thing}.` });
     if (seen && best < MIN_SUBJECT_FRACTION) {
       results.push({ code: 'subject_too_small', level: 'warn', ids: [m.id], message: `${m.name} is never more than ${Math.round(best * 1000) / 10}% of the frame height (at best at ${r1(bestT)} s), so a video model will not see it clearly. Move a camera closer or use a longer lens.` });
     }

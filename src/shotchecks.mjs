@@ -159,7 +159,7 @@ export function runShotChecks({ world, shot, engine, limits = {}, maxClipSeconds
       if (!best || frac > best.frac) best = { frac, m };
     }
     const pct = Math.round(best.frac * 100);
-    if (cover && best.frac < L.minInFrameFraction) out.push(res('subject_in_frame', false, `${cover.m.name} is hidden behind ${cover.wall.label} for most of this shot. Move the camera or the person.`, best.frac === 0 ? 'block' : 'warn'));
+    if (cover && best.frac < L.minInFrameFraction) out.push(res('subject_in_frame', false, `${cover.m.name} is hidden behind ${cover.wall.label} for most of this shot. Move the camera or the ${['person', 'crowd', 'vehicle'].includes(cover.m.kind) ? cover.m.kind : 'animal'}.`, best.frac === 0 ? 'block' : 'warn'));
     else if (best.frac === 0) out.push(res('subject_in_frame', false, `Nobody is ever in frame in this shot (best: ${best.m.name}). Aim the camera at the action, or this shot will show an empty scene.`, 'block'));
     else if (best.frac < L.minInFrameFraction) out.push(res('subject_in_frame', false, `The best-framed subject (${best.m.name}) is in frame for only ${pct}% of this shot. Aim the camera at them for longer.`, 'warn'));
     else out.push(res('subject_in_frame', true, `${best.m.name} is in frame for ${pct}% of the shot.`));
