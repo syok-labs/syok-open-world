@@ -13,6 +13,13 @@ export const MAX_INPUT = 200000;  // characters of screenplay text read; the res
 export const MAX_SCENES = 300;
 export const MAX_SCENE_LINES = 200;
 export const MAX_LINE = 500;
+// The brief: one page at the top of the Bible saying what the person wants. Every field is optional.
+export const MAX_BRIEF_WORDS = 1500;   // "In your words"
+export const MAX_BRIEF_LINES = 12;     // lines in each of Keep, Avoid and Out of scope
+export const MAX_BRIEF_LINE = 120;
+export const MAX_BRIEF_FIRST = 300;    // "First ten seconds"
+export const BRIEF_LISTS = Object.freeze(['keep', 'avoid', 'outOfScope']);
+export const BRIEF_BY = Object.freeze({ you: 'you said', ai: 'guessed' });   // who wrote a line, and how the page says it
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2066-\u2069\ufeff]/g;
 // Plain text only: control, line-break and direction-override characters are dropped, runs of spaces become one, ends are trimmed, length is capped.
@@ -21,6 +28,46 @@ export const clean = (s, max) => (typeof s === 'string' ? s.replace(/\t/g, ' ').
 const cleanMulti = (s, max) => (typeof s === 'string' ? s.replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2066-\u2069\ufeff]/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, max) : '');
 
 export const emptyBible = () => ({ characters: [], locations: [], style: '' });
+
+// "In your words" is kept exactly as typed: only the characters that could break or disguise a page are dropped (tabs and line breaks stay, nothing is trimmed).
+const UNSAFE_TYPED = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2066-\u2069\ufeff]/g;
+const cleanWords = (s) => { const t = typeof s === 'string' ? s.replace(/\r\n?/g, '\n').replace(UNSAFE_TYPED, '').slice(0, MAX_BRIEF_WORDS) : ''; return t.trim() ? t : ''; };
+
+// A clean brief, or null when nothing is in it. Empty and repeated lines are dropped; a line is "you said" unless it is marked as the AI's.
+export function normalizeBrief(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const out = {};
+  const words = cleanWords(input.words); if (words) out.words = words;
+  for (const k of BRIEF_LISTS) {
+    const seen = new Set(), rows = [];
+    for (const row of Array.isArray(input[k]) ? input[k] : []) {
+      if (rows.length >= MAX_BRIEF_LINES) break;
+      const text = clean(typeof row === 'string' ? row : row?.text, MAX_BRIEF_LINE);
+      if (!text || seen.has(text.toLowerCase())) continue;
+      seen.add(text.toLowerCase());
+      rows.push({ text, by: row?.by === 'ai' ? 'ai' : 'you' });
+    }
+    if (rows.length) out[k] = rows;
+  }
+  const first = clean(input.first, MAX_BRIEF_FIRST); if (first) out.first = first;
+  return Object.keys(out).length ? out : null;
+}
+
+function checkBrief(b) {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return 'brief must be an object';
+  const extra = Object.keys(b).find((k) => !['words', 'first', ...BRIEF_LISTS].includes(k)); if (extra) return `brief has an unknown field "${extra}"`;
+  if (b.words !== undefined && (typeof b.words !== 'string' || b.words.length > MAX_BRIEF_WORDS || b.words.search(UNSAFE_TYPED) >= 0)) return `brief words must be plain text of at most ${MAX_BRIEF_WORDS} characters`;
+  if (b.first !== undefined && (typeof b.first !== 'string' || b.first.length > MAX_BRIEF_FIRST || b.first.search(CONTROL) >= 0)) return `brief first must be plain text of at most ${MAX_BRIEF_FIRST} characters`;
+  for (const k of BRIEF_LISTS) {
+    if (b[k] === undefined) continue;
+    if (!Array.isArray(b[k]) || b[k].length > MAX_BRIEF_LINES) return `brief ${k} must be a list of at most ${MAX_BRIEF_LINES} lines`;
+    for (const row of b[k]) {
+      if (!row || typeof row !== 'object' || Object.keys(row).some((x) => x !== 'text' && x !== 'by') || !Object.hasOwn(BRIEF_BY, row.by)) return `a brief ${k} line needs text and by (you or ai)`;
+      if (typeof row.text !== 'string' || !row.text.trim() || row.text.length > MAX_BRIEF_LINE || row.text.search(CONTROL) >= 0) return `a brief ${k} line must be plain text of at most ${MAX_BRIEF_LINE} characters`;
+    }
+  }
+  return null;
+}
 
 const keyOf = (s) => s.toLowerCase();
 const titleCase = (s) => s.toLowerCase().replace(/(^|[\s'’-])([a-z\u00c0-\u024f])/g, (m, a, b) => a + b.toUpperCase());
@@ -91,7 +138,7 @@ const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 // Returns an error text, or null when the Bible is well formed. Used by the world check and by the set_bible operation.
 export function checkBible(b) {
   if (!isObj(b)) return 'bible must be an object';
-  const extra = Object.keys(b).find((k) => !['characters', 'locations', 'style', 'references'].includes(k)); if (extra) return `bible has an unknown field "${extra}"`;
+  const extra = Object.keys(b).find((k) => !['characters', 'locations', 'style', 'references', 'brief'].includes(k)); if (extra) return `bible has an unknown field "${extra}"`;
   if (!Array.isArray(b.characters) || b.characters.length > MAX_CHARACTERS) return `bible characters must be a list of at most ${MAX_CHARACTERS}`;
   if (!Array.isArray(b.locations) || b.locations.length > MAX_LOCATIONS) return `bible locations must be a list of at most ${MAX_LOCATIONS}`;
   if (typeof b.style !== 'string' || b.style.length > MAX_STYLE) return `bible style must be text of at most ${MAX_STYLE} characters`;
@@ -117,6 +164,7 @@ export function checkBible(b) {
   }
   if (/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2066-\u2069\ufeff]/.test(b.style)) return 'bible style has control characters';
   if (b.references !== undefined) { const re = checkReferences(b.references, (id) => (ids.has(id) ? `bible id "${id}" is used twice` : null)); if (re) return re; }   // optional: a Bible without references is unchanged
+  if (b.brief !== undefined) { const be = checkBrief(b.brief); if (be) return be; }   // optional: a Bible without a brief is unchanged
   return null;
 }
 
@@ -145,6 +193,8 @@ export function normalizeBible(input) {
     locations: build(src.locations, 'l', MAX_LOCATIONS, { note: MAX_TEXT, link: MAX_LINK }), style: cleanMulti(src.style, MAX_STYLE) };
   const refs = normalizeReferences(src.references, (want) => nextId(want, 'r'));   // only present when there is at least one
   if (refs.length) out.references = refs;
+  const brief = normalizeBrief(src.brief);   // only present when something is in it
+  if (brief) out.brief = brief;
   return out;
 }
 
@@ -155,12 +205,12 @@ export function mergeImport(bible, parsed) {
   const have = { c: new Set(b.characters.map((c) => keyOf(c.name))), l: new Set(b.locations.map((l) => keyOf(l.name))) };
   let addedCharacters = 0, addedLocations = 0, skipped = 0;
   const merged = normalizeBible({ characters: [...b.characters, ...(parsed?.characters ?? []).filter((n) => typeof n === 'string').map((name) => ({ name }))],
-    locations: [...b.locations, ...(parsed?.locations ?? []).filter((n) => typeof n === 'string').map((name) => ({ name }))], style: b.style, references: refs });
+    locations: [...b.locations, ...(parsed?.locations ?? []).filter((n) => typeof n === 'string').map((name) => ({ name }))], style: b.style, references: refs, brief: b.brief });
   addedCharacters = merged.characters.filter((c) => !have.c.has(keyOf(c.name))).length;
   addedLocations = merged.locations.filter((l) => !have.l.has(keyOf(l.name))).length;
   skipped = ((parsed?.characters?.length ?? 0) - addedCharacters) + ((parsed?.locations?.length ?? 0) - addedLocations);
   return { bible: merged, addedCharacters, addedLocations, skipped };
 }
 
-export const bibleSize = (b) => (b ? b.characters.length + b.locations.length + (b.style ? 1 : 0) + (b.references?.length ?? 0) : 0);
+export const bibleSize = (b) => (b ? b.characters.length + b.locations.length + (b.style ? 1 : 0) + (b.references?.length ?? 0) + (b.brief ? 1 : 0) : 0);
 export const setBibleOp = (bible) => ({ op: 'set_bible', bible: normalizeBible(bible) });

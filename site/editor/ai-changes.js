@@ -70,7 +70,7 @@ export function reportWords(ctl, { app, store, tool = 'words-box' }) {
     if (done) {
       const r = reportChange(app, { tool: aiInput.talk ? 'talk' : tool, sentence, ...done });
       unchanged = !r.changed;
-      next = r.changed ? { ...st, change: r.line } : { ...st, phase: 'idle', message: r.line, applied: 0 };
+      next = r.changed ? { ...st, change: r.line } : { ...st, phase: 'idle', message: st.note ? `${r.line} ${st.note}` : r.line, applied: 0 };   // st.note: what the brief's Keep list left out
     }
     own = next;
     for (const f of listeners) f({ ...next });

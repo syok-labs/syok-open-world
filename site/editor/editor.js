@@ -13,6 +13,8 @@ import { mountDigPanel } from './dig-panel.js';
 import { mountPicturePanel } from './picture-panel.js';
 import { mountAreaPanel } from './area-panel.js';
 import { mountLookCheck } from './lookcheck-panel.js';
+import { mountWorldCheck } from './worldcheck-panel.js';
+import { mountBriefOffer } from './brief-offer.js';
 import { flyTo } from './src/streetsearch.mjs';
 import { mountLibraryPanel } from './library-panel.js';
 import { mountVersionsPanel } from './versions-panel.js';
@@ -186,6 +188,8 @@ mountInteriorsPanel({ app, say });
 mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
 mountPicturePanel({ app }); // "Start from a picture": nothing is sent before its button is pressed
 app.lookCheck = mountLookCheck({ app, say }); // "Look check": lists what looks fake; nothing changes until a press
+let goTo = null;   // set below, once the tool opener exists
+app.worldCheck = mountWorldCheck({ app, go: (fix) => goTo?.(fix) }); // "Check my world": what is ready and what is not
 
 // ---- words and voice (the model call goes only through window.SyokOpenWorldBridge) ----
 const physics = mountPhysics({ app, say });   // falling and colliding: subscribes before the view, so it knows of a change first
@@ -201,7 +205,14 @@ const directorCtl = mountDirectorPanel({ app, say, nlCtl: wordsCtl, walking });
 // a sentence that clearly asks for another tool opens it (./src/toolpick.mjs); every other sentence goes on as before
 const opener = createToolOpener({ frame: appFrame.api });
 // Sway's slider sits in the Inspector, which starts closed: open it first, so the opener has something to show
-const openTool = (tool, sentence) => { if (tool.id === 'sway' && $('toggle-inspector').getAttribute('aria-pressed') !== 'true') $('toggle-inspector').click(); return opener.open(tool, sentence); };
+const openTool = (tool, sentence) => { if (tool.id === 'sway' && $('toggle-inspector').getAttribute('aria-pressed') !== 'true') $('toggle-inspector').click(); const opened = opener.open(tool, sentence);
+  // Check my world runs at once, and its summary line joins the line that names the tool
+  return tool.id === 'world-check' && app.worldCheck ? Promise.resolve(opened).then(() => app.worldCheck.run()).then((r) => r?.summary) : opened; };
+// "Fix this" in Check my world: the page or panel where the thing is changed; a shot is also picked in the Film panel
+goTo = ({ route, panel, shot }) => {
+  opener.go({ where: route ? { route } : { route: 'scene-builder', control: shot && $(`film-select-${shot}`) ? `film-select-${shot}` : panel } });
+  if (shot) $(`film-select-${shot}`)?.click();
+};
 const nlCtl = withPicker(withThings(directorCtl, { app }), { route: () => appFrame.api.current().route, open: openTool });
 const nlInput = $('nl-input'), nlBuild = $('nl-build'), nlMic = $('nl-mic'), nlStatus = $('nl-status');
 nlMic.hidden = !nlCtl.voiceSupported;
@@ -213,6 +224,7 @@ nlCtl.subscribe((st) => {
 });
 const clarifier = mountClarify({ root: $('nl-clarify'), nlCtl, input: nlInput }); // one short question when the words are too vague; Skip sends them as typed
 mountTalk({ app, nlCtl, clarifier, input: nlInput, mic: nlMic }); // hands-free: listen, build the same way, answer aloud, listen again
+mountBriefOffer({ app, say }); // offers the first description as the brief; listens before the words box empties itself
 $('nl-form').addEventListener('submit', (e) => { e.preventDefault(); clarifier.go(nlInput.value); });
 nlMic.addEventListener('click', async () => {
   const r = await nlCtl.listen();

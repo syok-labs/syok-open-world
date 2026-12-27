@@ -179,6 +179,7 @@
           <div id="effects-panel" class="panels"></div>
           <div id="dig-panel" class="panels"></div>
           <div id="lookcheck-panel" class="panels"><details id="look-check-box" class="panel"><summary data-tip="Opens the check for things that look fake.">Look check</summary></details></div>
+          <div id="worldcheck-panel" class="panels"><details id="world-check-box" class="panel"><summary data-tip="Opens the list of what is ready and what is not.">Check my world</summary></details></div>
         </div>
         <div id="group-edit" class="group" data-group="edit">
           <div id="edit-tools">
@@ -231,6 +232,7 @@
     </aside>
     <div id="prompt-dock" class="prompt-dock">
       <div id="status-card" class="status-card">
+        <p id="brief-offer" class="bar" hidden><button type="button" id="brief-use" data-tip="Saves what you just typed into your brief, word for word.">Use this as my brief</button></p>
         <div id="nl-clarify" class="bar" role="group" aria-label="One quick question" hidden>
           <span id="nl-clarify-question" class="note" role="status" aria-live="polite"></span>
           <span id="nl-clarify-choices" class="bar"></span>

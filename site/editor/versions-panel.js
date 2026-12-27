@@ -67,6 +67,7 @@ export function mountVersionsPanel({ app, say }) {
     if (r.damaged) { root.dataset.damaged = 'true'; tell(false, 'The saved versions on this device could not be read, so none are shown. Saving a new one replaces them.'); }
     else if (r.ignored) tell(false, `${r.ignored} saved version${r.ignored === 1 ? ' was' : 's were'} damaged and ignored.`);
   });
+  document.addEventListener('syok:world-facts', (e) => { e.detail.waits.push(loaded.then(() => { if (!damaged) e.detail.versions = store.versions; }, () => {})); });
   // detail: { name }. The listener puts detail.done, a promise of { ok, message }. ok only when the version will still be there after a reload.
   // An unreadable store is not written over without the person pressing Save themself.
   document.addEventListener('syok:keep-version', (e) => {

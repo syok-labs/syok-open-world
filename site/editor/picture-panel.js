@@ -100,7 +100,7 @@ export function mountPicturePanel({ app }) {
     const r = ops.length ? app.nlStore().apply(ops) : null;
     if (r && r.ok === false) return tell(r.message ?? 'The change could not be applied.', false);
     const what = ai ? reportChange(app, { tool: 'start-picture', before }) : null;
-    if (what && !what.changed) return tell(what.line, false);
+    if (what && !what.changed) return tell(`${ops.kept ? `${ops.kept} ` : ''}${what.line}`, false);
     tell(`${message} Undo takes it all back.`);
     if (what) changeNote(status, what.line);
     document.dispatchEvent(new CustomEvent('syok:fly-to', { detail: { x: 0, y: 0, z: 0 } }));   // look at what was built
@@ -116,8 +116,9 @@ export function mountPicturePanel({ app }) {
       const reply = await complete([{ role: 'system', content: picturePrompt() }, { role: 'user', content: 'Describe the place in this picture as the JSON object.' }]);
       if (app.nlStore().getWorld() !== world && JSON.stringify(app.nlStore().getWorld()) !== JSON.stringify(world)) return tell('The scene changed while the picture was being read, so nothing was applied. Press Send again.', false);
       const d = readDescription(reply);
-      apply(pictureOps(world, d, { replace: replace.checked }),
-        `Built from the picture: ${d.items.length} object${d.items.length === 1 ? '' : 's'} and ${d.people.length} stand-in${d.people.length === 1 ? '' : 's'}.${d.skipped ? ` ${d.skipped} thing${d.skipped === 1 ? ' was' : 's were'} left out because the editor has no such object or no room.` : ''}${d.summary ? ` ${d.summary}` : ''}`, { ai: true });
+      const ops = pictureOps(world, d, { replace: replace.checked });
+      apply(ops,
+        `${ops.kept ? `${ops.kept} ` : ''}Built from the picture: ${d.items.length} object${d.items.length === 1 ? '' : 's'} and ${d.people.length} stand-in${d.people.length === 1 ? '' : 's'}.${d.skipped ? ` ${d.skipped} thing${d.skipped === 1 ? ' was' : 's were'} left out because the editor has no such object or no room.` : ''}${d.summary ? ` ${d.summary}` : ''}`, { ai: true });
     } catch (e) {
       const text = e.code === 'not_paid' ? 'Reading a picture needs a paid Syok plan. You can still use the colours only.'
         : e.code === 'signed_out' ? 'Your Syok session ended. Sign in again, or use the colours only.' : e.message;

@@ -72,6 +72,8 @@ const REACH = [
   ['furnish a room', 'interiors'],
   ['add my scan to the world', 'captured'],
   ['open the story bible', 'story-bible'],
+  ['open my brief', 'my-brief'], ['what must stay', 'my-brief'],
+  ['check my world', 'world-check'], ['is my world ready', 'world-check'], ['is my world ready to film?', 'world-check'],
   ['add fire', 'effects'], ['make an explosion', 'effects'], ['add a campfire', 'effects'], ['open effects', 'effects'], ['smoke', 'effects'],
   ['open dig', 'dig'], ['dig a cave', 'dig'], ['make a tunnel', 'dig'], ['carve the rock', 'dig'],
   ['bring in a model', 'glb-import'], ['import my glb', 'glb-import'],
