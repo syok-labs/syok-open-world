@@ -19,6 +19,7 @@ import { groundHeight, triangleSlope, triangleAt } from './walkgrid.mjs';
 import { TERRAIN_KIND, validateTerrain } from './terrain.mjs';
 import { isAnimalKind } from './kinds-animals.mjs';
 import { rerouteAroundBoxes, segmentHitsBox, MAX_POINTS } from './routes.mjs';
+import { driveLeg, roadSegments } from './drive.mjs';
 import { applyOperations } from './ops.mjs';
 import { routeOf, castList, clearRouteOps, ROUTE_POINT } from './editor/shoot-panel.mjs';
 
@@ -357,14 +358,30 @@ export function planRoute(ww, points, { mesh = null, legs = null } = {}) {
   if (out.length > MAX_POINTS) return { points, added: [], around: [], reasons: ['The walking way has too many turns, so your own line is kept.'], needsMap };
   return { points: out, added, around: [...around.values()], reasons: [...new Set(reasons)], needsMap };
 }
+// The same for a vehicle (./drive.mjs): on the roads where there are roads, round what stands in the way elsewhere. No walking map is needed.
+export function planDrive(world, ww, points, { legs = null } = {}) {
+  const solids = [...ww.solids, ...ww.water], segments = roadSegments(world);
+  const out = points.length ? [points[0]] : [], added = [], around = new Map(), reasons = [];
+  let road = false;
+  for (let i = 1; i < points.length; i++) {
+    const r = !legs || legs.has(i) ? driveLeg(world, points[i - 1], points[i], solids, segments) : { points: [points[i - 1], points[i]], around: [] };
+    road ||= !!r.road;
+    if (r.blocked) reasons.push('Something is in the way of the vehicle and there is no way round it.');
+    else for (const s of r.around) around.set(s.id, s);
+    for (let k = 1; k < r.points.length; k++) { out.push(r.points[k]); if (k < r.points.length - 1) added.push(r.points[k]); }
+  }
+  if (out.length > MAX_POINTS) return { points, added: [], road: false, around: [], reasons: ['The way has too many turns, so your own line is kept.'] };
+  return { points: out, added, road, around: [...around.values()], reasons: [...new Set(reasons)] };
+}
+export const ROAD_NOTE = 'The vehicle drives along the road.';
 // The one status line: "Route goes around 2 buildings (walking map)."
-export function routeNote({ around, reasons, needsMap }) {
+export function routeNote({ around, reasons, needsMap, drive = false }) {
   const parts = [];
   if (around.length) {
     const nouns = new Set(around.map((s) => (BUILDINGS.has(s.kind) ? 'building' : s.noun)));
     const one = nouns.size === 1 ? [...nouns][0] : 'thing';
     const what = one === 'water' ? 'the water' : `${around.length} ${around.length === 1 ? one : one.endsWith('sh') || one.endsWith('s') ? `${one}es` : `${one}s`}`;
-    parts.push(`Route goes around ${what} (${needsMap ? 'simple detour' : 'walking map'}).`);
+    parts.push(drive ? `The vehicle drives around ${what}.` : `Route goes around ${what} (${needsMap ? 'simple detour' : 'walking map'}).`);
   }
   parts.push(...reasons);
   return parts.join(' ');
@@ -385,10 +402,10 @@ function rewriteOps(world, castId, points) {
 export function expandRouteOps(world, ops, { mesh = null, internal = false, corners = new Set() } = {}) {
   if (!touchesRoutes(ops)) return null;
   const after = applyOperations(world, ops, { internal });
-  const extra = [], added = [], chosen = [], around = [], reasons = [];
+  const extra = [], added = [], chosen = [], around = [], reasons = [], driven = [], drivenPast = [];
   let needsMap = false, ww = null;
   for (const m of castList(after)) {
-    if (!walks(m.kind)) continue;
+    if (!walks(m.kind) && m.kind !== 'vehicle') continue;
     const now = routeOf(after, m.id);
     if (!now || now.points.length < 2) continue;
     const before = routeOf(world, m.id)?.points ?? [];
@@ -405,15 +422,18 @@ export function expandRouteOps(world, ops, { mesh = null, internal = false, corn
       continue;
     }
     ww ??= walkWorld(after);
-    const plan = planRoute(ww, points, { mesh, legs });
-    needsMap ||= plan.needsMap;
-    around.push(...plan.around); reasons.push(...plan.reasons);
+    const drive = m.kind === 'vehicle';
+    const plan = drive ? planDrive(after, ww, points, { legs }) : planRoute(ww, points, { mesh, legs });
+    needsMap ||= !!plan.needsMap;
+    if (drive) { drivenPast.push(...plan.around); if (plan.road) driven.push(ROAD_NOTE); } else around.push(...plan.around);
+    reasons.push(...plan.reasons);
     if (plan.needsMap) chosen.push({ castId: m.id, points, legs });
     if (plan.points.length === points.length) continue;
     added.push(...plan.added.map((p) => cornerText(m.id, p)));
     extra.push(...rewriteOps(after, m.id, plan.points));
   }
-  const note = routeNote({ around: [...new Map(around.map((s) => [s.id, s])).values()], reasons: [...new Set(reasons)], needsMap });
+  const once = (list) => [...new Map(list.map((s) => [s.id, s])).values()];
+  const note = [routeNote({ around: once(around), reasons: [...new Set(reasons)], needsMap }), routeNote({ around: once(drivenPast), reasons: [...new Set(driven)], drive: true })].filter(Boolean).join(' ');
   return extra.length || note || needsMap ? { ops: extra, added, note, needsMap, chosen } : null;
 }
 // The same, once the library is there, for routes that first got a simple detour: rewrite them from the person's own points.
@@ -435,14 +455,15 @@ export function walkWarnings(world) {
   const out = [];
   let ww = null;
   for (const m of castList(world)) {
-    if (!walks(m.kind)) continue;
+    if (!walks(m.kind) && m.kind !== 'vehicle') continue;
     const r = routeOf(world, m.id);
     if (!r || r.points.length < 2) continue;
     ww ??= walkWorld(world);
     for (let i = 1; i < r.points.length; i++) {
       const [s] = legBlockers(ww, r.points[i - 1], r.points[i], 0);
       if (!s || s.id === 'steep') continue;
-      out.push({ code: 'walks_through', level: 'warn', ids: [m.id, s.id], message: `${m.name ?? m.id} walks through ${theThing(s)}. Move a point of the route so there is a way around it.` });
+      const drive = m.kind === 'vehicle';
+      out.push({ code: drive ? 'drives_through' : 'walks_through', level: 'warn', ids: [m.id, s.id], message: `${m.name ?? m.id} ${drive ? 'drives' : 'walks'} through ${theThing(s)}. Move a point of the route so there is a way around it.` });
       break;
     }
   }

@@ -11,6 +11,7 @@
 //   { do:'shots', of?:[ref], shots?:['mcu'|'reverse'|'wide'|'medium'|'close'|'two'], count?, mm?, atEnd? }
 //   { do:'follow', who, shot?, mm?, side?:'behind'|'front'|'left'|'right' }          { do:'reverse', camera? }          { do:'rename', who, name }
 //   { do:'rig', camera, mode?, follow? }      { do:'act', who, text, start?, end? }
+//   { do:'dress', who?|all?|pronoun?, items, clear?, taller? }   clothes, hair, hats and what is carried (./lookwords.mjs; never asked of the model)
 //   { do:'sway', set:'off'|'on'|'softer'|'stiffer', who?, part?, by? }   how loose parts sway (./swaywords.mjs; never asked of the model)
 //   { do:'effect', effect, place?, prep?, size?, start?, length? }   fire, smoke, an explosion ... (./effects.mjs; never asked of the model)
 //   { do:'dig', verb, shape, into?, place?, prep?, factor? }   caves, tunnels and rock arches (./dig.mjs; never asked of the model)
@@ -23,11 +24,13 @@ import { buildKind, kindDef, ALIASES } from './kinds.mjs';
 import { FIGURE_HEIGHT } from './look.mjs';
 import { fovDegrees, SENSOR_36, MAX_DURATION } from './shoot.mjs';
 import { rerouteAroundBoxes, MAX_COORD, MAX_SPEED } from './routes.mjs';
+import { driveLeg } from './drive.mjs';
 import { extractJson } from './words.mjs';
 import { addActionOp } from './actions.mjs';
 import { rigPose } from './camrig.mjs';
 import { parseFall, compileFall } from './falling.mjs';
 import { parseSway, compileSway } from './swaywords.mjs';
+import { parseLook, compileLook } from './lookwords.mjs';
 import { effectIntent, effectDef, addEffectOp } from './effects.mjs';
 import { parseGround, compileGround } from './ground.mjs';
 import { parseFinish, finishOf, raysOf } from './finish.mjs';
@@ -308,6 +311,8 @@ export function parseIntents(sentence, world) {
   if (sky) return [{ do: 'weather', ...sky }];
   const sw = parseSway(sentence, world, FIND);     // how loose parts sway (./swaywords.mjs): never asked of the model
   if (sw) return [sw];
+  const dress = parseLook(sentence, world, FIND);   // clothes, hair and hats (./lookwords.mjs): never asked of the model
+  if (dress) return [dress];
   const fall = parseFall(sentence, world, FIND);   // falling and colliding: read as a whole, before clauses are split
   if (fall) return [fall];
   const dug = digIntent(sentence, world);   // rock blocks: caves, tunnels, arches and overhangs
@@ -501,6 +506,10 @@ export function compileIntents(world, intents, context = {}) {
           const way = context.walk(w, leg);
           leg = way.points; needsWalkMap ||= way.needsMap;
           if (way.note && !notes.includes(way.note)) notes.push(way.note);
+        } else if (m.kind === 'vehicle') {   // on the roads when there are roads (./drive.mjs)
+          const way = driveLeg(w, leg[0], leg[1], boxes.map((b, k) => ({ id: `solid-${k}`, poly: [[b.minX, b.minZ], [b.maxX, b.minZ], [b.maxX, b.maxZ], [b.minX, b.maxZ]] })));
+          leg = way.points;
+          if (way.blocked && !notes.includes('Something may be in the way of the path.')) notes.push('Something may be in the way of the path.');
         } else try { leg = rerouteAroundBoxes(leg, boxes, { margin: 0.3 }); } catch { notes.push('Something may be in the way of the path.'); }
         points.push(...leg.slice(1).map((v) => v.map(r3)));
       }
@@ -686,7 +695,7 @@ export function compileIntents(world, intents, context = {}) {
       const samples = [...Array(9).keys()].map((k) => r3((total * k) / 8));
       const still = e.route ? '' : ` They have no path yet, so the camera holds still until they are given one.`;
       let id;
-      if (m.kind === 'person') {
+      if (m.kind !== 'crowd') {
         // the camera feel's own follow (camrig.mjs): it keeps following when the path changes, and the Camera panel shows it
         const size = { wide: 'wide', medium: 'medium', mcu: 'closeup', close: 'closeup' }[type];
         const probe = (side) => ({ sensorWidth: SENSOR_36, aspect: 16 / 9, interpolation: 'linear', keyframes: [{ t: 0, position: [0, 0, 0], target: [0, 0, 1], focalLength: mm }], rig: { follow: m.id, size, side } });
@@ -703,7 +712,7 @@ export function compileIntents(world, intents, context = {}) {
         notes.push(`Added a ${spec.label} camera that follows ${shownName(m)} from ${best.side === 'behind' ? 'behind' : `the ${best.side}`}.${still}`);
         if (best.score) notes.push('Something may block the view, so check it in the preview.');
       } else {
-        // a vehicle or a crowd: the same move written as keyframes
+        // a crowd: the same move written as keyframes
         const dist = distanceFor(type, H, it.mm) * 2.5;
         const keys = times.map((t) => { const p = at2(e, t), c = add(p, dir, -dist); return { t, position: [c[0], EYE * H * 1.3, c[1]], target: [p[0], spec.aim * H, p[1]], focalLength: mm }; });
         id = addCam(`follow ${shownName(m)}, ${spec.label}`, keys, 'linear');
@@ -842,6 +851,12 @@ export function compileIntents(world, intents, context = {}) {
         const r = compileFall(w, it, context, FIND);
         if (r.error) throw new Refuse(r.error);
         later(r.ops, 'Falling things');
+        notes.push(r.message);
+      }
+      else if (it.do === 'dress') {
+        const r = compileLook(w, it, context, FIND);
+        if (r.error) throw new Refuse(r.error);
+        later(r.ops, 'Clothes and hair');
         notes.push(r.message);
       }
       else if (it.do === 'sway') {

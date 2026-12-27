@@ -143,3 +143,51 @@ test('both checks share one list of body points: head, middle, knees', async () 
   const a = await import('../src/shotcheck.mjs');
   assert.deepEqual(a.BODY_POINTS, [0.9, 0.5, 0.25]);
 });
+
+// ---- later list: what hides a person, crowds person by person, under the ground ----
+const front = [kf(0, [0, 1.6, 12], [0, 1.2, 0]), kf(10, [0, 1.6, 12], [0, 1.2, 0])];
+const hidden = (r) => r.filter((x) => x.code === 'subject_hidden');
+
+test('a building, a house and rock hide a person, and the message says what is in the way', () => {
+  for (const [thing, words] of [[tower('b-1', 0, 6, 3), /behind the building b-1/], [{ id: 'house-1', kind: 'house', label: 'generated', position: [0, 0, 6] }, /behind the building house-1/],
+    [{ id: 'dig-1', kind: 'dig_block', label: 'hand_made', position: [0, 0, 6], size: [12, 8, 6], strokes: [] }, /behind the rock of dig-1/]]) {
+    const s = shootWith(front, { buildings: [thing] }); person(s);
+    const r = hidden(checkShots(s.getWorld()));
+    assert.equal(r.length, 1, thing.id);
+    assert.match(r[0].message, words);
+  }
+  const clear = shootWith(front, { buildings: [tower('b-1', 20, 6, 3)] }); person(clear);
+  assert.deepEqual(hidden(checkShots(clear.getWorld())), []);
+});
+
+test('somebody standing beside a house, under the edge of its roof, is not called hidden', () => {
+  const s = shootWith([kf(0, [0, 1.6, 20], [0, 1.2, 0]), kf(10, [0, 1.6, 20], [0, 1.2, 0])], { buildings: [{ id: 'house-1', kind: 'house', label: 'generated', position: [4.3, 0, 8] }] });
+  person(s);
+  assert.deepEqual(hidden(checkShots(s.getWorld())), []);
+});
+
+test('a moving crowd is judged person by person: people the camera never sees are counted', () => {
+  const s = shootWith([kf(0, [0, 1.6, 6], [0, 1, 0], 85), kf(10, [0, 1.6, 6], [0, 1, 0], 85)]);
+  const r = P.addCastOps(s.getWorld(), 'crowd', { at: [0, 0], count: 30 }); s.apply(r.ops);
+  s.apply(P.addWaypointOps(s.getWorld(), r.id, [0, 0])); s.apply(P.addWaypointOps(s.getWorld(), r.id, [0, -1]));
+  const out = checkShots(s.getWorld()).filter((x) => x.code === 'action_not_covered');
+  assert.equal(out.length, 1);
+  assert.match(out[0].message, /^\d+ of the 30 people in .+ are never on camera/);
+});
+
+test('a camera under the ground is a problem', () => {
+  const s = shootWith([kf(0, [0, -0.5, 12], [0, 1.2, 0]), kf(10, [0, -0.5, 12], [0, 1.2, 0])]); person(s);
+  const r = checkShots(s.getWorld()).filter((x) => x.code === 'camera_under_ground');
+  assert.equal(r.length, 1);
+  assert.equal(r[0].level, 'block');
+  assert.match(r[0].message, /under the ground/);
+});
+
+test('the per-shot rules say "under the ground" too, and nothing new is added to their list', async () => {
+  const { runShotChecks, RULES } = await import('../src/shotchecks.mjs');
+  const { shotsFromWorld } = await import('../src/film.mjs');
+  const s = shootWith([kf(0, [0, -0.5, 12], [0, 1.2, 0]), kf(10, [0, -0.5, 12], [0, 1.2, 0])]); person(s);
+  const r = runShotChecks({ world: s.getWorld(), shot: shotsFromWorld(s.getWorld())[0] });
+  assert.match(r.find((x) => x.rule === 'camera_inside_solid').message, /under the ground/);
+  assert.equal(RULES.length, 7);
+});

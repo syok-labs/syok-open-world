@@ -415,3 +415,10 @@ Mover table repeated (fast 30 px/s and slow 10 px/s movers, 0.03% to 0.5% of the
 
 What this adds: on a wider held set the candidate loses Fix first in 1 of 103 clips and the current method in 2 of 103, and neither lets any held clip through. So the candidate is not worse on synthetic held clips. That is still too little to move a pinned limit: one clip decides the difference, all clips are synthetic textured scenes, and nothing here tests a real model's slow shimmer or lighting drift. **Decision: no change.** If a real model clip with a small mover is missed, start from 16 by 16 at 3.0 and repeat this table with that clip in it.
 
+
+## Buildings and rock hide a subject (later list)
+
+Until now only imported models could hide somebody. Houses, shops, warehouses, towers, lighthouses, walls, containers, drawn map buildings and rock now do too, in "Check shots" and in the new rules, and a moving crowd is judged person by person. No limit changed.
+A house is tested part by part, each part a little smaller than drawn (5 cm off each side; a round part as the box 70% as wide, a pointed one as its lower half, 50% as wide), so somebody beside a wall or under the eaves is not called hidden.
+Re-measured on the 18 templates: the starter 3-camera shoot now fires only on `farm` and `castle_ground`, where the helper's person stands at the origin inside a house (on `city_block` the starter cameras are now moved round the warehouse).
+Of the hand-placed cameras, 16 template scenes have a building or a wall between the camera and the person; they are listed one by one in `test/threshold-measurements.test.mjs`.
