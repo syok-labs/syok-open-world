@@ -14,6 +14,7 @@ import { mountPicturePanel } from './picture-panel.js';
 import { mountAreaPanel } from './area-panel.js';
 import { mountStreetCamera } from './street-camera.js';
 import { withStreetWalk } from './src/streetcamera.mjs';
+import { mountPlacePanel } from './place-panel.js';
 import { mountLookCheck } from './lookcheck-panel.js';
 import { mountWorldCheck } from './worldcheck-panel.js';
 import { mountBriefOffer } from './brief-offer.js';
@@ -187,6 +188,7 @@ function refreshButtons() {
 mountVersionsPanel({ app, say }); // named snapshots of the world, kept on this device
 mountLibraryPanel({ app, say, adapter }); // takes, clips, references and sounds with stars, kept in this browser
 mountInteriorsPanel({ app, say });
+mountPlacePanel({ app }); // About this place: what the world's record says about its map data
 mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
 const streetCam = mountStreetCamera({ app, say }); // "Walk the camera down a street", in the Find a street box
 mountPicturePanel({ app }); // "Start from a picture": nothing is sent before its button is pressed

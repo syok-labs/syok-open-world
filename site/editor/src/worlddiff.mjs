@@ -116,7 +116,7 @@ export function diffWorld(before, after) {
       continue;
     }
     if (same(a[key], b[key])) continue;
-    const names = { bible: 'the story bible', finish: 'the look', motion: 'the falling motion', name: 'the world name', format: 'the file format', version: 'the file version' };
+    const names = { place: 'the place record', bible: 'the story bible', finish: 'the look', motion: 'the falling motion', name: 'the world name', format: 'the file format', version: 'the file version' };
     part(names[key] ?? `the ${words(key)}`);
   }
 
