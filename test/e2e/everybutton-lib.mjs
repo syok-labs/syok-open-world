@@ -65,8 +65,9 @@ function prepare({ signed }) {
   wrap(navigator.clipboard, "readText", "clipboard read", "");
   wrap(navigator, "share", "share", null);
   if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = () => { log.push("camera or microphone asked"); return Promise.reject(new DOMException("denied in the test", "NotAllowedError")); };
-  for (const m of ["put", "add", "delete", "clear"]) { const o = IDBObjectStore.prototype[m]; IDBObjectStore.prototype[m] = function (...a) { log.push("saved data " + m); return o.apply(this, a); }; }
-  for (const m of ["setItem", "removeItem"]) { const o = Storage.prototype[m]; Storage.prototype[m] = function (k, ...a) { const was = this.getItem(k); o.call(this, k, ...a); if (this.getItem(k) !== was && k !== "syok_sa") log.push("stored " + k); }; }
+  const typed = (v) => { try { return /a red lighthouse/.test(typeof v === "string" ? v : JSON.stringify(v)); } catch (e) { return false; } };
+  for (const m of ["put", "add", "delete", "clear"]) { const o = IDBObjectStore.prototype[m]; IDBObjectStore.prototype[m] = function (...a) { log.push("saved data " + m); if (typed(a[0])) log.push("kept the typed words"); return o.apply(this, a); }; }
+  for (const m of ["setItem", "removeItem"]) { const o = Storage.prototype[m]; Storage.prototype[m] = function (k, ...a) { const was = this.getItem(k); o.call(this, k, ...a); if (typed(a[0])) log.push("kept the typed words"); if (this.getItem(k) !== was && k !== "syok_sa") log.push("stored " + k); }; }
   for (const name of ["SpeechRecognition", "webkitSpeechRecognition"]) window[name] = class { start() { log.push("speech started"); setTimeout(() => this.onstart?.(), 0); } stop() { log.push("speech stopped"); setTimeout(() => this.onend?.(), 0); } abort() { this.stop(); } };
   if (window.speechSynthesis) window.speechSynthesis.speak = () => log.push("speak");
   const click = HTMLInputElement.prototype.click;
@@ -142,7 +143,7 @@ const standIn = (url, method) => {
   if (p === "/v1/auth/refresh") return { accessToken: "standin-access", refreshToken: "standin-refresh", expiresIn: 86400 };
   if (p === "/v1/keys") return { keys: [], providers: [] };
   // one ready-made connector and one of the person's own, with one tool each (the shape test/e2e/connectors.mjs uses)
-  if (p === "/v1/work/mcp") return { servers: [{ id: "exa", label: "Exa web search", url: "https://mcp.exa.ai/mcp", blurb: "Live web search.", keyHeader: "x-api-key", keyHint: "Optional key", hasKey: false }, { id: "c-shop", label: "Shop", url: "https://mcp.shop.example/mcp", blurb: "Your own server.", custom: true, hasKey: true }] };
+  if (p === "/v1/work/mcp") return { maxCustom: 24, servers: [{ id: "exa", label: "Exa web search", url: "https://mcp.exa.ai/mcp", blurb: "Live web search.", keyHeader: "x-api-key", keyHint: "Optional key", hasKey: false }, { id: "c-shop", label: "Shop", url: "https://mcp.shop.example/mcp", blurb: "Your own server.", custom: true, hasKey: true }] };
   if (/^\/v1\/work\/mcp\/[a-z0-9-]+\/tools$/.test(p)) return { server: { name: "stand-in", version: "1" }, instructions: "", tools: [{ name: "search", description: "Searches.", readOnly: true, inputSchema: { type: "object", required: ["query"], properties: { query: { type: "string" } } } }] };
   return { ok: true, hasKey: true, connected: false, pictures: true, keys: [], items: [], providers: [], models: [], jobs: [], history: [], status: method === "GET" ? "ready" : "queued" };
 };
@@ -159,6 +160,7 @@ async function open(env, combo, seed) {
       const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
       if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
       happened.push(`sent ${route.request().method()} ${new URL(u).pathname}`);
+      if (/a red lighthouse/.test(route.request().postData() ?? "")) happened.push("sent the typed words");
       return route.fulfill({ status: 200, headers, contentType: "application/json", body: JSON.stringify(standIn(u, route.request().method())) });
     }
     outside.push(u); happened.push("request to " + new URL(u).host);
@@ -284,6 +286,30 @@ async function press(s, c) {
   return { effects, note, errors: s.errors.slice(errMark) };
 }
 
+const isText = (c) => c.tag === "textarea" || (c.tag === "input" && !["checkbox", "radio", "button", "submit", "file", "range", "color"].includes(c.type));
+// Marks the button that goes with a text box: the first one that is on, in the nearest part of the page holding both.
+const ownButton = (s, c) => s.page.evaluate((i) => {
+  const field = document.querySelector(`[data-eb="${i}"]`);
+  if (!field) return null;
+  let box = field.parentElement;
+  for (let up = 0; box && up < 4; up++, box = box.parentElement) {
+    const buttons = [...box.querySelectorAll("button")].filter((b) => !b.disabled && b.getClientRects().length && b.checkVisibility());
+    const b = buttons.find((x) => field.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING) ?? buttons[0];
+    if (b) { document.querySelector("[data-eb-own]")?.removeAttribute("data-eb-own"); b.setAttribute("data-eb-own", ""); return b.id ? "#" + b.id : `"${b.textContent.trim().slice(0, 30)}"`; }
+  }
+  return null;
+}, c.i);
+// What pressing that button does. Digits are dropped so that times and counters do not make two runs differ.
+async function pressOwn(s) {
+  const page = s.page;
+  const before = await page.evaluate(snapshot), mark = s.happened.length;
+  await page.locator("[data-eb-own]").click({ timeout: 3000 });
+  await quiet(s);
+  const after = await page.evaluate(snapshot);
+  const was = new Set(before.lines);
+  return [...s.happened.slice(mark), ...after.lines.filter((l) => !was.has(l)).map((l) => l.replace(/^[b.\d]+/, "").replace(/ v=.*? c=\w+/, "")), ...await page.evaluate((n) => window.__eb.slice(n), before.log), after.url].map((x) => x.replace(/\d+/g, "N")).sort();
+}
+
 /* ---------------------------------------------------------------- the crawl ---------------------------------------------------------------- */
 
 export function seedsFor(group) {
@@ -300,6 +326,10 @@ export function seedsFor(group) {
     at("something selected", "#/scene-builder", { run: async (page) => { await page.locator("#toggle-outline").click(); await page.locator("#outline-list button").first().click({ timeout: 2000 }).catch(() => {}); } }),
     at("edit with something selected", "#/scene-builder", { run: async (page) => { await page.locator("#toggle-outline").click(); await page.locator("#outline-list button").first().click({ timeout: 2000 }).catch(() => {}); await page.locator('#steps .step[data-step="edit"]').click(); } }),
     at("after saving", "", { door: true, run: async (page) => { await page.evaluate(() => { document.getElementById("save").click(); document.dispatchEvent(new CustomEvent("syok:show-start")); }); } }),
+    at("edit with cuts", "#/scene-builder", { run: async (page) => { await page.locator('#steps .step[data-step="shoot"]').click(); await page.locator("#starter-shoot").click(); await page.locator('#steps .step[data-step="edit"]').click(); } }),
+    at("export menu with cuts", "#/scene-builder", { run: async (page) => { await page.locator('#steps .step[data-step="shoot"]').click(); await page.locator("#starter-shoot").click(); await page.locator("#act-export").click(); } }),
+    at("a person with a route", "#/scene-builder", { run: async (page) => { await page.locator('#steps .step[data-step="shoot"]').click(); await page.locator("#shoot-add-person").click(); await page.evaluate(() => { const b = document.querySelector('[id^="shoot-select-person"]'); if (b && b.getAttribute("aria-pressed") !== "true") b.click(); document.getElementById("shoot-wp-x").value = "4"; document.getElementById("shoot-wp-z").value = "4"; document.getElementById("shoot-wp-add").click(); }); } }),
+    at("a captured scan", "#/scene-builder", { run: async (page) => { await page.locator('#steps .step[data-step="build"]').click(); await page.locator("#captured-file").setInputFiles({ name: "cube.ply", mimeType: "application/octet-stream", buffer: Buffer.from(cubePly(1, 17)) }); await page.waitForFunction(() => !document.getElementById("captured-remove").disabled, null, { timeout: 30000 }).catch(() => {}); } }),
     at("shoot with cameras", "#/scene-builder", { run: async (page) => { await page.locator('#steps .step[data-step="shoot"]').click(); await page.locator("#starter-shoot").click(); await page.locator("#shoot-add-person").click().catch(() => {}); } }),
   ];
   const tools = ["view-maker", "layout-builder", "picture-maker", "lighting", "mesh-maker", "splat-viewer", "film-editor"].map((r) => at(r, "#/" + r));
@@ -307,7 +337,11 @@ export function seedsFor(group) {
   tools.push(at("lighting with a model", "#/lighting", { run: loaded("#lt-file-model", "one.glb", triangleGlb(), "lighting") }),
     at("mesh maker with a scan", "#/mesh-maker", { run: loaded("#mm-file", "cube.ply", Buffer.from(cubePly(1, 17)), "mesh-maker") }),
     at("splat viewer with a scan", "#/splat-viewer", { run: loaded("#sv-file", "cube.ply", Buffer.from(cubePly(1, 17)), "splat-viewer") }));
+  const fromTemplate = async (page) => { await page.evaluate(() => { const t = document.getElementById("template"); t.selectedIndex = 0; document.getElementById("start-template").click(); }); };
+  tools.push(at("layout builder with things", "#/scene-builder", { run: async (page) => { await fromTemplate(page); await page.evaluate(() => { location.hash = "#/layout-builder"; }); } }));
   const work = [
+    at("logbook with rows", "#/scene-builder", { run: async (page) => { await page.evaluate(() => { document.getElementById("save-file").click(); document.getElementById("save").click(); location.hash = "#/settings/logbook"; }); } }),
+    at("playground with agents allowed", "#/settings/advanced", { run: async (page) => { await page.locator("#agent-enabled").check(); await page.locator("#agent-consent").check(); await page.locator("#agent-apply").click(); await page.evaluate(() => { location.hash = "#/developer/playground"; }); } }),
     ...["library", "templates", "activity", "connectors"].map((r) => at(r, "#/" + r)),
     ...SETTINGS_SECTIONS.map((id) => at("settings " + id, "#/settings/" + id)),
     at("settings", "#/settings"),
@@ -326,6 +360,7 @@ export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpu
   const env = { srv, browser };
   const started = Date.now(), only = process.env.EB_ONLY ? new RegExp(process.env.EB_ONLY) : null;
   const results = [], disabled = new Map(), problems = [], outsideLinks = new Set();
+  const notReached = new Set();
   let pressed = 0, stopped = "";
   for (const combo of combos) {
     const tag = `${combo.signed ? "signed in" : "signed out"}, ${combo.world} world`;
@@ -357,11 +392,22 @@ export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpu
           const todo = list.filter((c) => !c.off && !done.has(c.key));
           for (const c of todo) done.add(c.key);
           for (const t of todo) {
-            if (Date.now() - started > minutes * 60000) { stopped = `out of time with ${queue.length} states left`; queue.length = 0; break; }
+            if (Date.now() - started > minutes * 60000) {
+              stopped = "out of time";
+              for (const left of todo.slice(todo.indexOf(t))) notReached.add(`${left.key} "${left.label}" in ${where}`);
+              for (const q of queue.splice(0)) notReached.add(`the whole state ${[q.name, ...q.path].join(" > ")}`);
+              break;
+            }
             if (!s) s = await replay(state);
-            const c = (await visible(s)).find((x) => x.key === t.key);
+            let c = (await visible(s)).find((x) => x.key === t.key);
             if (!c) { done.delete(t.key); await s.context.close(); s = null; continue; }
             if (c.off) { if (!disabled.has(c.key)) disabled.set(c.key, { where: `${tag}: ${where}`, tip: c.tip, label: c.label, near: c.near }); done.delete(c.key); continue; }
+            // the guided tour lies over part of the page: close it first, as a person would
+            if (!/^#tour-/.test(c.key) && await s.page.locator(`[data-eb="${c.i}"]`).evaluate((n) => { n.scrollIntoView({ block: "center" }); const r = n.getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("#tour-box"); }).catch(() => false)) {
+              await s.page.locator("#tour-skip").click(); await quiet(s);
+              c = (await visible(s)).find((x) => x.key === t.key);
+              if (!c) { notReached.add(`${t.key} (under the guided tour in ${where})`); continue; }
+            }
             // the option already chosen may rightly do nothing: choose another beside it first, then press it
             let target = c;
             if (c.chosen) {
@@ -377,16 +423,31 @@ export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpu
               }
             }
             const r = await press(s, target);
+            if (!r.effects.length && !r.cannot && isText(target)) {
+              const button = await ownButton(s, target).catch(() => null);
+              if (button) {
+                const typedRun = await pressOwn(s).catch(() => null);
+                let proven = !!typedRun?.some((x) => /typed words/.test(x));
+                if (!proven && typedRun) {   // the same button with nothing typed, from the same start: the difference is what was typed
+                  await s.context.close(); s = await replay(state);
+                  const again = (await visible(s)).find((x) => x.key === t.key);
+                  const plain = again && await ownButton(s, again).catch(() => null) ? await pressOwn(s).catch(() => null) : null;
+                  proven = !!plain && JSON.stringify(plain) !== JSON.stringify(typedRun);
+                }
+                if (proven) r.effects.push(`read by the button ${button}`); else r.note = `its button ${button} did the same with and without typing`;
+              }
+              await s.context.close(); s = null;
+            }
             pressed++;
             results.push({ combo: tag, where, key: c.key, tag: c.tag, type: c.type, label: c.label, tip: c.tip, chosen: c.chosen, id: c.id, ...r });
             if (process.env.EB_LOG || !r.effects.length) console.log(`${r.effects.length ? "  " : "??"} [${where}] ${c.key} -> ${r.cannot || r.effects.join("; ").slice(0, 200)}${r.errors.length ? " ERR " + r.errors[0] : ""}`);
             // did it show controls not seen before? then that is a state of its own
             // (another page is not: every page is a start of its own)
-            if (state.path.length < depth && !r.effects.some((e) => e.startsWith("address "))) {
+            if (s && state.path.length < depth && !r.effects.some((e) => e.startsWith("address "))) {
               const fresh = await visible(s).then((l) => l.filter((x) => !x.off && !base.has(x.key) && !done.has(x.key) && !queued.has(x.key))).catch(() => []);
               if (fresh.length) { for (const x of fresh) queued.add(x.key); queue.push({ ...state, path: [...state.path, c.key] }); }
             }
-            if (r.effects.length || r.cannot || ["input", "select", "textarea"].includes(c.tag)) { await s.context.close(); s = null; }
+            if (s && (r.effects.length || r.cannot || ["input", "select", "textarea"].includes(c.tag))) { await s.context.close(); s = null; }
           }
         } catch (e) { problems.push(`[${tag}: ${where}] ${e.message.split("\n")[0]}`); }
         finally { if (s) await s.context.close().catch(() => {}); active--; }
@@ -396,7 +457,7 @@ export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpu
     console.log(`${tag}: ${done.size} controls, ${Math.round((Date.now() - started) / 1000)} s`);
   }
   await browser.close(); await srv.close();
-  return report({ name, results, disabled, problems, outsideLinks, pressed, stopped });
+  return report({ name, results, disabled, problems, outsideLinks, pressed, stopped, notReached: [...notReached].filter((x) => !results.some((r) => x.startsWith(r.key + " "))) });
 }
 
 function checkLink(c, where, problems, outsideLinks) {
@@ -414,39 +475,26 @@ function checkLink(c, where, problems, outsideLinks) {
   if (!fs.existsSync(f)) problems.push(`[${where}] ${c.key} links to ${h}, which is not a file of the site`);
 }
 
-// A field may change nothing by itself when a button reads it later: then its id has to be used by the code.
-let sources = null;
-function readLater(r) {
-  if (!["input", "select", "textarea"].includes(r.tag) || ["checkbox", "radio", "button"].includes(r.type)) return false;
-  if (!sources) {
-    sources = "";
-    for (const dir of [path.join(siteRoot, "editor"), path.resolve(siteRoot, "../src"), path.resolve(siteRoot, "../src/editor")]) for (const f of fs.readdirSync(dir)) if (/\.m?js$/.test(f)) sources += fs.readFileSync(path.join(dir, f), "utf8");
-  }
-  if (!r.id) return false;
-  const stem = r.id.replace(/-\d+$/, "-");
-  return sources.split(stem).length - 1 >= 2;
-}
-
-function report({ name, results, disabled, problems, outsideLinks, pressed, stopped }) {
+function report({ name, results, disabled, problems, outsideLinks, pressed, stopped, notReached }) {
   const allowed = (key) => EXCEPTIONS.find(([re]) => re.test(key));
   const enabled = new Set(results.map((r) => r.key));
-  const dead = [], deferred = [], selected = [], errors = [];
+  const dead = [], selected = [], errors = [];
   const worked = new Set(results.filter((r) => r.effects.length).map((r) => r.key));
   for (const r of results) {
     for (const e of r.errors) errors.push(`[${r.combo}: ${r.where}] ${r.key}: ${e}`);
     if (r.effects.length) continue;
     if (r.chosen) selected.push(r.key);
     else if (r.note === "only one choice") dead.push(`[${r.combo}: ${r.where}] ${r.key} "${r.label}": a list with only one choice`);
-    else if (!r.cannot && readLater(r)) deferred.push(r.key);
-    else if (!allowed(r.key)) dead.push(`[${r.combo}: ${r.where}] ${r.key} "${r.label}" (${r.tip}): ${r.cannot || "nothing happened"}`);
+    else if (isText(r) && worked.has(r.key)) continue;   // a box that works where there is something for it to find or a button that is on
+    else if (!allowed(r.key)) dead.push(`[${r.combo}: ${r.where}] ${r.key} "${r.label}" (${r.tip}): ${r.cannot || r.note || "nothing happened"}`);
   }
   const neverOn = [...disabled].filter(([key]) => !enabled.has(key) && !allowed(key)).map(([key, d]) => `[${d.where}] ${key} "${d.label}" hover: ${d.tip || "(none)"}`);
-  const summary = { pressed, controls: enabled.size, dead, neverOn, problems, errors: [...new Set(errors)], outsideLinks: [...outsideLinks].sort(), selected: [...new Set(selected)], deferred: [...new Set(deferred)], stopped };
+  const summary = { pressed, controls: enabled.size, dead, neverOn, problems, errors: [...new Set(errors)], outsideLinks: [...outsideLinks].sort(), selected: [...new Set(selected)], notReached, stopped };
   summary.own = [...new Set(results.filter((r) => r.effects[0] === "only its own on or off state changed").map((r) => r.key))];
   summary.words = [...new Set(results.flatMap((r) => r.effects.filter((e) => /coming soon|not built|not yet/i.test(e)).map((e) => `${r.key}: ${e.slice(0, 200)}`)))];
   fs.writeFileSync(path.join(OUT, `${name}.json`), JSON.stringify({ summary, results, disabled: [...disabled] }, null, 1));
   const text = [`${pressed} presses on ${enabled.size} different controls (${worked.size} did something)`];
-  for (const [title, list] of [["DEAD", dead], ["SWITCHED OFF EVERYWHERE HERE", neverOn], ["PROBLEMS", problems], ["ERRORS WHILE PRESSING", summary.errors], ["ONLY ITS OWN STATE CHANGED", summary.own], ["SAYS NOT BUILT OR SOON AFTER A PRESS", summary.words], ["OUTSIDE LINKS (not fetched)", summary.outsideLinks], ["READ LATER BY A BUTTON", summary.deferred], ["ALLOWED (with reason)", EXCEPTIONS.map(([re, why]) => `${re}: ${why}`)]]) {
+  for (const [title, list] of [["DEAD", dead], ["SWITCHED OFF EVERYWHERE HERE", neverOn], ["PROBLEMS", problems], ["ERRORS WHILE PRESSING", summary.errors], ["ONLY ITS OWN STATE CHANGED", summary.own], ["SAYS NOT BUILT OR SOON AFTER A PRESS", summary.words], ["OUTSIDE LINKS (not fetched)", summary.outsideLinks], ["NOT REACHED (not pressed)", notReached], ["ALLOWED (with reason)", EXCEPTIONS.map(([re, why]) => `${re}: ${why}`)]]) {
     text.push("", `${title}: ${list.length}`, ...list.map((l) => "  " + l));
   }
   if (stopped) text.push("", "STOPPED: " + stopped);

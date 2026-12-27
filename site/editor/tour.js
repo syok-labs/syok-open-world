@@ -41,7 +41,8 @@ export async function mountTour({ adapter, say }) {
     const v = runView(run), n = targetOf(v.step);
     if (!n) return;
     const view = { width: document.documentElement.clientWidth, height: window.innerHeight };
-    const r = n.getBoundingClientRect();
+    // a list in a sub-menu is marked together with its button, so the box never lies on the button the words say to press
+    const r = (n.closest('[data-sub]') ?? n).getBoundingClientRect();
     const top = Math.max(0, r.top - 4), bottom = Math.min(view.height, r.bottom + 4), left = Math.max(0, r.left - 4), right = Math.min(view.width, r.right + 4);
     Object.assign(spot.style, { top: `${top}px`, left: `${left}px`, width: `${Math.max(0, right - left)}px`, height: `${Math.max(0, bottom - top)}px` });
     const p = placeBox({ top, left, width: right - left, height: bottom - top }, { width: box.offsetWidth, height: box.offsetHeight }, view);
