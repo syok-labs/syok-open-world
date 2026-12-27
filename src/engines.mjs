@@ -32,6 +32,8 @@ function alibaba(route, label, accepts) {
   });
 }
 
+// A cold Modal card takes minutes before the first frame (and a first run downloads the model), so LTX is asked about for longer than Alibaba's 10 minutes.
+export const LTX_POLL_FOR_MS = 35 * 60000;
 const modal = Object.freeze({
   id: MODAL_ID, engine: MODAL_ID, route: null, label: 'LTX-2 on your own Modal account: first and last frame', provider: 'Modal', built: true,
   needs: { account: 'Syok AI sign-in', key: 'modal' },
@@ -46,7 +48,7 @@ const modal = Object.freeze({
   pollCall: (task) => buildModalPoll(task.job),
   parseStatus: parseModalPoll,
   finalError: modalFinalError,
-  pollOptions: { provider: 'Modal', where: 'your Modal dashboard', check: checkResultVideo },
+  pollOptions: { provider: 'Modal', where: 'your Modal dashboard', check: checkResultVideo, timeoutMs: LTX_POLL_FOR_MS },
   confirmLines: (request, sent) => [
     `Make one ${request.duration} s clip${request.duration === durationFor(request.seconds) && request.duration !== request.seconds ? ` (your shot is ${request.seconds} s; the engine only makes 3 s or 5 s)` : ''} with LTX-2 on your own Modal account, through your own Syok router. First and last frame, ${request.resolution}, ${request.aspect}.`,
     'Your start picture, your end picture and the words below are sent to Modal. The camera move between the two pictures is not guaranteed.',
@@ -68,7 +70,7 @@ function wan(e) {
     frameSize: (request) => e.sizes[request.resolution]?.[request.aspect],
     canSend: (ctx) => verdict([...signIn(ctx), ...wanProblems({ engine: e.id, shot: ctx.shot, startPicture: ctx.startPicture })]),
     estimate: (shot, options = {}) => wanEstimate({ engine: e.id, retakes: options.retakes }),
-    buildRequest: (shot, ctx) => buildWanRequest({ engine: e.id, shot, prompt: ctx.pkg?.prompt, startPicture: ctx.startPicture, aspect: ctx.aspect, resolution: ctx.resolution }),
+    buildRequest: (shot, ctx) => buildWanRequest({ engine: e.id, shot, prompt: ctx.pkg?.prompt, startPicture: ctx.startPicture, aspect: ctx.aspect, resolution: ctx.resolution, length: ctx.length }),
     start: buildWanStart,
     parseStart: modal.parseStart,
     pollCall: modal.pollCall,

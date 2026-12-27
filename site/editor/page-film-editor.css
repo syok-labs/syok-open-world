@@ -41,6 +41,12 @@
 #route-film-editor .fe-field [type="checkbox"]{align-self:flex-start}
 #route-film-editor .fe-status{margin:0;font-size:13px;color:var(--muted);min-height:1.4em;flex:none}
 #route-film-editor .fe-status[data-ok="false"]{color:var(--bad)}
+/* The status words and the "made with AI" choices share one line, so the preview keeps its height. */
+#route-film-editor .fe-say{flex:none;gap:4px 14px}
+#route-film-editor .fe-say .fe-status{flex:1 1 220px;min-width:0}
+#route-film-editor #fe-ai-row{gap:4px 14px}
+#route-film-editor #fe-ai-row label{display:flex;gap:5px;align-items:center;margin:0;font-size:12px;font-weight:400;color:var(--muted)}
+#route-film-editor #fe-ai-row input{width:auto;min-height:0;margin:0;padding:0}
 #route-film-editor .fe-time{padding:0;overflow:auto;flex:0 1 auto;min-height:130px;position:relative}
 #route-film-editor .fe-lanes{position:relative}
 #route-film-editor .fe-ruler{height:24px;position:sticky;top:0;z-index:4;background:var(--surface);cursor:ew-resize;border-bottom:1px solid var(--line);touch-action:none;user-select:none}

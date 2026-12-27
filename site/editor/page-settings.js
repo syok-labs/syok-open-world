@@ -9,6 +9,8 @@ import { LOGBOOK_KEY, KEEP_DAYS, MAX_ROWS, parseLogbook, toolNames, filterByTool
 import { logbookWritten } from './ai-changes.js';
 import { VERSIONS_NAME, parseVersions, listVersions, restoreVersion } from './src/versions.mjs';
 import { loadFromStorage } from './src/storage.mjs';
+import { parseCap, monthLine } from './src/spendcap.mjs';
+import { spendState, setCap } from './spend-gate.js';
 import { DEFAULT_TEMPLATE, SAVE_NAME } from './src/editor/app.mjs';
 import { ICONS } from './src/editor/frame.mjs';
 
@@ -151,12 +153,28 @@ export function mountPage({ root, frame }) {
   /* ---- Usage ---- */
   const usageBody = el('tbody', { id: 'usage-rows' }), usageEmpty = note('No film sends or picture or mesh jobs yet.', { id: 'usage-empty' });
   const usageTable = el('div', { className: 'ws-table' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Job', 'Status', 'Estimate shown', 'Created'].map((t) => el('th', { scope: 'col', textContent: t })))), usageBody));
+  /* The monthly limit: every dollar estimate that is sent is added up in this browser, and a send over the limit is stopped. */
+  const capInput = el('input', { id: 'spend-cap-amount', type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: 'No limit', tip: 'Sends over this amount a month are stopped.' });
+  const capSave = el('button', { id: 'spend-cap-save', type: 'button', className: 'ws-btn', textContent: 'Save limit', tip: 'Keeps this monthly limit in this browser.' });
+  const capNow = el('p', { id: 'spend-cap-now', className: 'ws-note' }), capSaid = el('p', { id: 'spend-cap-said', className: 'ws-note' });
+  capInput.setAttribute('aria-label', 'Monthly spending limit in US dollars');
+  function drawCap() {
+    const s = spendState();
+    capInput.value = s.cap === null ? '' : String(s.cap);
+    capNow.textContent = s.damaged ? 'Your saved limit could not be read, so paid sends are stopped until you save it again.' : monthLine(s);
+  }
+  capSave.addEventListener('click', () => {
+    try { const cap = parseCap(capInput.value); setCap(cap); drawCap(); capSaid.textContent = cap === null ? 'Saved: no limit.' : `Saved: at most US$${cap.toFixed(2)} a month.`; }
+    catch (e) { capSaid.textContent = e.message; }
+  });
+  capInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') capSave.click(); });
   redraw.usage = async () => {
+    drawCap(); capSaid.textContent = '';
     const rows = usageRows(parseLog(await frame.keep.get(ACTIVITY_KEY)));
     usageBody.replaceChildren(...rows.map((r) => el('tr', {}, el('td', { className: 'ws-task', textContent: r.task }), el('td', { textContent: r.status }), el('td', { textContent: r.detail }), el('td', { textContent: dateText(r.at) }))));
     usageTable.hidden = !rows.length; usageEmpty.hidden = !!rows.length;
   };
-  section('usage', note('Jobs run from this browser in the last 30 days, with the estimate shown before each. This is not a bill: your provider\'s own page has the real charges.'), usageTable, usageEmpty);
+  section('usage', card(row('Monthly spending limit (US$)', 'Adds up the highest estimate of each paid send from this browser. It cannot see your bills, and sends with no known price are not added.', capInput, capSave)), capNow, capSaid, note('Jobs run from this browser in the last 30 days, with the estimate shown before each. This is not a bill: your provider\'s own page has the real charges.'), usageTable, usageEmpty);
 
   /* ---- Reduce motion: the same setting as the account menu's switch (html data-reduce-motion). The frame owns it, so this presses its button. ---- */
   const reduced = () => document.documentElement.dataset.reduceMotion === 'true';

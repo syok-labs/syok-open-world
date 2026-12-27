@@ -114,6 +114,7 @@ const REACH = [
   ['view replay', 'view-replay'], ['replay how i built it', 'view-replay'],
   ['system status', 'system-status'], ['is everything working', 'system-status'],
   ['how do i duplicate something', 'duplicate'], ['copy an object', 'duplicate'],
+  ['lay a video over the view', 'match-by-eye'], ['match a shot by eye', 'match-by-eye'], ['speed up my clip', 'film-editor'], ['cross dissolve two clips', 'film-editor'], ['set a spending limit', 'spending-cap'],
 ];
 
 test('every entry says truthfully what it can do to the world', () => {

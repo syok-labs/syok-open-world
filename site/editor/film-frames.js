@@ -30,6 +30,9 @@ export function createFramesBox({ onChange, say }) {
   for (const r of MODAL_RESOLUTIONS) resolution.append(el('option', { value: r, textContent: r === '480p' ? '480p (cheapest)' : '720p' }));
   resolution.value = DEFAULT_MODAL_RESOLUTION;
   resolution.addEventListener('change', () => onChange());
+  const length = el('select', { tip: 'Makes a shorter or longer Wan clip.', id: 'film-wan-length' }, el('option', { value: '5', textContent: '5 seconds' }), el('option', { value: '3', textContent: '3 seconds (less GPU time)' }));
+  length.setAttribute('aria-label', 'Clip length');
+  length.addEventListener('change', () => onChange());
   const slots = WHICH.map(([which, label]) => {
     const file = el('input', { tip: `Attach a realistic picture for the ${which} of the shot.`, id: `film-picture-${which}`, type: 'file', accept: 'image/png,image/jpeg,image/webp' }); file.setAttribute('aria-label', `${label} (a realistic picture from your device)`);
     const frame = el('img', { id: `film-frame-${which}`, alt: `Whitebox ${which === 'start' ? 'first' : 'last'} frame of this shot`, hidden: true });
@@ -54,7 +57,8 @@ export function createFramesBox({ onChange, say }) {
   });
   const HOW = 'How: press Make it real to draw this shot\'s first and last whitebox frames. Save them, make a realistic picture of each (in Picture Maker, with the frame and your character pictures as references), and attach the two pictures here. Then press Make it real again.';
   const note = el('p', { className: 'note', textContent: MODAL_NOTE }), how = el('p', { className: 'note', textContent: HOW });
-  const quality = el('div', { className: 'bar' }, el('label', { textContent: 'Quality ' }, resolution));
+  const lengthLabel = el('label', { textContent: 'Length ', hidden: true }, length);
+  const quality = el('div', { className: 'bar' }, el('label', { textContent: 'Quality ' }, resolution), lengthLabel);
   const unsent = el('p', { id: 'film-end-unsent', className: 'note', textContent: 'Your end picture is not sent: this engine uses the start picture only.', hidden: true });
   const node = el('div', { id: 'film-modal-box', hidden: true }, note, how,
     el('div', { className: 'film-slots' }, ...slots.map((s) => s.node)),
@@ -80,6 +84,7 @@ export function createFramesBox({ onChange, say }) {
       how.textContent = startOnly ? 'Press Make it real to draw this shot\'s first frame. Attach a realistic start picture, then press Make it real again.'
         : h ? 'Press Make it real to draw this shot\'s first and last frame. Attach a realistic start picture; the end picture is optional. Then press Make it real again.' : HOW;
       quality.hidden = !!h; quality.style.display = h ? 'none' : '';
+      lengthLabel.hidden = !w; lengthLabel.style.display = w ? '' : 'none';
       slots[1].node.hidden = startOnly; slots[1].node.style.display = startOnly ? 'none' : '';
       draw();
     },
@@ -87,6 +92,7 @@ export function createFramesBox({ onChange, say }) {
     show(shotId) { if (shown !== shotId) { shown = shotId; draw(); } },
     pictures: (shotId) => ({ startPicture: pictures.get(shotId)?.start ?? '', endPicture: pictures.get(shotId)?.end ?? '' }),
     resolution: () => resolution.value,
+    wanLength: () => length.value,
     hasFrames: (shotId, key) => frames.get(shotId)?.key === key,
     setFrames(shotId, key, ends) { frames.set(shotId, { key, first: ends.first, last: ends.last }); draw(); },
     clear() { pictures.clear(); frames.clear(); shown = ''; draw(); },

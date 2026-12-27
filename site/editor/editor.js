@@ -29,6 +29,7 @@ import { mountTour } from './tour.js';
 import { mountFrontDoor } from './front-door.js';
 import { mountShootPanel } from './shoot-panel.js';
 import { mountFilmPanel } from './film-panel.js';
+import { mountOverlayPanel } from './overlay-panel.js';
 import { mountSoundPanel } from './sound-panel.js';
 import { mountInteriorsPanel } from './interiors-panel.js';
 import { mountBiblePanel } from './bible-panel.js';
@@ -458,6 +459,7 @@ if (!renderer) {
     if (app.needsHeads()) await faces.ensure(); // heads must be real before frames are drawn
   };
   mountFilmPanel({ app, say });
+  mountOverlayPanel({ app });
   mountSoundPanel({ app, say });
   mountBiblePanel({ app, say });
   mountCapturedPanel({ app, scene, camera, controls, renderer, host, say });
