@@ -75,7 +75,8 @@ export function mountActionsPanel({ app, say }) {
     const sheet = el('button', { tip: 'Makes pictures of this one from several sides.', id: `act-sheet-${id}`, type: 'button', textContent: 'Reference sheet' });
     sheet.addEventListener('click', () => openSheetBox({ app, say, id }));
     const node = el('section', { className: 'act-card', id: `act-card-${id}` },
-      el('div', { className: 'act-who' }, ...(person ? [colour] : []), field('Name', name), field('Role', role), ...(m.kind === 'crowd' ? [] : [sheet])),
+      el('div', { className: 'act-who' }, ...(person ? [colour] : []), field('Name', name), field('Role', role)),
+      ...(m.kind === 'crowd' ? [] : [el('div', { className: 'bar' }, sheet)]),
       lane, scale, rows,
       el('div', { className: 'act-add' }, newText, field('From', newStart), field('To', newEnd), add),
       ...(person ? [lines, el('div', { className: 'act-add' }, newLine, field('At', newAt), addLine)] : []));
