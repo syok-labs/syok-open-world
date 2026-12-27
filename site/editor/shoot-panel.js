@@ -245,7 +245,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
       const wait = num('shoot-start', 'Starts at (seconds)', 'Set how long they wait before walking.', { min: 0, max: MAX_DURATION, step: 0.5, value: r?.start ?? 0 });
       wait.input.disabled = !n;
       wait.input.addEventListener('change', () => { try { if (run(setSpeedOps(world(), m.id, r.speed, Number(wait.input.value)), 'Start time changed.')) return; } catch (e) { tell(false, e.message); } refresh(); });
-      const info = el('p', { id: 'shoot-route-info', className: 'note', textContent: n === 0 ? `${label(m)} has no route. It stands still.` : n === 1 ? `${label(m)} has 1 waypoint. Add a second one and it walks.` : `${label(m)}${r.start ? ` waits until ${r.start} s, then` : ''} walks ${n} waypoints at ${r.speed} m/s, then stops at the last one.` });
+      const info = el('p', { id: 'shoot-route-info', className: 'note', textContent: n === 0 ? `${label(m)} has no route. It stands still.` : n === 1 ? `${label(m)} has 1 waypoint. Add a second one and it ${m.kind === 'vehicle' ? 'drives' : 'walks'}.` : `${label(m)}${r.start ? ` waits until ${r.start} s, then` : ''} ${m.kind === 'vehicle' ? 'drives' : 'walks'} ${n} waypoints at ${r.speed} m/s, then stops at the last one.` });
       detail.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: `Route of ${label(m)}` }),
         el('div', { className: 'bar' }, field(speed.label, speed.input), field(wait.label, wait.input), draw), el('div', { className: 'bar' }, field(x.label, x.input), field(z.label, z.input), addWp, undoWp, clear), info));
       if (m.kind === 'person') detail.append(lookBox(m));
