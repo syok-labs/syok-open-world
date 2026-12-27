@@ -23,7 +23,9 @@ export function scheduleMix(ctx, film, buffers, from, until, at = 0) {
     gain.gain.setValueAtTime(g0, when);
     for (const [t, g] of rest) gain.gain.linearRampToValueAtTime(g, when + t - t0);
     node.buffer = buffer; node.connect(gain).connect(ctx.destination);
-    node.start(when, s.offset + into, s.length - into);
+    const speed = s.speed ?? 1;   // a faster or slower item plays its sound at that speed too (the pitch moves with it)
+    node.playbackRate.value = speed;
+    node.start(when, s.offset + into * speed, (s.length - into) * speed);
     nodes.push(node);
   }
   return nodes;

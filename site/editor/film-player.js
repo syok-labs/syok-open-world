@@ -1,5 +1,5 @@
 // Film player (browser layer): the preview of the Film Editor. Videos play in hidden elements kept in step with the sound clock; each frame is drawn by film-draw.js.
-import { filmLength, endOf, usesAsset } from './src/timeline.mjs';
+import { filmLength, endOf, usesAsset, secondAt, speedOf, tailOf } from './src/timeline.mjs';
 import { drawFrame, loadFonts } from './film-draw.js';
 import { readSounds, scheduleMix, RATE } from './film-sound.js';
 
@@ -33,7 +33,8 @@ export function createPlayer({ canvas, file, onFrame, onLoading }) {
     return v.el;
   }
   function drop(id) { const v = videos.get(id); if (!v) return; v.el.pause(); v.el.removeAttribute('src'); v.el.load(); videos.delete(id); }
-  const timeIn = (item) => (item.offset + Math.min(item.length - 1, Math.max(0, frame - item.start)) + 0.5) / film.fps;
+  // past its end an item is only shown under a cross-dissolve, and then its file runs on
+  const timeIn = (item) => secondAt(film, item, item.start + Math.min(item.length + tailOf(film, item) - 1, Math.max(0, frame - item.start)));
   function place(item, el) { const t = timeIn(item); if (Math.abs(el.currentTime - t) > 0.25 / film.fps) el.currentTime = t; }
 
   function pictureOf(item) {
@@ -49,9 +50,11 @@ export function createPlayer({ canvas, file, onFrame, onLoading }) {
   function sync() {
     const near = AHEAD * film.fps, keep = new Set();
     for (const item of film.items) {
-      if (item.kind !== 'video' || frame >= endOf(item) + 1 || item.start > frame + near) continue;
+      const last = endOf(item) + tailOf(film, item);
+      if (item.kind !== 'video' || frame >= last + 1 || item.start > frame + near) continue;
       keep.add(item.id);
-      const el = videoFor(item), on = frame >= item.start && frame < endOf(item);
+      const el = videoFor(item), on = frame >= item.start && frame < last;
+      el.playbackRate = speedOf(item);
       if (playing && on) {
         if (Math.abs(el.currentTime - timeIn(item)) > SLIP) el.currentTime = timeIn(item);
         if (el.paused) el.play().catch(() => {});

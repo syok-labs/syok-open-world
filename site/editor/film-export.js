@@ -1,6 +1,6 @@
 // Film export (browser layer): renders the film frame by frame, mixes the sound and writes one MP4 with the vendored Mediabunny (loaded only when Export is pressed).
 // Each source video is decoded at the exact time a film frame needs, so the result does not depend on how fast this computer is. Everything stays on this page.
-import { exportLength, soundPlan, endOf } from './src/timeline.mjs';
+import { exportLength, soundPlan, endOf, secondAt, tailOf } from './src/timeline.mjs';
 import { CODEC_LADDER } from './src/recorder-ui.mjs';
 import { drawFrame, loadFonts } from './film-draw.js';
 import { readSounds, renderMix, RATE } from './film-sound.js';
@@ -65,7 +65,7 @@ export async function exportFilm({ film, file, sounds, progress = () => {}, sign
     const read = async (it) => {
       if (!running.has(it.id)) {
         const { track, first } = readers.get(it.asset);
-        const times = Array.from({ length: it.length }, (_, k) => Math.max(first, (it.offset + k + 0.5) / fps));
+        const times = Array.from({ length: it.length + tailOf(film, it) }, (_, k) => Math.max(first, secondAt(film, it, it.start + k)));
         running.set(it.id, { frames: new mb.CanvasSink(track, { poolSize: 2 }).canvasesAtTimestamps(times), last: null });
       }
       const r = running.get(it.id), next = await r.frames.next();
@@ -77,10 +77,10 @@ export async function exportFilm({ film, file, sounds, progress = () => {}, sign
       signal?.throwIfAborted();
       if (mix && frame % (PIECE * fps) === 0) await mix.add(await renderMix(film, sounds, frame / fps, Math.min(total, frame + PIECE * fps) / fps));
       shown.clear();
-      for (const it of film.items) if (it.kind === 'video' && !hidden.has(it.track) && frame >= it.start && frame < endOf(it)) shown.set(it.id, await read(it));
+      for (const it of film.items) if (it.kind === 'video' && !hidden.has(it.track) && frame >= it.start && frame < endOf(it) + tailOf(film, it)) shown.set(it.id, await read(it));
       drawFrame(g, film, frame, (it) => { const s = it.kind === 'image' ? stills.get(it.asset) : shown.get(it.id); return s ? { source: s, width: s.width, height: s.height } : null; });
       await pictures.add(frame / fps, 1 / fps);
-      for (const [id, r] of running) if (endOf(film.items.find((i) => i.id === id)) === frame + 1) { await r.frames.return(); running.delete(id); }
+      for (const [id, r] of running) if (((i) => endOf(i) + tailOf(film, i))(film.items.find((i) => i.id === id)) === frame + 1) { await r.frames.return(); running.delete(id); }
       progress(frame + 1, total);
     }
     await output.finalize();
