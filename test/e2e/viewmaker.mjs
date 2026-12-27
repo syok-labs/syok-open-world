@@ -93,53 +93,38 @@ const steps = [
     await page.click('a[href="#/view-maker"]');
     await page.waitForSelector(`${R} #vm-start`);
     const t = await text(page, "#vm-start");
-    assert.match(t, /View Maker/); assert.match(t, /Start from/); assert.match(t, /Photos need your own GPU endpoint/); assert.match(t, /Cost unknown until measured/); assert.match(t, /Right click/);
+    assert.match(t, /View Maker/); assert.match(t, /Start from/); assert.match(t, /Made on your own Modal account/); assert.match(t, /Cost not measured yet/); assert.match(t, /Right click/);
     assert.ok(!responses.some((r) => /vendor\/spark\//.test(r.url)));
   } },
-  { name: "the two tiles with nothing behind them are disabled and say why", async run({ page, assert }) {
-    assert.equal(await page.isDisabled("#vm-tile-image"), true);
-    assert.match(await text(page, "#vm-tile-image"), /Not built yet: needs an image-to-3D engine/);
-    assert.equal(await page.isDisabled("#vm-tile-text"), true);
-    assert.match(await text(page, "#vm-tile-text"), /Not built yet: make a picture in Picture Maker first/);
-    assert.equal(await page.isDisabled("#vm-tile-photos"), false);
+  { name: "all three start tiles are on, and each opens its card", async run({ page, assert }) {
+    for (const which of ["photos", "image", "text"]) {
+      assert.equal(await page.isDisabled(`#vm-tile-${which}`), false);
+      await page.click(`#vm-tile-${which}`); await screenIs(page, which);
+      assert.equal(await page.isVisible(`#vm-${which}-card`), true);
+      await page.click(`#vm-${which}-back`); await screenIs(page, "start");
+    }
   } },
-  { name: "How it works opens and closes; the Picture Maker link and the API docs tile navigate", async run({ page, assert }) {
+  { name: "How it works opens and closes; the API docs tile navigates", async run({ page, assert }) {
     await page.click("#vm-how");
     assert.equal(await page.isVisible("#vm-how-dialog"), true);
     assert.match(await text(page, "#vm-how-dialog"), /not uploaded/);
     await page.click("#vm-how-close");
     assert.equal(await page.isVisible("#vm-how-dialog"), false);
-    await page.click("#vm-to-picture");
-    await page.waitForFunction(() => location.hash === "#/picture-maker" && document.documentElement.dataset.route === "picture-maker");
-    await visit(page); await page.click("#vm-docs");
+    await page.click("#vm-docs");
     await page.waitForFunction(() => location.hash === "#/developer/docs" && document.documentElement.dataset.route === "developer");
     await visit(page);
   } },
-  { name: "photos: tiny pictures are checked here and refused with reasons; with no endpoint the send button is off and says why", async run({ page, assert }) {
+  { name: "photos: tiny ones are checked here, warned about, and nothing is sent; 30 good ones pass without a warning about count", async run({ page, assert }) {
     await page.click("#vm-tile-photos"); await screenIs(page, "photos");
-    assert.equal(await page.isDisabled("#vm-send"), true);
-    assert.match(await text(page, "#vm-send-why"), /switched off\. Turn it on in Settings > Advanced/);
-    await givePhotos(page, 3, 64, 48); await photosDone(page, "refused");
+    await givePhotos(page, 3, 64, 48); await photosDone(page, "ready");
     const gate = await text(page, "#vm-gate");
-    assert.match(gate, /At least 30 photos are needed|Only 3 usable pictures/); assert.match(gate, /smaller than 720 pixels/);
-    assert.match(await text(page, "#vm-progress"), /Checked 3 photos on this device\. Nothing was sent\. Not ready/);
-    assert.equal(await page.isVisible("#vm-jobmore"), false);
-    assert.equal(await page.isDisabled("#vm-send"), true);
-    assert.ok((await activity(page)).some((r) => r.task === "Check photos" && r.status === "Failed"));
-  } },
-  { name: "with an endpoint named SPLAT saved, 30 good pictures pass and the job is shown, but sending stays off because it is not built", async run({ page, assert }) {
-    await page.evaluate(() => localStorage.setItem("syok_open_world_advanced", JSON.stringify({ connectionsOff: false, splatOn: true, endpoints: [{ name: "SPLAT", kind: "gpu", url: "https://me--syok-splat-example-web.modal.run" }] })));
-    await page.reload({ waitUntil: "load" });
-    await visit(page); await page.click("#vm-tile-photos");
-    await page.waitForFunction(() => document.getElementById("vm-photos-card").dataset.splat === "ready", null, { timeout: 30000 });
-    assert.match(await text(page, "#vm-send-why"), /Sending to your endpoint is not built in this version/);
-    await givePhotos(page, 30, 960, 720); await photosDone(page, "ready");
-    assert.match(await text(page, "#vm-progress"), /The checks passed/);
-    await page.click("#vm-jobmore > summary");
-    assert.match(await text(page, "#vm-lines"), /Cost: unknown/);
-    assert.equal(JSON.parse(await text(page, "#vm-request")).photos.count, 30);
-    assert.equal(await page.isDisabled("#vm-send"), true);
-    await page.click("#vm-back"); await screenIs(page, "start");
+    assert.match(gate, /Only 3 photos: holes are likely/); assert.match(gate, /smaller than 720 pixels/);
+    assert.match(await text(page, "#vm-progress"), /Checked 3 photos on this device\. Nothing was sent\./);
+    assert.ok((await activity(page)).some((r) => r.task === "Check photos" && r.status === "Succeeded"));
+    await givePhotos(page, 30, 960, 720);
+    await page.waitForFunction(() => /Checked 30 photos/.test(document.getElementById("vm-progress").textContent), null, { timeout: 60000 });
+    assert.doesNotMatch(await text(page, "#vm-gate"), /holes are likely/);
+    await page.click("#vm-photos-back"); await screenIs(page, "start");
   } },
   { name: "a bad splat file is refused with a reason and the start card stays", async run({ page, assert, responses }) {
     await page.setInputFiles("#vm-file", splatFile("notes.ply", Buffer.from("this is not a splat")));
@@ -222,7 +207,7 @@ const steps = [
       const r = await noSideScroll(page);
       assert.deepEqual(r, { page: true, canvas: true, wide: [] }, which);
     }
-    await page.click("#vm-back");
+    await page.click("#vm-photos-back");
     await page.setViewportSize({ width: 1280, height: 640 });
   } },
   { name: "Open in Scene Builder puts the same file in as the captured ground layer", async run({ page, assert }) {

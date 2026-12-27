@@ -37,7 +37,7 @@ test('every route exists, every page has an entry, and every op named exists', (
 test('every control named in the book is in the page markup or made by an editor file', () => {
   const dir = new URL('../site/', import.meta.url);
   const html = readFileSync(new URL('index.html', dir), 'utf8');
-  const js = ['weather-view', 'panels', 'area-panel', 'cities-box', 'interiors-panel', 'captured-panel', 'bible-panel', 'glbimport-panel', 'effects-panel', 'picture-panel', 'shoot-panel', 'actions-panel', 'director-panel', 'camrig-panel', 'multicam-panel', 'phonecam-panel', 'live-panel', 'film-panel', 'sound-panel', 'filmsound-panel', 'share-panel', 'recorder', 'settings-panel', 'talk-panel', 'page-film-editor', 'sky-photo', 'picturemesh-box']
+  const js = ['weather-view', 'panels', 'area-panel', 'cities-box', 'interiors-panel', 'captured-panel', 'bible-panel', 'glbimport-panel', 'effects-panel', 'picture-panel', 'shoot-panel', 'actions-panel', 'director-panel', 'camrig-panel', 'multicam-panel', 'phonecam-panel', 'live-panel', 'film-panel', 'sound-panel', 'filmsound-panel', 'share-panel', 'recorder', 'settings-panel', 'talk-panel', 'page-film-editor', 'sky-photo', 'picturemesh-box', 'page-view-maker']
     .map((f) => readFileSync(new URL(`editor/${f}.js`, dir), 'utf8')).join('\n');
   for (const t of TOOLS_BOOK) if (t.where.control) assert.ok(html.includes(`id="${t.where.control}"`) || js.includes(`'${t.where.control}'`), `${t.id}: no control #${t.where.control}`);
 });
@@ -48,7 +48,10 @@ const REACH = [
   ['show me what you changed', 'logbook'], ['what did you change', 'logbook'], ['open the logbook', 'logbook'],
   ['change the look', 'look'], ['turn on shadows', 'look'], ['make it prettier', 'look'],
   ['open the scene builder', 'scene-builder'], ['go back to my world', 'scene-builder'], ['build a world', 'scene-builder'],
-  ['turn photos into a 3D place', 'view-maker'], ['turn my photos into 3d', 'view-maker'], ['open the view maker', 'view-maker'],
+  ['open the view maker', 'view-maker'], ['get new views of a place', 'view-maker'],
+  ['turn photos into a 3D place', 'place-from-photos'], ['turn my photos into 3d', 'place-from-photos'], ['make a 3d place from a video', 'place-from-photos'],
+  ['make a 3d place from one picture', 'place-from-picture'], ['walk into my picture', 'place-from-picture'],
+  ['make a 3d place from words', 'place-from-words'], ['describe a place and walk into it', 'place-from-words'],
   ['see my world from above', 'layout-builder'], ['draw a floor plan', 'layout-builder'], ['open layout builder', 'layout-builder'],
   ['make a picture of this', 'picture-maker'], ['draw me a picture', 'picture-maker'], ['Can you make an image?', 'picture-maker'],
   ['relight the scene', 'lighting'], ['change the lighting', 'lighting'], ['please add a spotlight', 'lighting'],

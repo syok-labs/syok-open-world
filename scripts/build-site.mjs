@@ -37,6 +37,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'glbimport.mjs',
   // a model made from one picture, on the person's own account
   'picturemesh.mjs',
+  // View Maker's three starts: a 3D place made on the person's own account
+  'scanjob.mjs',
   'glbmerge.mjs',
   'weather.mjs',
   'picturebuild.mjs',
