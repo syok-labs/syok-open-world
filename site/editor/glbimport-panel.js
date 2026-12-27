@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { isModelItem, modelItems, modelClipId, readModel, parseGlb, countTriangles, tooBigText, MIN_SCALE, MAX_SCALE } from './src/glbimport.mjs';
 import { mergeModels } from './src/glbmerge.mjs';
+import { ACCEPT, LIMITS_TEXT, sortModelFiles } from './src/modelfiles.mjs';
 import { sceneToGlb } from './src/glb.mjs';
 import { sampleHeight } from './src/terrain.mjs';
 import { getModelFile } from './clipstore.js';
@@ -19,6 +20,7 @@ import { windOf } from './src/weather.mjs';
 import { createPictureMeshBox } from './picturemesh-box.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
+const CONVERT = './model-convert.js';   // the OBJ, STL and FBX readers: loaded only when such a file is brought in
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
 const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 1e4) / 1e4 || 0;
 const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
@@ -125,14 +127,15 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
 
   // ---- panel ----
-  const file = el('input', { tip: 'Choose a 3D model file from your computer.', id: 'glbimport-file', type: 'file', accept: '.glb,.gltf,model/gltf-binary,model/gltf+json', hidden: true });
-  const again = el('input', { tip: 'Choose the same model file once more.', id: 'glbimport-again-file', type: 'file', accept: file.accept, hidden: true });
-  const pickButton = el('button', { tip: 'Brings your own 3D model into the scene.', id: 'glbimport-add', type: 'button', className: 'btn', textContent: 'Import my model (GLB)' });
+  const file = el('input', { tip: 'Choose a model file, with its pictures if it has any.', id: 'glbimport-file', type: 'file', multiple: true, accept: `${ACCEPT},model/gltf-binary,model/gltf+json`, hidden: true });
+  const again = el('input', { tip: 'Choose the same model file once more.', id: 'glbimport-again-file', type: 'file', multiple: true, accept: file.accept, hidden: true });
+  const pickButton = el('button', { tip: 'Brings your own 3D model into the scene.', id: 'glbimport-add', type: 'button', className: 'btn', textContent: 'Import my model' });
   const list = el('ul', { id: 'glbimport-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Imported models in this world');
   const detail = el('div', { id: 'glbimport-detail' });
   const box = el('fieldset', { id: 'glbimport-box', className: 'panel' }, el('legend', { textContent: 'My own models' }),
     el('div', { className: 'bar' }, pickButton, file, again),
-    el('p', { className: 'note', textContent: 'Or drop a .glb file here or on the 3D view. It keeps its own textures, stays in this browser and is never uploaded.' }),
+    el('p', { className: 'note', textContent: 'Or drop the file here or on the 3D view. It keeps its own colours and pictures, stays in this browser and is never uploaded.' }),
+    el('p', { id: 'glbimport-limits', className: 'note', textContent: LIMITS_TEXT }),
     status, list, detail);
   root.append(box);
   pickButton.addEventListener('click', () => file.click());
@@ -271,33 +274,43 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     return [clamp(x), clamp(y), clamp(z)];
   }
   // Reads, checks, shows that it can be drawn, then keeps it. Returns { model, triangles } for the world, or null after saying why not.
-  async function take(f, label = f.name) {
+  // files: one model file, and for an OBJ or FBX the material file and pictures picked with it. An OBJ, STL or FBX is turned into a GLB first.
+  async function take(files, label) {
+    const sorted = sortModelFiles(files);
+    if (!sorted.ok) { tell(false, sorted.message); return null; }
+    const f = sorted.main;
+    label ??= f.name;
     const big = tooBigText(f.size); if (big) { tell(false, big); return null; }
     tell(true, `Reading ${label}...`);
-    const read = readModel(new Uint8Array(await f.arrayBuffer()), f.name);
+    let bytes, notes = [], name = label.slice(0, 120), as = f.name;
+    if (sorted.convert) {
+      try { const { toGlb } = await import(CONVERT); ({ bytes, notes } = await toGlb(f, sorted.sides)); }
+      catch (e) { tell(false, e.message); return null; }
+      as = 'converted.glb';
+    } else bytes = new Uint8Array(await f.arrayBuffer());
+    const read = readModel(bytes, as);
     if (!read.ok) { tell(false, read.message); return null; }
     let model;
     try { model = await prepare(read.glb); } catch { tell(false, `That model could not be drawn, so it was not imported. Export ${label} again as a .glb file.`); return null; }
     const hash = await hashOf(read.glb);
-    const name = label.slice(0, 120);
     try { await keepModel(keeping, { blob: new Blob([read.glb]), id: modelClipId(hash), name }); }
     catch (e) { disposeModel(model.root); tell(false, e.message); return null; }
     cache.set(hash, { state: 'ready', model, done: Promise.resolve() });
-    return { model: { hash, name, size: read.glb.length, bounds: model.bounds, base: model.base }, triangles: model.triangles };
+    return { model: { hash, name, size: read.glb.length, bounds: model.bounds, base: model.base }, triangles: model.triangles, notes };
   }
   const odd = (h) => (h > 20 ? ' That is very big for real life: type a height below if it is wrong.' : h < 0.05 ? ' That is very small for real life: type a height below if it is wrong.' : '');
-  function put(model, triangles, origin, words) {
+  function put(model, triangles, origin, words, notes = []) {
     const id = nextId();
-    if (!apply([{ id, model, position: viewPoint(), ...(origin ? { origin } : {}) }], words ?? `Placed ${model.name}: ${plural(triangles, 'triangle')}, ${sizeWords(model.bounds)}.${odd(model.bounds[1])}`)) return false;
+    if (!apply([{ id, model, position: viewPoint(), ...(origin ? { origin } : {}) }], words ?? [`Placed ${model.name}: ${plural(triangles, 'triangle')}, ${sizeWords(model.bounds)}.${odd(model.bounds[1])}`, ...notes].join(' '))) return false;
     app.select('build', id);
     document.dispatchEvent(new CustomEvent('syok:close-start'));
     return true;
   }
   let busy = false;
-  async function importFile(f) {
-    if (busy || !f) return;
+  async function importFiles(files) {
+    if (busy || !files.length) return;
     busy = true; pickButton.disabled = true;
-    try { const t = await take(f); if (t) put(t.model, t.triangles); }
+    try { const t = await take(files); if (t) put(t.model, t.triangles, undefined, undefined, t.notes); }
     catch (e) { tell(false, `Could not import that model: ${e.message}`); }
     finally { busy = false; pickButton.disabled = false; }
   }
@@ -306,7 +319,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     if (busy) return { ok: false, message: 'Another model is being added. Try again in a moment.' };
     busy = true; pickButton.disabled = true;
     try {
-      const t = await take(new File([glb], 'thing.glb'), name);
+      const t = await take([new File([glb], 'thing.glb')], name);
       const done = `Added ${name} from Poly Haven, at its real size. Undo takes it back.`;
       const before = app.nlStore().getWorld();   // taken after the download and the file are ready, just before the one step that places it
       if (t && put(t.model, t.triangles, origin, done)) return { ok: true, message: done, before, after: app.nlStore().getWorld() };
@@ -319,19 +332,19 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     if (busy) return { ok: false, message: 'Another model is being added. Try again in a moment.' };
     busy = true; pickButton.disabled = true;
     try {
-      const t = await take(new File([bytes], 'made.glb'), name);
+      const t = await take([new File([bytes], 'made.glb')], name);
       return { ok: !!t && put(t.model, t.triangles), message: status.textContent };
     } catch (e) { return { ok: false, message: `Could not add ${name}: ${e.message}` }; }
     finally { busy = false; pickButton.disabled = false; }
   }
   status.before(createPictureMeshBox({ app, place: placeMade }));
-  file.addEventListener('change', () => { const f = file.files[0]; file.value = ''; importFile(f); });
+  file.addEventListener('change', () => { const files = [...file.files]; file.value = ''; importFiles(files); });
   // "Pick the file again": the same file brings every copy back; a different one takes their place, in one Undo step.
   let wanted = null;
   again.addEventListener('change', async () => {
-    const f = again.files[0], old = wanted; again.value = '';
-    if (!f || !old) return;
-    const t = await take(f).catch((e) => { tell(false, e.message); return null; });
+    const files = [...again.files], old = wanted; again.value = '';
+    if (!files.length || !old) return;
+    const t = await take(files).catch((e) => { tell(false, e.message); return null; });
     if (!t) return;
     if (t.model.hash === old) { tell(true, `Found ${t.model.name} again.`); redraw(); return; }
     const same = modelItems(world()).filter((i) => i.model.hash === old);
@@ -339,16 +352,13 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
   });
 
   // ---- drop a file on the panel or the 3D view ----
-  const isModelFile = (f) => /\.(glb|gltf)$/i.test(f?.name ?? '');
   for (const target of [box, host]) {
     target.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
     target.addEventListener('drop', (e) => {
       const files = [...(e.dataTransfer?.files ?? [])];
       if (!files.length) return;
       e.preventDefault();
-      const f = files.find(isModelFile);
-      if (!f) { tell(false, 'Drop a .glb file (or a .gltf file with everything packed inside).'); return; }
-      importFile(f);
+      importFiles(files);
     });
   }
   // Library page, "Add to scene".
@@ -358,7 +368,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
       if (!blob) { tell(false, 'That model file is no longer in this browser.'); return; }
       const lib = JSON.parse((await app.keepGet('syok-open-world-library')) ?? '{}');
       const name = lib.items?.find((i) => i.clip === e.detail)?.source ?? 'model';
-      await importFile(new File([blob], /\.(glb|gltf)$/i.test(name) ? name.replace(/\.gltf$/i, '.glb') : `${name}.glb`));
+      await importFiles([new File([blob], /\.glb$/i.test(name) ? name : `${name.replace(/\.(gltf|obj|stl|fbx)$/i, '')}.glb`)]);
     } catch (err) { tell(false, `Could not add that model: ${err.message}`); }
   });
   // A file was added to or deleted from the Library: look again.

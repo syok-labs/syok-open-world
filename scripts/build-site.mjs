@@ -43,6 +43,7 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   // View Maker's three starts: a 3D place made on the person's own account
   'scanjob.mjs',
   'glbmerge.mjs',
+  'modelfiles.mjs',
   'weather.mjs',
   'picturebuild.mjs',
   // seam P5 end
