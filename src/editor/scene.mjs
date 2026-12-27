@@ -54,7 +54,7 @@ function cachedMesh(item) {
 }
 // the material preset of a thing drawn as one triangle mesh (a rock block, a loaded building)
 const surfaceOf = (item) => { const m = materialFor(item.material); return m ? { material: { name: m.name, roughness: m.roughness, metalness: m.metalness } } : {}; };
-const WINDOW_COLOUR = '#9fd3e6', DARK_WINDOW = '#4d6f80';
+const PANE_COLOUR = '#9fd3e6', DARK_PANE = '#4d6f80';
 const r6 = (n) => { const v = Math.round(n * 1e6) / 1e6; return v === 0 ? 0 : v; };
 
 export function buildScene(world, selected = null) {
@@ -138,12 +138,12 @@ export function buildScene(world, selected = null) {
         parts = [{ shape: f.type, size: f.size, offset: [0, f.type === 'plane' ? 0 : f.size[1] / 2, 0], colour: LABEL_COLOURS[label] }];
       }
       // A preset replaces the colour and adds roughness and metalness. On a building it takes the walls and what is painted like them;
-      // the roof, the door, the trim and the windows keep their own look, as in the film look (../buildsurfaces.mjs).
+      // the roof, the door, the trim and the panes keep their own look, as in the film look (../buildsurfaces.mjs).
       const preset = materialFor(item.material), building = !!preset && isBuilding(item), walls = building ? parts[0]?.colour : null;
       parts.forEach((p, n) => {
         const mat = preset && (!building || p.colour === walls) ? preset : null;
-        // glass walls: the window panes are made darker, or they could not be told from the wall
-        const own = building && preset.name === 'glass' && p.colour === WINDOW_COLOUR ? DARK_WINDOW : p.colour;
+        // glass walls: the panes are made darker, or they could not be told from the wall
+        const own = building && preset.name === 'glass' && p.colour === PANE_COLOUR ? DARK_PANE : p.colour;
         const [ox, oy, oz] = p.offset.map((v) => v * k);
         meshes.push({
           key: `${layerName}/${item.id}#${n}`,

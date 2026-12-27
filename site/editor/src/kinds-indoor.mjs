@@ -6,7 +6,7 @@ export const INDOOR_KIND_NAMES = Object.freeze(['floor_slab', 'screen', 'wall_bo
 // A camera inside one of these is a mistake (src/shotchecks.mjs). The floor, a screen and a wall board are flat or thin, so they are left out on purpose.
 export const INDOOR_SOLID_KINDS = Object.freeze(INDOOR_KIND_NAMES.filter((n) => !['floor_slab', 'screen', 'wall_board', 'ceiling'].includes(n)));
 
-export const CEILING_COLOUR = '#f4f1ea';
+export const CEILING_COLOUR = '#f7f7f4';
 const FLOOR_COLOURS = ['#c49a6c', '#999da3', '#c4c4bc', '#4a4d55', '#8e3b3b', '#5a7a9c', '#7a9a70'];
 const BOARD_COLOURS = ['#f7f7f4', '#2f5d46', '#2b2d31', '#b9895a'];
 const GOODS = [['#c0392b', '#e8c547', '#2e5fa8', '#3f7d3a', '#f2f2f2'], ['#7a2e2e', '#2e4a6b', '#3d6b45', '#b08d57', '#5b4a7a'], ['#2f6b3a', '#7b3f1d', '#9fd3e6', '#5a1f2a', '#c9a227'], ['#c88a45', '#e0b06a', '#a8642f', '#f0d29a', '#8a5a33']];
