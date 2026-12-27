@@ -67,6 +67,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'sway.mjs', 'swaywords.mjs',
   // animals' legs, wings and tails while they walk
   'gait.mjs',
+  // vehicles keep to the roads
+  'drive.mjs',
   // effects picker
   'effects.mjs', 'dig.mjs', 'effects-particles.mjs',
   // real trees: the three extra kinds, their sentences, their shapes and how they are drawn

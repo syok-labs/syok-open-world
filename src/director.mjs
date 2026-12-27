@@ -23,6 +23,7 @@ import { buildKind, kindDef, ALIASES } from './kinds.mjs';
 import { FIGURE_HEIGHT } from './look.mjs';
 import { fovDegrees, SENSOR_36, MAX_DURATION } from './shoot.mjs';
 import { rerouteAroundBoxes, MAX_COORD, MAX_SPEED } from './routes.mjs';
+import { driveLeg } from './drive.mjs';
 import { extractJson } from './words.mjs';
 import { addActionOp } from './actions.mjs';
 import { rigPose } from './camrig.mjs';
@@ -501,6 +502,10 @@ export function compileIntents(world, intents, context = {}) {
           const way = context.walk(w, leg);
           leg = way.points; needsWalkMap ||= way.needsMap;
           if (way.note && !notes.includes(way.note)) notes.push(way.note);
+        } else if (m.kind === 'vehicle') {   // on the roads when there are roads (./drive.mjs)
+          const way = driveLeg(w, leg[0], leg[1], boxes.map((b, k) => ({ id: `solid-${k}`, poly: [[b.minX, b.minZ], [b.maxX, b.minZ], [b.maxX, b.maxZ], [b.minX, b.maxZ]] })));
+          leg = way.points;
+          if (way.blocked && !notes.includes('Something may be in the way of the path.')) notes.push('Something may be in the way of the path.');
         } else try { leg = rerouteAroundBoxes(leg, boxes, { margin: 0.3 }); } catch { notes.push('Something may be in the way of the path.'); }
         points.push(...leg.slice(1).map((v) => v.map(r3)));
       }

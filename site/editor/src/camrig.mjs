@@ -207,6 +207,6 @@ export function applySetRig(w, o, i) {
   const cam = w.layers.shoot.items.find((x) => x.id === o.id && x.kind === 'camera');
   if (!cam) throw new Error(`operation ${i}: no camera "${o.id}"`);
   if (o.rig === null) { delete cam.rig; return; }
-  if (o.rig.follow && !w.layers.cast.items.some((x) => x.id === o.rig.follow && canFollow(x.kind))) throw new Error(`operation ${i}: there is no person, animal or vehicle "${o.rig.follow}" to follow`);
+  if (o.rig.follow && !w.layers.cast.items.some((x) => x.id === o.rig.follow && canFollow(x.kind))) throw new Error(`operation ${i}: there is no person "${o.rig.follow}" (or animal or vehicle) to follow`);
   cam.rig = { ...o.rig };
 }
