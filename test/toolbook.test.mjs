@@ -70,6 +70,7 @@ const REACH = [
   ['stand things in the photo', 'sky-photo'], ['turn the sky photo', 'sky-photo'], ['remove the sky photo', 'sky-photo'],
   ['load a real place', 'area'], ['find a street', 'area'],
   ['draw my area on the map', 'draw-area'], ['draw a shape on the map', 'draw-area'],
+  ['about this place', 'about-place'], ['where is this map from', 'about-place'], ['copy the map credits', 'about-place'],
   ['jump to a city', 'city-jump'], ['search for a city', 'city-jump'],
   ['find a place by name', 'place-search'], ['search for a place', 'place-search'], ['find an address', 'place-search'], ['find a landmark', 'place-search'],
   ['furnish a room', 'interiors'],
@@ -101,6 +102,7 @@ const REACH = [
   ['make a 3D model from this picture', 'picture-model'], ['turn my picture into a 3d model', 'picture-model'], ['make a model from a picture', 'picture-model'],
   ['add a real object', 'real-thing'], ['bring in a real object', 'real-thing'],
   ['what can you do', 'what-can-i-do'], ['what tools are there', 'what-can-i-do'], ['help', 'what-can-i-do'], ['What can I do here?', 'what-can-i-do'],
+  ['walk the camera down a street', 'street-camera'],
 ];
 
 test('every entry says truthfully what it can do to the world', () => {
