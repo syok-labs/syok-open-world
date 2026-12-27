@@ -71,14 +71,14 @@ const force = (page) => page.evaluate(() => { const b = document.getElementById(
 const taskIs = (page, s) => page.waitForFunction((v) => document.getElementById("film-panel").dataset.task === v, s);
 
 const steps = [
-  { name: "a new shot gets an engine that can send; the list leads with it and ends with the disabled depth-guided entry", async run({ page, assert }) {
+  { name: "a new shot gets an engine that can send; the list leads with it and offers no engine that cannot send", async run({ page, assert }) {
     await page.click("#starter-shoot");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.shots === "3");
     await page.evaluate(() => { document.getElementById("film-panel").dataset.pollMs = "100"; });
     assert.equal(await page.inputValue("#film-engine"), "h3-modal");   // updated: the new default
     const opts = await page.$$eval("#film-engine option", (o) => o.map((x) => ({ value: x.value, label: x.textContent, off: x.disabled })));
     assert.equal(opts[0].value, "h3-modal");   // updated: the new default is listed first
-    assert.deepEqual(opts[opts.length - 1], { value: "modal-ltx-depth", label: "Modal depth-guided (not built)", off: true });
+    assert.ok(!opts.some((o) => o.off || /not built/.test(o.label)), "no switched-off entry");   // updated: was "ends with the disabled depth-guided entry"
     await page.selectOption("#film-engine", "modal-ltx-frames");   // updated: this file is about the LTX engine, which is now picked by hand
     assert.equal(await page.isEnabled("#film-real"), true);
     assert.match(await text(page, "#film-engine-note"), /camera move between the two pictures is NOT guaranteed/);

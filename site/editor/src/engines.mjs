@@ -4,7 +4,7 @@
 //   canSend(ctx) -> { ok, reasons[] }, estimate(shot, options), buildRequest(shot, ctx), start(request) -> { path, init },
 //   parseStart(answer) -> { taskId, job, done }, pollCall(task), parseStatus(answer) -> { state, videoUrl, error, job? },
 //   finalError(error), pollOptions, confirmLines(request, sent) }
-import { ENGINE_IDS, DEFAULT_ENGINE, engineInfo, setEngine, PROMPT_LIMIT } from './film.mjs';
+import { ENGINE_IDS, DEFAULT_ENGINE, OPTIONAL_ENGINES, engineInfo, setEngine, PROMPT_LIMIT } from './film.mjs';
 import { sendProblems, buildSendRequest, sendEstimate, confirmSummary, buildStartCall, buildPollCall, parseStart, parsePoll, checkResultVideo, shotEngineFor, maxSecondsFor, minSecondsFor, resolutionsFor, SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, MAX_CLIP_BYTES, SEND_RULE } from './filmsend.mjs';
 import { DEPTH_ENGINES, depthClipProblem, lookProblem, depthPromptProblem, depthEstimate, depthStartCall, depthBody, depthEstimateCall, quoteText, parseDepthStart, depthJobCall, parseDepthJob, offerProblem, DEPTH_PROMPT_MAX, DEPTH_DONE, DEPTH_POLL_FOR_MS, MAX_SEND_BYTES } from './filmsend-depth.mjs';
 import { H3_ENGINES, H3_FAL_ID, H3_MODAL_ID, H3_MODAL_DONE, H3_MODAL_POLL_FOR_MS, H3_SAVE_DAYS, h3ModalStart, parseH3ModalStart, h3ModalPoll, parseH3ModalStatus, h3ModalRefusal, h3ModalStopped, H3_MAX_SECONDS, H3_PROMPT_MAX, H3_POLL_FOR_MS, h3Problems, h3Estimate, buildH3Request, falStart, falPoll, parseFal, parseFalStart, falFinalError, mhStart, parseMhStart, mhPoll, parseMhPoll, h3ResultProblem } from './filmsend-h3.mjs';
@@ -164,7 +164,7 @@ function h3(e) {
     ],
   });
 }
-// Listed so it is visible what is missing. It cannot be picked, built or sent.
+// Kept so an old saved choice still has a name and a reason. It is not in the Engine list and cannot be built or sent.
 const depthGuided = Object.freeze({
   id: DEPTH_GUIDED_ID, engine: null, route: null, label: DEPTH_GUIDED_LABEL, provider: 'Modal', built: false, disabledReason: DEPTH_GUIDED_WHY,
   needs: { account: 'Syok AI sign-in', key: 'modal' },
@@ -212,10 +212,19 @@ export function afterH3Refusal(shot, { unsent = true } = {}) {
   const size = { ...engineInfo(H3_FALLBACK_ENGINE).draftSize };
   return { ...next, takes: next.takes.map((t, i) => (i === last ? { ...t, engine: H3_FALLBACK_ENGINE, size } : t)), ...(next.takeLog ? { takeLog: next.takeLog.map((t) => (t.n === last + 1 ? { ...t, engine: H3_FALLBACK_ENGINE } : t)) } : {}) };
 }
-// The Engine list: the ones that can send first, then the ones that cannot (with why in their name), then the disabled entries.
+// The Engine list: only engines that can send, the default first. The optional engines (switched on by the owner in Settings > Advanced) stay listed
+// while they are on. Engines this version cannot send with are not offered; an old shot that names one is moved by replaceGone below.
+const offered = (id) => canEverSend(id) || Object.hasOwn(OPTIONAL_ENGINES, id);
 export function engineOptions(ids = ENGINE_IDS) {
-  const real = [...ids].sort((a, b) => (canEverSend(b) - canEverSend(a)) || ((b === firstSendable(ids)) - (a === firstSendable(ids))));
-  return [...real.map((id) => ({ id, label: engineInfo(id).name, disabled: false })), { id: DEPTH_GUIDED_ID, label: DEPTH_GUIDED_LABEL, disabled: true }];
+  return ids.filter(offered).sort((a, b) => (canEverSend(b) - canEverSend(a)) || ((b === firstSendable(ids)) - (a === firstSendable(ids))))
+    .map((id) => ({ id, label: engineInfo(id).name }));
+}
+export const GONE_LINE = (name) => `A saved shot named a video engine that cannot send, so it now uses ${name}.`;
+// Shots that name an engine the list no longer offers are moved to `to`. Returns { shots, moved }; nothing is sent and past drafts keep their record.
+export function replaceGone(shots, to) {
+  let moved = 0;
+  const next = shots.map((s) => { if (offered(s.engine)) return s; moved++; return { ...s, engine: to, auto: true }; });
+  return { shots: next, moved };
 }
 
 export const MODAL_NOTE = `Character pictures cannot go along separately: put your characters into the start and end pictures (Picture Maker takes reference pictures). GPU price read at ${GPU_RATE.source} on ${GPU_RATE.read}.`;

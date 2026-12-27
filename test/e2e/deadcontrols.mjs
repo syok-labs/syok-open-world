@@ -69,5 +69,23 @@ const steps = [
     await undo(page);
     assert.deepEqual(await saved(page), start);
   } },
+  { name: "the Engine list offers only engines that can send: nothing switched off, nothing marked not built", async run({ page, assert }) {
+    await page.click("#starter-shoot");
+    await page.waitForFunction(() => Number(document.getElementById("film-panel").dataset.shots) > 0);
+    const opts = await page.$$eval("#film-engine option", (o) => o.map((x) => ({ value: x.value, text: x.textContent, off: x.disabled })));
+    assert.ok(opts.length > 3);
+    assert.deepEqual(opts.filter((o) => o.off || /not built/i.test(o.text) || ["modal-ltx-depth", "wan21-vace-modal", "hosted-own-key"].includes(o.value)), []);
+  } },
+  { name: "shots saved with an engine that is gone open on the default engine, with one plain line", async run({ page, assert }) {
+    await page.click("#film-make-draft");   // a draft makes the shot worth keeping in this browser
+    const KEY = "syok-open-world:film-shots";
+    await page.waitForFunction((k) => !!localStorage.getItem(k), KEY);
+    await page.evaluate((k) => { const v = JSON.parse(localStorage.getItem(k)); for (const r of v.shots) r.engine = "wan21-vace-modal"; localStorage.setItem(k, JSON.stringify(v)); }, KEY);
+    await page.reload();
+    await page.click("#starter-shoot");
+    await page.waitForFunction(() => /named a video engine that cannot send, so it now uses /.test(document.getElementById("film-status").textContent));
+    assert.equal(await page.inputValue("#film-engine"), "h3-modal");
+    await shot(page, "engines");
+  } },
 ];
 await main(steps, { path: worldToFragment(world), initScript: fakeInit, screenshot: "deadcontrols.png", timeout: 30000 });
