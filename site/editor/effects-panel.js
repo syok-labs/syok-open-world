@@ -138,7 +138,7 @@ export function mountEffectsPanel({ app, scene, say, player, renderer, clock }) 
     fresh.set({ size: 1, start: 0, length: def.length, loop: def.loop });
   }
   for (const name of groups) {
-    const b = el('button', { tip: name === FILE_GROUP ? 'Use an effect file from your computer.' : `Shows the ${name.toLowerCase()} effects.`, type: 'button', textContent: name });
+    const b = el('button', { tip: name === FILE_GROUP ? 'Use an effect file from your computer.' : name === SAMPLE_GROUP ? 'Shows the ready-made sample effects.' : `Shows the ${name.toLowerCase()} effects.`, type: 'button', textContent: name });
     b.dataset.group = name;
     b.addEventListener('click', () => { group = name; showTiles(); choose(name === SAMPLE_GROUP ? SAMPLES[0].id : name === FILE_GROUP ? FILE_EFFECT : EFFECTS.find((d) => d.category === name).id); });
     kinds.append(b);

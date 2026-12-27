@@ -251,7 +251,7 @@ async function press(s, c) {
   const mark = s.happened.length, errMark = s.errors.length, logMark = b.log;
   let note = "";
   try { note = await act(s, c); } catch (e) {
-    const top = await page.evaluate((i) => { const n = document.querySelector(`[data-eb="${i}"]`); if (!n) return "it went away"; const r = n.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return t ? "covered by " + (t.id ? "#" + t.id : t.tagName + "." + t.className) : "off the screen"; }, c.i).catch(() => "?");
+    const top = await page.evaluate((i) => { const n = document.querySelector(`[data-eb="${i}"]`); if (!n) return "it went away"; const r = n.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return t === n || n.contains(t) ? "nothing covers it, the press took too long" : t ? "covered by " + (t.id ? "#" + t.id : t.tagName + "." + t.className) : "off the screen"; }, c.i).catch(() => "?");
     return { effects: [], cannot: `${top}: ${e.message.split("\n")[0]}`, errors: [] };
   }
   await quiet(s);
