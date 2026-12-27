@@ -5,6 +5,8 @@ import { CATEGORIES, EFFECTS, SAMPLES, SAMPLE_GROUP, FILE_GROUP, FILE_EFFECT, SI
 import { particlesAt, FRAME, STRIDE, SHAPE } from './src/effects-particles.mjs';
 import { compileIntents } from './src/director.mjs';
 import { applyOperations } from './src/ops.mjs';
+import { createEffectSound } from './effects-sound.js';
+import { createSampleShots } from './effects-thumbs.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const field = (label, input, out) => el('label', { className: 'effects-field' }, el('span', { textContent: label }), input, ...(out ? [out] : []));
@@ -41,7 +43,7 @@ export function drawPreview(canvas, def, t) {
   }
 }
 
-export function mountEffectsPanel({ app, scene, say, player, renderer }) {
+export function mountEffectsPanel({ app, scene, say, player, renderer, clock }) {
   const root = document.getElementById('effects-panel');
   if (!root) return;
   const world = () => app.nlStore().getWorld();
@@ -81,6 +83,15 @@ export function mountEffectsPanel({ app, scene, say, player, renderer }) {
   };
 
   const fresh = controls('effects-new');
+  // the sounds of fires, splashes, blasts and rain: off until ticked, and not saved in the world
+  const hear = el('input', { tip: 'Tick to hear fires, splashes, blasts and rain in the view.', id: 'effects-sound', type: 'checkbox' });
+  const hearRow = el('label', { className: 'effects-check' }, hear, el('span', { textContent: 'Hear them (sound on)' }));
+  const sound = clock ? createEffectSound({ app, scene, clock, box: hearRow }) : null;
+  hear.addEventListener('change', () => {
+    if (!hear.checked) { sound?.stop(); return tell(true, 'Sound is off.'); }
+    if (!sound?.start()) { hear.checked = false; return tell(false, 'This browser cannot make sound.'); }
+    tell(true, 'Sound is on: fires, fountains, splashes, blasts and rain can be heard. Films get them under Sound for this film.');
+  });
   const addButton = el('button', { tip: 'Puts it at the selected thing, or mid view.', id: 'effects-add', type: 'button', className: 'btn', textContent: 'Add to my world' });
 
   const listTitle = el('h3', { className: 'effects-h', textContent: 'In your world' });
@@ -90,7 +101,7 @@ export function mountEffectsPanel({ app, scene, say, player, renderer }) {
   const editBox = el('div', { id: 'effects-edit', hidden: true }, ...edit.nodes);
 
   root.append(el('fieldset', { id: 'effects-box', className: 'panel' }, el('legend', { textContent: 'Effects' }),
-    kinds, tiles, fileRow, about, ...fresh.nodes, el('div', { className: 'bar' }, addButton), status, listTitle, empty, list, editBox));
+    kinds, tiles, fileRow, about, ...fresh.nodes, el('div', { className: 'bar' }, addButton), hearRow, status, listTitle, empty, list, editBox));
 
   const defNow = () => (group === FILE_GROUP ? effectDef(FILE_EFFECT) : effectDef(chosen));
   function showTiles() {
@@ -104,8 +115,20 @@ export function mountEffectsPanel({ app, scene, say, player, renderer }) {
       drawPreview(canvas, d, FRAME[d.id]?.[3] ?? 0);
       return b;
     }));
+    // the sample tiles show pictures taken from the real effect; the player loads the first time they are looked at
+    if (group === SAMPLE_GROUP) samples?.load(defs).then(() => drawSamples(0));
     fileRow.hidden = group !== FILE_GROUP;
   }
+  const samples = player && renderer ? createSampleShots({ player }) : null;
+  const drawSamples = (seconds) => {
+    for (const b of tiles.children) {
+      const frames = samples?.frames(b.dataset.effect);
+      if (!frames) continue;
+      const i = still() ? Math.floor(frames.length / 3) : Math.floor(seconds * 10) % frames.length, c = b.firstChild;
+      c.getContext('2d').drawImage(frames[i], 0, 0, c.width, c.height);
+      b.dataset.frame = String(i);
+    }
+  };
   function choose(id) {
     chosen = id;
     for (const b of tiles.children) b.setAttribute('aria-pressed', String(b.dataset.effect === id));
@@ -124,7 +147,7 @@ export function mountEffectsPanel({ app, scene, say, player, renderer }) {
   addButton.addEventListener('click', () => {
     const w = world(), id = group === FILE_GROUP ? FILE_EFFECT : chosen, set = fresh.read();
     const selected = app.selectedItem()?.id ?? null;
-    const r = compileIntents(w, [{ do: 'effect', effect: id, ...(selected ? { place: 'it', prep: id === 'chimney_smoke' ? 'on' : 'by' } : {}), ...set, ...(id === FILE_EFFECT ? { file: { ...ownFile } } : {}) }], { selected, centre: app.viewCentre?.() ?? null });
+    const r = compileIntents(w, [{ do: 'effect', effect: id, ...(selected ? { place: 'it', prep: id === 'chimney_smoke' ? 'on' : 'by' } : {}), ...set, ...(id === FILE_EFFECT ? { file: { ...ownFile } } : {}) }], { selected, centre: app.viewCentre?.() ?? null, viewFrom: app.viewFrom?.() });
     if (!r.ok) return tell(false, r.message);
     apply(r.ops, `${r.message} Undo reverses it.`);
     editing = r.ops[0].id; refresh();
@@ -180,6 +203,7 @@ export function mountEffectsPanel({ app, scene, say, player, renderer }) {
       const def = effectDef(b.dataset.effect);
       if (FRAME[def.id]) drawPreview(b.firstChild, def, (now / 1000) % (def.once ? def.length : 600));
     }
+    if (group === SAMPLE_GROUP) drawSamples(now / 1000);
   })();
   root.dataset.mounted = 'true';
 }

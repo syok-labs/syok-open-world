@@ -28,7 +28,8 @@ import { addActionOp } from './actions.mjs';
 import { rigPose } from './camrig.mjs';
 import { parseFall, compileFall } from './falling.mjs';
 import { parseSway, compileSway } from './swaywords.mjs';
-import { effectIntent, effectDef, addEffectOp } from './effects.mjs';
+import { effectIntent, effectEditIntent, effectDef, effectItems, effectName, addEffectOp, SIZE_MIN, SIZE_MAX, LENGTH_MIN, TIME_MAX } from './effects.mjs';
+import { roomRects } from './shelter.mjs';
 import { parseGround, compileGround } from './ground.mjs';
 import { parseFinish, finishOf, raysOf } from './finish.mjs';
 import { digIntent, compileDig, isDigItem, shapesIn } from './dig.mjs';
@@ -306,6 +307,8 @@ export function parseIntents(sentence, world) {
   if (shape) return [shape];
   const sky = weatherIntent(sentence);
   if (sky) return [{ do: 'weather', ...sky }];
+  const fxe = effectEditIntent(sentence);   // "put out the fire", "make the smoke bigger": an effect already in the world
+  if (fxe && (fxe.sure || effectItems(world).some((x) => !fxe.ids || fxe.ids.includes(x.effect)))) return [{ do: 'effect_edit', ...fxe }];
   const sw = parseSway(sentence, world, FIND);     // how loose parts sway (./swaywords.mjs): never asked of the model
   if (sw) return [sw];
   const fall = parseFall(sentence, world, FIND);   // falling and colliding: read as a whole, before clauses are split
@@ -360,6 +363,29 @@ function blocked(boxes, from, to) {
   return n;
 }
 const solids = (world) => places(world).filter((p) => p.box.h > 0.9 && p.item.kind !== 'ribbon');
+
+// A spot near `centre` that is not inside a building or a room: { at: [x, z], moved: the label of what was in the way, or null }.
+const NOT_BUILDINGS = new Set(['hill_marker', 'raised_ground', 'city_ground', 'bridge']);
+export function openSpot(world, centre, margin = 0.7, viewFrom = null) {
+  const houses = places(world).filter((p) => p.layer === 'build' && !NOT_BUILDINGS.has(p.item.kind) && p.box.h >= 1.8 && p.box.x1 - p.box.x0 >= 1.5 && p.box.z1 - p.box.z0 >= 1.5);
+  const rooms = roomRects(world);
+  const inWay = ([x, z]) => {
+    if (rooms.some((r) => x > r.x0 - margin && x < r.x1 + margin && z > r.z0 - margin && z < r.z1 + margin)) return 'room';
+    return houses.find((p) => { const [lx, lz] = turn([x - p.at[0], z - p.at[1]], -p.rot); return lx > p.box.x0 - margin && lx < p.box.x1 + margin && lz > p.box.z0 - margin && lz < p.box.z1 + margin; })?.label ?? null;
+  };
+  const first = inWay(centre);
+  if (!first) return { at: centre, moved: null };
+  // the nearest free spot, looking toward the person first so the effect can be seen
+  const toward = viewFrom ? Math.atan2((viewFrom.x ?? viewFrom[0]) - centre[0], (viewFrom.z ?? viewFrom[2]) - centre[1]) : 0;
+  for (let r = 0.5; r <= 80; r += 0.5) {
+    for (let k = 0; k < 24; k++) {
+      const a = toward + ((k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI) / 12;
+      const at = [Math.round((centre[0] + Math.sin(a) * r) * 1000) / 1000, Math.round((centre[1] + Math.cos(a) * r) * 1000) / 1000];
+      if (!inWay(at)) return { at, moved: first };
+    }
+  }
+  return { at: centre, moved: null };
+}
 
 export function compileIntents(world, intents, context = {}) {
   try {
@@ -774,7 +800,8 @@ export function compileIntents(world, intents, context = {}) {
       const near = (list) => [...list].sort((a, b) => len(sub(a.at, centre)) - len(sub(b.at, centre)))[0];
       const prep = it.prep ?? 'by', on = /^(?:on|on top of|above|over)$/.test(prep), inside = /^(?:in|inside|from|at|under)$/.test(prep);
       let spot = null, where = '';
-      const word = bare(it.place ?? '');
+      // "the middle of the house" means inside the house
+      const word = bare(it.place ?? '').replace(/^(?:very )?(?:middle|centre|center) of (?:the |a |my )?(?!view$|world$|scene$|map$|screen$|village$|town$|place$|yard$|garden$|square$)/, '');
       const top = /^(?:chimney|roof)(?: of (?:the |a )?(.+))?$/.exec(word);
       const pronoun = /^(?:here|there|it|this|that|the selected (?:object|thing|one))$/.test(word);
       const person = !top && word ? (pronoun ? w.layers.cast.items.find((c) => c.id === context.selected && c.position) : findPeople(w, word)[0]) : null;
@@ -795,7 +822,8 @@ export function compileIntents(world, intents, context = {}) {
         else { const [px, pz] = ahead(1.4); spot = [px, y, pz]; }
         where = `${person.kind === 'vehicle' || !inside ? 'by' : 'at'} ${shownName(person)}`;
       }
-      if (!spot && !thing && word) thing = near(findPlaces(w, word).hits) ?? null;
+      const middle = /^(?:very )?(?:middle|centre|center)(?: of (?:the |my )?(?:view|world|scene|map|screen|village|town|place|yard|garden|square))?$/.test(word);
+      if (!spot && !thing && word && !middle) thing = near(findPlaces(w, word).hits) ?? null;
       if (!spot && thing) {
         const { x0, x1, z0, z1, h } = thing.box, y = thing.item.position[1] ?? 0, gap = 0.5 + 0.5 * (it.size ?? 1);
         let local, up = 0;
@@ -808,13 +836,48 @@ export function compileIntents(world, intents, context = {}) {
         where = `${on ? 'on' : inside ? prep : prep === 'behind' ? 'behind' : 'beside'} the ${thing.label}`;
       }
       if (!spot) {
-        spot = [centre[0], groundY(...centre), centre[1]];
-        where = word ? `in the middle of your view, because I could not find “${word}”` : 'in the middle of your view';
+        // the middle of the view is a choice nobody pointed at, so it is never inside a building
+        const free = openSpot(w, centre, 0.4 + 0.3 * (it.size ?? 1), context.viewFrom);
+        spot = [free.at[0], groundY(...free.at), free.at[1]];
+        where = word && !middle ? `in the middle of your view, because I could not find “${word}”` : 'in the middle of your view';
+        if (free.moved) where += `, just outside the ${free.moved} so it is not inside`;
       }
       const extra = {};
       for (const k of ['size', 'start', 'length', 'loop', 'file']) if (it[k] !== undefined) extra[k] = it[k];
       later([addEffectOp(w, it.effect, spot, extra)], 'Effects');
       notes.push(`Added ${def.phrase} ${where}${it.start ? `, starting after ${it.start} seconds` : ''}.`);
+    };
+
+    // change or remove effects that are already there; a named place picks the one nearest to it
+    const effectEdit = (it) => {
+      let found = effectItems(w).filter((x) => !it.ids || it.ids.includes(x.effect));
+      if (!found.length) throw new Refuse(it.ids ? `There is no ${it.noun} effect in this world to change.` : 'There are no effects in this world to change.');
+      if (it.place) {
+        const person = findPeople(w, it.place)[0];
+        const spots = person ? [[person.position[0], person.position[2]]] : findPlaces(w, it.place).hits.map((p) => p.at);
+        if (!spots.length) throw new Refuse(`I could not find “${it.place}”, so no effect was changed.`);
+        const gap = (x) => Math.min(...spots.map((s) => len(sub([x.position[0], x.position[2]], s))));
+        found = [[...found].sort((a, b) => gap(a) - gap(b))[0]];
+      }
+      const names = [...new Set(found.map((x) => effectName(x).toLowerCase()))];
+      const many = found.length > 1;
+      const what = !many ? `the ${names[0]}` : names.length === 1 ? `all ${found.length} ${names[0]} effects` : `all ${found.length} effects`;
+      const within = (v, lo, hi) => Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100;
+      const patch = (x) => (it.change === 'size' ? { size: within(x.size * it.factor, SIZE_MIN, SIZE_MAX) }
+        : it.change === 'length' ? { length: within(it.seconds, LENGTH_MIN, TIME_MAX) }
+          : it.change === 'longer' ? { length: within(x.length * it.factor, LENGTH_MIN, TIME_MAX) }
+            : it.change === 'start' ? { start: within(it.seconds, 0, TIME_MAX) } : { loop: it.loop });
+      if (it.change === 'remove') {
+        later(found.map((x) => ({ op: 'remove_effect', id: x.id })), 'Effects');
+        return void notes.push(`Removed ${what}. Undo brings ${many ? 'them' : 'it'} back.`);
+      }
+      const changed = found.map((x) => ({ x, p: patch(x) })).filter(({ x, p }) => Object.entries(p).some(([k, v]) => x[k] !== v));
+      if (!changed.length) throw new Refuse(it.change === 'size' ? `${what[0].toUpperCase()}${what.slice(1)} cannot get any ${it.factor > 1 ? 'bigger' : 'smaller'}.` : `${what[0].toUpperCase()}${what.slice(1)} is already like that.`);
+      later(changed.map(({ x, p }) => ({ op: 'set_effect', id: x.id, ...p })), 'Effects');
+      const v = (one, more) => (many ? more : one);
+      const said = it.change === 'size' ? `Made ${what} ${it.factor > 1 ? 'bigger' : 'smaller'}` : it.change === 'start' ? `${what} now ${v('starts', 'start')} after ${it.seconds} seconds`
+        : it.change === 'loop' ? `${what} now ${it.loop ? v('keeps going', 'keep going') : v('happens once', 'happen once')}` : `${what} now ${v('lasts', 'last')} ${it.change === 'length' ? `${changed[0].p.length} seconds` : it.factor > 1 ? 'longer' : 'a shorter time'}`;
+      notes.push(`${said[0].toUpperCase()}${said.slice(1)}. Undo reverses it.`);
     };
 
     const dig = (it) => {
@@ -851,6 +914,7 @@ export function compileIntents(world, intents, context = {}) {
         notes.push(r.message);
       }
       else if (it.do === 'effect') effect(it);
+      else if (it.do === 'effect_edit') effectEdit(it);
       else if (it.do === 'look' && (it.rays !== undefined || it.raysAtLeast !== undefined || it.raysStep !== undefined)) {
         const was = raysOf(w), rays = it.rays ?? (it.raysAtLeast === undefined ? Math.round(Math.min(1, Math.max(0, was + it.raysStep)) * 100) / 100 : Math.max(was, it.raysAtLeast));
         later([{ op: 'set_finish', rays }], 'Look settings');

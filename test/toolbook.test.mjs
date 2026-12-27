@@ -81,7 +81,7 @@ const REACH = [
   ['open the story bible', 'story-bible'],
   ['open my brief', 'my-brief'], ['what must stay', 'my-brief'],
   ['check my world', 'world-check'], ['is my world ready', 'world-check'], ['is my world ready to film?', 'world-check'],
-  ['add fire', 'effects'], ['make an explosion', 'effects'], ['add a campfire', 'effects'], ['open effects', 'effects'], ['smoke', 'effects'],
+  ['hear the effects', 'effects'], ['play effect sounds', 'effects'], ['add fire', 'effects'], ['make an explosion', 'effects'], ['add a campfire', 'effects'], ['open effects', 'effects'], ['smoke', 'effects'],
   ['open dig', 'dig'], ['dig a cave', 'dig'], ['make a tunnel', 'dig'], ['carve the rock', 'dig'],
   ['bring in a model', 'glb-import'], ['import my glb', 'glb-import'],
   ['start from a picture', 'start-picture'], ['build from a photo', 'start-picture'],

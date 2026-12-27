@@ -4,6 +4,8 @@ import { spokenLines } from './actions.mjs';
 import { buildCastPlan } from './editor/shoot-panel.mjs';
 import { routeLength } from './routes.mjs';
 import { STRIDE, MIN_RATE, MAX_RATE, phaseOf } from './animate.mjs';
+import { effectItems } from './effects.mjs';
+import { SHORT_SECONDS } from './soundmake.mjs';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 export const sceneLength = (world) => { const d = world?.layers?.shoot?.duration; return Number.isFinite(d) && d > 0 ? d : 10; };
@@ -52,6 +54,28 @@ const STREET = ['road', 'ribbon', 'bus_stop', 'traffic_light', 'tram_stop', 'car
 const INSIDE = ['bed', 'sofa', 'desk', 'counter', 'shelf'];
 const CUE_SOUND = { 'crowd murmur': 'crowd', traffic: 'city', street: 'city', wind: 'wind', rain: 'rain', 'room tone': 'room' };
 
+// ---- effects that make a noise. Fires and fountains are beds while they last; blasts and splashes sound each time they happen. ----
+export const EFFECT_SOUNDS = Object.freeze({ campfire: 'fire', torch: 'fire', explosion: 'blast', big_explosion: 'blast', splash: 'splash', fountain: 'water' });
+const MAX_REPEATS = 6;
+export function effectSounds(world) {
+  const total = sceneLength(world), beds = new Map(), shots = [];
+  for (const it of effectItems(world)) {
+    const sound = EFFECT_SOUNDS[it.effect];
+    if (!sound || it.start >= total) continue;
+    if (sound === 'fire' || sound === 'water') {
+      const was = beds.get(sound), end = it.loop ? null : r2(it.start + it.length);
+      beds.set(sound, { key: `effect-${sound}`, sound, start: r2(Math.min(it.start, was?.start ?? it.start)), end: was && (was.end === null || end === null) ? null : end === null ? null : Math.max(end, was?.end ?? 0), volume: sound === 'fire' ? 0.7 : 0.5, why: `the scene has ${sound === 'fire' ? 'a fire' : 'a fountain spray'}` });
+      continue;
+    }
+    for (let n = 0; n < MAX_REPEATS; n++) {
+      const at = r2(it.start + n * it.length);
+      if (at >= total || (n && !it.loop)) break;
+      shots.push({ key: `effect-${it.id}-${n}`, sound, start: at, end: r2(at + SHORT_SECONDS[sound]), volume: it.effect === 'explosion' ? 0.75 : 0.9, why: sound === 'blast' ? 'something explodes then' : 'water splashes then' });
+    }
+  }
+  return [...beds.values(), ...shots];
+}
+
 // Each proposal: { key, sound (a kind of soundmake.mjs), start, end (null = to the end), volume, why }.
 export function ambienceFromScene(world) {
   const layers = world?.layers ?? {}, build = layers.build?.items ?? [], cast = layers.cast?.items ?? [];
@@ -77,5 +101,5 @@ export function ambienceFromScene(world) {
     if (!out.length) add('wind', 'the scene is in the open air', 0.35);
   }
   if (cast.some((m) => m.kind === 'crowd')) add('crowd', 'the scene has a crowd', 0.7);
-  return out;
+  return [...out, ...effectSounds(world)];
 }
