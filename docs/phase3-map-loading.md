@@ -248,3 +248,24 @@ Tests: `test/mapplan.test.mjs`, 21 tests, strict equality on real values (the li
 10. **No real-browser load of any of this**: the Phase 3 live proof ("A chosen real neighbourhood loads in metres with its credit line, and a scene built on it exports as GLB") is not attempted by this PR.
 11. **Rotating OpenFreeMap version:** the pattern was seen once (`20261220_080001_pt`); if its format changes, `versionFromTileJson` will refuse it (fail closed) and the plan needs a code change.
 12. The 4-in-flight and 15 s timeout rules are written for the future wrapper and are not enforced by anything yet.
+
+## (f) Dutch aerial photo on the ground (trial, 28 December 2026)
+
+For a place in the Netherlands the ground can show the official aerial photo. Code: `src/groundphoto.mjs` (pure), `site/editor/aerial.js` (tick box and download through `mapload.js`).
+
+| What | Value | Read at the source on 28 Dec 2026 |
+| --- | --- | --- |
+| Service | `https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0` (WMTS) | https://www.pdok.nl/introductie/-/article/pdok-luchtfoto-rgb-open- and its GetCapabilities (`request=GetCapabilities&service=WMTS`) |
+| Layer | `Actueel_orthoHR` ("Luchtfoto Actueel Ortho 8cm RGB", always the newest nationwide year) | GetCapabilities |
+| Tile grid | `EPSG:3857`, 256 px JPEG, `.../Actueel_orthoHR/EPSG:3857/{z}/{col}/{row}.jpeg`, up to zoom 21 | GetCapabilities |
+| Licence | CC BY 4.0; commercial use is allowed with credit | PDOK page above ("CC-BY"); https://www.beeldmateriaal.nl/veelgestelde-vragen ("CC BY 4.0"); https://www.nationaalgeoregister.nl/geonetwork/srv/api/records/7b424340-25c5-4c95-8dbf-bf1d87888566 ("Naamsvermelding verplicht, Beeldmateriaal.nl", 25 cm record); https://data.overheid.nl/en/dataset/80812-luchtfoto-beeldmateriaal-2025-5cm---8cm-rgb-open-data (CC-BY 4.0, 8 cm) |
+| Credit used | "Aerial photo: Beeldmateriaal.nl, served by PDOK. Licence CC BY 4.0 (creativecommons.org/licenses/by/4.0). Tiles joined and laid over the ground height." The name `Beeldmateriaal.nl` is the one the register asks for; no fuller wording was found on the pages read. | register record above |
+| Usage limits | Free for everyone and every use; shared "fair use" capacity, no number published; PDOK may block an address that loads it too heavily, without warning; no key | https://mijn.pdok.nl/nl/hoe/veelgestelde-vragen |
+| CORS | `Access-Control-Allow-Origin: *` on GetCapabilities and on a tile (asked with an `Origin` header) | the service itself |
+| Outside the Netherlands | a 1,651 byte all-white tile (Antwerp, Brussels, North Sea) | the service itself |
+
+Limits in the page: at most 64 tiles and 8 MB for one place, 256 KB a tile, 2 at a time, 15 s a tile and 60 s in all, only tile numbers in the address, no cookies, no referrer. Nothing is asked before the person has pressed something on the page. Only the setting is saved (`aerialPhoto: false` when off); the pictures stay in memory.
+
+"Is this place in the Netherlands?" uses the land border from Kadaster, "bestuurlijke gebieden", collection `landgebied` (https://api.pdok.nl/kadaster/brk-bestuurlijke-gebieden/ogc/v1/collections/landgebied, licence CC BY 4.0), outer rings simplified to 572 corners (about 200 m).
+
+Not included: the photo is not written into GLB, Godot or level exports. Along the border a tile that is partly outside keeps its white part.

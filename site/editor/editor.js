@@ -1,6 +1,7 @@
 // Browser layer of the editor. The only file that touches three.js and the DOM.
 // three.js comes from site/vendor/three through the import map in index.html (no CDN).
 // The editor logic lives in ./src/ (copied from the repo's src/ by `npm run build:site`).
+import { offTip } from './src/editor/shell.mjs';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
@@ -15,6 +16,7 @@ import { mountWordsAttach } from './words-attach.js';
 import { withLinks } from './src/wordsinput.mjs';
 import { guessMessages, addGuesses } from './src/briefguess.mjs';
 import { mountAreaPanel } from './area-panel.js';
+import { mountAerial } from './aerial.js';
 import { mountStreetCamera } from './street-camera.js';
 import { withStreetWalk } from './src/streetcamera.mjs';
 import { mountPlacePanel } from './place-panel.js';
@@ -214,9 +216,9 @@ ui.expLevel.addEventListener('click', () => {
 });
 function refreshButtons() {
   host.dataset.shapes = String(app.getScene().meshes.length);
-  ui.undo.disabled = !app.canUndo(); ui.redo.disabled = !app.canRedo();
+  offTip(ui.undo, !app.canUndo(), 'Nothing to take back yet; change something first.'); offTip(ui.redo, !app.canRedo(), 'Nothing to put back yet; use Undo first.');
   const sel = app.selectedItem();
-  ui.del.disabled = !sel; for (const b of ui.move) b.disabled = !sel;
+  offTip(ui.del, !sel, 'Click an item first, then remove it here.'); for (const b of ui.move) offTip(b, !sel, 'Click an item first, then move it here.');
   $('selection').textContent = sel ? `Selected: ${sel.id} (${sel.kind}) at ${sel.position.map((v) => Math.round(v * 10) / 10).join(', ')}` : 'Nothing selected. Click an object.';
 }
 
@@ -225,6 +227,7 @@ mountLibraryPanel({ app, say, adapter }); // takes, clips, references and sounds
 mountInteriorsPanel({ app, say });
 mountPlacePanel({ app }); // About this place: what the world's record says about its map data
 mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
+mountAerial({ app }); // the Dutch aerial photo on the ground: a tick box in the Area panel, for places in the Netherlands only
 const streetCam = mountStreetCamera({ app, say }); // "Walk the camera down a street", in the Find a street box
 // My brief, "Suggest lines from my words": one request through the person's own Syok account, only on a press
 app.suggestBrief = async (words, brief) => { const reply = await createBridgeComplete(window.SyokOpenWorldBridge, { maxTokens: 600 })(guessMessages(words)); return addGuesses(brief(), reply); };
@@ -515,6 +518,7 @@ if (!renderer) {
   walking.attachView({ scene, invalidate });
   controls.addEventListener('change', invalidate);
   app.subscribe(invalidate);
+  document.addEventListener('syok:ground-photo', () => { scene.userData.redrawTerrain?.(); invalidate(); }); // the aerial photo arrived (aerial.js)
   for (const type of ['pointerdown', 'pointerup', 'wheel', 'keydown', 'input', 'change', 'click', 'syok:fly-to', 'syok-film-changed', 'syok:route']) document.addEventListener(type, invalidate, { capture: true, passive: true });
   faces.on(invalidate);
   const resize = () => { if (!host.clientWidth) return; pipe.rebase(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(W(), H(), false); pipe.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };

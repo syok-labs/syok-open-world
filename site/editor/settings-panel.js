@@ -4,6 +4,7 @@
 // (site/editor/assets-service.js) read the same switch and are blocked too. The owner's endpoints (AI provider, cloud GPU such as Modal / RunPod / Beam, API, MCP) are
 // saved on this device only and are NOT called by the page yet; the panel says so. No key, token or password is asked for, held or sent here.
 // Nothing changes until Apply, and Apply stays disabled until the risk box is ticked. Mounts into <div id="settings-panel">.
+import { offTip } from './src/editor/shell.mjs';
 import { setLtxRuntime, ltxStatus, LTX_ENDPOINT_NAME, LTX_LICENCE } from './src/ltx.mjs';
 import { setSuccessorRuntime, successorStatus, SUCCESSOR_NOTE } from './src/successor.mjs';
 import { setSplatRuntime, splatStatus, SPLAT_ENDPOINT_NAME } from './src/splatjob.mjs';
@@ -94,7 +95,7 @@ export function mountSettingsPanel({ say } = {}) {
     let plain = [];
     try { plain = describeChanges(applied, normaliseConfig(draft).config); } catch (e) { plain = [String(e.message)]; }
     changes.replaceChildren(...(plain.length ? plain : ['Nothing yet.']).map((t) => el('li', { textContent: t })));
-    apply.disabled = !consent.checked || (sameAs(applied, draft) && !unreadable);
+    offTip(apply, !consent.checked || (sameAs(applied, draft) && !unreadable), 'Change something and tick the box first.');
     apply.setAttribute('aria-disabled', String(apply.disabled));
     state.textContent = `Connection to Syok: ${applied.connectionsOff ? 'OFF' : 'on'}. Saved endpoints: ${applied.endpoints.length}.`;
     root.dataset.ltx = ltxStatus(applied);

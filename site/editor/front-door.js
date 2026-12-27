@@ -66,7 +66,7 @@ export async function mountFrontDoor({ adapter }) {
         card.append(b2);
       }
       if (w.id === 'saved') {
-        main.disabled = !hasSave;
+        main.disabled = !hasSave; if (!hasSave) main.dataset.tip = 'No saved project yet; save one first.';
         card.append(el('p', { className: 'note', id: 'door-saved-note', textContent: hasSave ? 'A saved project was found.' : 'No saved project yet.' }));
         const input = el('input', { tip: 'Paste a shared world link here.', id: 'door-share', type: 'text', size: 12, autocomplete: 'off', spellcheck: false });
         const openBtn = el('button', { tip: 'Opens the world behind the link you pasted.', id: 'door-share-open', type: 'button', textContent: 'Open link' });

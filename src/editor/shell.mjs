@@ -114,3 +114,10 @@ export function escapeAction({ menuOpen = false, panelOpen = false, busy = false
   if (panelOpen) return 'panel';
   return 'none';
 }
+
+// A control that is switched off says what is needed to switch it on: it shows that sentence on hover, and its own again once it is on.
+export function offTip(node, off, why) {
+  node.dataset.onTip ??= node.dataset.tip ?? '';
+  node.disabled = !!off;
+  node.dataset.tip = off ? why : node.dataset.onTip;
+}
