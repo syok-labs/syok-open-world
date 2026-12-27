@@ -109,3 +109,35 @@ test('a crowd keeps out of the way of another crowd, a standing person and a par
   }
   assert.ok(walks[0].walk.at(30).every((p) => p.z > 12), 'and still gets where it was going');
 });
+
+const crossing = (extra) => {
+  const w = applyOperations(world(10), [{ op: 'remove_item', layer: 'build', id: 'house-1' }, ...extra]);
+  const plan = buildCastPlan(w), ww = walkWorld(w), e = plan[0], others = crowdObstacles(plan, e);
+  return { others, walk: createCrowdWalk(core, createNavmesh(core, ww, crowdArea(ww, e)), ww, e, others) };
+};
+
+test('with others about, the walk stops once everybody has arrived and nothing near them moves, and keeps little', () => {
+  const { walk } = crossing([{ op: 'add_cast', id: 'person-1', kind: 'person', position: [0, 0, 19] }]);
+  const end = walk.at(600), size = walk.size();
+  assert.equal(size.over, true);
+  assert.ok(size.moments < 10 * 90, `${size.moments} moments kept: ten a second for no longer than the walk`);
+  assert.ok(size.bytes < 300000, `${size.bytes} bytes`);
+  assert.ok(end.every((p) => !p.moving && p.speed === 0));
+  assert.deepEqual(walk.at(200), end);
+  const again = crossing([{ op: 'add_cast', id: 'person-1', kind: 'person', position: [0, 0, 19] }]).walk;
+  for (const t of [3.217, 14.05, 31]) assert.deepEqual(again.at(t), walk.at(t), `asked in another order, at ${t} s`);
+});
+
+test('somebody who comes by after the crowd has arrived still finds them stepping aside', () => {
+  const late = [{ op: 'add_cast', id: 'person-1', kind: 'person', position: [-25, 0, 20] },
+    { op: 'add_item', layer: 'events', id: 'route~person-1~0', kind: 'route_point', position: [-25, 0, 20] }, { op: 'add_item', layer: 'events', id: 'route~person-1~1', kind: 'route_point', position: [25, 0, 20] },
+    { op: 'add_item', layer: 'events', id: 'route~person-1~speed', kind: 'route_speed', position: [1.4, 60, 0] }];
+  const { walk, others } = crossing(late);
+  for (let t = 58; t <= 100; t += 0.25) {
+    const d = others.at(t)[0];
+    for (const p of walk.at(t)) assert.ok(Math.hypot(p.x - d.x, p.z - d.z) > d.r + 0.15, `walked through at ${t} s`);
+  }
+  walk.at(600);
+  assert.equal(walk.size().over, true);
+  assert.ok(walk.size().moments < 10 * 130);
+});

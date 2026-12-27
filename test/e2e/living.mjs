@@ -54,6 +54,7 @@ const steps = [
     await page.click("#shoot-select-vehicle-1");
     for (const x of [-28, -4]) { await page.fill("#shoot-wp-x", String(x)); await page.fill("#shoot-wp-z", "-8"); await page.click("#shoot-wp-add"); }
     await page.waitForFunction(() => /drives around/.test(document.getElementById("status").textContent));
+    assert.match(await page.locator("#shoot-route-info").innerText(), /Van drives \d+ waypoints/);   // updated: a vehicle drives, it does not walk
     const points = items(await saved(page), "events").filter((i) => i.id.startsWith("route~vehicle-1~") && i.kind === "route_point");
     assert.ok(points.length > 2, `${points.length} points`);
     assert.ok(points.some((p) => Math.abs(p.position[2] + 8) > 3), "no point goes round the house");
