@@ -11,6 +11,7 @@ const HELPERS = {
   'mp4.mjs': 'a small MP4 reader used by the recording tests',
   'page.mjs': 'the shared page harness (server, Chrome, error recording)',
   'server.mjs': 'the static server for site/',
+  'skypage.mjs': 'shared setup for assets-sky.mjs and assets-sky-record.mjs',
   'splatpage.mjs': 'shared setup for splatviewer.mjs and meshmaker.mjs',
 };
 
