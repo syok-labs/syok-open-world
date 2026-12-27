@@ -770,7 +770,7 @@ html.syh-on .live-card{max-height:calc(100dvh - 116px)}
 #storage-panel [hidden],#share-panel .bar [hidden]{display:none}
 /* on a phone the floating buttons fill the top corners: the line and the chat go below them, between the two columns */
 @media (max-width:700px){
-  .live-chip{top:190px;white-space:normal;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 140px)}
+  .live-chip{top:190px;border-radius:16px;white-space:normal;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 140px)}
   .live-chat{top:282px;width:min(300px,calc(100% - 130px))}
 }
 #cloud-list li span{flex:1 1 10rem;min-width:0;overflow-wrap:anywhere}
