@@ -686,7 +686,7 @@ export function compileIntents(world, intents, context = {}) {
       const samples = [...Array(9).keys()].map((k) => r3((total * k) / 8));
       const still = e.route ? '' : ` They have no path yet, so the camera holds still until they are given one.`;
       let id;
-      if (m.kind === 'person') {
+      if (m.kind !== 'crowd') {
         // the camera feel's own follow (camrig.mjs): it keeps following when the path changes, and the Camera panel shows it
         const size = { wide: 'wide', medium: 'medium', mcu: 'closeup', close: 'closeup' }[type];
         const probe = (side) => ({ sensorWidth: SENSOR_36, aspect: 16 / 9, interpolation: 'linear', keyframes: [{ t: 0, position: [0, 0, 0], target: [0, 0, 1], focalLength: mm }], rig: { follow: m.id, size, side } });
@@ -703,7 +703,7 @@ export function compileIntents(world, intents, context = {}) {
         notes.push(`Added a ${spec.label} camera that follows ${shownName(m)} from ${best.side === 'behind' ? 'behind' : `the ${best.side}`}.${still}`);
         if (best.score) notes.push('Something may block the view, so check it in the preview.');
       } else {
-        // a vehicle or a crowd: the same move written as keyframes
+        // a crowd: the same move written as keyframes
         const dist = distanceFor(type, H, it.mm) * 2.5;
         const keys = times.map((t) => { const p = at2(e, t), c = add(p, dir, -dist); return { t, position: [c[0], EYE * H * 1.3, c[1]], target: [p[0], spec.aim * H, p[1]], focalLength: mm }; });
         id = addCam(`follow ${shownName(m)}, ${spec.label}`, keys, 'linear');

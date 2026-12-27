@@ -127,15 +127,17 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   }
   function placeCast(time) {
     let posed = false;
-    const swung = {};
+    const swung = {}, stepped = {};
     for (const { entry: e, object, rig, name } of objs.values()) {
-      const { position, anim, sway } = draw.poseCast(e, object, rig, time);
+      const { position, anim, sway, gait } = draw.poseCast(e, object, rig, time);
+      if (gait) stepped[e.id] = gait;
       if (sway) swung[e.id] = sway;
       if (e.walk) root.dataset.crowd = JSON.stringify({ id: e.id, t: time, people: e.walk(time).map((c) => [Math.round(c.x * 100) / 100, Math.round(c.z * 100) / 100]) });
       if (!name) continue;
       if (e.kind === 'person' && !posed) { posed = true; root.dataset.pose = JSON.stringify({ id: e.id, t: time, ...anim }); } // first person only: lets a test read the pose
       name.position.set(position[0], position[1] + (e.kind === 'person' ? (FIGURE_HEIGHT + 0.32) * object.scale.y : (e.height + 0.25) * e.scale), position[2]);
     }
+    root.dataset.gait = JSON.stringify({ t: time, items: stepped });   // the same for animals' legs, wings and tails
     root.dataset.sway = JSON.stringify({ t: time, items: swung });   // lets a test read how far the loose parts have turned, in degrees
   }
 

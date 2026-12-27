@@ -12,6 +12,7 @@ import { animatePose, poseAngles, phaseOf } from './animate.mjs';
 import { BODY_HEIGHT, NECK_Y, HEAD_CENTRE, DEFAULT_SKIN } from './face.mjs';
 import { createSway, animalChains, personChains, scaleChains, phaseOf as windPhase, angleOf, SWAY_DEFAULT } from './sway.mjs';
 import { isAnimalKind } from './kinds-animals.mjs';
+import { gaitOf, gaitAngles, wriggleAt } from './gait.mjs';
 import { richFor, seedOf } from './richdraw.mjs';
 import { surfaceMaterial, partGeometry, partSurface } from './surfaces.mjs';
 import { DEFAULT_STYLE, DEFAULT_WEAR, castsShadow } from './finish.mjs';
@@ -359,8 +360,39 @@ export function createWorldDraw(THREE) {
       m.scale.set(...p.size); m.position.set(...p.offset); object.add(m); meshes.push(m);
     }
     object.scale.setScalar(e.scale);
-    const chains = isAnimalKind(e.kind) ? animalChains(list) : [];
-    return { object, rig: chains.length ? { loose: { chains, groups: hang(object, meshes, chains) } } : null };
+    const chains = isAnimalKind(e.kind) ? animalChains(list) : [], gait = isAnimalKind(e.kind) ? gaitOf(e.kind, list) : null;
+    const rig = {};
+    if (chains.length) rig.loose = { chains, groups: hang(object, meshes, chains) };
+    if (gait) rig.gait = limbRig(object, meshes, list, gait, rig.loose);
+    return { object, rig: rig.loose || rig.gait ? rig : null };
+  }
+  // An animal's moving parts (gait.mjs): each leg, arm or wing in a group at its joint, and a swimmer's tail in one more group at its hinge.
+  function limbRig(object, meshes, list, gait, loose) {
+    const groups = {};
+    for (const l of gait.limbs) {
+      const g = groups[l.name] = new THREE.Group(); g.position.set(...l.joint); object.add(g);
+      for (const i of l.parts) { const m = meshes[i]; m.position.set(m.position.x - l.joint[0], m.position.y - l.joint[1], m.position.z - l.joint[2]); g.add(m); }
+    }
+    const tail = gait.style === 'swim' ? loose?.chains.findIndex((c) => c.name === 'tail') : -1;
+    if (tail >= 0) {
+      const first = loose.groups[tail][0], g = groups.tail = new THREE.Group();
+      g.position.copy(first.position); object.add(g); g.add(first); first.position.set(0, 0, 0);
+    }
+    const body = gait.style === 'slither' ? meshes.map((m) => ({ mesh: m, x: m.position.x, z: m.position.z })) : null;
+    return { ...gait, groups, body };
+  }
+  // Moves them for `time`; returns the angles by name, in degrees (and the snake's bend in centimetres at its head).
+  function stepGait(e, gait, time) {
+    const moving = animatePose(e, time).moving;
+    const a = gaitAngles(gait, { moving, speed: e.route?.speed, t: time, phase: phaseOf(e.id), scale: e.scale });
+    for (const [name, g] of Object.entries(gait.groups)) {
+      if (name === 'tail') g.rotation[gait.tail === 'side' ? 'y' : 'x'] = a.tail;
+      else g.rotation[name.startsWith('wing') ? 'z' : 'x'] = a[name];
+    }
+    let head = 0;
+    for (const b of gait.body ?? []) { b.mesh.position.x = b.x + (moving ? wriggleAt(a.wriggle, b.z) : 0); if (Math.abs(b.mesh.position.x - b.x) > Math.abs(head)) head = b.mesh.position.x - b.x; }
+    if (gait.body) return { bend: Math.round(head * 1000) / 10 };
+    return Object.fromEntries(Object.entries(a).map(([k, v]) => [k, Math.round((v * 1800) / Math.PI) / 10]));
   }
   // One entry of buildCastPlan -> { object, rig }. own(material) lets the caller dispose it later.
   function castObject(e, { own, faces = null, selected = false }) {
@@ -421,9 +453,9 @@ export function createWorldDraw(THREE) {
       rig.legL.rotation.x = -a.legL * rig.stride; rig.legR.rotation.x = -a.legR * rig.stride; rig.armL.rotation.x = -a.armL; rig.armR.rotation.x = -a.armR;
       return { position: p.position, anim: a, ...(rig.loose ? { sway: swing(e, rig, time) } : {}) };
     }
-    const bob = e.kind === 'vehicle' ? 0 : animatePose(e, time).bob * e.scale; // an animal walks its path with a small bob; its legs do not swing
+    const bob = e.kind === 'vehicle' ? 0 : animatePose(e, time).bob * e.scale; // an animal walks its path with a small bob; its legs swing too (gait.mjs)
     object.position.set(p.position[0], p.position[1] + bob, p.position[2]); object.rotation.set(0, p.heading * deg, 0);
-    return { position: p.position, anim: null, ...(rig?.loose ? { sway: swing(e, rig, time) } : {}) };
+    return { position: p.position, anim: null, ...(rig?.loose ? { sway: swing(e, rig, time) } : {}), ...(rig?.gait ? { gait: stepGait(e, rig.gait, time) } : {}) };
   }
   return { itemsInto, terrainObject, terrainExtras, tickers, tick, makeLights, applySky, castObject, poseCast };
 }
