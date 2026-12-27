@@ -92,6 +92,9 @@ const SEAM_FILES = [
 
   // updated: "Make a model from a picture" adds one editor file (no assertion loosened)
   'picturemesh-box.js',
+
+  // updated: System status (account menu) adds one editor file (no assertion loosened)
+  'status-sheet.js',
 ];
 const URL_RE = /(?:https?:)?\/\/[^\s"')<>]+/g;
 const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;

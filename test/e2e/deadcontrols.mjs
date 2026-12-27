@@ -15,7 +15,7 @@ const world = applyOperations(createWorld("Yard"), [
 const fakeInit = () => {
   window.__calls = [];
   const fake = { signedIn: () => true, isPaid: () => true, signInUrl: () => "/app/", ready: async () => {}, account: () => null,
-    api: async (p) => { window.__calls.push(p); if (p === "/v1/me") return { plan: "free" }; if (p === "/v1/keys") return { providers: [{ provider: "openai", status: "connected" }] };
+    api: async (p) => { window.__calls.push(p); if (p === "/v1/me") return { plan: "free" }; if (p === "/v1/keys") return { providers: [{ provider: "openai", status: "active" }] };
       if (p === "/v1/fal/status") return { connected: false }; if (p === "/v1/effects/keys") return { services: [{ provider: "modalh3", connected: true }] }; return {}; } };
   Object.defineProperty(window, "SyokOpenWorldBridge", { get: () => fake, set: () => {}, configurable: true });
 };
@@ -115,6 +115,24 @@ const steps = [
     await page.waitForSelector('#menu-share[data-open="true"] #live-panel fieldset');
     await page.locator("#live-panel").scrollIntoViewIfNeeded();
     await shot(page, "friends");
+  } },
+  { name: "System status in the account menu checks each thing now, and never calls an unchecked thing working", async run({ page, assert }) {
+    await page.evaluate(() => { location.hash = "#/scene-builder"; document.getElementById("acct-status").click(); });
+    await page.waitForFunction(() => document.querySelectorAll("#status-rows li").length === 7);
+    const state = (id) => page.getAttribute(`#status-rows li[data-row="${id}"]`, "data-state");
+    for (const id of ["signin", "syok", "switch", "engines", "webgl"]) assert.equal(await state(id), "ok", id);
+    assert.match(await page.locator('#status-rows li[data-row="engines"]').innerText(), /OpenAI.*MiniMax H3 on your Modal/i);
+    assert.match(await page.locator("#status-summary").innerText(), /\d+ working, \d+ needs? attention, \d+ not checked\./);
+    const calls = await page.evaluate(() => window.__calls);
+    for (const p of ["/v1/me", "/v1/keys", "/v1/effects/keys", "/v1/fal/status"]) assert.ok(calls.includes(p), p);
+    await shot(page, "status");
+    await page.click("#status-close");
+    assert.equal(await page.locator("#status-dialog").isVisible(), false);
+  } },
+  { name: "'is everything working' typed in the words box opens System status", async run({ page }) {
+    await page.fill("#nl-input", "is everything working"); await page.press("#nl-input", "Enter");
+    await page.waitForSelector("#status-dialog[open] #status-rows li");
+    await page.click("#status-close");
   } },
 ];
 await main(steps, { path: worldToFragment(world), initScript: fakeInit, screenshot: "deadcontrols.png", timeout: 30000 });

@@ -106,6 +106,7 @@ const REACH = [
   ['add a real object', 'real-thing'], ['bring in a real object', 'real-thing'],
   ['what can you do', 'what-can-i-do'], ['what tools are there', 'what-can-i-do'], ['help', 'what-can-i-do'], ['What can I do here?', 'what-can-i-do'],
   ['walk the camera down a street', 'street-camera'],
+  ['system status', 'system-status'], ['is everything working', 'system-status'],
   ['how do i duplicate something', 'duplicate'], ['copy an object', 'duplicate'],
 ];
 
