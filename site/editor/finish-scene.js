@@ -186,12 +186,12 @@ export function createSceneLook(THREE, renderer) {
     }
     return Math.max(low, -20) - 0.05;
   }
-  function surround(scene, grid) {
+  function surround(scene, grid, far) {
     const colours = grid.geometry.attributes.color?.array;
     if (!colours || grid.material.wireframe) return null;   // a captured scan's stand-in ground is a wire: left as it is
-    const level = levelFor(scene, grid), key = `${grid.geometry.uuid} ${level}`;
+    const level = levelFor(scene, grid), key = `${grid.geometry.uuid} ${level} ${far}`;
     if (!around || key !== aroundKey) {
-      const shape = surroundShape(gridPositions(grid.geometry), level - grid.position.y);
+      const shape = surroundShape(gridPositions(grid.geometry), level - grid.position.y, far);
       if (!shape) return null;
       around?.geometry.dispose();
       const paint = mainPaint(colours), col = new Float32Array(shape.positions.length);
@@ -259,7 +259,8 @@ export function createSceneLook(THREE, renderer) {
     };
     const env = photo ? photoEnvironment(photo.light) : environment(colours);   // before the dome is set for the picture: it shares the dome's material
     const moon = night ? moonFor(sky) : null, direction = moon ? moon.direction : sky.direction;
-    setDome(colours, night ? moon.direction : sky.direction, !night);
+    // seen past the end of the ground, the far land is lost in the haze: a line of grass green there looked like a wall behind it
+    setDome({ ...colours, land: colours.horizon }, night ? moon.direction : sky.direction, !night);
     const far = camera.far || 1000;
     dome.position.copy(camera.position); dome.scale.setScalar(far * 0.9);
     if (!photo) scene.add(dome);
@@ -273,7 +274,7 @@ export function createSceneLook(THREE, renderer) {
       land.position.y = ground.low - 0.03;
       scene.add(land);
     }
-    const beside = ground.grid && !photo?.ground ? surround(scene, ground.grid) : null;
+    const beside = ground.grid && !photo?.ground ? surround(scene, ground.grid, Math.min(20000, 900 / (sky.air ?? 1))) : null;   // thinner haze: the land must reach further before it is lost in it
     if (beside) scene.add(beside);
     scene.background = null;
     scene.environment = env;

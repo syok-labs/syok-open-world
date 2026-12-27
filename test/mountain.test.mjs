@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, validateWorld, saveWorld, loadWorld } from '../src/world.mjs';
 import { createTerrain, validateTerrain, applyBrush, sampleHeight, heightRange, MIN_HEIGHT, MAX_HEIGHT, MAX_AMPLITUDE } from '../src/terrain.mjs';
-import { skyView, longViewAir, WEATHER_TABLE, LONG_VIEW_METRES, LONG_VIEW_RELIEF, MIN_AIR } from '../src/sky.mjs';
+import { skyView, longViewAir, WEATHER_TABLE, LONG_VIEW_METRES, LONG_VIEW_RELIEF, MIN_AIR, WIDE_METRES, WIDE_FLOOR } from '../src/sky.mjs';
 import { buildScene } from '../src/editor/scene.mjs';
 import { checkRibbon, checkExtrusion, MAX_Y } from '../src/mapitems.mjs';
 import { worldFileName, readWorldText } from '../src/viewmaker.mjs';
@@ -37,9 +37,14 @@ test('a brush works on high ground, and the hills the tool makes by itself are a
   assert.ok(hills.heights.every((h) => Math.abs(h) <= MAX_AMPLITUDE));
 });
 test('haze: unchanged for every small ground, thinner for a wide or a tall one, never below the floor', () => {
-  assert.equal(longViewAir(128), 1); assert.equal(longViewAir(1024, 100), 1); assert.equal(longViewAir(LONG_VIEW_METRES, LONG_VIEW_RELIEF), 1);
+  assert.equal(longViewAir(128), 1); assert.equal(longViewAir(WIDE_METRES), 1);
+  // updated: grounds from 200 m to 2 km across had the haze of a small scene, which hid a whole real city block seen from above
+  assert.equal(longViewAir(1024, 100), WIDE_FLOOR); assert.equal(longViewAir(LONG_VIEW_METRES, LONG_VIEW_RELIEF), WIDE_FLOOR);
+  assert.equal(longViewAir(400), 0.3); assert.equal(longViewAir(400, 0, true), 0.3); assert.equal(longViewAir(1200, 0, true), 0.1);
+  // a real place seen whole keeps most of its own colour (0.0027 is the Look's clear haze per metre)
+  for (const wide of [250, 400, 1000, 2000, 5000]) { const left = Math.exp(-((0.0027 * longViewAir(wide, 0, true) * wide * 1.25) ** 2)); assert.ok(left > 0.8 && left < 0.92, `${wide} m: ${left}`); }
   assert.equal(longViewAir(0), 1); assert.equal(longViewAir(NaN), 1); assert.equal(longViewAir(-5, 900), 1);
-  assert.equal(longViewAir(3000), 0.1); assert.equal(longViewAir(1000, 400), 0.3);
+  assert.equal(longViewAir(3000), 0.1); assert.equal(longViewAir(1000, 400), WIDE_FLOOR);
   assert.ok(Math.abs(longViewAir(7200, 1346) - 300 / 7200) < 1e-12);
   assert.equal(longViewAir(1e9), MIN_AIR);
   assert.equal(longViewAir(100, 400), 1);                 // tall but narrow: nothing to thin
@@ -58,7 +63,7 @@ test('the scene of a mountain has the thinner haze; the scene of a small ground 
   const small = buildScene(worldWith({ ...createTerrain({ size: 33, cell: 2 }), label: 'map_data' }));
   assert.equal('air' in small.sky, false); assert.equal(small.sky.fogDensity, WEATHER_TABLE.clear.fogDensity);
   const big = buildScene(worldWith(slope(65, 100, 1346)));
-  assert.ok(Math.abs(big.sky.air - 300 / 6400) < 1e-12);
+  assert.equal(big.sky.air, MIN_AIR);   // updated: a mountain from map data, 6.4 km across: 120 over its width, held at the floor
   assert.ok(big.sky.fogDensity < small.sky.fogDensity / 10);
   const m = big.meshes.find((x) => x.type === 'terrain');
   assert.deepEqual(m.size, [6400, 0, 6400]); assert.deepEqual(m.position, [-3200, 0, -3200]);

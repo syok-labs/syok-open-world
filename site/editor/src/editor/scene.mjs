@@ -85,7 +85,7 @@ export function buildScene(world, selected = null) {
       if (item.kind === TERRAIN_KIND && !validateTerrain(item)) {
         // A valid height grid is one displaced mesh; the page and the GLB export build it with terrainMesh().
         const e = (item.size - 1) * item.cell, range = heightRange(item);
-        air = Math.min(air, longViewAir(e, range.max - range.min));   // a mountain or a district is seen from far away: thinner haze (sky.mjs)
+        air = Math.min(air, longViewAir(e, range.max - range.min, label === 'map_data'));   // a mountain, a district or any place from map data is seen from far away: thinner haze (sky.mjs)
         meshes.push({
           key: `${layerName}/${item.id}#0`, layer: layerName, id: item.id, kind: item.kind, type: 'terrain', size: [e, 0, e],
           position: [r6(base[0]), r6(base[1]), r6(base[2])], rotation: [0, 0, 0], scale: [1, 1, 1], colour: MATERIAL_COLOURS[0], label, selected: isSel,
