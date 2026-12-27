@@ -353,7 +353,7 @@ export function mountFilmPanel({ app, say }) {
     const pkg = buildJobPackage(s, { world: world() });
     if (a.depth) return a.buildRequest(s, { ...depthContext(s), pkg });
     if (a.h3) return a.buildRequest(s, { pkg, ...framesBox.pictures(s.id), resolution: h3Box.resolution(), connected: h3Box.connected(a.id), ...h3Box.terms() });
-    if (a.id === MODAL_ID || a.wan) return a.buildRequest(s, { pkg, ...framesBox.pictures(s.id), aspect: cameraOf(s)?.aspect, resolution: framesBox.resolution() });
+    if (a.id === MODAL_ID || a.wan) return a.buildRequest(s, { pkg, ...framesBox.pictures(s.id), aspect: cameraOf(s)?.aspect, resolution: framesBox.resolution(), length: framesBox.wanLength() });
     return a.buildRequest(s, { pkg, link: clipLink.value, control: controlPick.value, resolution: resolutionPick.value, refImage: refImage.value });
   }
   // What stops a send of this shot, apart from the estimate and the tick. [] = it may be reviewed.

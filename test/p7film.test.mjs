@@ -1,5 +1,7 @@
 // Package P7 "film": speed, cross-dissolve, the street camera's length, cutting long shots, the "made with AI" mark, the spending cap,
 // the engine waiting limits and lengths, and remembering more than one paid video. Pure logic only; no network.
+import { wanSeconds, buildWanRequest, MODAL_ID } from '../src/filmsend-modal.mjs';
+import { adapterById } from '../src/engines.mjs';
 import { readCap, capText, parseCap, addSpend, takeBack, blockedBy, capNote, monthOf } from '../src/spendcap.mjs';
 import { markAiBytes, readAiMark, formatOf, xmpFor, MADE, MIXED } from '../src/aimark.mjs';
 import test from 'node:test';
@@ -146,4 +148,16 @@ test('a damaged saved limit stops sends, and a wrong amount is refused in plain 
   assert.equal(parseCap(''), null);
   assert.equal(parseCap('1,000.555'), 1000.56);
   for (const bad of ['ten', '-3', '1e9']) assert.throws(() => parseCap(bad), /Type an amount/);
+});
+
+// ---------- LTX waiting time and the Wan length choice ----------
+test('Wan can make 3 s: chosen, or by itself for a short shot; nothing chosen stays 5 s', () => {
+  assert.deepEqual(['auto', 'auto', '3', '5', undefined].map((c, i) => wanSeconds(c, [2.5, 4, 5, 2, 2][i])), [3, 5, 3, 5, 5]);
+  const shot = { id: 'shot-1', engine: 'wan-modal', status: 'draft', takes: [{}], seconds: 2 };
+  const req = buildWanRequest({ engine: 'wan-modal', shot, prompt: 'The street wakes up.', startPicture: 'data:image/jpeg;base64,AAAA', length: 'auto' });
+  assert.equal(req.duration, 3);
+});
+
+test('LTX is asked about for longer than a cold start takes', () => {
+  assert.ok(adapterById(MODAL_ID).pollOptions.timeoutMs >= 30 * 60000);
 });
