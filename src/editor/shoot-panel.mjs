@@ -14,7 +14,8 @@ import { faceScale, faceWithSkin } from '../face.mjs';
 import { sampleRoute, checkRoute, MAX_POINTS, MAX_COORD, MAX_SPEED } from '../routes.mjs';
 import { rigPose } from '../camrig.mjs';
 import { validateCutList, createShoot, MAX_DURATION, MAX_FPS } from '../shoot.mjs';
-import { shapedGround } from '../walkgrid.mjs';
+import { shapedGround, standY } from '../walkgrid.mjs';
+import { buildingsOf, pointInBuilding } from '../shotcheck.mjs';
 
 export const ROUTE_POINT = 'route_point';
 export const ROUTE_SPEED = 'route_speed';
@@ -45,12 +46,26 @@ function nextId(items, stem) {
 const KIND_NAME = { person: 'Person', vehicle: 'Vehicle', crowd: 'Crowd' };
 
 // ---- cast ----
+const ELBOW = 0.6, APART = 1;   // metres kept from a wall, and from another person
+// The first spot at or near `at` = [x, z] that is not in or against a building (and, for `taken` spots, not on top of anybody).
+export function clearSpot(world, at, taken = []) {
+  const buildings = buildingsOf(world);
+  const free = (x, z) => !taken.some((p) => Math.hypot(p[0] - x, p[1] - z) < APART) &&
+    ![[0, 0], [ELBOW, 0], [-ELBOW, 0], [0, ELBOW], [0, -ELBOW]].some(([dx, dz]) => buildings.some((b) => pointInBuilding([x + dx, b.y0 + 0.5, z + dz], b)));
+  if (free(at[0], at[1])) return [at[0], at[1]];
+  for (let r = 1; r <= 60; r++) for (let k = 0; k < 8 * r; k++) {
+    const a = (k / (8 * r)) * 2 * Math.PI, x = r3(at[0] + r * Math.sin(a)), z = r3(at[1] + r * Math.cos(a));
+    if (Math.abs(x) <= MAX_COORD && Math.abs(z) <= MAX_COORD && free(x, z)) return [x, z];
+  }
+  return [at[0], at[1]];
+}
 // at = [x, z] on the ground. Crowd size is a whole number 1..MAX_CROWD.
 export function addCastOps(world, kind, { at = [0, 0], count = 10 } = {}) {
   if (!CAST_KINDS.includes(kind)) throw new Error(`kind must be one of ${CAST_KINDS.join(', ')}`);
   if (!Array.isArray(at) || at.length !== 2 || !at.every(isNum) || Math.abs(at[0]) > MAX_COORD || Math.abs(at[1]) > MAX_COORD) throw new Error('position must be two numbers on the ground');
   const { id, n } = nextId(world.layers.cast.items, kind);
-  const op = { op: 'add_cast', id, kind, name: `${KIND_NAME[kind]} ${n}`, position: [r3(at[0]), 0, r3(at[1])], heading: 0, scale: 1 };
+  const spot = clearSpot(world, at);
+  const op = { op: 'add_cast', id, kind, name: `${KIND_NAME[kind]} ${n}`, position: [r3(spot[0]), 0, r3(spot[1])], heading: 0, scale: 1 };
   if (kind === 'crowd') {
     if (!Number.isInteger(count) || count < 1 || count > MAX_CROWD) throw new Error(`Crowd size must be a whole number from 1 to ${MAX_CROWD}.`);
     op.count = count;
@@ -143,7 +158,8 @@ export function buildCastPlan(world) {
   return castList(world).map((m) => {
     const r = routeOf(world, m.id);
     const route = r && !checkRoute(r.points) && !checkSpeed(r.speed) && r.points.some((p, i) => i && (p[0] !== r.points[i - 1][0] || p[1] !== r.points[i - 1][1])) ? r : null;
-    return { id: m.id, kind: m.kind, name: m.name ?? m.id, ...(ground && route && !m.position[1] ? { ground } : {}), scale: m.scale, base: { position: [...m.position], heading: m.heading }, route, people: m.kind === 'crowd' ? crowdLayout(m) : null, ...(m.kind === 'person' ? personLook(m, looks.get(m.id)) : {}), ...(animalHeight(m.kind) ? { height: animalHeight(m.kind) } : {}), ...(m.sway !== undefined ? { sway: m.sway } : {}), ...(windOf(world.sky) ? { wind: windOf(world.sky) } : {}) };
+    const on = ground && !m.position[1] ? ground : null, [bx, , bz] = m.position;   // standing on what is under them, not in it
+    return { id: m.id, kind: m.kind, name: m.name ?? m.id, ...(on ? { ground: on } : {}), scale: m.scale, base: { position: [bx, standY(ground, m.position), bz], heading: m.heading }, route, people: m.kind === 'crowd' ? crowdLayout(m) : null, ...(m.kind === 'person' ? personLook(m, looks.get(m.id)) : {}), ...(animalHeight(m.kind) ? { height: animalHeight(m.kind) } : {}), ...(m.sway !== undefined ? { sway: m.sway } : {}), ...(windOf(world.sky) ? { wind: windOf(world.sky) } : {}) };
   });
 }
 // { position: [x,y,z], heading } of one plan entry at t seconds. A member with a route waits for its start time, walks it at its speed and stops at the end.

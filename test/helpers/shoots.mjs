@@ -17,7 +17,9 @@ const add = (s, id, keyframes, extra = {}) => s.apply([{ op: 'add_camera', id, n
 // A free spot on the ground: the point nearest to (0,0) on a 2 m grid that is outside every solid box (the app's own solids) by at least 1.5 m.
 export function freeSpot(world, from = [0, 0]) {
   const solids = solidsOf(world);
-  const clear = (x, z) => ![[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].some(([dx, dz]) => solids.some((b) => pointInBuilding([x + dx, 0.9, z + dz], b)));
+  // updated: why: the spot is tested at the height of the ground there, so a house on the castle's hill counts
+  const ground = shapedGround(world), up = (x, z) => (ground ? ground(x, z) : 0) + 0.9;
+  const clear = (x, z) => ![[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].some(([dx, dz]) => solids.some((b) => pointInBuilding([x + dx, up(x, z), z + dz], b)));
   let best = null;
   for (let x = -40; x <= 40; x += 2) for (let z = -40; z <= 40; z += 2) if (clear(x, z)) { const d = Math.hypot(x - from[0], z - from[1]); if (!best || d < best.d) best = { d, p: [x, z] }; }
   return best.p;
@@ -54,7 +56,7 @@ export function inFrameFraction(results) { const m = /in frame for (\d+)%/.exec(
 // Sensible shots, each a function (store, subject position [x,z]) -> { cam, seconds }. They aim at the person's chest height (1.4 m) from ground level 1.6 m
 // the way a person using the 3D view would. 'face' aims at the head (1.65 m), as a close-up of a face does.
 const away = (at, d, h, ang = 0) => [at[0] + Math.sin(ang) * d, h, at[1] + Math.cos(ang) * d];
-export const SENSIBLE = {
+const SHOTS = {
   static_medium: (s, at) => { add(s, 'c', [kf(0, away(at, 8, 1.6), [at[0], 1.2, at[1]]), kf(4, away(at, 8, 1.6), [at[0], 1.2, at[1]])]); return { cam: 'c', seconds: 4 }; },
   static_wide: (s, at) => { add(s, 'c', [kf(0, away(at, 20, 4), [at[0], 1, at[1]], 24), kf(5, away(at, 20, 4), [at[0], 1, at[1]], 24)]); return { cam: 'c', seconds: 5 }; },
   close_up_chest: (s, at) => { add(s, 'c', [kf(0, away(at, 3, 1.4), [at[0], 1.4, at[1]], 85), kf(3, away(at, 3, 1.4), [at[0], 1.4, at[1]], 85)]); return { cam: 'c', seconds: 3 }; },
@@ -64,6 +66,12 @@ export const SENSIBLE = {
   crane_up: (s, at) => { add(s, 'c', [kf(0, away(at, 14, 2), [at[0], 1, at[1]]), kf(5, away(at, 14, 14), [at[0], 1, at[1]])], { interpolation: 'ease' }); return { cam: 'c', seconds: 5 }; },
   zoom_in_only: (s, at) => { add(s, 'c', [kf(0, away(at, 10, 1.6), [at[0], 1.3, at[1]], 24), kf(4, away(at, 10, 1.6), [at[0], 1.3, at[1]], 100)]); return { cam: 'c', seconds: 4 }; },
 };
+// updated: why: people stand ON shaped ground now (the castle's hill), so these cameras measure their heights from the ground the subject stands on
+const onGround = (shot) => (s, at) => {
+  const up = shapedGround(s.getWorld())?.(at[0], at[1]) ?? 0, lift = (p) => [p[0], p[1] + up, p[2]];
+  return shot({ ...s, apply: (ops) => s.apply(ops.map((o) => (o.keyframes ? { ...o, keyframes: o.keyframes.map((k) => ({ ...k, position: lift(k.position), target: lift(k.target) })) } : o))) }, at);
+};
+export const SENSIBLE = Object.fromEntries(Object.entries(SHOTS).map(([k, shot]) => [k, onGround(shot)]));
 // A person who walks (2 waypoints, the app's 1.4 m/s) and a camera that follows at a fixed offset (tracking shot), or stays put (static watching a walk).
 export function walkShot(s, id, { speed = 1.4, seconds = 6, follow = true, dir = [1, 0] } = {}) {
   const w = s.getWorld(), m = w.layers.cast.items.find((i) => i.id === id), [x, , z] = m.position;

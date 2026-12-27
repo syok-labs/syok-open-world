@@ -9,6 +9,7 @@
 //   (cylinder/cone/sphere: diameter, height, diameter; plane: [w,0,d]); rotation is Euler degrees.
 // The meshes of a parametric kind and the height grid also carry `item` (the same object for all meshes of one item), for detailed drawing
 // (richdraw.mjs): { id, layer, kind, params (clamped; height grid: { size, cell, heights, materials }), material?, position, rotationY, scale }.
+import { shapedGround, standY } from '../walkgrid.mjs';
 import { isDigItem, validateDigItem, digSurface, ROCK_COLOUR } from '../dig.mjs';
 import { LAYERS } from '../world.mjs';
 import { buildKind, clampParams } from '../kinds.mjs';
@@ -59,7 +60,7 @@ const r6 = (n) => { const v = Math.round(n * 1e6) / 1e6; return v === 0 ? 0 : v;
 
 export function buildScene(world, selected = null) {
   const meshes = [];
-  const looks = castLooks(world.layers.cast.items);
+  const looks = castLooks(world.layers.cast.items), ground = shapedGround(world);
   let keep;   // what stands on the ground, in world places: the Look grows no grass there (../groundcover.mjs)
   let air = 1;
   for (const layerName of LAYERS) {
@@ -73,7 +74,8 @@ export function buildScene(world, selected = null) {
       if (isModelItem(item)) continue; // an imported model is drawn by the GLB import panel
       const isSel = !!selected && selected.layer === layerName && selected.id === item.id;
       const label = item.label ?? layer.label;
-      const base = Array.isArray(item.position) && item.position.length === 3 && item.position.every(Number.isFinite) ? item.position : [0, 0, 0];
+      const stored = Array.isArray(item.position) && item.position.length === 3 && item.position.every(Number.isFinite) ? item.position : [0, 0, 0];
+      const base = layerName === 'cast' ? [stored[0], standY(ground, stored), stored[2]] : stored;   // the cast stands on what is under it
       // an animal in the cast is turned by its heading and sized by its scale, like a person
       const animal = layerName === 'cast' && isAnimalKind(item.kind);
       const turn = animal ? item.heading : item.rotationY, k = animal && item.scale > 0 ? item.scale : 1;
@@ -101,7 +103,7 @@ export function buildScene(world, selected = null) {
           type: shape, size: size.map((v) => r6(v * k)), position: [r6(base[0] + (x * hc + z * hs) * k), r6(base[1] + y * k), r6(base[2] + (z * hc - x * hs) * k)],
           rotation: [0, r6(h), tilt], scale: [1, 1, 1], colour }));
         if (faced) {
-          const hp = headPlacement(item), full = makeFace(face);
+          const hp = headPlacement({ ...item, position: base }), full = makeFace(face);
           list.splice(1, 0, { type: 'head', size: [0.26, 0.34, 0.3].map((v) => r6(v * hp.scale)), position: hp.position.map(r6), rotation: [0, r6(h), 0], scale: [hp.scale, hp.scale, hp.scale], colour: full.skin, face: full });
         }
         list.forEach((m, n) => meshes.push({ key: `${layerName}/${item.id}#${n}`, layer: layerName, id: item.id, kind: item.kind, ...m, colour: isSel ? SELECTED_COLOUR : m.colour, label, selected: isSel }));

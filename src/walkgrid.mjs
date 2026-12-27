@@ -3,6 +3,7 @@
 // a=(i,j) b=(i,j+1) c=(i+1,j) d=(i+1,j+1). A triangle is walkable when its slope is at most maxDegrees and no hole touches it.
 // Encoding: rows[j] is a string with one character per cell i: '0'..'3', bit 0 = T0 walkable, bit 1 = T1 walkable.
 // Heights stay in the GLB mesh (and in the height grid); this is the mask a navmesh builder or a game applies to those triangles.
+import { buildKind } from './kinds.mjs';
 import { validateTerrain, TERRAIN_KIND } from './terrain.mjs';
 
 export const DEFAULT_MAX_SLOPE = 45;
@@ -24,13 +25,46 @@ export function groundHeight(t, lx, lz) {
   const a = h[j * size + i], b = h[(j + 1) * size + i], c = h[j * size + i + 1], d = h[(j + 1) * size + i + 1];
   return u + v <= 1 ? a + (c - a) * u + (b - a) * v : d + (b - d) * (1 - u) + (c - d) * (1 - v);
 }
-// (x, z) -> ground height in world metres, for a world whose ground was shaped by hand or words; null otherwise, so older worlds play as before.
+// What somebody can be on top of, besides the ground itself: a hill marker's mound and a low floor or terrace.
+const MOUND = 'hill_marker';
+export const FLOOR_KINDS = Object.freeze(['floor_slab', 'raised_ground']);
+const HIGHEST_FLOOR = 1.5, NARROWEST_FLOOR = 1;   // taller or thinner than this is a post or a beam, not somewhere to stand
+function rises(world) {
+  const out = [];
+  for (const name of ['ground', 'build']) for (const it of world?.layers?.[name]?.items ?? []) {
+    if (!it || (it.kind !== MOUND && !FLOOR_KINDS.includes(it.kind)) || !Array.isArray(it.position)) continue;
+    let parts; try { parts = buildKind(it.kind, it.params); } catch { continue; }
+    const [w, , d] = parts[0].size, h = Math.max(...parts.map((p) => p.offset[1] + p.size[1] / 2)), [x, y, z] = it.position, a = ((Number(it.rotationY) || 0) * Math.PI) / 180;
+    if (it.kind === MOUND) out.push({ mound: true, x, y, z, r: w / 2, h });
+    else if (h <= HIGHEST_FLOOR && w >= NARROWEST_FLOOR && d >= NARROWEST_FLOOR) out.push({ x, y, z, w: w / 2, d: d / 2, h, c: Math.cos(a), s: Math.sin(a) });
+  }
+  return out;
+}
+// (x, z) -> the height in world metres of what is stood on there: ground that was shaped by hand or words (a level pad under a building
+// included), a hill marker's mound, or a floor or terrace that rests on it. null for a world with none of these, so it plays as before.
 export function shapedGround(world) {
   const t = (world?.layers?.ground?.items ?? []).find((i) => i.kind === TERRAIN_KIND && i.shaped && !validateTerrain(i));
-  if (!t) return null;
-  const [ox, oy, oz] = t.position ?? [0, 0, 0], end = (t.size - 1) * t.cell;
-  return (x, z) => (x < ox || z < oz || x > ox + end || z > oz + end ? 0 : Math.round((oy + groundHeight(t, x - ox, z - oz)) * 1000) / 1000);
+  const things = rises(world);
+  if (!t && !things.some((m) => m.mound || m.y + m.h > 0.05)) return null;
+  const [ox, oy, oz] = t?.position ?? [0, 0, 0], end = t ? (t.size - 1) * t.cell : 0;
+  return (x, z) => {
+    const land = !t || x < ox || z < oz || x > ox + end || z > oz + end ? 0 : oy + groundHeight(t, x - ox, z - oz);
+    let top = land;
+    for (const m of things) {
+      if (m.mound) {
+        const q = Math.hypot(x - m.x, z - m.z) / m.r;
+        if (q < 1) top = Math.max(top, m.y + (m.h / 2) * (1 + Math.sqrt(1 - q * q)));
+      } else if (m.y <= land + 0.15 && m.y + m.h > land + 0.05) {
+        const dx = x - m.x, dz = z - m.z;
+        if (Math.abs(dx * m.c - dz * m.s) <= m.w && Math.abs(dx * m.s + dz * m.c) <= m.d) top = Math.max(top, m.y + m.h);
+      }
+    }
+    return Math.round(top * 1000) / 1000 || 0;
+  };
 }
+// The height somebody or something with this stored position is drawn at. A stored height of 0 means "on the ground", so worlds need no
+// change on disk; any other height was chosen (an upper floor, a platform) and is kept. `ground` is shapedGround(world).
+export const standY = (ground, position) => (ground && !position[1] ? ground(position[0], position[2]) : position[1]);
 export const triangleAt = (t, lx, lz) => { const i = Math.min(t.size - 2, Math.max(0, Math.floor(lx / t.cell))), j = Math.min(t.size - 2, Math.max(0, Math.floor(lz / t.cell))); return { i, j, tri: (lx / t.cell - i) + (lz / t.cell - j) <= 1 ? 0 : 1 }; };
 
 // ---- polygon overlap (open polygons of [x,z]; used to cut holes out of the triangles) ----
