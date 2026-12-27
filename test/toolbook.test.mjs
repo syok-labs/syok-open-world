@@ -106,7 +106,7 @@ const REACH = [
   ['add a real object', 'real-thing'], ['bring in a real object', 'real-thing'],
   ['what can you do', 'what-can-i-do'], ['what tools are there', 'what-can-i-do'], ['help', 'what-can-i-do'], ['What can I do here?', 'what-can-i-do'],
   ['walk the camera down a street', 'street-camera'],
-  ['lay a video over the view', 'match-by-eye'], ['match a shot by eye', 'match-by-eye'], ['speed up my clip', 'film-editor'], ['cross dissolve two clips', 'film-editor'],
+  ['lay a video over the view', 'match-by-eye'], ['match a shot by eye', 'match-by-eye'], ['speed up my clip', 'film-editor'], ['cross dissolve two clips', 'film-editor'], ['set a spending limit', 'spending-cap'],
 ];
 
 test('every entry says truthfully what it can do to the world', () => {

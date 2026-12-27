@@ -22,12 +22,14 @@ import { DEPTH_IDS, DEPTH_DONE, offerProblem, depthEngine, parseDepthQuote, quot
 import { JOB_KEY, jobText, readJob, finishedRecord } from './src/filmjob.mjs';
 import { createDepthBox } from './film-depth.js';
 import { libraryChoices } from './film-library.js';
-import { MODAL_ID, WAN_IDS, wanEngine } from './src/filmsend-modal.mjs';
+import { MODAL_ID, WAN_IDS, wanEngine, modalEstimate, wanEstimate } from './src/filmsend-modal.mjs';
 import { createFramesBox } from './film-frames.js';
 import { keepClip } from './clip-keeper.js';
 import { markAi } from './ai-mark.js';
+import { spend, spendBlock, spendNote } from './spend-gate.js';
 import { markAiBytes } from './src/aimark.mjs';
-import { H3_IDS, H3_MH_ID, H3_TERRITORY_REFUSED, h3Engine, h3Refused, h3IsLink } from './src/filmsend-h3.mjs';
+import { H3_IDS, H3_MH_ID, H3_TERRITORY_REFUSED, h3Engine, h3Refused, h3IsLink, h3Estimate } from './src/filmsend-h3.mjs';
+import { sendEstimate } from './src/filmsend.mjs';
 import { createH3Box } from './film-h3.js';
 
 
@@ -624,11 +626,14 @@ export function mountFilmPanel({ app, say }) {
     const q = quote;
     if (a.depth && !(q && Date.now() < q.expiresAt)) { expired(); return; }
     shownEstimate = /^.*?\)/.exec(estimate.textContent)?.[0] ?? estimate.textContent.slice(0, 160);
+    const usd = usdOf(a, request), over = spendBlock(usd);
+    if (over) { tell(false, over); return draw(); }
     try { gate.beginSend(request); } catch (e) { tell(false, e.message); return draw(); }
     staged = null; quote = null; clearTimeout(quoteTimer); confirmCheck.checked = false; confirmBox.hidden = true;
     task = null; sending = true; resumed = ''; tell(true, 'Sending to the router...'); draw();
     if (a.depth) return sendDepth(s, a, request, q);
     let called = false;   // true once the start call is on its way: from then on a failure may still have started a job
+    let paid = null;      // the amount written down against the monthly limit
     try {
       if (keeps(a.id)) {
         const other = await storedJob();
@@ -637,6 +642,7 @@ export function mountFilmPanel({ app, say }) {
       // Magic Hour reads the picture from its own storage: put it there first (free, no job), then start the one job.
       const lent = a.id === H3_MH_ID ? { ...request, filePath: await h3Box.upload(b, request.startPicture) } : request;
       const call = a.start(lent);
+      paid = spend(usd); if (!paid.ok) throw new Error(paid.line);
       called = true;
       const started = a.parseStart(await b.api(call.path, call.init));
       gate.started(); writeUsed(gate.state().used);
@@ -651,34 +657,36 @@ export function mountFilmPanel({ app, say }) {
       draw();
     } catch (e) {
       let refused = a.refusal?.(e) ?? '';   // a refusal with its own whole line (the country, or model files still downloading)
-      if (refused) { sending = false; if (a.stopped(e)) refused = refusedHere(request.shotId); announce('Failed', `${shownEstimate}. ${refused}`); tell(false, refused); draw(); return; }
+      if (refused) { paid?.back(); sending = false; if (a.stopped(e)) refused = refusedHere(request.shotId); announce('Failed', `${shownEstimate}. ${refused}`); tell(false, refused); draw(); return; }
       const why = `${a.h3 ? `${a.provider}: ` : ''}${e.message || 'The send failed.'}`;
       // A clear "no" from the router (4xx) started nothing. A dropped connection, a server error or an answer with no job may have: it is never sent again by itself.
       const unsure = called && !(e.status >= 400 && e.status < 500) && !(a.h3 && h3Refused(e)) && !/may have started/.test(why);
       if (unsure) sentWith(request.shotId, request.take, a.engine);
+      else paid?.back();   // surely nothing started
       sending = false; announce('Failed', `${shownEstimate}. ${why}`);
       tell(false, `${why} This failed send is not counted.${unsure ? ` It may have started, so look in ${a.pollOptions.where ?? "Alibaba's console"} before you send again.` : ''}`); draw();
     }
   }
   // ---- depth-guided engines: one request id for one confirmed send, written down before it is posted ----
   async function sendDepth(s, a, request, q) {
-    let rec;
+    let rec, paid = null;
     try {
       const other = await storedJob();
       if (other) { keptJob = other; throw new Error(`A video for "${other.title}" is still waiting (see the line above the shot list). Bring it in, or press Forget this video, before you send another.`); }
       rec = { engine: a.id, job: '', requestId: window.crypto.randomUUID(), send: { ...q.body, confirmToken: q.confirmToken }, shotId: request.shotId, take: request.take, title: s.cameraName, prompt: request.prompt, resolution: request.resolution, aspect: '', duration: q.measured.seconds, startedAt: Date.now() };
+      paid = spend(q.usd); if (!paid.ok) throw new Error(paid.line);
       await rememberJob(rec);
-    } catch (e) { sending = false; announce('Failed', `${shownEstimate}. ${e.message}`); tell(false, `${e.message} This failed send is not counted.`); draw(); return; }
-    await postStart(a, rec, false);
+    } catch (e) { paid?.back(); sending = false; announce('Failed', `${shownEstimate}. ${e.message}`); tell(false, `${e.message} This failed send is not counted.`); draw(); return; }
+    await postStart(a, rec, false, paid);
   }
   // Posts the start call (again = "Check again": the same request id and the same words, so the router answers a known one without sending).
-  async function postStart(a, rec, again) {
+  async function postStart(a, rec, again, paid = null) {
     let job;
     try { job = a.parseStart(await depthBox.send(bridge(), a.start(rec))).job; }
     catch (e) {
       const r = startRefusal(e, { again, ageMs: Date.now() - rec.startedAt });
       if (r.badClip) shotClips.delete(rec.shotId);
-      if (r.kind === 'nothing') await forgetPending(rec.requestId);
+      if (r.kind === 'nothing') { paid?.back(); await forgetPending(rec.requestId); }
       else sentWith(rec.shotId, rec.take, a.engine);
       sending = false;
       const where = a.pollOptions.where;
@@ -708,9 +716,18 @@ export function mountFilmPanel({ app, say }) {
     await postStart(a, rec, true);
   }
   // ---- the price of a depth-guided send comes from the router, for the file it measured itself ----
+  // The highest dollar figure the estimate on screen shows, for the monthly limit. null = no price is known for this engine.
+  function usdOf(a, request) {
+    if (a.depth) return quote?.usd ?? null;
+    if (a.h3) return h3Estimate({ engine: a.id, seconds: request.seconds, resolution: request.resolution }).usd;
+    if (a.wan) return wanEstimate({ engine: a.id }).highUsd;
+    if (a.id === MODAL_ID) return modalEstimate().highUsd;
+    const e = sendEstimate(request); return e.highUsd ?? e.lowUsd ?? null;
+  }
   function showConfirm(request, lines) {
     staged = request; gate.stage(request); confirmCheck.checked = false;
-    confirmText.textContent = lines.join(' ');
+    const limit = spendNote(usdOf(adapterFor(cur().engine, route()), request));
+    confirmText.textContent = [...lines, ...(limit ? [limit] : [])].join(' ');
     confirmPrice.hidden = !quote; confirmPrice.firstChild.textContent = quote ? quoteLine(quote) : '';
     confirmBox.hidden = false; tell(true, 'Read the estimate, tick the box, then press Make it real again. Nothing has been sent.');
   }

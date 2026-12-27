@@ -7,6 +7,7 @@ import { keepClip } from './clip-keeper.js';
 import { markAiBytes } from './src/aimark.mjs';
 import { lineWanted, wantLine } from './ai-mark.js';
 import { drawAiLine } from './film-draw.js';
+import { spend, spendBlock, spendNote } from './spend-gate.js';
 import { putAsset, getAsset, removeClip } from './clipstore.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -247,8 +248,12 @@ export function mountPage({ root, frame }) {
     catch { frame.log({ task: 'Picture', status: 'Failed', detail: 'This browser would not keep the picture. Download it before you leave.' }); }
   }
 
+  const usdEach = (engine) => (engine === 'alibaba' ? P.PRICE.usd : null);   // for the monthly limit; null = no price is known
   async function run(job) {
     if (!job || state.busy || blocked()) { draw(); return; }
+    const spending = P.ENGINES[job.engine].spends;
+    const over = spending ? spendBlock(usdEach(job.engine) === null ? null : usdEach(job.engine) * job.count) : '';
+    if (over) { tell(false, over); return; }
     unstage(); state.busy = true; state.stop = false; drawRefs(); drawGrid(); draw();
     let done = 0, failure = '';
     const makers = new Set();
@@ -259,6 +264,8 @@ export function mountPage({ root, frame }) {
     for (let i = 0; i < job.count && !state.stop; i++) {
       tell(true, `Making picture ${i + 1} of ${job.count}. This can take a minute.`);
       const what = `${i + 1} of ${job.count}: ${job.body.prompt.slice(0, 80)}`;
+      const paid = spending ? spend(usdEach(job.engine)) : null;
+      if (paid && !paid.ok) { failure = paid.line; break; }
       try {
         const answer = await bridge().api(P.routeOf(job.engine), { method: 'POST', body: JSON.stringify(job.body) });
         const got = job.engine === 'alibaba' ? { url: P.parseAnswer(answer), provider: 'alibaba', model: P.MODEL } : P.parseMedia(answer);
@@ -271,6 +278,7 @@ export function mountPage({ root, frame }) {
         done++; frame.log({ task: 'Picture', status: 'Succeeded', detail: `${what}. ${P.madeBy(row)}` });
         drawGrid(); draw(); await saveResults();
       } catch (e) {
+        if (e?.status >= 400 && e.status < 500) paid?.back();   // a clear no: nothing was made
         failure = P.errorText(e); if (job.engine === 'alibaba' && failure.includes('key')) state.key = 'unknown', state.keyError = failure;
         frame.log({ task: 'Picture', status: 'Failed', detail: `${what}. ${failure}` });
         break;   // never retried, and the pictures after a failure are not asked for
@@ -291,7 +299,8 @@ export function mountPage({ root, frame }) {
     } catch (e) { tell(false, e.message); return; }
     if (!spends()) return run(job);   // nothing of the person's can be charged: no price, no tick
     state.staged = job;
-    estimate.textContent = job.engine === 'alibaba' ? P.estimateText(state.count) : P.providersEstimateText(state.count, state.keys);
+    const limit = spendNote(usdEach(job.engine) === null ? null : usdEach(job.engine) * job.count);
+    estimate.textContent = [job.engine === 'alibaba' ? P.estimateText(state.count) : P.providersEstimateText(state.count, state.keys), limit].filter(Boolean).join(' ');
     tick.checked = false; confirm.hidden = false; status.textContent = ''; draw(); tick.focus();
   });
   const pickEngine = (id) => {
