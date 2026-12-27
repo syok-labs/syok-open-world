@@ -1,7 +1,7 @@
 // src/scanview.mjs on MADE-UP point sets. It proves the rules, not anything about real captures (scripts/measure-scan-view.mjs judges a real one).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findUp, levelCentres, standingView, arriveUpright } from '../src/scanview.mjs';
+import { findUp, findUpFor, madeByScan, levelCentres, standingView, arriveUpright } from '../src/scanview.mjs';
 import { matrixFromEuler, checkLevelFields } from '../src/splatlevel.mjs';
 import { tablePlace } from './helpers/table-scan.mjs';
 
@@ -56,4 +56,21 @@ test('a scan arriving that already stands right, or is not wide and flat, is not
   assert.deepEqual(arriveUpright({ item: newItem(), centres: flat(tablePlace()) }), { flat: true, patch: null });
   assert.deepEqual(arriveUpright({ item: newItem(), centres: new Float32Array(30) }), { flat: false });
   assert.deepEqual(arriveUpright({ item: newItem(), centres: null }), { flat: false });
+});
+
+// A place made on the person's own app is y up already: a guess from its points may tilt it a little, never turn it over.
+test('a made place is never turned upside down, and one said to be upright is not turned at all', () => {
+  const over = flat(turn(tablePlace(), [180, 0, 0]));   // the points alone say up is -y
+  assert.ok(findUp(over).up[1] < 0);
+  assert.deepEqual(findUpFor(over, { yUp: true }).up, [0, 1, 0]);
+  assert.deepEqual(findUpFor(over, { keep: true }).up, [0, 1, 0]);
+  for (const hint of [{ keep: true }, { yUp: true }]) {
+    const r = arriveUpright({ item: newItem(), centres: over, ...hint });
+    assert.ok(r.patch.rotation.every((d) => Math.abs(d) < 0.01), `not turned: ${r.patch.rotation}`);
+  }
+  const small = flat(turn(tablePlace(), [20, 0, 0]));
+  assert.ok(findUpFor(small, { yUp: true }).up[1] < 0.99, 'a small tilt is still taken out');
+  assert.equal(madeByScan('syok-scan-0123456789abcdef.spz'), true);
+  assert.equal(madeByScan('syok-scan-0123456789abcdef (1).ply'), true);
+  assert.equal(madeByScan('my-scan.spz'), false);
 });

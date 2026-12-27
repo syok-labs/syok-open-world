@@ -7,11 +7,11 @@ import { runPage } from "./page.mjs";
 import { planePoints, plyFromPoints } from "../helpers/synthetic-splat.mjs";
 import { findUp, levelCentres, standingView } from "../../src/scanview.mjs";
 
-// A made-up place: a floor with a few things on it, tipped over by 160 degrees, so it must be stood up.
+// A made-up place: a floor with a few things on it, tipped by 25 degrees as a first photo would leave it, so it must be stood up.
 const room = () => {
   const pts = planePoints(3600, 10);
   for (const [cx, cz] of [[1, 1], [-2, -1.5], [2, -2]]) for (let x = -5; x <= 5; x++) for (let y = 1; y <= 12; y++) for (let z = -5; z <= 5; z += 2) pts.push({ x: cx + x * 0.08, y: y * 0.1, z: cz + z * 0.08, rgb: [0.9, 0.3, 0.2], r: 0.08 });
-  const a = (160 * Math.PI) / 180;
+  const a = (25 * Math.PI) / 180;
   return pts.map((p) => ({ ...p, y: p.y * Math.cos(a) - p.z * Math.sin(a), z: p.y * Math.sin(a) + p.z * Math.cos(a) }));
 };
 const ROOM = room(), PLY = Buffer.from(plyFromPoints(ROOM));
@@ -211,6 +211,22 @@ const steps = [
     await screenIs(page, "splat");
     assert.equal(await page.locator("#vm-name").innerText(), "Place from 3 photos.ply");
     assert.equal(await page.evaluate(() => window.__calls.length), before);
+    await close(page);
+  } },
+  { name: "a made .spz goes into the world as written (not turned) and gets its collision proxy", async run({ page, assert }) {
+    await page.getByRole("button", { name: /^Open .*from a picture/ }).click();
+    await screenIs(page, "splat");
+    await page.click("#vm-scene");
+    await page.waitForFunction(() => document.getElementById("captured-panel").dataset.drawn === "true", null, { timeout: 60000 });
+    const panel = (k) => page.getAttribute("#captured-panel", `data-${k}`);
+    assert.match(await panel("file"), /\.spz$/);
+    assert.equal(await panel("centres"), "400");
+    assert.ok(JSON.parse(await panel("rotation")).every((d) => Math.abs(d) < 0.01), `not turned: ${await panel("rotation")}`);
+    assert.equal(await panel("levelled"), "true");
+    assert.equal(await page.locator("#captured-proxy").isDisabled(), false);
+    await page.click("#captured-proxy");
+    await page.waitForFunction(() => document.getElementById("captured-panel").dataset.proxy === "current");
+    await visit(page);
     await close(page);
   } },
   { name: "words: the picture has its own cost and tick, then the 3D place has another", async run({ page, assert }) {

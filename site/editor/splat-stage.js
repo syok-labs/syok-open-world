@@ -5,7 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { inspectSplat, HEADER_BYTES } from './src/splatlayer.mjs';
 import { readSplatCentres, boundsOf, flipCentres } from './src/meshmaker.mjs';
 import { fitCamera } from './src/splatview.mjs';
-import { findUp, levelCentres, standingView } from './src/scanview.mjs';
+import { findUpFor, madeByScan, levelCentres, standingView } from './src/scanview.mjs';
 import { rotationFromTo } from './src/splatlevel.mjs';
 
 const SPARK = '../vendor/spark/spark.module.min.js';
@@ -102,7 +102,7 @@ export function createStage(host) {
   }
   /* Stands the scan up from its own points, when it is a wide and flat place. Returns true when it did. */
   function level() {
-    const found = raw?.centres ? findUp(raw.centres) : null;
+    const found = raw?.centres ? findUpFor(raw.centres, { yUp: madeByScan(raw.fileName) }) : null;
     upright = found?.flat ? found.up : null;
     turned = upright ? levelCentres(raw.centres, upright) : null;
     turn();

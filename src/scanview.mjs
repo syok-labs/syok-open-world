@@ -122,12 +122,22 @@ export function standingView(centres) {
   return { position, target: [tx, ty, tz], ground };
 }
 
+// A place made on the person's Modal app is written y up already, so it is never turned upside down by a guess from its points.
+export const madeByScan = (name) => /^syok-scan-[0-9a-f]{16}(?![0-9a-f])/i.test(String(name ?? ''));
+/* findUp with what is known about the file. keep: it is upright as written. yUp: it is y up, so only a tilt of under 60 degrees is taken. */
+export function findUpFor(centres, { keep = false, yUp = false } = {}) {
+  const asWritten = { flat: true, up: [0, 1, 0] };
+  if (keep) return asWritten;
+  const found = findUp(centres);
+  return yUp && !(found.flat && found.up[1] > 0.5) ? asWritten : found;
+}
+
 /* A scan newly put into a world: what stands it upright, with its own ground at height 0 (the fields src/splatlevel.mjs checks).
    flipped: the person said "Upside down" in the Splat Viewer, so up is the other way.
    Returns { flat: false } when the points do not tell (not wide and flat, or no usable height): the scan stays the way the file has it.
    { flat: true, patch: null } when it already stands like that; else { flat: true, patch }. */
-export function arriveUpright({ item, centres, flipped = false }) {
-  const found = findUp(centres);
+export function arriveUpright({ item, centres, flipped = false, keep = false, yUp = false }) {
+  const found = findUpFor(centres, { keep, yUp });
   if (!found.flat) return { flat: false };
   const r = levelFromUp({ item, up: found.up.map((v) => (flipped ? -v || 0 : v)), centres });
   if (!r.ok) return { flat: false };

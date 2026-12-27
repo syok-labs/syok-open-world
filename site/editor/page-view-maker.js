@@ -8,7 +8,7 @@ import { inspectSplat, HEADER_BYTES } from './src/splatlayer.mjs';
 import { createStarts } from './viewmaker-starts.js';
 import { pictureView } from './src/scanjob.mjs';
 import { readSplatCentres, flipCentres } from './src/meshmaker.mjs';
-import { findUp, levelCentres, standingView } from './src/scanview.mjs';
+import { findUpFor, levelCentres, standingView } from './src/scanview.mjs';
 import { rotationFromTo } from './src/splatlevel.mjs';
 import { MAX_CAMERAS, VIEW_WIDTH, VIEW_HEIGHT, CAMERAS_KEY, addCamera, removeCamera, viewName, viewFileName, flipCameras, flipPoint, fileKey, readKept, writeKept, gateLines, gateSummary, moveAxes, directionOf, anglesOf, look, PREFILL_KEY, NOT_A_WORLD, MAX_WORLD_CHARS, readWorldText, parsePrefill, textHash, notDrawn, viewOf } from './src/viewmaker.mjs';
 import { buildScene } from './src/editor/scene.mjs';
@@ -476,7 +476,7 @@ export function mountPage({ root, frame }) {
     const read = await readSplatCentres({ fileName: file.name, bytes: new Uint8Array(await file.arrayBuffer()), format });
     if (!read.ok) return { level: null, stand: null };
     if (made.mode === 'picture') return { level: null, stand: pictureView(read.centres) ?? standingView(read.centres) };
-    const up = made.upright ? { flat: false } : findUp(read.centres);
+    const up = made.upright ? { flat: false } : findUpFor(read.centres, { yUp: true });
     if (!up.flat) return { level: null, stand: standingView(read.centres) };
     const R = rotationFromTo(up.up, [0, 1, 0]);
     const level = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().set(R[0], R[1], R[2], 0, R[3], R[4], R[5], 0, R[6], R[7], R[8], 0, 0, 0, 0, 1));
@@ -516,7 +516,7 @@ export function mountPage({ root, frame }) {
       const centre = box.getCenter(new THREE.Vector3());
       if (placed.level) centre.applyQuaternion(placed.level);
       if (flipped) centre.fromArray(flipPoint(centre.toArray()));
-      current = { kind: 'splat', file, name: r.fileName, count: r.count, key, centre, radius: Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.5), level: placed.level, stand: placed.stand };
+      current = { kind: 'splat', file, name: r.fileName, count: r.count, key, centre, radius: Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.5), level: placed.level, stand: placed.stand, up: !made ? '' : made.mode === 'picture' || made.upright ? 'keep' : 'yup' };
       use(splatStage);
       camera.near = current.radius / 500; camera.far = current.radius * 100; camera.updateProjectionMatrix();
       nameOut.textContent = r.fileName; infoOut.textContent = `${r.count.toLocaleString('en-US')} points`;
@@ -550,6 +550,7 @@ export function mountPage({ root, frame }) {
       const input = document.getElementById('captured-file'), panel = document.getElementById('captured-panel');
       if (!input || !panel) throw new Error('the Captured panel is not on this page');
       const dt = new DataTransfer(); dt.items.add(file);
+      input.dataset.flip = String(flipped); input.dataset.up = current.up ?? '';   // what is seen here is what arrives there
       delete panel.dataset.state; delete panel.dataset.ok;
       frame.navigate('scene-builder');
       input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true }));

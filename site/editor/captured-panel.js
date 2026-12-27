@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { inspectSplat, HEADER_BYTES, makeSplatItem, setCapturedOp, scaleFromDistance, distance, describeItem, DEFAULT_CREDIT } from './src/splatlayer.mjs';
 import { levelFromPoints, levelFromUp, withScale, rotationOf, matrixFromEuler, MIN_CLICKS, MAX_CLICKS, TILT_MAX } from './src/splatlevel.mjs';
 import { readCentres, buildProxy, proxyIsCurrent, CELL_CHOICES, MODES, MAX_PROXY_SIZE, MAX_READ } from './src/splatproxy.mjs';
-import { arriveUpright, standingView } from './src/scanview.mjs';
+import { arriveUpright, madeByScan, standingView } from './src/scanview.mjs';
 import { readSplatCentres } from './src/meshmaker.mjs';
 import { getSplatRuntime, buildSplatJob, describeJob, splatMissing, laplacianVariance, fitLongSide, MAX_PHOTOS, MIN_PHOTOS, ITERATIONS, LONG_SIDE, MATCHERS, DEFAULT_MATCHER, SPLAT_ENDPOINT_NAME } from './src/splatjob.mjs';
 
@@ -82,10 +82,9 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
 
   // A scan newly put into the world is stood upright as a second Undo step, so one Undo gives the file's own way back.
   // Returns the sentence to add to the loading message. A scan already in the saved world never comes here.
-  async function standUp({ item, bytes, flipped }) {
-    let points = centres;
-    if (!points && item.format === 'spz') { const r = await readSplatCentres({ fileName: item.fileName, bytes, format: 'spz' }); points = r.ok ? r.centres : null; }
-    const r = arriveUpright({ item, centres: points, flipped });
+  async function standUp({ item, flipped, up }) {
+    const points = centres;
+    const r = arriveUpright({ item, centres: points, flipped, keep: up === 'keep', yUp: up === 'yup' || madeByScan(item.fileName) });
     root.dataset.upright = String(r.flat);
     if (!r.flat) return ' It was left the way the file has it, so it may need turning: see "Level the ground" below.';
     if (!r.patch || !app.setCaptured(setCapturedOp({ ...item, ...r.patch })).ok) return '';
@@ -142,7 +141,8 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
       if (!r.ok) { file.value = ''; return tell(false, r.message); }
       tell(true, `Loading ${r.message} Loading the splat renderer the first time (about 2.8 MB, from this site).`);
       const bytes = new Uint8Array(await f.arrayBuffer());
-      const rc = readCentres({ fileName: r.fileName, bytes, format: r.format });
+      // .spz is read by the reader the Splat Viewer uses, so a .spz place can be levelled and get its collision proxy like the others.
+      const rc = await (r.format === 'spz' ? readSplatCentres : readCentres)({ fileName: r.fileName, bytes, format: r.format });
       centres = rc.ok ? rc.centres : null; centresNote = rc.ok ? '' : rc.message;
       root.dataset.centres = rc.ok ? String(rc.read) : '0';
       await ensureSpark();
@@ -154,11 +154,12 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
       frameSplat();
       clearPicks();
       const flipped = file.dataset.flip === 'true'; delete file.dataset.flip;   // set by the Splat Viewer's "Open in my world"
+      const up = file.dataset.up; delete file.dataset.up;   // set by View Maker for a place it made
       const old = app.captured();
       const same = old && old.fileName === r.fileName && old.format === r.format && old.count === r.count;
       const item = same ? { ...old, credit: { source: source.value, licence: licence.value } } : makeSplatItem({ fileName: r.fileName, format: r.format, count: r.count, credit: { source: source.value, licence: licence.value } });
       if (JSON.stringify(item) !== JSON.stringify(old)) { const done = app.setCaptured(!same && app.capturedProxy() ? setCapturedOp(item, null) : setCapturedOp(item)); if (!done.ok) { reconcile(); return tell(false, done.message); } }
-      const stood = same ? '' : await standUp({ item, bytes, flipped });
+      const stood = same ? '' : await standUp({ item, flipped, up });
       reconcile();
       root.splatFile = f; // the picked file itself, so the Layout Builder page can draw the same splat in this visit (nothing is stored or sent)
       root.dataset.state = 'ready';
