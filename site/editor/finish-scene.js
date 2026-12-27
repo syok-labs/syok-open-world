@@ -1,6 +1,7 @@
 // The Look's surroundings, added to a scene for ONE drawing and taken out again straight after: a sky dome, an endless ground when the world has none,
 // sky light (a stand-in for bounced light), haze, a weak moon at night and soft shadows fitted around what the camera looks at. Nothing stays behind, so
 // the plain view, the depth pass, picking, exports and Multicam never see any of it. No clock and no random numbers: the same sky gives the same picture.
+import { gridPositions } from './src/terrain.mjs';
 import { exposureFor, shadowRadiusFor, moonFor, castsShadow, surroundShape, nightShare, wetSnowShader } from './src/finish.mjs';
 import { surfaceMaterial } from './src/surfaces.mjs';
 import { MATERIALS, MATERIAL_COLOURS } from './src/terrain.mjs';
@@ -174,7 +175,7 @@ export function createSceneLook(THREE, renderer) {
   };
   // a little below the grid's lowest edge, and under anything that stands beside the grid
   function levelFor(scene, grid) {
-    const points = grid.geometry.attributes.position.array, n = Math.round(Math.sqrt(points.length / 3));
+    const points = gridPositions(grid.geometry), n = Math.round(Math.sqrt(points.length / 3));
     let low = Infinity;
     for (let i = 0; i < n; i++) for (const p of [i, (n - 1) * n + i, i * n, i * n + n - 1]) low = Math.min(low, points[p * 3 + 1]);
     low += grid.position.y;
@@ -190,7 +191,7 @@ export function createSceneLook(THREE, renderer) {
     if (!colours || grid.material.wireframe) return null;   // a captured scan's stand-in ground is a wire: left as it is
     const level = levelFor(scene, grid), key = `${grid.geometry.uuid} ${level}`;
     if (!around || key !== aroundKey) {
-      const shape = surroundShape(grid.geometry.attributes.position.array, level - grid.position.y);
+      const shape = surroundShape(gridPositions(grid.geometry), level - grid.position.y);
       if (!shape) return null;
       around?.geometry.dispose();
       const paint = mainPaint(colours), col = new Float32Array(shape.positions.length);

@@ -30,6 +30,7 @@ import { checkSetSway, applySetSway } from './sway.mjs';
 import { checkAddEffect, checkSetEffect, checkRemoveEffect, applyAddEffect, applySetEffect, applyRemoveEffect } from './effects.mjs';
 import { checkAddDig, checkSetDig, applyAddDig, applySetDig } from './dig.mjs';
 import { checkSetFinish, applySetFinish } from './finish.mjs';
+import { fitSites } from './sitefit.mjs';
 
 // Each check returns true (ok), false (generic "bad fields") or a string (specific reason, fed back to the model).
 // Parameter policy (same style as clampParams / terrain amplitude): a number outside a documented range is CLAMPED
@@ -505,6 +506,7 @@ function applyAll(world, ops, opts, at) {
   at.op = null;
   dropOrphanRoutes(w, new Set(castBefore));
   dropOrphanFollows(w, new Set(castBefore));
+  fitSites(world, w, ops);   // a building put on a slope gets a level pad, a moved rock block settles (sitefit.mjs), in this same step
   const errors = validateWorld(w);
   if (errors.length) throw new Error('result invalid: ' + errors.join('; '));
   return w;

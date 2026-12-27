@@ -6,7 +6,7 @@ import { keyAction, isTypingTarget } from './src/editor/keys.mjs';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { KINDS, HIDDEN_KINDS, kindDef } from './src/kinds.mjs';
-import { terrainMesh, MATERIAL_COLOURS } from './src/terrain.mjs';
+import { terrainMesh, paintedMesh, MATERIAL_COLOURS } from './src/terrain.mjs';
 import { createWorld, saveWorld, loadWorld } from './src/world.mjs';
 import { openEnvelope, ENVELOPE_FORMAT } from './src/storage.mjs';
 import { CAST_KINDS } from './src/cast.mjs';
@@ -456,15 +456,15 @@ export async function mountPage({ root, frame }) {
     const terrain = app.getScene().meshes.find((m) => m.type === 'terrain');
     let contours = 0;
     if (terrain && visible.terrain) {
-      const data = { kind: 'heightgrid', ...terrain.terrain }, t = terrainMesh(data);
+      const data = { kind: 'heightgrid', ...terrain.terrain }, t = (terrain.label === 'captured' ? terrainMesh : paintedMesh)(data);   // paint borders drawn smoothly
       const g = new THREE.BufferGeometry(); ownGeos.push(g);
       g.setAttribute('position', new THREE.Float32BufferAttribute(t.positions, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(t.normals, 3));
-      const palette = MATERIAL_COLOURS.map((c) => new THREE.Color(c)), col = new Float32Array(data.materials.length * 3);
+      const palette = MATERIAL_COLOURS.map((c) => new THREE.Color(c)), paint = t.paint ?? data.materials, col = new Float32Array(paint.length * 3);
       // ground shaped by the Ground tool is also shaded by height (low darker, high lighter), so hills and dips show from above
       const low = data.heights.reduce((a, h) => Math.min(a, h), Infinity), span = data.heights.reduce((a, h) => Math.max(a, h), -Infinity) - low;
-      const shade = app.terrain()?.shaped && span > 0.2 ? (k) => 0.7 + (0.55 * (data.heights[k] - low)) / span : () => 1;
-      data.materials.forEach((mi, k) => { const f = shade(k); col[k * 3] = palette[mi].r * f; col[k * 3 + 1] = palette[mi].g * f; col[k * 3 + 2] = palette[mi].b * f; });
+      const shade = app.terrain()?.shaped && span > 0.2 ? (k) => 0.7 + (0.55 * (t.positions[k * 3 + 1] - low)) / span : () => 1;
+      paint.forEach((mi, k) => { const f = shade(k); col[k * 3] = palette[mi].r * f; col[k * 3 + 1] = palette[mi].g * f; col[k * 3 + 2] = palette[mi].b * f; });
       canvasBox.dataset.heightShade = String(!!app.terrain()?.shaped && span > 0.2);
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       g.setIndex(t.groups.flatMap((x) => x.indices));
