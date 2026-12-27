@@ -20,6 +20,27 @@ export function readJob(text, engineIds) {
     return { ...send, engine: j.engine, job: j.job, shotId: clean(j.shotId, 60), take: Number.isInteger(j.take) && j.take > 0 ? j.take : 1, title: clean(j.title, 100) || 'Shot', prompt: clean(j.prompt, 2000), resolution: clean(j.resolution, 10), aspect: clean(j.aspect, 10), duration: Number(j.duration) > 0 ? Number(j.duration) : 0, startedAt: j.startedAt };
   } catch { return null; }
 }
+// More than one job can be waiting at once (each is its own paid video). One is stored as it always was, several as a list.
+export const MAX_JOBS = 5;
+export function readJobs(text, engineIds) {
+  try { const v = JSON.parse(text); return (Array.isArray(v) ? v : [v]).map((x) => readJob(JSON.stringify(x), engineIds)).filter(Boolean).slice(-MAX_JOBS); }
+  catch { return []; }
+}
+export const jobsText = (list) => (list.length ? JSON.stringify(list.length === 1 ? list[0] : list) : '');
+export const sameJob = (a, b) => !!(a && b && ((b.job && a.job === b.job) || (b.requestId && a.requestId === b.requestId)));
+// The list with `record` in the place of `was` (the same job under an older code, or before it had one), or added at the end.
+export function putJob(list, record, was = record) {
+  const at = list.findIndex((j) => sameJob(j, was));
+  return at < 0 ? [...list, record] : list.map((j, i) => (i === at ? record : j));
+}
+export const dropJob = (list, was) => list.filter((j) => !sameJob(j, was));
+// Why a new send for this shot must wait: '' when it may go. A shot with a video still waiting is not paid for twice.
+export function sendRefusal(list, shotId) {
+  const same = list.find((j) => j.shotId === shotId);
+  if (same) return `A video for "${same.title}" is still waiting (see the line above the shot list). Bring it in, or press Forget this video, before you send this shot again.`;
+  return list.length >= MAX_JOBS ? `${MAX_JOBS} videos are still waiting (see above the shot list). Bring one in, or forget one, before you send another.` : '';
+}
+
 export function finishedRecord(j, engineLabel) {
   return { type: 'take', title: `${j.title}: finished video`.slice(0, 120), name: 'Finished video.mp4', note: `${engineLabel}, ${j.resolution}. ${j.prompt}`.slice(0, 2000), tags: ['engine', j.engine] };
 }

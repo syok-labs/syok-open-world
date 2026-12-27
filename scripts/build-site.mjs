@@ -104,6 +104,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'placesearch.mjs',
   // Draw the area on a small map
   'drawarea.mjs',
+  // later P7: film (imported by the browser layer only)
+  'longshot.mjs', 'aimark.mjs', 'spendcap.mjs',
 ];
 const root = new URL('../', import.meta.url);
 

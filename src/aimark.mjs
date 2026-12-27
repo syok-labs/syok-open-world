@@ -1,7 +1,7 @@
 // The "made with AI" mark written into exported pictures and videos: the IPTC "digital source type" in an XMP packet inside the file.
 // Pure: bytes in, bytes out; no DOM, no network. It is a label other software can read, NOT a signed content credential (C2PA): anyone can
-// remove it. The words and addresses are IPTC's own, read on 27 Dec 2026 at https://cv.iptc.org/newscodes/digitalsourcetype/ and
-// https://iptc.org/news/iptc-publishes-metadata-guidance-for-ai-generated-synthetic-media/
+// remove it. The words and addresses are IPTC's own, read on 27 Dec 2026 in IPTC's "Digital Source Type" vocabulary (cv.iptc.org, newscodes)
+// and its guidance for AI-made media (iptc.org).
 const BASE = 'http://cv.iptc.org/newscodes/digitalsourcetype/';
 export const MADE = 'trainedAlgorithmicMedia';          // "Created using Generative AI"
 export const MIXED = 'compositeSynthetic';              // "Composite including generative AI elements"

@@ -1,5 +1,6 @@
 // Package P7 "film": speed, cross-dissolve, the street camera's length, cutting long shots, the "made with AI" mark, the spending cap,
 // the engine waiting limits and lengths, and remembering more than one paid video. Pure logic only; no network.
+import { readJobs, jobsText, putJob, dropJob, sendRefusal } from '../src/filmjob.mjs';
 import { wanSeconds, buildWanRequest, MODAL_ID } from '../src/filmsend-modal.mjs';
 import { adapterById } from '../src/engines.mjs';
 import { readCap, capText, parseCap, addSpend, takeBack, blockedBy, capNote, monthOf } from '../src/spendcap.mjs';
@@ -160,4 +161,20 @@ test('Wan can make 3 s: chosen, or by itself for a short shot; nothing chosen st
 
 test('LTX is asked about for longer than a cold start takes', () => {
   assert.ok(adapterById(MODAL_ID).pollOptions.timeoutMs >= 30 * 60000);
+});
+
+// ---------- more than one remembered paid job ----------
+test('several paid videos are remembered; only the same shot, or a full list, refuses a new send', () => {
+  const j = (n, extra = {}) => ({ engine: 'wan-modal', job: `job-000${n}`, shotId: `shot-${n}`, take: 1, title: `Camera ${n}`, prompt: 'p', resolution: '480p', aspect: '16:9', duration: 5, startedAt: n, ...extra });
+  let list = readJobs(jobsText([j(1)]), ['wan-modal']);
+  assert.equal(list.length, 1, 'one job is stored as before');
+  assert.equal(readJobs(JSON.stringify(j(1)), ['wan-modal']).length, 1);
+  list = putJob(list, j(2));
+  assert.equal(readJobs(jobsText(list), ['wan-modal']).length, 2);
+  assert.equal(sendRefusal(list, 'shot-3'), '');
+  assert.match(sendRefusal(list, 'shot-2'), /"Camera 2" is still waiting/);
+  assert.equal(putJob(list, j(2, { job: 'job-new1' }), { job: 'job-0002' })[1].job, 'job-new1');
+  assert.deepEqual(dropJob(list, { job: 'job-0001' }).map((x) => x.job), ['job-0002']);
+  assert.match(sendRefusal([1, 2, 3, 4, 5].map((n) => j(n)), 'shot-9'), /5 videos are still waiting/);
+  assert.deepEqual(readJobs('{', ['wan-modal']), []);
 });

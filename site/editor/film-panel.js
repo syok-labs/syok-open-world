@@ -11,7 +11,7 @@
 // "Write an upscale recipe into the edit files" (a tick box, off by default) only keeps the owner's choice in this panel's data-upscale attribute; the Edit export then writes the plan as comment lines (./src/upscale.mjs). No upscaler is run, nothing is sent, no file is read.
 // Mounts into <div id="film-panel">.
 import { shotsFromWorld, transition, canDo, setEngine, setPrompt, buildJobPackage, estimateCost, takeRows, markSent, setPick, KEEP_NAME, worldKey, serializeShots, applyKept, keptIsFor, ENGINES, engineInfo, availableEngineIds, DRAFT_SIZE, ENLARGED_SIZE, ESTIMATE_LABEL, OPTIONAL_ENGINES, UPSCALE_TARGETS, UPSCALE_METHODS, UPSCALE_LABEL, DEFAULT_UPSCALE_TARGET, DEFAULT_UPSCALE_METHOD, planUpscale, upscaleDataText, defaultFpsFor } from './src/film.mjs';
-import { ESTIMATE_EXPLAIN, STOPPED_NOTE, taskLine, SEND_ENGINE, POLL_MS, createGate, createTask, applyPoll, applyPollError, cancelTask, isTerminal, addResult, resultKey, isDataClip, dataClipBytes, SEND_ENGINES, SEND_ENGINE_NAMES, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, SUCCESSOR_ID, SUCCESSOR_RATE_NOTE, successorEstimate, DEFAULT_SEND_ENGINE, VIDEOEDIT, CONTROLS, CONTROL, maxSecondsFor, minSecondsFor, resolutionsFor, defaultResolutionFor, controlDisabledReason, videoeditEstimate, RATE_NOTE } from './src/filmsend.mjs';
+import { ESTIMATE_EXPLAIN, STOPPED_NOTE, taskLine, SEND_ENGINE, POLL_MS, createGate, createTask, applyPoll, applyPollError, cancelTask, isTerminal, addResult, resultKey, isDataClip, dataClipBytes, SEND_ENGINES, SEND_ENGINE_NAMES, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, SUCCESSOR_ID, SUCCESSOR_RATE_NOTE, successorEstimate, DEFAULT_SEND_ENGINE, VIDEOEDIT, CONTROLS, CONTROL, maxSecondsFor, minSecondsFor, resolutionsFor, defaultResolutionFor, controlDisabledReason, videoeditEstimate, RATE_NOTE, sendEstimate } from './src/filmsend.mjs';
 import { runShotChecks, blockers, summariseChecks } from './src/shotchecks.mjs';
 import { checkClip, expectedFromShot, summariseClip } from './src/clipcheck.mjs';
 import { cutLongShot, carryShots, isLong } from './src/longshot.mjs';
@@ -19,7 +19,7 @@ import { readClip } from './clip-reader.js';
 import { checkStage, buildStageCall, parseStage, stageErrorMessage, safeName, DEFAULT_NAME } from './src/clipupload.mjs';
 import { adapterFor, adapterById, engineOptions, newShotEngine, pickEngine, afterH3Refusal, H3_SWITCH_LINE } from './src/engines.mjs';
 import { DEPTH_IDS, DEPTH_DONE, offerProblem, depthEngine, parseDepthQuote, quoteLine, quoteRefusal, startRefusal } from './src/filmsend-depth.mjs';
-import { JOB_KEY, jobText, readJob, finishedRecord } from './src/filmjob.mjs';
+import { JOB_KEY, readJobs, jobsText, sameJob, putJob, dropJob, sendRefusal, finishedRecord } from './src/filmjob.mjs';
 import { createDepthBox } from './film-depth.js';
 import { libraryChoices } from './film-library.js';
 import { MODAL_ID, WAN_IDS, wanEngine, modalEstimate, wanEstimate } from './src/filmsend-modal.mjs';
@@ -29,7 +29,6 @@ import { markAi } from './ai-mark.js';
 import { spend, spendBlock, spendNote } from './spend-gate.js';
 import { markAiBytes } from './src/aimark.mjs';
 import { H3_IDS, H3_MH_ID, H3_TERRITORY_REFUSED, h3Engine, h3Refused, h3IsLink, h3Estimate } from './src/filmsend-h3.mjs';
-import { sendEstimate } from './src/filmsend.mjs';
 import { createH3Box } from './film-h3.js';
 
 
@@ -151,7 +150,8 @@ export function mountFilmPanel({ app, say }) {
   // A paid video that is still being made, or finished and not yet in the Library, is remembered in this browser; this line shows it, whatever shot is picked.
   const keptNote = el('p', { id: 'film-kept-note', className: 'note', role: 'status' }); keptNote.setAttribute('aria-live', 'polite');
   const keptAgain = btn('film-kept-again', 'Check again', 'Asks whether the earlier video is ready now.'), keptForget = btn('film-kept-forget', 'Forget this video', 'Stops remembering this earlier video job.'), keptSave = btn('film-kept-save', 'Save the video to this computer', 'Downloads the finished earlier video.', { hidden: true });
-  const keptBox = el('div', { id: 'film-kept', hidden: true }, keptNote, el('div', { className: 'bar' }, keptAgain, keptSave, keptForget));
+  const keptMore = el('ul', { id: 'film-kept-more', className: 'note', hidden: true });
+  const keptBox = el('div', { id: 'film-kept', hidden: true }, keptNote, el('div', { className: 'bar' }, keptAgain, keptSave, keptForget), keptMore);
   // "Check this shot": hand-written rules (./src/shotchecks.mjs) run on the selected shot. A failed 'block' result keeps sending off until it is fixed or the owner ticks "send anyway".
   const checksNote = el('p', { id: 'film-checks-summary', className: 'note', role: 'status' }); checksNote.setAttribute('aria-live', 'polite');
   const checksList = el('ul', { id: 'film-checks', className: 'shoot-list' }); checksList.setAttribute('aria-label', 'Check this shot');
@@ -374,12 +374,35 @@ export function mountFilmPanel({ app, say }) {
   const keeps = (engineId) => engineId === MODAL_ID || WAN_IDS.includes(engineId) || DEPTH_IDS.includes(engineId) || H3_IDS.includes(engineId);
   const held = new Map();        // `shot#take` -> the finished video's bytes, in this page only
   let keptJob = null, resumed = '', delivering = '';
-  const storedJob = async () => readJob(await app.keepGet(JOB_KEY), [MODAL_ID, ...WAN_IDS, ...DEPTH_IDS, ...H3_IDS]);
-  async function rememberJob(rec) { keptJob = rec; await app.keepPut(JOB_KEY, jobText(rec)); }
-  async function forgetJob(job) { if (keptJob?.job === job) keptJob = null; if ((await storedJob())?.job === job) await app.keepPut(JOB_KEY, ''); }   // never another tab's job
-  async function forgetPending(id) { if (keptJob?.requestId === id) keptJob = null; if ((await storedJob())?.requestId === id) await app.keepPut(JOB_KEY, ''); }
+  let others = [];   // the other remembered videos: `keptJob` is the one the buttons act on
+  const storedJobs = async () => readJobs(await app.keepGet(JOB_KEY), [MODAL_ID, ...WAN_IDS, ...DEPTH_IDS, ...H3_IDS]);
+  async function writeJobs(list) { others = list.filter((j) => !sameJob(j, keptJob)); await app.keepPut(JOB_KEY, jobsText(list)); }
+  async function rememberJob(rec, was = rec) { const list = putJob(await storedJobs(), rec, was); keptJob = rec; await writeJobs(list); }
+  async function unremember(was) {   // only this one: other jobs, and other tabs' jobs, stay
+    const list = await storedJobs();
+    if (sameJob(keptJob, was)) keptJob = null;
+    others = dropJob(others, was);
+    if (list.some((j) => sameJob(j, was))) await writeJobs(dropJob(list, was));
+  }
+  const forgetJob = (job) => unremember({ job });
+  const forgetPending = (requestId) => unremember({ requestId });
+  function refuseIfWaiting(list, shotId) {
+    const line = sendRefusal(list, shotId); if (!line) return;
+    keptJob = list.find((j) => j.shotId === shotId) ?? keptJob ?? list.at(-1); others = list.filter((j) => !sameJob(j, keptJob));
+    throw new Error(line);
+  }
   const watching = () => !!(keptJob && ((task && task.job && !isTerminal(task) && task.provider) || (delivering && delivering === keptJob.job)));
+  function drawMore() {
+    keptMore.replaceChildren(...others.map((j, i) => {
+      const show = btn(`film-kept-show-${i}`, 'Show this one', 'Shows the buttons for this other video.', { disabled: watching() || sending });
+      show.addEventListener('click', () => { const at = others.indexOf(j); if (at < 0) return; others.splice(at, 1, ...(keptJob ? [keptJob] : [])); keptJob = j; draw(); });
+      return el('li', {}, `Also waiting: "${j.title}" from ${adapterFor(j.engine).provider}. `, show);
+    }));
+    keptMore.hidden = !others.length;
+  }
   function drawKept() {
+    if (!keptJob && others.length && !sending && !delivering) keptJob = others.pop();
+    drawMore();
     const unanswered = !!keptJob && !keptJob.job;   // sent (or about to be) and no job code yet
     keptBox.hidden = !keptJob || (unanswered && sending) || (watching() && resumed !== keptJob.job);
     keptAgain.disabled = sending;
@@ -417,8 +440,8 @@ export function mountFilmPanel({ app, say }) {
     try {
       let blob = null;
       if (a.depth) {
-        const other = await storedJob();
-        if (mine && app.lasting() && other?.job !== mine.job) { keptJob = null; tell(true, 'Another tab already brought this video to your Library.'); return; }
+        const still = (await storedJobs()).some((j) => sameJob(j, mine));
+        if (mine && app.lasting() && !still) { keptJob = null; tell(true, 'Another tab already brought this video to your Library.'); return; }
         blob = await depthBox.finishedVideo(bridge(), done.job);
       } else if (a.savesToStorage) {   // one copy per finished job: a second try to download reuses the link
         let url = results[key]?.url;
@@ -605,7 +628,7 @@ export function mountFilmPanel({ app, say }) {
       else task = failure ? applyPollError(task, failure.message || 'no answer', Date.now(), a.pollOptions) : applyPoll(task, answer, Date.now(), a.pollOptions);
       if (answer && answer.job && answer.job !== task.job) {   // the Modal route hands out a new job code with each answer
         const old = task.job; task = { ...task, job: answer.job };
-        if (keptJob && keptJob.job === old) { keptJob = { ...keptJob, job: answer.job }; if ((await storedJob())?.job === old) await app.keepPut(JOB_KEY, jobText(keptJob)); if (task.taskId !== mine.taskId || isTerminal(task)) break; }
+        if (keptJob && keptJob.job === old) { keptJob = { ...keptJob, job: answer.job }; if ((await storedJobs()).some((j) => j.job === old)) await rememberJob(keptJob, { job: old }); if (task.taskId !== mine.taskId || isTerminal(task)) break; }
       }
       if (a.h3 && answer && Number.isFinite(answer.credits)) task = { ...task, credits: answer.credits };
       if (isTerminal(task)) finish(a, request);
@@ -635,10 +658,7 @@ export function mountFilmPanel({ app, say }) {
     let called = false;   // true once the start call is on its way: from then on a failure may still have started a job
     let paid = null;      // the amount written down against the monthly limit
     try {
-      if (keeps(a.id)) {
-        const other = await storedJob();
-        if (other) { keptJob = other; throw new Error(`A video for "${other.title}" is still waiting (see the line above the shot list). Bring it in, or press Forget this video, before you send another.`); }
-      }
+      if (keeps(a.id)) refuseIfWaiting(await storedJobs(), request.shotId);
       // Magic Hour reads the picture from its own storage: put it there first (free, no job), then start the one job.
       const lent = a.id === H3_MH_ID ? { ...request, filePath: await h3Box.upload(b, request.startPicture) } : request;
       const call = a.start(lent);
@@ -671,8 +691,7 @@ export function mountFilmPanel({ app, say }) {
   async function sendDepth(s, a, request, q) {
     let rec, paid = null;
     try {
-      const other = await storedJob();
-      if (other) { keptJob = other; throw new Error(`A video for "${other.title}" is still waiting (see the line above the shot list). Bring it in, or press Forget this video, before you send another.`); }
+      refuseIfWaiting(await storedJobs(), request.shotId);
       rec = { engine: a.id, job: '', requestId: window.crypto.randomUUID(), send: { ...q.body, confirmToken: q.confirmToken }, shotId: request.shotId, take: request.take, title: s.cameraName, prompt: request.prompt, resolution: request.resolution, aspect: '', duration: q.measured.seconds, startedAt: Date.now() };
       paid = spend(q.usd); if (!paid.ok) throw new Error(paid.line);
       await rememberJob(rec);
@@ -698,7 +717,7 @@ export function mountFilmPanel({ app, say }) {
     gate.started(); writeUsed(gate.state().used);
     sentWith(rec.shotId, rec.take, a.engine);
     const { send, requestId, ...done } = rec;
-    await rememberJob({ ...done, job });
+    await rememberJob({ ...done, job }, { requestId });
     task = { ...createTask({ shotId: rec.shotId, take: rec.take, taskId: job, now: Date.now() }), job, provider: a.provider };
     sending = false; resumed = again ? job : '';
     tell(true, 'Started. Checking for the result.'); announce('Started', shownEstimate);
@@ -710,8 +729,13 @@ export function mountFilmPanel({ app, say }) {
     const b = bridge(), a = adapterFor(rec.engine);
     if (typeof b?.api !== 'function' || b.signedIn?.() === false) { tell(false, 'Please sign in to Syok AI to check this video.'); return; }
     sending = true; task = null; draw();
-    const now = await storedJob();
-    if (app.lasting() && now?.requestId !== rec.requestId) { sending = false; keptJob = null; if (now) resume(now); else tell(true, 'Another tab already dealt with this request.'); draw(); return; }
+    const list = await storedJobs();
+    if (app.lasting() && !list.some((j) => j.requestId === rec.requestId)) {
+      sending = false; keptJob = null;
+      const now = list.find((j) => j.shotId === rec.shotId) ?? list.at(-1);
+      others = list.filter((j) => j !== now);
+      if (now) resume(now); else tell(true, 'Another tab already dealt with this request.'); draw(); return;
+    }
     shownEstimate = 'Checking an earlier send';
     await postStart(a, rec, true);
   }
@@ -875,7 +899,7 @@ export function mountFilmPanel({ app, say }) {
   // A paid job from before the page was closed is picked up again (asking about it starts nothing and costs nothing).
   (async () => {
     try { await bridge()?.ready?.(); } catch { /* not signed in: the check below says so */ }
-    const rec = await storedJob(); if (rec && !task) resume(rec);
+    const list = await storedJobs(), rec = list.at(-1); if (rec && !task) { others = list.slice(0, -1); resume(rec); }
   })().catch(() => {});
   // "Check my world" (./worldcheck-panel.js) asks what this panel knows: the shots, their drafts and which start pictures are attached.
   document.addEventListener('syok:world-facts', (e) => {
