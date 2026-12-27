@@ -26,7 +26,7 @@ const SEAM_FILES = [
   'weather-view.js',
   'picture-panel.js',
   // keep and share: world files with everything, the person's own storage (kept-download.js, which downloads, is listed apart)
-  'bundle-actions.js', 'storage-panel.js',
+  'bundle-actions.js', 'storage-panel.js', 'live-chat.js', 'live-files.js',
 
   // seam P1 begin
   'actions-panel.js',

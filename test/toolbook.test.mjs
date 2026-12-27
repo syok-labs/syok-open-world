@@ -37,7 +37,7 @@ test('every route exists, every page has an entry, and every op named exists', (
 test('every control named in the book is in the page markup or made by an editor file', () => {
   const dir = new URL('../site/', import.meta.url);
   const html = readFileSync(new URL('index.html', dir), 'utf8');
-  const js = ['weather-view', 'panels', 'area-panel', 'cities-box', 'interiors-panel', 'captured-panel', 'bible-panel', 'glbimport-panel', 'effects-panel', 'picture-panel', 'shoot-panel', 'actions-panel', 'director-panel', 'camrig-panel', 'multicam-panel', 'phonecam-panel', 'live-panel', 'film-panel', 'sound-panel', 'filmsound-panel', 'share-panel', 'storage-panel', 'recorder', 'settings-panel', 'talk-panel', 'page-film-editor', 'sky-photo', 'picturemesh-box', 'page-view-maker']
+  const js = ['weather-view', 'panels', 'area-panel', 'cities-box', 'interiors-panel', 'captured-panel', 'bible-panel', 'glbimport-panel', 'effects-panel', 'picture-panel', 'shoot-panel', 'actions-panel', 'director-panel', 'camrig-panel', 'multicam-panel', 'phonecam-panel', 'live-panel', 'film-panel', 'sound-panel', 'filmsound-panel', 'share-panel', 'storage-panel', 'live-chat', 'recorder', 'settings-panel', 'talk-panel', 'page-film-editor', 'sky-photo', 'picturemesh-box', 'page-view-maker']
     .map((f) => readFileSync(new URL(`editor/${f}.js`, dir), 'utf8')).join('\n');
   for (const t of TOOLS_BOOK) if (t.where.control) assert.ok(html.includes(`id="${t.where.control}"`) || js.includes(`'${t.where.control}'`), `${t.id}: no control #${t.where.control}`);
 });

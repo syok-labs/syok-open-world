@@ -757,3 +757,20 @@ html.syh-on .live-card{max-height:calc(100dvh - 116px)}
 .world-check-list { list-style: none; margin: 0; padding: 0; }
 .world-check-row { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-top: 1px solid rgba(0, 0, 0, 0.1); align-items: flex-start; }
 #bible-brief > label { display: flex; flex-direction: column; gap: 2px; align-items: stretch; }
+
+/* keep and share: the chat box beside the live room, and the storage list */
+/* the line over the view sits below the row of steps, which covered it (its Leave and Chat buttons could not be pressed) */
+.live-chip{top:64px}
+.live-chat{position:absolute;top:108px;left:50%;transform:translateX(-50%);z-index:12;width:min(300px,calc(100% - 20px));padding:8px;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);font-size:13px}
+.live-chat[hidden]{display:none}
+.live-chat ul{list-style:none;margin:0 0 6px;padding:0;max-height:min(180px,30vh);overflow:auto;overflow-wrap:anywhere}
+.live-chat li{margin:2px 0}
+.live-chat input{flex:1 1 8rem;min-width:0}
+.live-chat button{margin:0}
+#storage-panel [hidden],#share-panel .bar [hidden]{display:none}
+/* on a phone the floating buttons fill the top corners: the line and the chat go below them, between the two columns */
+@media (max-width:700px){
+  .live-chip{top:190px;white-space:normal;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 140px)}
+  .live-chat{top:282px;width:min(300px,calc(100% - 130px))}
+}
+#cloud-list li span{flex:1 1 10rem;min-width:0;overflow-wrap:anywhere}

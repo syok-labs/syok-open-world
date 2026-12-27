@@ -4,7 +4,7 @@
 import { needsBundle, sizeWords, wantedFiles, carriedWords } from './src/worldbundle.mjs';
 import { bundleOf, download, missingWords } from './bundle-actions.js';
 import { worldFileName } from './src/viewmaker.mjs';
-import { worldToFragment, fragmentToWorld, hasShare, noticeFor, hasCaptured, MAP_NOTICE, MAX_FRAGMENT_CHARS } from './src/share.mjs';
+import { worldToFragment, fragmentToWorld, hasShare, noticeFor, hasCaptured, hasMapData, MAP_NOTICE, MAX_FRAGMENT_CHARS } from './src/share.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
@@ -37,6 +37,8 @@ export function mountSharePanel({ app, say, storage }) {
     const r = await storage.link(tell);
     if (r) {
       out.value = r.url; copy.disabled = false;
+      // this link does carry the files, so the warnings that the short link leaves them out would be wrong now; the map credit stays
+      noticeText.textContent = MAP_NOTICE; notice.hidden = !hasMapData(app.nlStore().getWorld());
       tell(true, `Link ready: it carries the world${r.words ? ` and ${r.words}` : ''} (${sizeWords(r.size)}, kept in your storage).${missingWords(r.missing)}`);
     }
     carry.disabled = false;
@@ -52,7 +54,7 @@ export function mountSharePanel({ app, say, storage }) {
   make.addEventListener('click', () => {
     try {
       const link = location.href.split('#')[0] + worldToFragment(app.nlStore().getWorld());
-      out.value = link; copy.disabled = false; root.dataset.linkChars = String(link.length);
+      out.value = link; copy.disabled = false; showNotice(); root.dataset.linkChars = String(link.length);
       const world = app.nlStore().getWorld(), files = needsBundle(world) ? wantedFiles(world) : null;
       offerAll(!!files);
       tell(true, `Link ready (${Math.ceil(link.length / 1024)} KB). Copy it and send it; opening it makes a remix.${files ? ` It does not carry ${carriedWords(files.models.length, files.scan)}: use a button below for that.` : ''}`);
