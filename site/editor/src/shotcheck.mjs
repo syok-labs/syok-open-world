@@ -5,7 +5,7 @@
 //   warn  = it may not give you what you want (the subject is tiny, or action happens off camera): your call.
 // Cameras are only checked while they are the camera on screen (the cut list). Buildings are map "extrusion" items
 // (any layer) and building-like parametric kinds (house, shop, warehouse, tower, lighthouse), taken as the box around their parts.
-import { rockAt, rockBetween } from './dig.mjs';
+import { rockAt, rockBetween, groundAt, digItems } from './dig.mjs';
 import { createShoot } from './shoot.mjs';
 import { rigPose } from './camrig.mjs';
 import { buildKind } from './kinds.mjs';
@@ -45,7 +45,7 @@ export function buildingsOf(world) {
     }
   }
   // imported models, as the box around them (src/glbimport.mjs); `model` is the file name, for the messages
-  for (const m of modelBoxes(world)) out.push({ id: m.id, ring: m.ring, y0: m.y0, y1: m.y1, model: m.name });
+  for (const m of modelBoxes(world)) out.push({ id: m.id, ring: m.ring, y0: m.y0, y1: m.y1, model: m.name, box: m });
   return out;
 }
 
@@ -64,19 +64,80 @@ export function segmentHitsBox(a, b, box) {
   }
   return true;
 }
-// Like bodyInFrame, but a point behind an imported model does not count. { pr: the first head/middle/knees point that is really seen (or null),
-// hiddenBy: the model that covers every point in frame (or null) }. A model the camera is inside is left to the "camera is inside" check.
-export function bodySeen(s, base, h, models) {
-  const covers = models.filter((m) => !(pointInBuilding(s.position, m)));
+// ---- what can hide somebody: buildings, imported models and rock ----
+// Other big things that hide whatever stands behind them, by kind -> what a message calls them.
+const HIDING = { ...Object.fromEntries(BUILDING_KINDS.map((k) => [k, 'building'])), tower_block: 'building', wall: 'wall', container: 'container' };
+// The box around a whole house is right for "is the camera inside it", but too big for "is somebody behind it": a roof overhangs its walls,
+// and a turned building's box is wider than the building. So a house is hidden-checked part by part, each part a little smaller than drawn:
+// round and pointed parts as the box well inside them. That way somebody standing just beside a wall or under the eaves is not called hidden.
+const GRAZE = 0.05;
+function partBoxes(it) {
+  let parts; try { parts = buildKind(it.kind, it.params); } catch { return []; }
+  const rot = Number(it.rotationY) || 0, out = [];
+  for (const p of parts) {
+    if (p.shape === 'plane') continue;
+    let [w, h, d] = p.size, [x, y, z] = p.offset;
+    if (p.shape === 'cone') { y -= h / 4; h /= 2; w *= 0.5; d *= 0.5; } else if (p.shape !== 'box') { w *= 0.7; d *= 0.7; }
+    const size = [w - GRAZE * 2, h, d - GRAZE * 2];
+    if (!size.every((v) => v > 0)) continue;
+    const [rx, rz] = rotate(x, z, rot);
+    out.push({ center: [it.position[0] + rx, it.position[1] + y, it.position[2] + rz], size, rotationY: rot });
+  }
+  return out;
+}
+const inBox = (p, box) => { const [x, z] = rotate(p[0] - box.center[0], p[2] - box.center[2], -box.rotationY); return Math.abs(x) < box.size[0] / 2 && Math.abs(z) < box.size[2] / 2 && Math.abs(p[1] - box.center[1]) < box.size[1] / 2; };
+// -> { solids: [{ id, box } for a part or model, { id, wall } for a drawn building], rock: true when the world has rock blocks }
+export function hidersOf(world) {
+  const solids = [];
+  for (const layer of Object.keys(world?.layers ?? {})) for (const it of world.layers[layer]?.items ?? []) {
+    if (it && Object.hasOwn(HIDING, it.kind) && Array.isArray(it.position)) for (const box of partBoxes(it)) solids.push({ id: it.id, box, noun: HIDING[it.kind] });
+  }
+  for (const b of buildingsOf(world)) {
+    if (b.box) solids.push({ id: b.id, box: b.box, model: b.model });
+    else if ((world.layers ?? {}) && isExtrusion(world, b.id)) solids.push({ id: b.id, wall: b });
+  }
+  return { solids, rock: digItems(world).length > 0, world };
+}
+const isExtrusion = (world, id) => Object.keys(world.layers ?? {}).some((layer) => (world.layers[layer]?.items ?? []).some((it) => it?.id === id && it.kind === EXTRUSION_KIND));
+// The ids of the buildings and models this point is inside.
+export const containing = (hiders, p) => new Set(hiders.solids.filter((b) => (b.wall ? pointInBuilding(p, b.wall) : inBox(p, b.box))).map((b) => b.id));
+// The first thing that stands between the camera and the point, or null: { id, name (a model's file name), label (plain words) }.
+// Something the camera is inside is left to the "camera is inside" check.
+export function hiddenBehind(hiders, from, to) {
+  for (const b of hiders.solids) {
+    if (b.wall) { if (pointInBuilding(from, b.wall) || !segmentCrossesWall(from, to, b.wall)) continue; }
+    else if (inBox(from, b.box) || !segmentHitsBox(from, to, b.box)) continue;
+    const model = b.model ?? b.box?.name ?? null;
+    return { id: b.id, name: model ?? b.id, label: model ? `your model ${model}` : `the ${b.noun ?? 'building'} ${b.id}` };
+  }
+  const rock = hiders.rock ? rockBetween(hiders.world, from, to) : null;
+  return rock ? { id: rock.id, name: rock.id, label: `the rock of ${rock.id}` } : null;
+}
+// Like bodyInFrame, but a point behind a building, a model or rock does not count. { pr: the first head/middle/knees point that is really seen
+// (or null), hiddenBy: what covers every point in frame (or null) }. `hiders` is hidersOf(world), or a plain list of imported model boxes.
+export function bodySeen(s, base, h, hiders) {
+  const set = Array.isArray(hiders) ? { solids: hiders.map((box) => ({ id: box.id, box })), rock: false } : hiders;
   let hiddenBy = null;
   for (const f of BODY_POINTS) {
     const at = [base[0], base[1] + h * f, base[2]], pr = project(s, at);
     if (!inFrame(pr)) continue;
-    const wall = covers.find((m) => segmentHitsBox(s.position, at, m));
+    const wall = hiddenBehind(set, s.position, at);
     if (!wall) return { pr, hiddenBy: null };
     hiddenBy = wall;
   }
   return { pr: null, hiddenBy };
+}
+// Where each body of a cast member is at time t: one spot, or everybody of a crowd (m.walk, when the page has worked out their own walk).
+export function bodiesAt(m, t) {
+  const at = poseAt(m, t).position;
+  if (m.kind !== 'crowd' || !m.people?.length) return [at];
+  const each = m.walk?.(t);
+  return m.people.map((c, i) => (each ? [each[i].x, at[1], each[i].z] : [at[0] + c.dx, at[1], at[2] + c.dz]));
+}
+// Is this point under the ground? A captured place has its own floor, so it is not judged.
+export function underGround(world, p) {
+  if ((world?.layers?.ground?.items ?? []).some((i) => i.label === 'captured' || i.kind === 'splat')) return false;
+  return p[1] < groundAt(world, p[0], p[2]) - 0.02;
 }
 export const MIN_HIDDEN_SECONDS = 0.5;   // behind a model for less than this is just passing by
 
@@ -154,7 +215,8 @@ const list = (ids) => ids.join(', ');
 const secs = (a, b) => (b - a < 0.05 ? `${r1(a)} s` : `${r1(a)} s to ${r1(b)} s`);
 
 // world -> array of results (empty = nothing to warn about). Never throws on a world with no shoot set up: it says so as a block.
-export function checkShots(world) {
+// prepare(plan): the page's chance to give moving crowds their own walk (walking.js) before they are judged.
+export function checkShots(world, { prepare } = {}) {
   const layer = world?.layers?.shoot;
   const cams = (layer?.items ?? []).filter((i) => i.kind === 'camera');
   if (!cams.length || !Array.isArray(layer?.cuts) || !layer.cuts.length) {
@@ -166,6 +228,14 @@ export function checkShots(world) {
     shoot = createShoot({ duration: layer.duration ?? 10, fps: layer.fps ?? 24, cameras, cuts: layer.cuts, world });
   } catch (e) { return [{ code: 'bad_shoot', level: 'block', message: `The shoot is not set up correctly: ${e.message}`, ids: [] }]; }
   const results = [], S = samples(shoot), buildings = buildingsOf(world), plan = buildCastPlan(world);
+  prepare?.(plan);
+
+  // a camera under the ground films nothing but the underside of the world
+  const buried = new Set();
+  for (const s of S) if (!buried.has(s.cam.id) && underGround(world, s.position)) {
+    buried.add(s.cam.id);
+    results.push({ code: 'camera_under_ground', level: 'block', ids: [s.cam.id], message: `${s.cam.name} is under the ground at ${r1(s.t)} s, so the shot would show nothing but the underside of the world. Raise the camera.` });
+  }
 
   // 1 + 4: cameras inside buildings, and camera paths through walls (one result per camera and building)
   const seenInside = new Set(), seenWall = new Set();
@@ -204,37 +274,49 @@ export function checkShots(world) {
     }
   }
 
-  // 2 + 3: cast members, too small / not covered / hidden behind an imported model
-  const models = modelBoxes(world);
+  // 2 + 3: cast members, too small / not covered / hidden. A crowd is judged person by person.
+  const hiders = hidersOf(world);
   for (const m of plan) {
     const h = (m.height ?? SUBJECT_HEIGHT[m.kind] ?? 1.7) * (m.scale ?? 1);
-    const moving = !!m.route;
+    const moving = !!m.route, crowd = m.kind === 'crowd';
     let seen = 0, best = 0, bestT = 0;
     const gaps = []; let gap = null;
     let hidden = 0, hiddenAt = 0, hiddenBy = null;
+    const ever = new Set();
+    let total = 1;
     for (const s of S) {
       if (s.last) continue;
-      const { pr, hiddenBy: wall } = bodySeen(s, poseAt(m, s.t).position, h, models);
-      const visible = !!pr;
-      if (wall) { if (!hiddenBy) { hiddenBy = wall; hiddenAt = s.t; } hidden += Math.max(1 / shoot.fps, (s.cut.end - s.cut.start) / MAX_SAMPLES_PER_CUT); }
-      if (visible) {
-        seen++;
+      const bodies = bodiesAt(m, s.t);
+      total = bodies.length;
+      let inView = 0, covered = 0, wall = null;
+      for (let i = 0; i < bodies.length; i++) {
+        const { pr, hiddenBy: by } = bodySeen(s, bodies[i], h, hiders);
+        if (by) { covered++; wall = by; }
+        if (!pr) continue;
+        inView++; ever.add(i);
         const frac = (h * s.focalLength) / (pr.depth * s.sensorHeight);
         if (frac > best) { best = frac; bestT = s.t; }
       }
+      // hidden: the one person, or most of those of a crowd that the camera points at
+      if (wall && covered > inView) { if (!hiddenBy) { hiddenBy = wall; hiddenAt = s.t; } hidden += Math.max(1 / shoot.fps, (s.cut.end - s.cut.start) / MAX_SAMPLES_PER_CUT); }
+      const visible = inView > 0;
+      if (visible) seen++;
       if (moving && !visible) { if (!gap) gap = [s.t, s.t]; else gap[1] = s.t; }
       else if (gap) { gaps.push(gap); gap = null; }
     }
     if (gap) gaps.push(gap);
-    if (hidden >= MIN_HIDDEN_SECONDS - 1e-9) results.push({ code: 'subject_hidden', level: 'warn', ids: [m.id, hiddenBy.id], message: `${m.name} is hidden behind your model ${hiddenBy.name} for ${r1(hidden)} s (from ${r1(hiddenAt)} s), so the camera cannot see them. Move the camera, the person or the model.` });
+    const them = crowd ? `most of ${m.name}` : m.name;
+    if (hidden >= MIN_HIDDEN_SECONDS - 1e-9) results.push({ code: 'subject_hidden', level: 'warn', ids: [m.id, hiddenBy.id], message: `${them[0].toUpperCase()}${them.slice(1)} is hidden behind ${hiddenBy.label} for ${r1(hidden)} s (from ${r1(hiddenAt)} s), so the camera cannot see them. Move the camera or ${crowd ? 'the crowd' : 'the person'}.` });
     if (seen && best < MIN_SUBJECT_FRACTION) {
       results.push({ code: 'subject_too_small', level: 'warn', ids: [m.id], message: `${m.name} is never more than ${Math.round(best * 1000) / 10}% of the frame height (at best at ${r1(bestT)} s), so a video model will not see it clearly. Move a camera closer or use a longer lens.` });
     }
     if (moving) {
       // a gap is only worth a message if it is at least a tenth of a second
       const real = gaps.filter(([a, b]) => b - a + 1 / shoot.fps >= 0.1);
+      const missed = total - ever.size;
       if (!seen && !hiddenBy) results.push({ code: 'action_not_covered', level: 'warn', ids: [m.id], message: `${m.name} moves but no camera ever sees it. Aim a camera at its route.` });
       else if (real.length) results.push({ code: 'action_not_covered', level: 'warn', ids: [m.id], message: `${m.name} is moving but off camera at ${real.slice(0, 3).map(([a, b]) => secs(a, b + 1 / shoot.fps)).join(' and ')}${real.length > 3 ? ' and later' : ''}. Add a keyframe or a cut to a camera that sees it.` });
+      else if (crowd && missed > total / 4) results.push({ code: 'action_not_covered', level: 'warn', ids: [m.id], message: `${missed} of the ${total} people in ${m.name} are never on camera. Widen a camera or move it back.` });
     }
   }
   return results;

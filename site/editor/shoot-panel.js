@@ -302,7 +302,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
 
   // ---- Check shots: the checks live in ./src/shotcheck.mjs; this only lists them ----
   checkBtn.addEventListener('click', () => {
-    const results = [...checkShots(world()), ...walkWarnings(world())];
+    const results = [...checkShots(world(), { prepare: (p) => scene.userData.walking?.attachCrowds(world(), p, () => {}) }), ...walkWarnings(world())];
     checkList.replaceChildren(...results.map((r) => { const li = el('li', { className: 'note', textContent: `${r.level === 'block' ? 'Fix first' : 'Warning'}: ${r.message}` }); li.dataset.level = r.level; li.dataset.code = r.code; return li; }));
     root.dataset.checked = String(results.length);
     tell(!results.some((r) => r.level === 'block'), summarise(results));

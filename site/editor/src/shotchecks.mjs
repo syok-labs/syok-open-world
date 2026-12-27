@@ -7,8 +7,7 @@
 // bad shots (docs/threshold-measurements.md, pinned by test/threshold-measurements.test.mjs): every number was kept; only HOW the subject is tested for being in frame changed (see BODY_POINTS).
 import { rigPose } from './camrig.mjs';
 import { ENGINES, DEFAULT_ENGINE, engineInfo } from './film.mjs';
-import { buildingsOf, pointInBuilding, segmentCrossesWall, bodySeen, SUBJECT_HEIGHT } from './shotcheck.mjs';
-import { modelBoxes } from './glbimport.mjs';
+import { buildingsOf, pointInBuilding, segmentCrossesWall, bodySeen, bodiesAt, hidersOf, underGround, SUBJECT_HEIGHT } from './shotcheck.mjs';
 import { rockAt, rockBetween } from './dig.mjs';
 import { buildKind } from './kinds.mjs';
 import { URBAN_SOLID } from './kinds-urban.mjs';
@@ -80,6 +79,7 @@ function timesOf(start, end) {
 // The first sample [{ t, position }] that is inside rock or a solid: { b: { name }, t }, or null.
 function firstInside(world, solids, S) {
   for (const s of S) {
+    if (underGround(world, s.position)) return { b: { name: 'the ground' }, t: s.t, under: true };
     const rock = rockAt(world, ...s.position);   // rock blocks are checked exactly: in a cave is not in the rock (src/dig.mjs)
     const b = rock ? { name: rock.id } : solids.find((x) => pointInBuilding(s.position, x));
     if (b) return { b, t: s.t };
@@ -126,7 +126,8 @@ export function runShotChecks({ world, shot, engine, limits = {}, maxClipSeconds
   // (a) camera inside a solid object
   const solids = solidsOf(world);
   const hit = firstInside(world, solids, S);
-  out.push(hit ? res('camera_inside_solid', false, `${name} is inside "${hit.b.name}" at ${r1(hit.t)} s, so the picture would show the inside of a solid wall. Move the camera outside it.`, 'block')
+  out.push(hit?.under ? res('camera_inside_solid', false, `${name} is under the ground at ${r1(hit.t)} s, so the picture would show nothing but the underside of the world. Raise the camera.`, 'block')
+    : hit ? res('camera_inside_solid', false, `${name} is inside "${hit.b.name}" at ${r1(hit.t)} s, so the picture would show the inside of a solid wall. Move the camera outside it.`, 'block')
     : res('camera_inside_solid', true, 'The camera is not inside any solid object.'));
 
   // (b) the camera path goes through geometry (samples are joined by straight lines and tested against the walls)
@@ -139,22 +140,26 @@ export function runShotChecks({ world, shot, engine, limits = {}, maxClipSeconds
   if (!plan.length) out.push(res('subject_in_frame', true, 'There are no people or vehicles in the world, so there is nothing to keep in frame.'));
   else {
     let best = null, cover = null;
-    const models = modelBoxes(world);
+    const hiders = hidersOf(world);
     for (const m of plan) {
       const h = (m.height ?? SUBJECT_HEIGHT[m.kind] ?? 1.7) * (m.scale ?? 1);
       let n = 0;
       // MEASURED (docs/threshold-measurements.md): testing only the middle of the body called the starter shoot's own close-up (85 mm at 3.4 m, aimed at the head) "nobody in frame" and blocked it,
       // on every template. A subject is in frame when its head, middle or knees (0.9, 0.5 and 0.25 of its height) is.
-      // A point behind an imported model does not count (shotcheck.mjs bodySeen).
+      // A point behind a building, an imported model or rock does not count (shotcheck.mjs bodySeen). A crowd is in frame when one of its people is.
       let hidden = 0, wall = null;
-      for (const s of S) { const r = bodySeen(s, poseAt(m, s.t).position, h, models); if (r.pr) n++; else if (r.hiddenBy) { hidden++; wall = r.hiddenBy; } }
-      // the person who would be in frame for long enough if no model were in the way
+      for (const s of S) {
+        let shown = false, by = null;
+        for (const at of bodiesAt(m, s.t)) { const r = bodySeen(s, at, h, hiders); if (r.pr) { shown = true; break; } by ??= r.hiddenBy; }
+        if (shown) n++; else if (by) { hidden++; wall = by; }
+      }
+      // the person who would be in frame for long enough if nothing were in the way
       if (wall && (n + hidden) / S.length >= L.minInFrameFraction && (!cover || n + hidden > cover.would)) cover = { m, wall, would: n + hidden };
       const frac = n / S.length;
       if (!best || frac > best.frac) best = { frac, m };
     }
     const pct = Math.round(best.frac * 100);
-    if (cover && best.frac < L.minInFrameFraction) out.push(res('subject_in_frame', false, `${cover.m.name} is hidden behind your model ${cover.wall.name} for most of this shot. Move the camera, the person or the model.`, best.frac === 0 ? 'block' : 'warn'));
+    if (cover && best.frac < L.minInFrameFraction) out.push(res('subject_in_frame', false, `${cover.m.name} is hidden behind ${cover.wall.label} for most of this shot. Move the camera or the person.`, best.frac === 0 ? 'block' : 'warn'));
     else if (best.frac === 0) out.push(res('subject_in_frame', false, `Nobody is ever in frame in this shot (best: ${best.m.name}). Aim the camera at the action, or this shot will show an empty scene.`, 'block'));
     else if (best.frac < L.minInFrameFraction) out.push(res('subject_in_frame', false, `The best-framed subject (${best.m.name}) is in frame for only ${pct}% of this shot. Aim the camera at them for longer.`, 'warn'));
     else out.push(res('subject_in_frame', true, `${best.m.name} is in frame for ${pct}% of the shot.`));

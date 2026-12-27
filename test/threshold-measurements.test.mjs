@@ -21,7 +21,9 @@ test('the limits are exactly the ones that were measured and kept (change one on
 // ---------- A. shots ----------
 test('the starter 3-camera shoot fires no numeric rule on any template; its close-up is not called "nobody in frame" (measured false alarm, fixed)', () => {
   assert.ok(H.TEMPLATE_NAMES.length >= 18);
-  for (const t of H.TEMPLATE_NAMES) for (const s of H.starter(t).shots) assert.deepEqual(firedNumeric(s.results), [], `${t} ${s.cam}`);
+  // updated: buildings hide a subject now. On these two templates the helper's person at the origin stands inside a house, so nobody can see them.
+  const indoors = new Set(['farm', 'castle_ground']);
+  for (const t of H.TEMPLATE_NAMES) for (const s of H.starter(t).shots) assert.deepEqual(firedNumeric(s.results), indoors.has(t) ? ['subject_in_frame:block'] : [], `${t} ${s.cam}`);
 });
 test('sensible shots (static, close-ups, dolly, orbit, crane, zoom, walking, running, bike, car at 50 km/h) fire no numeric rule on any template; only a car followed at 80 km/h warns on speed', () => {
   const walk = (o) => (q) => H.walkShot(q.s, q.id, o);
@@ -30,9 +32,18 @@ test('sensible shots (static, close-ups, dolly, orbit, crane, zoom, walking, run
     walk_track: walk({ speed: 1.4, follow: true }), walk_static: walk({ speed: 1.4, follow: false }), run_track: walk({ speed: 4, follow: true }), run_static: walk({ speed: 4, follow: false }),
     bike_track: walk({ speed: 8, follow: true }), car_track_14: walk({ speed: 14, follow: true }), car_track_22: walk({ speed: 22, follow: true }),
   };
+  // updated: buildings hide a subject now. These hand-placed cameras take no account of houses, and in these scenes a building really stands
+  // between the camera and the person for most of the shot. The list is exact: a new or a missing one fails.
+  const behind = new Set(['static_wide farm', 'static_wide market_street', 'static_wide castle_ground', 'crane_up farm', 'walk_track city_block', 'walk_track castle_ground',
+    'walk_static seaside_town', 'walk_static village', 'walk_static city_block', 'walk_static castle_ground', 'run_track farm',
+    'run_static seaside_town', 'run_static village', 'run_static city_block', 'run_static farm', 'run_static castle_ground']);
+  // of those, hidden for long enough to be told about but not for the whole shot: a warning, not a block
+  const partly = new Set(['crane_up farm', 'walk_track city_block', 'walk_track castle_ground', 'walk_static seaside_town', 'walk_static village', 'walk_static city_block',
+    'walk_static castle_ground', 'run_track farm', 'run_static farm']);
   for (const [name, build] of Object.entries(cases)) for (const t of H.TEMPLATE_NAMES) {
     const q = H.standing(t), { cam, seconds } = build(q), fired = firedNumeric(H.check(q.s, cam, seconds));
-    assert.deepEqual(fired, name === 'car_track_22' ? ['camera_speed:warn'] : [], `${name} on ${t}`);
+    const expected = [...(behind.has(`${name} ${t}`) ? [partly.has(`${name} ${t}`) ? 'subject_in_frame:warn' : 'subject_in_frame:block'] : []), ...(name === 'car_track_22' ? ['camera_speed:warn'] : [])];
+    assert.deepEqual(fired, expected, `${name} on ${t}`);
   }
 });
 test('a person who runs past a still camera is in frame for about 82% of a 6 s shot (measured), so it passes the 50% limit', () => {

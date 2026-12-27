@@ -4,10 +4,10 @@
 // through it), the whole move is shifted to the nearest clear place. The target, focal lengths, key times, shape of the move and height above
 // the ground stay as they were. Pure and deterministic: a fixed search order, no randomness. A camera that is already clear is returned as it is.
 import { placementClear } from './shotchecks.mjs';
-import { pointInBuilding, segmentCrossesWall, SUBJECT_HEIGHT } from './shotcheck.mjs';
+import { pointInBuilding, hidersOf, hiddenBehind, containing, SUBJECT_HEIGHT } from './shotcheck.mjs';
 import { buildCastPlan, poseAt } from './editor/shoot-panel.mjs';
 import { rigPose } from './camrig.mjs';
-import { rockBetween, groundAt } from './dig.mjs';
+import { groundAt } from './dig.mjs';
 
 const REACH = 60;          // metres further out than the camera started that are searched
 const ANGLE_STEP = 15;     // degrees round the target
@@ -62,24 +62,25 @@ const shifted = (world, cam, dx, dz) => ({ ...cam, keyframes: cam.keyframes.map(
   return { ...k, position: [nx, r3(y + groundAt(world, nx, nz) - groundAt(world, x, z)), nz] };
 }) });
 
-// No wall or rock between the camera and what it looks at, at eleven moments of its cut.
-function sees(world, cam, start, end, solids) {
+// No wall, model or rock between the camera and what it looks at, at eleven moments of its cut: the same test as the shot checks
+// (shotcheck.mjs hiddenBehind), so the starter shoot is not put where the checks would call its subject hidden.
+function sees(world, cam, start, end, hiders) {
   for (let i = 0; i <= 10; i++) {
     const { position: p, target } = rigPose(cam, world, start + ((end - start) * i) / 10);
     // what the camera looks at may itself be a solid thing (a house in the middle): that one does not hide it
-    if (solids.some((b) => !pointInBuilding(target, b) && segmentCrossesWall(p, target, b))) return false;
-    if (rockBetween(world, p, target)) return false;
+    const own = containing(hiders, target);
+    if (hiddenBehind(own.size ? { ...hiders, solids: hiders.solids.filter((b) => !own.has(b.id)) } : hiders, p, target)) return false;
   }
   return true;
 }
 
 // A clear place that is also a usable picture: that view, and a little room round the camera.
-function open(world, cam, start, end, solids) {
+function open(world, cam, start, end, solids, hiders) {
   for (let i = 0; i <= 10; i++) {
     const { position: p } = rigPose(cam, world, start + ((end - start) * i) / 10);
     for (const [ox, oz] of [[ELBOW_ROOM, 0], [-ELBOW_ROOM, 0], [0, ELBOW_ROOM], [0, -ELBOW_ROOM]]) if (solids.some((b) => pointInBuilding([p[0] + ox, p[1], p[2] + oz], b))) return false;
   }
-  return sees(world, cam, start, end, solids);
+  return sees(world, cam, start, end, hiders);
 }
 
 // Only the solids that could matter to this move: those whose ground outline reaches the rectangle round its keys and what it looks at. The
@@ -95,15 +96,15 @@ const boxOf = (solid) => { const xs = solid.ring.map((p) => p[0]), zs = solid.ri
 // (the shot check then still tells the person). With mustSee (the camera is aimed at somebody) a clear camera that has a wall in its way is moved
 // too, when there is a clear place that sees them; otherwise it stays. Among the places that see, one on the front side comes first.
 export function fitCamera(world, cam, cut, { solids, fps, mustSee = false }) {
-  const boxed = solids.map(boxOf);
+  const boxed = solids.map(boxOf), hiders = hidersOf(world);
   const clear = (c) => placementClear(world, c, cut.start, cut.end, { solids: nearby(boxed, c), fps });
-  const asItIs = clear(cam), seenAsItIs = asItIs && (!mustSee || sees(world, cam, cut.start, cut.end, nearby(boxed, cam)));
+  const asItIs = clear(cam), seenAsItIs = asItIs && (!mustSee || sees(world, cam, cut.start, cut.end, hiders));
   if (seenAsItIs) return cam;
   const list = places(cam.keyframes[0].position, cam.keyframes[0].target);
   let plain = null, behind = null;
   for (const { dx, dz } of list) {
     const moved = shifted(world, cam, dx, dz);
-    if (open(world, moved, cut.start, cut.end, nearby(boxed, moved))) { if (clear(moved)) { if (!mustSee || inFront(moved)) return moved; behind ??= moved; } }
+    if (open(world, moved, cut.start, cut.end, nearby(boxed, moved), hiders)) { if (clear(moved)) { if (!mustSee || inFront(moved)) return moved; behind ??= moved; } }
     else if (!asItIs && !plain && clear(moved)) plain = moved;
   }
   return behind ?? plain ?? cam;
