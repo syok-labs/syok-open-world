@@ -4,7 +4,10 @@
 import fs from "node:fs"; import path from "node:path";
 import { main, OUT, reveal } from "./page.mjs";
 import { objFiles, stl, fbx, movingGlb } from "../helpers/model-files.mjs";
+import { openFromSidebar } from "./splatpage.mjs";
 import { parseGlb } from "../../src/glbimport.mjs";
+import { ksplat, ply } from "../helpers/synthetic-splat.mjs";
+import zlib from "node:zlib";
 
 fs.mkdirSync(OUT, { recursive: true });
 const KEY = "syok-open-world:syok-open-world-project";
@@ -119,5 +122,78 @@ export const moveSteps = [
     await page.waitForFunction((id) => { const a = JSON.parse(document.getElementById("glbimport-panel").dataset.anim).items[id]; return a && a[0] > 1; }, it.id, { timeout: 30000 });
   } },
 ];
-export const steps = [...modelSteps, ...moveSteps];
+const panel = (page, k) => page.getAttribute("#captured-panel", k);
+const drawn = (page) => page.waitForFunction(() => { const d = document.getElementById("captured-panel").dataset; return d.drawn === "true" && d.state === "ready"; }, null, { timeout: 60000 });
+export const keepSteps = [
+  { name: "a .ksplat scan is drawn, and after a reload it comes back by itself from this browser", async run({ page, assert }) {
+    await reveal(page, "#captured-file");
+    await page.setInputFiles("#captured-file", file("yard.ksplat", ksplat()));
+    await drawn(page);
+    assert.equal(await panel(page, "data-kept"), "true");
+    assert.ok(Number(await panel(page, "data-centres")) >= 300, "its points were read, so it can have a collision proxy");
+    assert.ok(Math.abs(Number(await panel(page, "data-extent")) / Number(await panel(page, "data-scale")) - 10) < 0.6, "the square is 10 units across in the file");
+    await reveal(page, "#captured-panel");
+    await shot(page, "ksplat");
+    await saved(page);
+    await page.reload({ waitUntil: "load" });
+    await page.waitForSelector("#captured-panel #captured-file", { state: "attached" });
+    await reveal(page, "#load"); await page.click("#load");
+    await drawn(page);
+    assert.equal(await panel(page, "data-restored"), "true");
+    assert.equal(await panel(page, "data-file"), "yard.ksplat");
+    assert.match(await page.locator("#captured-status").innerText().catch(() => ""), /is back/);
+    await reveal(page, "#captured-panel");
+    await shot(page, "scan-back");
+  } },
+];
+const download = async (page, button) => {
+  await reveal(page, button);
+  const [d] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.click(button)]);
+  const out = path.join(OUT, `files-${d.suggestedFilename()}`); await d.saveAs(out);
+  return { name: d.suggestedFilename(), bytes: fs.readFileSync(out) };
+};
+// The points of a saved file: count and the box around them.
+function savedPoints({ name, bytes }) {
+  const pts = [];
+  if (name.endsWith(".spz")) {
+    const raw = zlib.gunzipSync(bytes), count = raw.readUInt32LE(8);
+    for (let i = 0; i < count; i++) pts.push([0, 1, 2].map((k) => raw.readIntLE(16 + i * 9 + k * 3, 3) / (1 << raw[13])));
+  } else {
+    const end = bytes.indexOf("end_header\n") + 11, head = bytes.subarray(0, end).toString(), n = Number(/element vertex (\d+)/.exec(head)[1]), props = head.match(/property float/g).length;
+    for (let i = 0; i < n; i++) pts.push([0, 1, 2].map((k) => bytes.readFloatLE(end + (i * props + k) * 4)));
+  }
+  return { count: pts.length, min: [0, 1, 2].map((k) => Math.min(...pts.map((p) => p[k]))), max: [0, 1, 2].map((k) => Math.max(...pts.map((p) => p[k]))) };
+}
+export const saveSteps = [
+  { name: "the captured place is saved as SPZ and as PLY with its level and size on", async run({ page, assert }) {
+    await reveal(page, "#captured-file");
+    await page.setInputFiles("#captured-file", file("tilted.ply", ply(4000, 10, 25)));
+    await page.waitForFunction(() => { const d = document.getElementById("captured-panel").dataset; return d.file === "tilted.ply" && d.state === "ready"; }, null, { timeout: 60000 });
+    const it = (await saved(page)).layers.ground.items.find((i) => i.kind === "splat");
+    for (const format of ["spz", "ply"]) {
+      const f = await download(page, `#captured-save-${format}`);
+      assert.equal(f.name, `tilted-saved.${format}`);
+      const p = savedPoints(f);
+      assert.equal(p.count, 3969);
+      assert.ok(Math.abs((p.max[0] - p.min[0]) - 10 * it.scale) < 0.2 * it.scale, `width ${p.max[0] - p.min[0]} at scale ${it.scale}`);
+      // the file was tilted 25 degrees (4 units from low to high); saved, its ground is flat if the panel levelled it
+      if (it.levelled) assert.ok(p.max[1] - p.min[1] < 0.2 * it.scale, `height ${p.max[1] - p.min[1]}`);
+    }
+    assert.equal(it.levelled, true, "the test scan is levelled by itself");
+    await reveal(page, "#captured-panel");
+    await shot(page, "save-buttons");
+  } },
+  { name: "Splat Viewer saves the scan cut to its crop box, with the world's size and place", async run({ page, assert }) {
+    await openFromSidebar(page, "splat-viewer");
+    await page.setInputFiles("#sv-file", file("tilted.ply", ply(4000, 10, 25)));
+    await page.waitForFunction(() => document.getElementById("route-splat-viewer").dataset.state === "ready", null, { timeout: 60000 });
+    await page.click("#sv-crop");
+    await page.locator("#sv-crop-x1").fill("50");
+    await page.click("#sv-more");
+    await shot(page, "viewer-save-menu");
+    const p = savedPoints(await download(page, "#sv-save-ply"));
+    assert.ok(p.count > 1500 && p.count < 2400, `about half the points are left, got ${p.count}`);
+  } },
+];
+export const steps = [...modelSteps, ...moveSteps, ...keepSteps, ...saveSteps];
 await main(steps, { screenshot: "files.png", expectedFailures: [{ re: /empty picture|data:image\/png/, optional: true }] });

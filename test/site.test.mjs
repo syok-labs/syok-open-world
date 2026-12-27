@@ -801,8 +801,15 @@ test('Captured panel: Spark is our own pinned MIT copy, loaded only when a file 
   assert.ok(existsSync(new URL('vendor/three/addons/postprocessing/Pass.js', dir)));
   const panel = read('editor/captured-panel.js'), ed = read('editor/editor.js');
   assert.equal((panel.match(/await import\(SPARK\)/g) || []).length, 1);
-  assert.equal((panel.match(/ensureSpark\(\)/g) || []).length, 2, 'defined once, called once (inside the file-picked handler)');
-  assert.ok(panel.indexOf("await ensureSpark();") > panel.indexOf("file.addEventListener('change'"));
+  assert.equal((panel.match(/ensureSpark\(\)/g) || []).length, 2, 'defined once, called once (inside makeMesh)');
+  // updated: why - a scan the browser kept now comes back after a reload, so the one place that loads Spark (makeMesh) has two callers:
+  // the file-picked handler, and bringBack, which gets there only after it has found the kept file. A page with no scan still loads nothing.
+  const make = panel.indexOf('async function makeMesh('), back = panel.indexOf('async function bringBack('), picked = panel.indexOf("file.addEventListener('change'");
+  assert.equal((panel.match(/makeMesh\(/g) || []).length, 3, 'defined once, two callers');
+  assert.ok(panel.indexOf("await ensureSpark();") > make && panel.indexOf("await ensureSpark();") < back);
+  const kept = panel.indexOf('if (!blob ||', back);
+  assert.ok(kept > back && panel.indexOf('await makeMesh(', back) > kept && panel.indexOf('await makeMesh(', back) < picked);
+  assert.ok(panel.indexOf('await makeMesh(', picked) > picked);
   for (const f of ['editor/editor.js', 'site.js', 'index.html']) assert.ok(!/vendor\/spark/.test(read(f)), f + ': only captured-panel.js names the Spark path');
   assert.match(ed, /mountCapturedPanel\(\{ app, scene, camera, controls, renderer, host, say \}\)/);
   assert.match(read('index.html'), /<div id="captured-panel" class="panels"><\/div>/);

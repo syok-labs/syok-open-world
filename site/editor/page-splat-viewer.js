@@ -2,6 +2,7 @@
 import { el, icon, iconButton, download, openSplatFile, createStage } from './splat-stage.js';
 import { boxFromShares } from './src/meshmaker.mjs';
 import { makeHistory, BACKGROUNDS, ASPECTS, frameRect, pictureName, sizeText } from './src/splatview.mjs';
+import { makeSaved, savedName } from './src/splatsave.mjs';
 
 const ACCEPT = '.ply,.splat,.spz';
 const WHOLE = { x: [0, 1], y: [0, 1], z: [0, 1] };
@@ -79,11 +80,15 @@ export function mountPage({ root, frame }) {
 
   const openScene = el('button', { id: 'sv-open-scene', type: 'button', textContent: 'Open in Scene Builder' });
   openScene.dataset.tip = 'Puts this scan into your world.';
+  const saveSpz = el('button', { id: 'sv-save-spz', type: 'button', textContent: 'Save as SPZ' });
+  saveSpz.dataset.tip = 'Downloads the scan as you see it.';
+  const savePly = el('button', { id: 'sv-save-ply', type: 'button', textContent: 'Save as PLY' });
+  savePly.dataset.tip = 'Downloads the cut scan for other programs.';
   const another = el('button', { id: 'sv-another', type: 'button', textContent: 'Load another file' });
   another.dataset.tip = 'Picks a different scan file.';
   const closeFile = el('button', { id: 'sv-close', type: 'button', textContent: 'Close this file' });
   closeFile.dataset.tip = 'Removes the scan from this page.';
-  const moreMenu = el('div', { id: 'sv-more-menu', className: 'sv-menu sv-more-menu', hidden: true }, openScene, another, closeFile);
+  const moreMenu = el('div', { id: 'sv-more-menu', className: 'sv-menu sv-more-menu', hidden: true }, openScene, saveSpz, savePly, another, closeFile);
   const moreBtn = iconButton('sv-more', 'dots', 'File menu', 'Opens what you can do with this file.', () => toggleMenu(moreMenu, moreBtn));
   const more = el('div', { className: 'sv-float sv-more', hidden: true }, moreBtn);
 
@@ -184,6 +189,25 @@ export function mountPage({ root, frame }) {
       }, 'image/png');
     } catch (e) { frame.log({ task, status: 'Failed', detail: String(e?.message ?? e) }); tell(`Could not save the picture: ${e?.message ?? e}`); }
   }
+
+  // The scan as shown here (levelled, upside down or not, cut to the crop box). When your world holds this same scan, its size and place go on too.
+  async function saveScan(to) {
+    closeMenus();
+    if (!file || !stage?.spark) return;
+    const task = 'Save scan file', name = savedName(file.fileName, to), mine = file;
+    const seen = { quaternion: stage.splat.quaternion.toArray(), crop: view.crop ? boxFromShares(stage.bounds(0), view.crop) : null };
+    tell(`Making the .${to} file\u2026`);
+    try {
+      const place = document.getElementById('captured-panel')?.placementFor?.(mine.fileName, mine.count) ?? null;
+      const made = await makeSaved(stage.spark.transcodeSpz, { bytes: mine.bytes.slice(), fileName: mine.fileName, to, view: seen, place });
+      download(new Blob([made.bytes]), name);
+      const how = `${made.count.toLocaleString('en-US')} points${seen.crop ? ', cut to the crop box' : ''}${place ? ", with your world's level, size and place" : ', levelled as you see it'}`;
+      frame.log({ task, status: 'Succeeded', detail: `${name}, ${how}` });
+      tell(`Saved ${name}: ${how}.`);
+    } catch (e) { frame.log({ task, status: 'Failed', detail: String(e?.message ?? e) }); tell(`Could not save it: ${e?.message ?? e}`); }
+  }
+  saveSpz.addEventListener('click', () => saveScan('spz'));
+  savePly.addEventListener('click', () => saveScan('ply'));
 
   function ensureStage() {
     if (stage || stageNote) return stage;
