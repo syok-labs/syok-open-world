@@ -14,11 +14,13 @@ let world = applyOperations(createWorld("Live"), [
   // flags at the four corners keep the middle of the view on the crate
   ...[[-9, -9], [9, -9], [-9, 9], [9, 9]].map(([x, z], i) => ({ op: "add_item", layer: "build", id: `flag-${i + 1}`, kind: "flag", position: [x, 0, z] })),
   { op: "set_sky", weather: "rain", wind: 0.8 },
+  { op: "add_effect", id: "boom-1", effect: "explosion", position: [-5, 0, -5] },
   { op: "add_cast", id: "person-1", kind: "person", position: [8, 0, -6] },
 ], { internal: true });
 for (const p of [[8, -6], [8, 8]]) world = applyOperations(world, addWaypointOps(world, "person-1", p), { internal: true });
 
 const data = (page, name) => page.evaluate((n) => JSON.parse(document.documentElement.dataset[n] || "null"), name);
+const walker = (page) => page.evaluate(() => JSON.parse(document.getElementById("shoot-panel").dataset.pose || "null")); // the first person's pose, as drawn
 const crate = async (page) => (await data(page, "playThings"))[0];
 async function saved(page) {
   await page.evaluate(() => { document.getElementById("status").textContent = ""; document.getElementById("save").click(); });
@@ -26,27 +28,43 @@ async function saved(page) {
   return page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem("syok-open-world:syok-open-world-project")).world));
 }
 const enter = async (page) => { await page.click("#view-play"); await page.waitForFunction(() => document.documentElement.dataset.playThings, null, { timeout: 60000 }); };
-// walk forward until the walker can reach the crate (the pick button shows), at most ten seconds
+// walk forward in short taps until the walker can reach the crate (the pick button shows), so a slow machine does not walk straight past it
 const walkTo = async (page) => {
-  await page.keyboard.down("w");
-  await page.waitForSelector("#play-pick:not([hidden])", { timeout: 30000 });
-  await page.keyboard.up("w");
+  for (let i = 0; i < 80; i++) {
+    if (await page.evaluate(() => !document.getElementById("play-pick").hidden)) return;
+    await page.keyboard.down("w"); await page.waitForTimeout(100); await page.keyboard.up("w"); await page.waitForTimeout(250);
+  }
+  throw new Error("never got within reach of the crate");
+};
+// in a short window the view's buttons wait behind one button
+const pressPlay = async (page) => {
+  if (!(await page.evaluate(() => document.getElementById("view-play").getClientRects().length))) await page.click("#short-more-btn");
+  await page.click("#view-play");
+  await page.waitForFunction(() => document.documentElement.dataset.playThings, null, { timeout: 60000 });
 };
 const text = (page, sel) => page.evaluate((s) => document.querySelector(s).textContent, sel);
 let start, home;
 
 const steps = [
+  { name: "a preview left paused after a blast does not freeze effects in Play: the blast goes off again", async run({ page }) {
+    await page.waitForSelector("#director-panel[data-mounted=true]", { state: "attached" });
+    await page.evaluate(() => { const s = document.getElementById("shoot-scrub"); s.value = "8"; s.dispatchEvent(new Event("input", { bubbles: true })); });
+    const particles = () => Number(document.getElementById("viewport").dataset.effectParticles);
+    await page.waitForFunction(`(${particles})() === 0`, null, { timeout: 30000 });
+    await enter(page);
+    await page.waitForFunction(`(${particles})() > 0`, null, { timeout: 30000, polling: 100 });
+    await page.keyboard.press("Escape");
+  } },
   { name: "in Play the person walks their route, and the rain and the flag move", async run({ page, assert, url }) {
     home = url;
     await page.waitForSelector("#director-panel[data-mounted=true]", { state: "attached" });
     start = await saved(page);
     await enter(page);
-    const a = await data(page, "sway"), w = await data(page, "wind"), p = await data(page, "pose");
+    const w = await data(page, "wind"), p = await walker(page);
     await page.waitForTimeout(1200);
-    const b = await data(page, "sway"), x = await data(page, "wind"), q = await data(page, "pose");
-    assert.ok(b.t > a.t + 0.5, `the cast's clock runs: ${a.t} to ${b.t}`);
+    const x = await data(page, "wind"), q = await walker(page);
     assert.equal(q.moving, true);
-    assert.ok(q.t > p.t);
+    assert.ok(q.t > p.t + 0.5, `the walking clock runs: ${p.t} to ${q.t}`);
     assert.ok(x.t > w.t && JSON.stringify(x.turn) !== JSON.stringify(w.turn), "the flag flaps");
     assert.match(await text(page, ".play-help"), /W S or up and down.*Walk into loose things to push them\..*Esc leaves\./);
   } },
@@ -107,7 +125,7 @@ const steps = [
   { name: "in a short window the controls are all on screen and leave most of the view free", async run({ page, assert }) {
     for (const [width, height] of [[844, 390], [1280, 420]]) {
       await page.setViewportSize({ width, height });
-      await enter(page);
+      await pressPlay(page);
       await walkTo(page);
       const r = await page.evaluate(() => {
         const hud = document.getElementById("play-hud").getBoundingClientRect(), view = document.querySelector("#viewport canvas").getBoundingClientRect();
