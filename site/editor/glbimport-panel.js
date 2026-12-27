@@ -6,6 +6,7 @@
 // Mounts into <div id="glbimport-panel">. A model whose file is not in this browser shows as a labelled box, never as an error.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
 import { isModelItem, modelItems, modelClipId, readModel, parseGlb, countTriangles, tooBigText, MIN_SCALE, MAX_SCALE } from './src/glbimport.mjs';
 import { mergeModels } from './src/glbmerge.mjs';
 import { ACCEPT, LIMITS_TEXT, sortModelFiles } from './src/modelfiles.mjs';
@@ -42,7 +43,7 @@ export async function withModels(app, result) {
     let kept = 0, missing = 0;
     for (const it of items) {
       const person = it.stand && world.layers.cast.items.find((c) => c.id === it.stand);
-      const place = { name: `build/${it.id}`, position: person ? person.position : it.position, rotationY: person ? person.heading ?? 0 : it.rotationY ?? 0, scale: it.scale ?? 1 };
+      const place = { name: `build/${it.id}`, clip: it.clip ?? null, position: person ? person.position : it.position, rotationY: person ? person.heading ?? 0 : it.rotationY ?? 0, scale: it.scale ?? 1 };
       if (person) drop.push(`cast/${person.id}#`);
       const glb = await bytesOf(it.model.hash).catch(() => undefined);
       if (glb) { list.push({ ...place, key: it.model.hash, glb, base: it.model.base }); kept++; continue; }
@@ -91,13 +92,21 @@ function freeze(root, finder) {
 }
 async function prepare(glb) {
   const gltf = await parse(glb), root = gltf.scene;
+  // A model with movements of its own also keeps an untouched copy, so a chosen one can play.
+  let moving = null;
+  if (gltf.animations?.length) {
+    const rigged = cloneRigged(root), lamps = [];
+    rigged.traverse((o) => { if (o.isLight) lamps.push(o); else if (o.isMesh) o.frustumCulled = false; });
+    for (const l of lamps) l.removeFromParent();
+    moving = { root: rigged, clips: gltf.animations };
+  }
   const finder = looseFinder(root), bent = freeze(root, finder);
   const chains = looseChains(root, finder, bent), order = [];
   root.traverse((o) => order.push(o));
   const box = new THREE.Box3().setFromObject(root, true);
   if (box.isEmpty()) throw new Error('That model has nothing to show.');
   const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
-  return { root, chains, bent: bent.map((b) => ({ node: order.indexOf(b.mesh), weights: b.weights })), bounds: size.toArray().map(r4), base: [r4(centre.x), r4(box.min.y), r4(centre.z)], triangles: countTriangles(parseGlb(glb).json) };
+  return { root, moving, chains, bent: bent.map((b) => ({ node: order.indexOf(b.mesh), weights: b.weights })), bounds: size.toArray().map(r4), base: [r4(centre.x), r4(box.min.y), r4(centre.z)], triangles: countTriangles(parseGlb(glb).json) };
 }
 function disposeModel(root) {
   root.traverse((o) => {
@@ -186,9 +195,33 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
   }
   // ---- loose pieces (tail, ear, hair, cape ...) swing at the moment the rest of the scene is drawn at (./sway-model.js) ----
   let swaying = [], swayTime = 0, plan = null;
+  // ---- a model's own movement: every copy has its own player, set to the same moment as the rest of the scene ----
+  let playing = [];
+  const clipName = (clips, i) => clips[i]?.name?.slice(0, 40) || `Movement ${i + 1}`;
+  function playTo(time) {
+    if (!playing.length) { delete root.dataset.anim; return; }
+    const out = {};
+    for (const p of playing) {
+      p.mixer.setTime(p.duration > 0 ? time % p.duration : 0);
+      p.made.updateMatrixWorld(true);
+      // lets a test read where the moving part is: the first thing the movement moves, and how it has turned
+      const node = p.first && p.made.getObjectByName(p.first);
+      if (node) out[p.id] = [...node.position.toArray(), node.quaternion.w].map(r2);
+    }
+    root.dataset.anim = JSON.stringify({ t: r2(time), items: out });
+  }
+  // In the quiet view (no preview, no recording, the clock at the start) a movement runs by itself.
+  let idle = false;
+  scene.userData.modelsMoving = () => playing.length > 0 && idle;
+  scene.userData.idleModels = (now) => {
+    idle = now !== null && swayTime === 0 && !scene.userData.recording && !scene.userData.previewPlaying?.();
+    if (idle) playTo(now);
+    else if (now === null && swayTime === 0 && !scene.userData.recording) playTo(0); // "reduce motion": it holds its first moment
+  };
   const swayFrames = {};
   function poseModels(time) {
     swayTime = time;
+    playTo(time);
     if (!swaying.length) { delete root.dataset.sway; return; }
     const wind = windOf(world().sky), out = {};
     for (const { item, copy } of swaying) out[item.id] = copy.pose(time, item, item.stand ? plan?.find((e) => e.id === item.stand) : undefined, wind);
@@ -200,6 +233,8 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
   function draw() {
     group.clear();
     swaying = []; plan = buildCastPlan(world());
+    for (const p of playing) p.mixer.stopAllAction();
+    playing = [];
     for (const x of owned) x.dispose();
     owned = []; objs = new Map(); outline = null;
     const sel = app.selectedItem();
@@ -210,10 +245,16 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
       holder.userData = { layer: 'build', id: item.id };
       if (entry.state === 'ready') {
         const inner = new THREE.Group(); inner.position.set(...(item.model.base ?? entry.model.base).map((v) => -v));
-        const made = entry.model.root.clone(true); inner.add(made);
+        const clip = entry.model.moving?.clips[item.clip];
+        const made = clip ? cloneRigged(entry.model.moving.root) : entry.model.root.clone(true); inner.add(made);
         holder.add(inner);
-        const copy = swayingCopy(made, entry.model);
-        if (copy) { swaying.push({ item, copy }); owned.push(...copy.geometries); }
+        if (clip) {
+          const mixer = new THREE.AnimationMixer(made); mixer.clipAction(clip).play();
+          playing.push({ id: item.id, made, mixer, duration: clip.duration, first: THREE.PropertyBinding.parseTrackName(clip.tracks[0]?.name ?? '.none').nodeName });
+        } else {
+          const copy = swayingCopy(made, entry.model);
+          if (copy) { swaying.push({ item, copy }); owned.push(...copy.geometries); }
+        }
       } else if (entry.state === 'missing') holder.add(placeholder(item));
       group.add(holder); objs.set(item.id, { item, holder });
     }
@@ -296,12 +337,14 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     try { await keepModel(keeping, { blob: new Blob([read.glb]), id: modelClipId(hash), name }); }
     catch (e) { disposeModel(model.root); tell(false, e.message); return null; }
     cache.set(hash, { state: 'ready', model, done: Promise.resolve() });
-    return { model: { hash, name, size: read.glb.length, bounds: model.bounds, base: model.base }, triangles: model.triangles, notes };
+    return { clips: model.moving?.clips.length ?? 0, model: { hash, name, size: read.glb.length, bounds: model.bounds, base: model.base }, triangles: model.triangles, notes };
   }
   const odd = (h) => (h > 20 ? ' That is very big for real life: type a height below if it is wrong.' : h < 0.05 ? ' That is very small for real life: type a height below if it is wrong.' : '');
-  function put(model, triangles, origin, words, notes = []) {
+  // A model with movements of its own starts playing its first one; the box below chooses another, or none.
+  function put(model, triangles, origin, words, notes = [], clips = 0) {
     const id = nextId();
-    if (!apply([{ id, model, position: viewPoint(), ...(origin ? { origin } : {}) }], words ?? [`Placed ${model.name}: ${plural(triangles, 'triangle')}, ${sizeWords(model.bounds)}.${odd(model.bounds[1])}`, ...notes].join(' '))) return false;
+    const moves = clips ? [`It moves: its ${clips === 1 ? 'own movement plays' : `first of ${clips} movements plays (choose another below)`}.`] : [];
+    if (!apply([{ id, model, position: viewPoint(), ...(origin ? { origin } : {}), ...(clips ? { clip: 0 } : {}) }], words ?? [`Placed ${model.name}: ${plural(triangles, 'triangle')}, ${sizeWords(model.bounds)}.${odd(model.bounds[1])}`, ...moves, ...notes].join(' '))) return false;
     app.select('build', id);
     document.dispatchEvent(new CustomEvent('syok:close-start'));
     return true;
@@ -310,7 +353,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
   async function importFiles(files) {
     if (busy || !files.length) return;
     busy = true; pickButton.disabled = true;
-    try { const t = await take(files); if (t) put(t.model, t.triangles, undefined, undefined, t.notes); }
+    try { const t = await take(files); if (t) put(t.model, t.triangles, undefined, undefined, t.notes, t.clips); }
     catch (e) { tell(false, `Could not import that model: ${e.message}`); }
     finally { busy = false; pickButton.disabled = false; }
   }
@@ -322,7 +365,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
       const t = await take([new File([glb], 'thing.glb')], name);
       const done = `Added ${name} from Poly Haven, at its real size. Undo takes it back.`;
       const before = app.nlStore().getWorld();   // taken after the download and the file are ready, just before the one step that places it
-      if (t && put(t.model, t.triangles, origin, done)) return { ok: true, message: done, before, after: app.nlStore().getWorld() };
+      if (t && put(t.model, t.triangles, origin, done, [], t.clips)) return { ok: true, message: done, before, after: app.nlStore().getWorld() };
       return { ok: false, message: status.textContent };
     } catch (e) { return { ok: false, message: `Could not add ${name}: ${e.message}` }; }
     finally { busy = false; pickButton.disabled = false; }
@@ -333,7 +376,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     busy = true; pickButton.disabled = true;
     try {
       const t = await take([new File([bytes], 'made.glb')], name);
-      return { ok: !!t && put(t.model, t.triangles), message: status.textContent };
+      return { ok: !!t && put(t.model, t.triangles, undefined, undefined, [], t.clips), message: status.textContent };
     } catch (e) { return { ok: false, message: `Could not add ${name}: ${e.message}` }; }
     finally { busy = false; pickButton.disabled = false; }
   }
@@ -425,15 +468,22 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     const stand = el('select', { tip: 'Choose which person this model stands in for.', id: 'glbimport-stand' }, el('option', { value: '', textContent: 'No one (a prop)' }), ...people.map((p) => el('option', { value: p.id, textContent: p.name ?? p.id })));
     stand.value = people.some((p) => p.id === item.stand) ? item.stand : '';
     stand.addEventListener('change', () => apply([{ id: item.id, change: true, stand: stand.value || null }], stand.value ? `${item.model.name} now stands in for that person and follows their route.` : `${item.model.name} is a prop again.`));
+    let movement = null;
+    if (entry.state === 'ready' && entry.model.moving) {
+      const clips = entry.model.moving.clips;
+      movement = el('select', { tip: 'Choose which movement this model plays.', id: 'glbimport-clip' }, el('option', { value: '', textContent: 'Stand still' }), ...clips.map((c, i) => el('option', { value: String(i), textContent: clipName(clips, i) })));
+      movement.value = clips[item.clip] ? String(item.clip) : '';
+      movement.addEventListener('change', () => apply([{ id: item.id, change: true, clip: movement.value === '' ? null : Number(movement.value) }], movement.value === '' ? `${item.model.name} now stands still.` : `${item.model.name} now plays "${clipName(clips, Number(movement.value))}".`));
+    }
     const duplicate = el('button', { tip: 'Puts a second copy of this model beside it.', id: 'glbimport-duplicate', type: 'button', textContent: 'Duplicate' });
     duplicate.addEventListener('click', () => {
       const id = nextId(), x = item.position[0] + size[0] + 0.5;
-      if (apply([{ id, model: item.model, position: [r2(Math.min(1000, x)), item.position[1], item.position[2]], ...(item.rotationY === undefined ? {} : { rotationY: item.rotationY }), ...(item.origin ? { origin: item.origin } : {}), scale }], `Copied ${item.model.name}.`)) app.select('build', id);
+      if (apply([{ id, model: item.model, position: [r2(Math.min(1000, x)), item.position[1], item.position[2]], ...(item.rotationY === undefined ? {} : { rotationY: item.rotationY }), ...(item.origin ? { origin: item.origin } : {}), ...(item.clip === undefined ? {} : { clip: item.clip }), scale }], `Copied ${item.model.name}.`)) app.select('build', id);
     });
     const remove = el('button', { tip: 'Removes this model from the scene.', id: 'glbimport-delete', type: 'button', textContent: 'Delete' });
     remove.addEventListener('click', () => { const r = app.removeSelected(); tell(r.ok, r.message); });
     detail.append(el('div', { className: 'bar' }, field('Height (m)', height), field('Scale (times)', times), field('Turn (degrees)', turn)),
-      el('div', { className: 'bar' }, field('Stands in for', stand)), el('div', { className: 'bar' }, duplicate, remove));
+      el('div', { className: 'bar' }, field('Stands in for', stand), ...(movement ? [field('Movement', movement)] : [])), el('div', { className: 'bar' }, duplicate, remove));
     if (focus) document.getElementById(focus)?.focus();
   }
 

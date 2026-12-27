@@ -1,5 +1,7 @@
 // Scene Builder package P5 (GLB import): the person's own textured models in the main scene. Pure: no DOM, no three.js, no network, no storage.
 // World file: build layer items { id, kind:'model', position, rotationY?, scale?, stand?, model: { hash, name, size, bounds?, base? } }.
+//   clip = which of the model's own movements plays (0 = the first), in the view, the preview, the recording and the GLB export. Without it
+//   the model stands still, so worlds saved before this look as they did.
 //   hash = SHA-256 of the stored GLB (the model's id); bounds = [width, height, depth] in metres at scale 1; base = the bottom centre of the
 //   model in its own coordinates (what is put at `position`); stand = id of a cast person this model stands in for.
 //   An item may carry origin: { from: 'polyhaven', id, size } (polyhaven-refs.mjs): where the file came from, so it can be downloaded again.
@@ -11,6 +13,8 @@ export const MODEL_KIND = 'model';
 export const MAX_MODEL_BYTES = 50 * 1024 * 1024;
 export const MAX_TRIANGLES = 1_000_000;
 export const MIN_SCALE = 0.001, MAX_SCALE = 1000;
+export const MAX_CLIP = 999;
+const goodClip = (v) => Number.isInteger(v) && v >= 0 && v <= MAX_CLIP;
 const MAX_NAME = 120, MAX_COORD = 1000;
 
 // An item of kind "model" with no `model` field is an ordinary free-form item from an older world.
@@ -33,6 +37,7 @@ export function validateModelItem(it) {
   if (m.base !== undefined && !num3(m.base)) return 'model base must be [x, y, z] numbers';
   if (it.scale !== undefined && !(Number.isFinite(it.scale) && it.scale > 0)) return 'model scale must be above 0';
   if (it.stand !== undefined && !(typeof it.stand === 'string' && it.stand)) return 'model stand must be the id of a cast person';
+  if (it.clip !== undefined && !goodClip(it.clip)) return 'model clip must be the number of one of its movements';
   if (it.sway !== undefined && swayError(it.sway)) return swayError(it.sway);
   if (it.origin !== undefined && checkOrigin(it.origin)) return checkOrigin(it.origin);
   return null;
@@ -58,11 +63,12 @@ export function modelBox(world, it) {
 export const modelBoxes = (world) => modelItems(world).map((it) => modelBox(world, it)).filter(Boolean);
 
 // Internal operation place_model (registered in ops.mjs): one operation is one Undo step.
-//   New model:    { op, id, model, position, rotationY?, scale?, stand?, origin? }
-//   Change one:   { op, id, change: true, any of model, position, rotationY, scale, stand (null = stands in for nobody), origin (null removes it) }
+//   New model:    { op, id, model, position, rotationY?, scale?, stand?, origin?, clip? }
+//   Change one:   { op, id, change: true, any of model, position, rotationY, scale, stand (null = stands in for nobody), origin (null removes it),
+//                   clip (null = stands still) }
 //   A different file without an origin of its own drops the old origin.
 // Moving, turning and deleting also work through move_item, rotate_item and remove_item, like any other object.
-const FIELDS = ['model', 'position', 'rotationY', 'scale', 'stand', 'origin'];
+const FIELDS = ['model', 'position', 'rotationY', 'scale', 'stand', 'origin', 'clip'];
 export function checkPlaceModel(o) {
   if (typeof o.id !== 'string' || !o.id) return 'place_model needs id';
   const extra = Object.keys(o).find((k) => !['op', 'id', 'change', ...FIELDS].includes(k));
@@ -74,6 +80,7 @@ export function checkPlaceModel(o) {
   if (o.rotationY !== undefined && !Number.isFinite(o.rotationY)) return 'rotationY must be a finite number (degrees)';
   if (o.scale !== undefined && !goodScale(o.scale)) return `scale must be from ${MIN_SCALE} to ${MAX_SCALE}`;
   if (o.stand !== undefined && !(o.stand === null && o.change) && !(typeof o.stand === 'string' && o.stand)) return 'stand must be the id of a cast person';
+  if (o.clip !== undefined && !(o.clip === null && o.change) && !goodClip(o.clip)) return 'clip must be the number of one of the model\'s movements';
   if (o.model !== undefined) { const e = validateModelItem({ model: o.model }); if (e) return e; }
   if (o.origin !== undefined && !(o.origin === null && o.change)) { const e = checkOrigin(o.origin); if (e) return e; }
   return true;
@@ -91,7 +98,7 @@ export function applyPlaceModel(w, o, i) {
   if (o.stand && !w.layers.cast.items.some((c) => c.id === o.stand && c.kind === 'person')) throw new Error(`operation ${i}: no cast person "${o.stand}"`);
   if (o.stand) for (const other of items) if (other !== it && other.stand === o.stand) delete other.stand; // one stand-in per person
   if (o.model !== undefined) {
-    if (it.model && it.model.hash !== o.model.hash) delete it.origin;
+    if (it.model && it.model.hash !== o.model.hash) { delete it.origin; delete it.clip; }
     it.model = structuredClone(o.model);
   }
   if (o.origin === null) delete it.origin; else if (o.origin !== undefined) it.origin = structuredClone(o.origin);
@@ -99,6 +106,7 @@ export function applyPlaceModel(w, o, i) {
   if (o.rotationY !== undefined) it.rotationY = ((o.rotationY % 360) + 360) % 360;
   if (o.scale !== undefined) it.scale = o.scale;
   if (o.stand === null) delete it.stand; else if (o.stand !== undefined) it.stand = o.stand;
+  if (o.clip === null) delete it.clip; else if (o.clip !== undefined) it.clip = o.clip;
 }
 
 // ---- reading a file: what is it, can this page draw it, how many triangles ----

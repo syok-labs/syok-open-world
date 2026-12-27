@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sortModelFiles, checkStl, checkFbx, resolveSide, unitScale, MAX_FBX_UNPACKED, LIMITS_TEXT } from '../src/modelfiles.mjs';
 import { MAX_MODEL_BYTES, MAX_TRIANGLES } from '../src/glbimport.mjs';
-import { stl, fbx } from './helpers/model-files.mjs';
+import { stl, fbx, movingGlb } from './helpers/model-files.mjs';
+import { validateModelItem, checkPlaceModel, applyPlaceModel, parseGlb, readModel } from '../src/glbimport.mjs';
+import { mergeModels } from '../src/glbmerge.mjs';
+import { sceneToGlb } from '../src/glb.mjs';
 
 const f = (name, size = 10) => ({ name, size });
 
@@ -61,4 +64,30 @@ test('units: FBX says its own, very large STL and OBJ numbers are millimetres an
   assert.equal(unitScale('stl', 2).scale, 1);
   assert.equal(unitScale('obj', 180).scale, 0.01);
   assert.equal(unitScale('obj', 3).scale, 1);
+});
+
+const model = { hash: 'a'.repeat(64), name: 'm.glb', size: 10 };
+test('a movement choice is saved with the model, checked, and dropped when the file changes; old worlds have none', () => {
+  assert.equal(validateModelItem({ model }), null);
+  assert.equal(validateModelItem({ model, clip: 2 }), null);
+  for (const bad of [-1, 1.5, 1000, 'walk']) assert.match(validateModelItem({ model, clip: bad }), /movement/);
+  const w = { layers: { build: { items: [] }, cast: { items: [] } } };
+  applyPlaceModel(w, { id: 'model-1', model, position: [0, 0, 0], clip: 0 }, 0);
+  assert.equal(w.layers.build.items[0].clip, 0);
+  assert.equal(checkPlaceModel({ id: 'model-1', change: true, clip: null }), true);
+  assert.match(checkPlaceModel({ id: 'model-1', model, position: [0, 0, 0], clip: null }), /movement/);
+  applyPlaceModel(w, { id: 'model-1', change: true, clip: null }, 0);
+  assert.equal('clip' in w.layers.build.items[0], false);
+  applyPlaceModel(w, { id: 'model-1', change: true, clip: 1 }, 0);
+  applyPlaceModel(w, { id: 'model-1', change: true, model: { ...model, hash: 'b'.repeat(64) } }, 0);
+  assert.equal('clip' in w.layers.build.items[0], false);
+});
+
+test('GLB export keeps the chosen movement of each copy, and none for a copy that stands still', () => {
+  const glb = readModel(movingGlb(), 'm.glb').glb;
+  const base = sceneToGlb({ parts: [{ id: 'a', kind: 'box', size: [1, 1, 1] }] });
+  const place = (name, clip) => ({ key: 'k', glb, name, position: [0, 0, 0], clip });
+  const { json } = parseGlb(mergeModels(base, [place('build/one', 1), place('build/two', null), place('build/three', 0)]));
+  assert.deepEqual(json.animations.map((a) => a.name), ['build/one: Lift', 'build/three: Slide']);
+  assert.notEqual(json.animations[0].channels[0].target.node, json.animations[1].channels[0].target.node);
 });

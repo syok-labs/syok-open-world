@@ -85,5 +85,39 @@ export const modelSteps = [
     assert.deepEqual(outside, []);
   } },
 ];
-export const steps = [...modelSteps];
+const anim = (page) => page.evaluate(() => JSON.parse(document.getElementById("glbimport-panel").dataset.anim ?? "null"));
+export const moveSteps = [
+  { name: "a model's own movement plays in the view and the preview, can be changed or stopped, is saved and goes into the GLB", async run({ page, assert }) {
+    await reveal(page, "#glbimport-add");
+    await page.setInputFiles("#glbimport-file", [file("mover.glb", movingGlb())]);
+    await waitStatus(page, /Placed mover\.glb.*first of 2 movements/);
+    const it = (await models(page)).find((i) => i.model.name === "mover.glb");
+    assert.equal(it.clip, 0);
+    const first = (await anim(page)).items[it.id];
+    await page.waitForFunction(([id, was]) => JSON.stringify(JSON.parse(document.getElementById("glbimport-panel").dataset.anim).items[id]) !== was, [it.id, JSON.stringify(first)], { timeout: 30000 });
+    await reveal(page, "#glbimport-clip");
+    assert.deepEqual(await page.locator("#glbimport-clip option").allInnerTexts(), ["Stand still", "Slide", "Lift"]);
+    await page.selectOption("#glbimport-clip", "1");
+    await waitStatus(page, /now plays "Lift"/);
+    await page.waitForFunction((id) => { const a = JSON.parse(document.getElementById("glbimport-panel").dataset.anim).items[id]; return a && a[0] === 0 && a[1] > 0; }, it.id);
+    const [d] = await Promise.all([page.waitForEvent("download"), (async () => { await reveal(page, "#export"); await page.click("#export"); })()]);
+    const out = path.join(OUT, "files-moving.glb"); await d.saveAs(out);
+    const { json } = parseGlb(new Uint8Array(fs.readFileSync(out)));
+    assert.deepEqual(json.animations.map((a) => a.name).filter((n) => n.startsWith(`build/${it.id}:`)), [`build/${it.id}: Lift`]);
+    await reveal(page, "#glbimport-clip");
+    await page.selectOption("#glbimport-clip", "");
+    await waitStatus(page, /now stands still/);
+    assert.equal((await models(page)).find((i) => i.id === it.id).clip, undefined);
+    await reveal(page, "#undo"); await page.click("#undo");
+    assert.equal((await models(page)).find((i) => i.id === it.id).clip, 1);
+    await reveal(page, "#glbimport-clip");
+    await shot(page, "movement");
+  } },
+  { name: "an FBX brings its movement with it", async run({ page, assert }) {
+    const it = (await models(page)).find((i) => i.model.name === "slider.fbx");
+    assert.equal(it.clip, 0);
+    await page.waitForFunction((id) => { const a = JSON.parse(document.getElementById("glbimport-panel").dataset.anim).items[id]; return a && a[0] > 1; }, it.id, { timeout: 30000 });
+  } },
+];
+export const steps = [...modelSteps, ...moveSteps];
 await main(steps, { screenshot: "files.png", expectedFailures: [{ re: /empty picture|data:image\/png/, optional: true }] });
