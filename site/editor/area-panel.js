@@ -1,6 +1,7 @@
 // Area panel: type a latitude and longitude (or keep the example), press "Load this area", and real buildings, roads and terrain
 // are loaded around that point. DOM only. The download is site/editor/mapload.js, which runs only when the button is pressed;
 // the pure logic is in ./src/mapbuild.mjs. Everything is drawn into <div id="area-panel">.
+import { offTip } from './src/editor/shell.mjs';
 import { loadArea } from './mapload.js';
 import { MIN_SIDE_METRES, MAX_SIDE_METRES } from './src/mapbuild.mjs';
 import { searchStreets, MIN_QUERY } from './src/streetsearch.mjs';
@@ -32,7 +33,7 @@ export function mountAreaPanel({ app, say }) {
   const arrived = el('button', { tip: 'Builds what arrived and writes down what is missing.', id: 'area-load-arrived', type: 'button', textContent: 'Load what arrived' });
   const choice = el('div', { id: 'area-choice', className: 'bar', hidden: true }, again, arrived);
   // "Find a street in this area": searches the street names of the area already loaded above. No request is made; the camera flies there.
-  const street = el('input', { tip: 'Type a street name to jump to it.', id: 'street-input', type: 'text', disabled: true, autocomplete: 'off', spellcheck: false, placeholder: 'Load an area first', role: 'combobox' });
+  const street = el('input', { tip: 'Load an area with street names first.', id: 'street-input', type: 'text', disabled: true, autocomplete: 'off', spellcheck: false, placeholder: 'Load an area first', role: 'combobox' });
   street.setAttribute('aria-expanded', 'false'); street.setAttribute('aria-controls', 'street-list'); street.setAttribute('aria-autocomplete', 'list');
   const streetList = el('ul', { id: 'street-list', role: 'listbox', hidden: true }); streetList.setAttribute('aria-label', 'Matching streets');
   const streetStatus = el('p', { id: 'street-status', className: 'note', role: 'status', textContent: 'Load an area, then type a street name here.' });
@@ -109,7 +110,7 @@ export function mountAreaPanel({ app, say }) {
   const markNow = () => JSON.stringify(app.nlStore().getWorld().place ?? null);
   let shown = markNow(), loading = false;
   function showLoad(info) {
-    streets = info?.streets ?? []; street.value = ''; closeList(); street.disabled = streets.length === 0;
+    streets = info?.streets ?? []; street.value = ''; closeList(); street.dataset.onTip = 'Type a street name to jump to it.'; offTip(street, streets.length === 0, 'Load an area with street names first.');
     street.placeholder = streets.length ? 'Type a street name' : info ? 'No street names in this area' : 'Load an area first';
     sayStreet(!info ? 'Load an area, then type a street name here.' : streets.length ? `${streets.length} named streets ready. Type at least ${MIN_QUERY} letters.` : 'This area has no street names in the map data.');
     credit.textContent = info ? `Credit saved with this project: ${info.credit}` : '';

@@ -1,6 +1,7 @@
 // Lighting page. 3D models (GLB) get real three.js lighting: a sun from the time of day and weather (src/sky.mjs), added sun, point, spot and area lights, and shadows.
 // Splats keep their captured light: only their colour (brightness, warmth, tint) and the sky behind them change.
 // Files are read in this page and never sent anywhere. The splat renderer is our own pinned copy, loaded only when a splat is picked.
+import { offTip } from './src/editor/shell.mjs';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
@@ -497,7 +498,7 @@ export function mountPage({ root, frame }) {
       if (document.activeElement !== nameInput) nameInput.value = name;
       delBtn.textContent = light ? 'Delete light' : kind === 'splat' ? 'Remove splat' : 'Remove model';
     }
-    addBtns.forEach((b) => { b.disabled = kind !== 'model'; });
+    addBtns.forEach((b) => offTip(b, kind !== 'model', 'Load a 3D model first.'));
     addNote.textContent = kind === 'splat' ? 'Splats keep their captured light, so lights cannot be added to them.' : kind ? '' : 'Lights can be added once a 3D model is loaded.';
   }
   function syncPanels() {
@@ -530,7 +531,7 @@ export function mountPage({ root, frame }) {
     card.hidden = !!kind;
     canvasBox.hidden = !kind;
     wrap.dataset.kind = kind ?? '';
-    undoBtn.disabled = !history.canUndo; redoBtn.disabled = !history.canRedo;
+    offTip(undoBtn, !history.canUndo, 'Nothing to take back yet; change a light first.'); offTip(redoBtn, !history.canRedo, 'Nothing to put back yet; use Undo first.');
     leftPanel.hidden = !open.left; rightPanel.hidden = !open.right;
     leftToggle.setAttribute('aria-pressed', String(open.left)); rightToggle.setAttribute('aria-pressed', String(open.right));
     const why = kind ? '' : 'Load a model or a splat first.';
@@ -543,7 +544,7 @@ export function mountPage({ root, frame }) {
     miOriginal.setAttribute('aria-pressed', String(view.original));
     miIcons.setAttribute('aria-pressed', String(view.hideIcons));
     badge.hidden = !(view.original && kind);
-    exPng.disabled = !kind; exGlb.disabled = kind !== 'model';
+    offTip(exPng, !kind, 'Load a model or a splat first.'); offTip(exGlb, kind !== 'model', 'Load a 3D model first.');
     exWhy.textContent = !kind ? 'Load a model or a splat to export a picture.' : kind === 'splat' ? 'No lit model for a splat: it keeps its captured light.'
       : live.lights.some((l) => l.type === 'area') ? 'Area lights are left out of the GLB: the format has none.' : '';
     frame.setCrumb({ session: kind ? modelName : 'Untitled session', saved: 'Saved in this browser' });

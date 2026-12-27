@@ -1,6 +1,7 @@
 /* Connectors page: web APIs, MCP servers and plugin connector packs, all kept in the person's own Syok router. Every call goes through the page
    bridge; the rules (what is sent, what an answer may look like) are in src/connectors.mjs. Keys are typed into password boxes, sent once and
    cleared; nothing here stores them. Text that comes back from a router, a connector or a tool is only ever put on screen as text. */
+import { offTip } from './src/editor/shell.mjs';
 import {
   AUTH_TYPES, MAX_PASTE, MAX_SHOWN, createConnectorClient, parseAdded, parseOk, parsePreview, parseOAuthStart, fieldsFromSchema, argsFromValues,
   redirectFor, parseSignInReturn, mayHaveRun, hideSecret, visible,
@@ -334,7 +335,8 @@ export function mountPage({ root, frame }) {
   const clientId = textBox('cx-mcp-client', 'Type the client ID the app gave you.', { maxLength: 500 });
   const clientSecret = secretBox('cx-mcp-secret', 'Paste the client secret the app gave you.');
   const mcpAdd = button('Add', 'Connects this app server.', { id: 'cx-mcp-add', className: 'primary' });
-  const mcpSign = button('Sign in instead', 'Signs in on the app page instead of a key.', { id: 'cx-mcp-oauth', disabled: !back });
+  const mcpSign = button('Sign in instead', 'Signs in on the app page instead of a key.', { id: 'cx-mcp-oauth' });
+  offTip(mcpSign, !back, 'Off here: sign-in cannot return to this address.');
   const mcpStatus = status('cx-mcp-status');
   const mcpLink = el('p', { id: 'cx-mcp-link' });
   const mcpLimit = note('', { id: 'cx-mcp-limit', hidden: true });
@@ -471,9 +473,9 @@ export function mountPage({ root, frame }) {
   async function load(done = '') {
     wasSigned = signed();
     if (!bridge) { off('This page cannot reach a Syok account here, so connectors are off.'); refresh.disabled = true; return false; }
-    if (!wasSigned) { off('You are not signed in, so connectors are off.', true); refresh.disabled = true; return false; }
+    if (!wasSigned) { off('You are not signed in, so connectors are off.', true); offTip(refresh, true, 'Sign in first to load your connections.'); return false; }
     const seq = ++loadSeq;
-    listing = true; refresh.disabled = true; signIn.hidden = true;
+    listing = true; offTip(refresh, false); refresh.disabled = true; signIn.hidden = true;
     if (!data) tell(gate, 'Reading your connectors…');
     const r = await client.list();
     if (seq !== loadSeq) return false;

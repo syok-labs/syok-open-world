@@ -2,6 +2,7 @@
 // (frame.whenApp()), so it is one undo step and shows in Scene Builder too. The page rules (camera fit, search, snapping, blueprint lines)
 // are in ./src/layoutbuilder.mjs; this file only draws with three.js and wires the buttons. The only network use is the words panel, which goes
 // through the same page bridge as the prompt box in Scene Builder; nothing else here sends anything.
+import { offTip } from './src/editor/shell.mjs';
 import { keyAction, isTypingTarget } from './src/editor/keys.mjs';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -494,7 +495,7 @@ export async function mountPage({ root, frame }) {
     canvasBox.dataset.extended = String(extended); canvasBox.dataset.contours = String(contours);
     canvasBox.dataset.lineSets = JSON.stringify(lineGroup.children.map((l) => Math.round(l.material.opacity * 100)));
     empty.hidden = items.length > 0 || !!terrain;
-    fitBtn.disabled = !bounds;
+    offTip(fitBtn, !bounds, 'Add something to the scene first.');
     if (needFit && bounds) { needFit = false; fit(); }
     invalidate();
   }
@@ -854,7 +855,7 @@ export async function mountPage({ root, frame }) {
   function drawLayers() {
     const reason = splatReason();
     const input = layerCaptured.querySelector('input');
-    input.disabled = !!reason;
+    offTip(input, !!reason, `${reason ? reason[0].toUpperCase() + reason.slice(1) : ''}.`);
     layerNote.textContent = reason ? `Captured place: ${reason}.` : 'The captured place is drawn in the Splat view mode.';
   }
 
@@ -1125,7 +1126,7 @@ export async function mountPage({ root, frame }) {
 
   // ================= keeping up with the world =================
   function refresh() {
-    undoBtn.disabled = !app.canUndo();
+    offTip(undoBtn, !app.canUndo(), 'Nothing to take back yet; change something first.');
     canvasBox.dataset.selected = app.selection.get() ? `${app.selection.get().layer}/${app.selection.get().id}` : '';
     if (open.has('outline')) drawOutline();
     if (open.has('search')) drawSearch();

@@ -22,11 +22,9 @@ const EMPTY_WORLD = JSON.stringify({ format: "syok-open-world", version: 1, name
 
 /* Controls that are allowed to show no effect, or to stay switched off. Every entry is [pattern matched against the control's key, reason].
    Keep this short: the rule is that a control does something. */
-const P1 = "waiting for P1 (branch later-p1-dead-controls builds it)";
-export const EXCEPTIONS = [
-  [/^#insp-duplicate$/, P1], [/System status/, P1], [/^#lb-m-replay$/, P1], [/Invite|#route-settings button.*[Ii]nvite/, P1], [/[Ss]ign out/, P1], [/#sf-engines button/, P1],
-  [/^#versions-name$/, "a name read by Save version; test/e2e/versions.mjs types one and checks it"],
-];
+export const EXCEPTIONS = [];
+/* A control that is off in every state this job reaches passes only when it says what is needed: its hover text, or the reason written beside it. */
+export const SAYS_WHAT_IS_NEEDED = /\bfirst\b|\bnothing\b|\bno\b|\bnot (yet|signed in)\b|\bis empty\b|\boff here\b|\bsigned? in to\b/i;
 
 // The smallest model a page will take: one triangle.
 function triangleGlb() {
@@ -106,9 +104,8 @@ function collect() {
     const off = n.disabled === true || n.getAttribute("aria-disabled") === "true" || !!n.closest("fieldset:disabled");
     out.push({
       i: i++, key, label, tag: n.tagName.toLowerCase(), type: (n.getAttribute("type") || "").toLowerCase(), id: n.id, off,
-      tip: clean(n.dataset.tip || n.title), href: n.tagName === "A" ? n.getAttribute("href") : null,
+      tip: clean(n.dataset.tip || n.title), why: off ? clean([...(n.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent ?? ""), n.closest('[role="tabpanel"]')?.querySelector(".cx-why:not([hidden])")?.textContent ?? "", n.title].join(" ")).slice(0, 200) : "", href: n.tagName === "A" ? n.getAttribute("href") : null,
       chosen: n.getAttribute("aria-selected") === "true" || !!n.getAttribute("aria-current") || (n.tagName === "A" && n.getAttribute("href") === location.hash) || (n.type === "radio" && n.checked) || (n.getAttribute("aria-pressed") === "true" && [...n.parentElement.children].filter((c) => c.hasAttribute("aria-pressed")).length > 1),
-      near: off ? clean((n.closest("section, details, .panel, .bar, .fl, form, div")?.textContent ?? "")).slice(0, 200) : "",
     });
   }
   return out;
@@ -286,7 +283,7 @@ async function press(s, c) {
   return { effects, note, errors: s.errors.slice(errMark) };
 }
 
-const isText = (c) => c.tag === "textarea" || (c.tag === "input" && !["checkbox", "radio", "button", "submit", "file", "range", "color"].includes(c.type));
+const isText = (c) => c.tag === "textarea" || c.tag === "select" || (c.tag === "input" && !["checkbox", "radio", "button", "submit", "file", "range", "color"].includes(c.type));
 // Marks the button that goes with a text box: the first one that is on, in the nearest part of the page holding both.
 const ownButton = (s, c) => s.page.evaluate((i) => {
   const field = document.querySelector(`[data-eb="${i}"]`);
@@ -325,11 +322,12 @@ export function seedsFor(group) {
     at("help menu", "#/scene-builder", { run: press1("#act-help") }),
     at("something selected", "#/scene-builder", { run: async (page) => { await page.locator("#toggle-outline").click(); await page.locator("#outline-list button").first().click({ timeout: 2000 }).catch(() => {}); } }),
     at("edit with something selected", "#/scene-builder", { run: async (page) => { await page.locator("#toggle-outline").click(); await page.locator("#outline-list button").first().click({ timeout: 2000 }).catch(() => {}); await page.locator('#steps .step[data-step="edit"]').click(); } }),
-    at("after saving", "", { door: true, run: async (page) => { await page.evaluate(() => { document.getElementById("save").click(); document.dispatchEvent(new CustomEvent("syok:show-start")); }); } }),
+    at("after saving", "", { door: true, run: async (page) => { await page.evaluate(() => document.getElementById("save").click()); await page.waitForTimeout(800); await page.evaluate(() => document.dispatchEvent(new CustomEvent("syok:show-start"))); } }),
     at("edit with cuts", "#/scene-builder", { run: async (page) => { await page.locator('#steps .step[data-step="shoot"]').click(); await page.locator("#starter-shoot").click(); await page.locator('#steps .step[data-step="edit"]').click(); } }),
     at("export menu with cuts", "#/scene-builder", { run: async (page) => { await page.locator('#steps .step[data-step="shoot"]').click(); await page.locator("#starter-shoot").click(); await page.locator("#act-export").click(); } }),
     at("a person with a route", "#/scene-builder", { run: async (page) => { await page.locator('#steps .step[data-step="shoot"]').click(); await page.locator("#shoot-add-person").click(); await page.evaluate(() => { const b = document.querySelector('[id^="shoot-select-person"]'); if (b && b.getAttribute("aria-pressed") !== "true") b.click(); document.getElementById("shoot-wp-x").value = "4"; document.getElementById("shoot-wp-z").value = "4"; document.getElementById("shoot-wp-add").click(); }); } }),
     at("a captured scan", "#/scene-builder", { run: async (page) => { await page.locator('#steps .step[data-step="build"]').click(); await page.locator("#captured-file").setInputFiles({ name: "cube.ply", mimeType: "application/octet-stream", buffer: Buffer.from(cubePly(1, 17)) }); await page.waitForFunction(() => !document.getElementById("captured-remove").disabled, null, { timeout: 30000 }).catch(() => {}); } }),
+    at("cameras switched by hand", "#/scene-builder", { own: true, run: async (page) => { await page.locator('#steps .step[data-step="shoot"]').click(); await page.locator("#starter-shoot").click(); await page.locator("#multicam-open").click(); await page.locator("#multicam-auto").click({ timeout: 5000 }).catch(() => {}); await page.keyboard.press("2"); } }),
     at("shoot with cameras", "#/scene-builder", { run: async (page) => { await page.locator('#steps .step[data-step="shoot"]').click(); await page.locator("#starter-shoot").click(); await page.locator("#shoot-add-person").click().catch(() => {}); } }),
   ];
   const tools = ["view-maker", "layout-builder", "picture-maker", "lighting", "mesh-maker", "splat-viewer", "film-editor"].map((r) => at(r, "#/" + r));
@@ -338,17 +336,25 @@ export function seedsFor(group) {
     at("mesh maker with a scan", "#/mesh-maker", { run: loaded("#mm-file", "cube.ply", Buffer.from(cubePly(1, 17)), "mesh-maker") }),
     at("splat viewer with a scan", "#/splat-viewer", { run: loaded("#sv-file", "cube.ply", Buffer.from(cubePly(1, 17)), "splat-viewer") }));
   const fromTemplate = async (page) => { await page.evaluate(() => { const t = document.getElementById("template"); t.selectedIndex = 0; document.getElementById("start-template").click(); }); };
+  const open = (...ids) => async (page) => { for (const id of ids) await page.locator(id).click({ timeout: 5000 }).catch(() => {}); };
+  const both = (a, b) => async (page) => { await a(page); await b(page); };
+  tools.push(at("search with things", "#/scene-builder", { own: true, run: async (page) => { await fromTemplate(page); await page.evaluate(() => { location.hash = "#/layout-builder"; }); await open("#lb-coach-ok", "#lb-search")(page); } }),
+    at("lighting export with a model", "#/lighting", { own: true, run: both(loaded("#lt-file-model", "one.glb", triangleGlb(), "lighting"), open("#lt-export")) }),
+    at("mesh view with a scan", "#/mesh-maker", { own: true, run: both(loaded("#mm-file", "cube.ply", Buffer.from(cubePly(1, 17)), "mesh-maker"), open("#mm-create", "#mm-view")) }));
   tools.push(at("layout builder with things", "#/scene-builder", { run: async (page) => { await fromTemplate(page); await page.evaluate(() => { location.hash = "#/layout-builder"; }); } }));
   const work = [
+    at("switches ticked, ready to apply", "#/settings/advanced", { own: true, run: async (page) => { await page.locator("#agent-enabled").check(); await page.locator("#agent-consent").check(); } }),
     at("logbook with rows", "#/scene-builder", { run: async (page) => { await page.evaluate(() => { document.getElementById("save-file").click(); document.getElementById("save").click(); location.hash = "#/settings/logbook"; }); } }),
-    at("playground with agents allowed", "#/settings/advanced", { run: async (page) => { await page.locator("#agent-enabled").check(); await page.locator("#agent-consent").check(); await page.locator("#agent-apply").click(); await page.evaluate(() => { location.hash = "#/developer/playground"; }); } }),
+    at("playground with agents allowed", "#/settings/advanced", { run: async (page) => { await page.locator("#agent-enabled").check(); await page.locator("#agent-consent").check(); await page.locator("#agent-apply").click(); await page.waitForFunction(() => !!window.SyokOpenWorldAgent); await page.evaluate(() => { location.hash = "#/developer/playground"; }); } }),
     ...["library", "templates", "activity", "connectors"].map((r) => at(r, "#/" + r)),
     ...SETTINGS_SECTIONS.map((id) => at("settings " + id, "#/settings/" + id)),
     at("settings", "#/settings"),
     ...DEV_PAGES.map((p) => at("developer " + p, "#/developer/" + p)),
     at("account menu", "#/settings", { run: press1("#crumb-parent") }),
   ];
-  const all = { scene, tools, work };
+  // the tool pages are two halves, so that each job ends in good time
+  const second = /lighting|mesh|splat|film/;
+  const all = { scene, work, layout: tools.filter((t) => !second.test(t.name)), stage: tools.filter((t) => second.test(t.name)) };
   if (!all[group]) throw new Error("unknown group " + group);
   return all[group];
 }
@@ -364,7 +370,7 @@ export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpu
   let pressed = 0, stopped = "";
   for (const combo of combos) {
     const tag = `${combo.signed ? "signed in" : "signed out"}, ${combo.world} world`;
-    const done = new Set(), queued = new Set();
+    const done = new Set(), queued = new Set(), worked = new Set();
     const queue = groups.flatMap(seedsFor).filter((s) => !only || only.test(s.name)).map((s) => ({ ...s, path: [] }));
     let active = 0;
     const replay = async (state) => {
@@ -388,8 +394,8 @@ export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpu
           const list = await visible(s);
           const base = new Set(list.filter((c) => !c.off).map((c) => c.key));
           for (const c of list) if (c.href != null) checkLink(c, where, problems, outsideLinks);
-          for (const c of list) if (c.off && !disabled.has(c.key)) disabled.set(c.key, { where: `${tag}: ${where}`, tip: c.tip, label: c.label, near: c.near });
-          const todo = list.filter((c) => !c.off && !done.has(c.key));
+          for (const c of list) if (c.off && !disabled.has(c.key)) disabled.set(c.key, { where: `${tag}: ${where}`, tip: c.tip, why: c.why, label: c.label });
+          const todo = list.filter((c) => !c.off && (!done.has(c.key) || (state.own && !state.path.length && !worked.has(c.key))));
           for (const c of todo) done.add(c.key);
           for (const t of todo) {
             if (Date.now() - started > minutes * 60000) {
@@ -401,7 +407,7 @@ export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpu
             if (!s) s = await replay(state);
             let c = (await visible(s)).find((x) => x.key === t.key);
             if (!c) { done.delete(t.key); await s.context.close(); s = null; continue; }
-            if (c.off) { if (!disabled.has(c.key)) disabled.set(c.key, { where: `${tag}: ${where}`, tip: c.tip, label: c.label, near: c.near }); done.delete(c.key); continue; }
+            if (c.off) { if (!disabled.has(c.key)) disabled.set(c.key, { where: `${tag}: ${where}`, tip: c.tip, why: c.why, label: c.label }); done.delete(c.key); continue; }
             // the guided tour lies over part of the page: close it first, as a person would
             if (!/^#tour-/.test(c.key) && await s.page.locator(`[data-eb="${c.i}"]`).evaluate((n) => { n.scrollIntoView({ block: "center" }); const r = n.getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("#tour-box"); }).catch(() => false)) {
               await s.page.locator("#tour-skip").click(); await quiet(s);
@@ -439,6 +445,7 @@ export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpu
               await s.context.close(); s = null;
             }
             pressed++;
+            if (r.effects.length) worked.add(target.key);
             results.push({ combo: tag, where, key: c.key, tag: c.tag, type: c.type, label: c.label, tip: c.tip, chosen: c.chosen, id: c.id, ...r });
             if (process.env.EB_LOG || !r.effects.length) console.log(`${r.effects.length ? "  " : "??"} [${where}] ${c.key} -> ${r.cannot || r.effects.join("; ").slice(0, 200)}${r.errors.length ? " ERR " + r.errors[0] : ""}`);
             // did it show controls not seen before? then that is a state of its own
@@ -488,13 +495,16 @@ function report({ name, results, disabled, problems, outsideLinks, pressed, stop
     else if (isText(r) && worked.has(r.key)) continue;   // a box that works where there is something for it to find or a button that is on
     else if (!allowed(r.key)) dead.push(`[${r.combo}: ${r.where}] ${r.key} "${r.label}" (${r.tip}): ${r.cannot || r.note || "nothing happened"}`);
   }
-  const neverOn = [...disabled].filter(([key]) => !enabled.has(key) && !allowed(key)).map(([key, d]) => `[${d.where}] ${key} "${d.label}" hover: ${d.tip || "(none)"}`);
+  const stillOff = [...disabled].filter(([key]) => !enabled.has(key) && !allowed(key));
+  const line = ([key, d]) => `[${d.where}] ${key} "${d.label}" hover: ${d.tip || "(none)"}${d.why ? ` beside it: ${d.why}` : ""}`;
+  const says = ([, d]) => SAYS_WHAT_IS_NEEDED.test(`${d.tip} ${d.why}`);
+  const neverOn = stillOff.filter((x) => !says(x)).map(line), offSays = stillOff.filter(says).map(line);
   const summary = { pressed, controls: enabled.size, dead, neverOn, problems, errors: [...new Set(errors)], outsideLinks: [...outsideLinks].sort(), selected: [...new Set(selected)], notReached, stopped };
   summary.own = [...new Set(results.filter((r) => r.effects[0] === "only its own on or off state changed").map((r) => r.key))];
   summary.words = [...new Set(results.flatMap((r) => r.effects.filter((e) => /coming soon|not built|not yet/i.test(e)).map((e) => `${r.key}: ${e.slice(0, 200)}`)))];
   fs.writeFileSync(path.join(OUT, `${name}.json`), JSON.stringify({ summary, results, disabled: [...disabled] }, null, 1));
   const text = [`${pressed} presses on ${enabled.size} different controls (${worked.size} did something)`];
-  for (const [title, list] of [["DEAD", dead], ["SWITCHED OFF EVERYWHERE HERE", neverOn], ["PROBLEMS", problems], ["ERRORS WHILE PRESSING", summary.errors], ["ONLY ITS OWN STATE CHANGED", summary.own], ["SAYS NOT BUILT OR SOON AFTER A PRESS", summary.words], ["OUTSIDE LINKS (not fetched)", summary.outsideLinks], ["NOT REACHED (not pressed)", notReached], ["ALLOWED (with reason)", EXCEPTIONS.map(([re, why]) => `${re}: ${why}`)]]) {
+  for (const [title, list] of [["DEAD", dead], ["SWITCHED OFF EVERYWHERE HERE AND NOT SAYING WHY", neverOn], ["OFF IN THIS JOB, SAYING WHAT IS NEEDED", offSays], ["PROBLEMS", problems], ["ERRORS WHILE PRESSING", summary.errors], ["ONLY ITS OWN STATE CHANGED", summary.own], ["SAYS NOT BUILT OR SOON AFTER A PRESS", summary.words], ["OUTSIDE LINKS (not fetched)", summary.outsideLinks], ["NOT REACHED (not pressed)", notReached], ["ALLOWED (with reason)", EXCEPTIONS.map(([re, why]) => `${re}: ${why}`)]]) {
     text.push("", `${title}: ${list.length}`, ...list.map((l) => "  " + l));
   }
   if (stopped) text.push("", "STOPPED: " + stopped);

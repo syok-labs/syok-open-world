@@ -3,6 +3,7 @@
 // The file is read here with the browser's file picker and never sent anywhere: this file makes no network call of its own.
 // The splat renderer (Spark, site/vendor/spark, MIT) is loaded only when a file is picked, from our own pinned copy.
 // What the world file keeps (src/splatlayer.mjs): label, file name, point count, scale, credit. NOT the splat: after a reload the same file must be picked again.
+import { offTip } from './src/editor/shell.mjs';
 import * as THREE from 'three';
 import { inspectSplat, HEADER_BYTES, makeSplatItem, setCapturedOp, scaleFromDistance, distance, describeItem, DEFAULT_CREDIT } from './src/splatlayer.mjs';
 import { levelFromPoints, levelFromUp, withScale, rotationOf, matrixFromEuler, MIN_CLICKS, MAX_CLICKS, TILT_MAX } from './src/splatlevel.mjs';
@@ -128,11 +129,13 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
     }
     badge.hidden = !(have && !item.hidden);
     const live = have && !item.hidden;
-    pick.disabled = !live; known.disabled = !live; apply.disabled = !live || picks.length < 2;
-    lvPick.disabled = !live; lvPoints.disabled = !live || levelCount() < MIN_CLICKS;
-    up.forEach((n) => { n.disabled = !live || !centres; }); lvUp.disabled = !live || !centres;
-    cell.disabled = !live || !centres || !item.levelled; pmode.disabled = cell.disabled; proxyBtn.disabled = cell.disabled; proxyRemove.disabled = !proxy;
-    hide.disabled = !item; hide.checked = !!item?.hidden; remove.disabled = !item;
+    const load = 'Load a scan first, under Captured place.';
+    offTip(pick, !live, load); offTip(known, !live, load); offTip(apply, !live || picks.length < 2, live ? 'Pick two points on the scan first.' : load);
+    offTip(lvPick, !live, load); offTip(lvPoints, !live || levelCount() < MIN_CLICKS, live ? 'Pick enough ground points first.' : load);
+    up.forEach((n) => offTip(n, !live || !centres, load)); offTip(lvUp, !live || !centres, load);
+    for (const n of [cell, pmode, proxyBtn]) offTip(n, !live || !centres || !item.levelled, live && centres ? 'Level the scan first.' : load);
+    offTip(proxyRemove, !proxy, 'There is no collision proxy to remove yet.');
+    offTip(hide, !item, load); hide.checked = !!item?.hidden; offTip(remove, !item, load);
     root.dataset.label = item ? item.label : 'none'; root.dataset.scale = item ? String(item.scale) : ''; root.dataset.count = item ? String(item.count) : '';
     root.dataset.drawn = String(live); root.dataset.scaleSet = item ? String(!!item.scaleSet) : '';
     root.dataset.file = item?.fileName ?? '';

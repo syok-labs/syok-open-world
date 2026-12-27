@@ -1,6 +1,7 @@
 // Browser layer of the editor. The only file that touches three.js and the DOM.
 // three.js comes from site/vendor/three through the import map in index.html (no CDN).
 // The editor logic lives in ./src/ (copied from the repo's src/ by `npm run build:site`).
+import { offTip } from './src/editor/shell.mjs';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createEditorApp, templateChoices, DEFAULT_TEMPLATE } from './src/editor/app.mjs';
@@ -214,9 +215,9 @@ ui.expLevel.addEventListener('click', () => {
 });
 function refreshButtons() {
   host.dataset.shapes = String(app.getScene().meshes.length);
-  ui.undo.disabled = !app.canUndo(); ui.redo.disabled = !app.canRedo();
+  offTip(ui.undo, !app.canUndo(), 'Nothing to take back yet; change something first.'); offTip(ui.redo, !app.canRedo(), 'Nothing to put back yet; use Undo first.');
   const sel = app.selectedItem();
-  ui.del.disabled = !sel; for (const b of ui.move) b.disabled = !sel;
+  offTip(ui.del, !sel, 'Click an item first, then remove it here.'); for (const b of ui.move) offTip(b, !sel, 'Click an item first, then move it here.');
   $('selection').textContent = sel ? `Selected: ${sel.id} (${sel.kind}) at ${sel.position.map((v) => Math.round(v * 10) / 10).join(', ')}` : 'Nothing selected. Click an object.';
 }
 

@@ -2,6 +2,7 @@
 // Each tile is drawn from the same scene by the page's own renderer into a small corner of its canvas (which the open view covers), only while
 // this view is open, with the Look the view has (its own pipeline, ./finish.js), and copied into the tile's own picture. The canvas itself is never resized, so the page layout does not move. The scene's clock is the Shoot panel's preview (#shoot-scrub and #shoot-play), so the cast moves exactly as in the preview.
 // All logic and every world change is in ./src/multicam.mjs: one press = one set_cut_list operation = one Undo step.
+import { offTip } from './src/editor/shell.mjs';
 import * as THREE from 'three';
 import { MAX_VIEWS, keyIndex, viewCameras, cutTrack, cutIndexAt, durationOf, snapTime, cutAt, setCutCamera, moveCutStart, removeCut, autoCutOps } from './src/multicam.mjs';
 import { rigPose } from './src/camrig.mjs';
@@ -112,7 +113,7 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
     cameras = next; shown = w;
     if (!same || !grid.firstChild) buildTiles();
     scrub.max = String(durationOf(w));
-    undo.disabled = !app.canUndo();
+    offTip(undo, !app.canUndo(), 'Nothing to take back yet; change something first.');
     drawTrack(); showClock();
   }
   function showClock() {
