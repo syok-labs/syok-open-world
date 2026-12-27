@@ -28,8 +28,9 @@ import { checkPlaceModel, applyPlaceModel } from './glbimport.mjs';
 import { checkSetLoose, applySetLoose, checkSetMotion, applySetMotion } from './motion.mjs';
 import { checkSetSway, applySetSway } from './sway.mjs';
 import { checkAddEffect, checkSetEffect, checkRemoveEffect, applyAddEffect, applySetEffect, applyRemoveEffect } from './effects.mjs';
-import { checkAddDig, checkSetDig, applyAddDig, applySetDig } from './dig.mjs';
+import { checkAddDig, checkSetDig, applyAddDig, applySetDig, isDigItem } from './dig.mjs';
 import { checkSetFinish, applySetFinish } from './finish.mjs';
+import { fitSites } from './sitefit.mjs';
 
 // Each check returns true (ok), false (generic "bad fields") or a string (specific reason, fed back to the model).
 // Parameter policy (same style as clampParams / terrain amplitude): a number outside a documented range is CLAMPED
@@ -418,7 +419,7 @@ function applyAll(world, ops, opts, at) {
     if (o.op === 'set_material') {
       const it = w.layers[o.layer].items.find((x) => x.id === o.id);
       if (!it) throw new Error(`operation ${i}: no item "${o.id}"`);
-      if (!kindOf(it.kind)) throw new Error(`operation ${i}: "${o.id}" (kind "${it.kind}") cannot take a material; only objects made from the object kinds can`);
+      if (!kindOf(it.kind) && !isDigItem(it)) throw new Error(`operation ${i}: "${o.id}" (kind "${it.kind}") cannot take a material; only objects made from the object kinds can`);
       if (o.material === null) delete it.material; else it.material = o.material;
       delete it.texture; delete it.roofTexture;   // a plain material chosen now replaces a free one
       continue;
@@ -505,6 +506,7 @@ function applyAll(world, ops, opts, at) {
   at.op = null;
   dropOrphanRoutes(w, new Set(castBefore));
   dropOrphanFollows(w, new Set(castBefore));
+  fitSites(world, w, ops);   // a building put on a slope gets a level pad, a moved rock block settles (sitefit.mjs), in this same step
   const errors = validateWorld(w);
   if (errors.length) throw new Error('result invalid: ' + errors.join('; '));
   return w;

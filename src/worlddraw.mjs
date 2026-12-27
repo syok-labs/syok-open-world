@@ -5,7 +5,7 @@
 //    With no `finish`, or level 'plain', everything is drawn exactly as before.
 //  - cast comes from buildCastPlan (editor/shoot-panel.mjs): castObject makes one member, poseCast places it at a time.
 import { isPanelItem, poseAt } from './editor/shoot-panel.mjs';
-import { terrainMesh, MATERIAL_COLOURS } from './terrain.mjs';
+import { terrainMesh, paintedMesh, MATERIAL_COLOURS } from './terrain.mjs';
 import { buildKind } from './kinds.mjs';
 import { figureParts, figureScale, limbPivots, strideOf, castLooks, LIMBS } from './look.mjs';
 import { animatePose, poseAngles, phaseOf } from './animate.mjs';
@@ -33,6 +33,7 @@ export function createWorldDraw(THREE) {
     cone: new THREE.ConeGeometry(0.5, 1, 24),
     sphere: new THREE.SphereGeometry(0.5, 24, 16),
     plane: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    ceiling: new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2),
   };
   // ---- items ----
   // One BufferGeometry per distinct mesh: the scene gives the same arrays back while an item is unchanged, so edits elsewhere do not rebuild them.
@@ -136,7 +137,7 @@ export function createWorldDraw(THREE) {
       if (isPanelItem(m.layer, m)) continue;
       if (m.type === 'trimesh') { // a loaded building or road
         const road = m.kind === 'ribbon';
-        const tm = new THREE.Mesh(trimeshGeometry(m.trimesh), new THREE.MeshStandardMaterial({ color: m.colour, roughness: 0.9, polygonOffset: road, polygonOffsetFactor: -1, polygonOffsetUnits: -1, flatShading: !!m.flat }));
+        const tm = new THREE.Mesh(trimeshGeometry(m.trimesh), new THREE.MeshStandardMaterial({ color: m.colour, roughness: m.material?.roughness ?? 0.9, metalness: Math.min(m.material?.metalness ?? 0, 0.35), polygonOffset: road, polygonOffsetFactor: -1, polygonOffsetUnits: -1, flatShading: !!m.flat }));
         tm.position.set(...m.position);
         if (m.rotation) tm.rotation.set(m.rotation[0] * Math.PI / 180, m.rotation[1] * Math.PI / 180, m.rotation[2] * Math.PI / 180);
         tm.userData = { layer: m.layer, id: m.id };
@@ -158,7 +159,10 @@ export function createWorldDraw(THREE) {
         if (done.get(key)) continue;
       }
       let geometry = GEO[m.type] ?? GEO.box, made, spec = null;
-      if (rich) {
+      if (m.ceiling) {   // one face that looks down: seen from inside the room, not from above it
+        geometry = GEO.ceiling;
+        made = { material: new THREE.MeshStandardMaterial({ color: m.colour, roughness: 0.95, emissive: m.colour, emissiveIntensity: 0.25, side: THREE.FrontSide }) };
+      } else if (rich) {
         const ctx = { ...lookOf(finish), seed: seedOf(m.id) };
         geometry = partGeometry(THREE, m, ctx) ?? geometry;
         spec = partSurface(m, ctx);
@@ -168,8 +172,8 @@ export function createWorldDraw(THREE) {
       mesh.position.set(...m.position);
       mesh.rotation.set(m.rotation[0] * deg, m.rotation[1] * deg, m.rotation[2] * deg);
       mesh.scale.set(m.size[0] || 1, m.type === 'plane' ? 1 : m.size[1], m.size[2] || 1);
-      mesh.receiveShadow = true; mesh.castShadow = castsShadow(made.material); // only drawn with shadows above 'plain'
-      mesh.userData = { layer: m.layer, id: m.id, ...(made.tick ? { tick: made.tick } : {}) };
+      mesh.receiveShadow = true; mesh.castShadow = !m.ceiling && castsShadow(made.material); // only drawn with shadows above 'plain'; a ceiling must not black out the room
+      mesh.userData = { layer: m.layer, id: m.id, ...(m.ceiling ? { ceiling: true } : {}), ...(made.tick ? { tick: made.tick } : {}) };
       group.add(mesh);
       taker(m, { object: mesh, name: spec?.texture, kind: spec?.kind, colour: spec?.colour, round: !!spec?.round });
     }
@@ -211,15 +215,17 @@ export function createWorldDraw(THREE) {
   const colours = MATERIAL_COLOURS.map((h) => new THREE.Color(h));
   // m is the scene mesh of type 'terrain'. Above level 'plain' its material is the surface of kind 'ground' (vertex colours).
   function terrainObject(m, { finish } = {}) {
-    const mesh = terrainMesh({ kind: 'heightgrid', ...m.terrain });
+    // the paint's borders are drawn smoothly (a wire proxy of a scan keeps its plain squares)
+    const mesh = (m.label === 'captured' ? terrainMesh : paintedMesh)({ kind: 'heightgrid', ...m.terrain }), paint = mesh.paint ?? m.terrain.materials;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(mesh.positions, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(mesh.normals, 3));
-    const col = new Float32Array(m.terrain.materials.length * 3);
-    m.terrain.materials.forEach((mi, k) => { col[k * 3] = colours[mi].r; col[k * 3 + 1] = colours[mi].g; col[k * 3 + 2] = colours[mi].b; });
+    const col = new Float32Array(paint.length * 3);
+    paint.forEach((mi, k) => { col[k * 3] = colours[mi].r; col[k * 3 + 1] = colours[mi].g; col[k * 3 + 2] = colours[mi].b; });
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setIndex(mesh.indices);
     g.computeBoundingSphere();
+    g.userData.gridPoints = m.terrain.materials.length;   // the grid's own points come first
     const made = isRich(finish)
       ? surfaceMaterial(THREE, { colour: '#ffffff', roughness: 0.95, kind: 'ground' }, { ...lookOf(finish), vertexColors: true, instanced: false, sway: false })
       : { material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }) };

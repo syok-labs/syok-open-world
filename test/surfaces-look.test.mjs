@@ -221,9 +221,13 @@ test('drawing: a selected thing keeps the flat selection colour; a picked materi
   const sel = draw(house(), 'good', { layer: 'build', id: 'h' }).g;
   for (const o of meshesOf(sel, 'h')) { assert.equal(o.material.color.getHexString(), 'ff2d55'); assert.equal(o.material.userData.surface, undefined); }
   const brick = applyOperations(house(), [{ op: 'set_material', layer: 'build', id: 'h', material: 'brick' }], { internal: true });
-  for (const o of meshesOf(draw(brick, 'good').g, 'h')) assert.equal(o.material.userData.surface.pattern, 'brick');
+  // updated: why: on a building a picked material takes the walls; the roof keeps its own look
+  const patterns = meshesOf(draw(brick, 'good').g, 'h').map((o) => o.material.userData.surface?.pattern);
+  assert.equal(patterns[0], 'brick');
+  assert.ok(patterns.includes('rooftile'), String(patterns));
   const glass = applyOperations(house(), [{ op: 'set_material', layer: 'build', id: 'h', material: 'glass' }], { internal: true });
-  assert.ok(meshesOf(draw(glass, 'good').g, 'h').every((o) => o.material.transparent));
+  const panes = meshesOf(draw(glass, 'good').g, 'h');
+  assert.ok(panes[0].material.transparent && !panes.every((o) => o.material.transparent), 'glass walls, and a roof that is still a roof');
 });
 
 test('drawing: lamps and windows light after dark, screens and traffic lights always; a few real lights, only when dark', () => {

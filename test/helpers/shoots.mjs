@@ -8,6 +8,7 @@ import { shotsFromWorld } from '../../src/film.mjs';
 import { runShotChecks, solidsOf } from '../../src/shotchecks.mjs';
 import { pointInBuilding } from '../../src/shotcheck.mjs';
 import { sampleCamera } from '../../src/shoot.mjs';
+import { shapedGround } from '../../src/walkgrid.mjs';
 
 export { TEMPLATE_NAMES };
 const kf = (t, position, target, focalLength = 35) => ({ t, position, target, focalLength });
@@ -69,6 +70,9 @@ export function walkShot(s, id, { speed = 1.4, seconds = 6, follow = true, dir =
   const len = speed * seconds;
   s.apply(P.addWaypointOps(s.getWorld(), id, [x, z])); s.apply(P.addWaypointOps(s.getWorld(), id, [x + dir[0] * len, z + dir[1] * len])); s.apply(P.setSpeedOps(s.getWorld(), id, speed));
   const side = [-dir[1] * 6, dir[0] * 6];
+  // updated: why: a walker follows shaped ground (the castle's hill), so the camera's heights are measured from the ground too
+  const ground = shapedGround(s.getWorld()), lift = (px, pz) => (ground ? ground(px, pz) : 0);
+  const kf = (t, p, q) => ({ t, position: [p[0], p[1] + lift(x, z), p[2]], target: [q[0], q[1] + lift(q[0], q[2]), q[2]], focalLength: 35 });
   if (follow) add(s, 'c', [kf(0, [x + side[0], 1.6, z + side[1]], [x, 1.2, z]), kf(seconds, [x + dir[0] * len + side[0], 1.6, z + dir[1] * len + side[1]], [x + dir[0] * len, 1.2, z + dir[1] * len])]);
   else add(s, 'c', [kf(0, [x + side[0] * 1.5 - dir[0] * 0, 1.6, z + side[1] * 1.5], [x + dir[0] * len / 2, 1.2, z + dir[1] * len / 2]), kf(seconds, [x + side[0] * 1.5, 1.6, z + side[1] * 1.5], [x + dir[0] * len / 2, 1.2, z + dir[1] * len / 2])]);
   return { cam: 'c', seconds };

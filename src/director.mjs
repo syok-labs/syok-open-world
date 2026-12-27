@@ -16,6 +16,7 @@
 //   { do:'effect', effect, place?, prep?, size?, start?, length? }   fire, smoke, an explosion ... (./effects.mjs; never asked of the model)
 //   { do:'dig', verb, shape, into?, place?, prep?, factor? }   caves, tunnels and rock arches (./dig.mjs; never asked of the model)
 //   { do:'trees', act:'add'|'turn'|'remove', ... }   blossom, autumn and bare trees (./treewords.mjs; never asked of the model)
+//   { do:'water', act:'add'|'remove', what:'stream'|'lily_pads', ... }   a water stream and lily pads (./waterwords.mjs; never asked of the model)
 //   { do:'lookcheck', act:'check'|'fix' }   what looks fake (./lookcheckwords.mjs and ./lookcheck.mjs; never asked of the model)
 import { weatherIntent, weatherWords } from './weather.mjs';
 import { applyOperations } from './ops.mjs';
@@ -36,6 +37,7 @@ import { parseGround, compileGround } from './ground.mjs';
 import { parseFinish, finishOf, raysOf } from './finish.mjs';
 import { digIntent, compileDig, isDigItem, shapesIn } from './dig.mjs';
 import { parseTrees, compileTrees } from './treewords.mjs';
+import { parseWater, compileWater } from './waterwords.mjs';
 import { sampleHeight, TERRAIN_ID, TERRAIN_KIND, validateTerrain } from './terrain.mjs';
 import { parseLookCheck } from './lookcheckwords.mjs';
 import { planFixes, fixedSentence } from './lookcheck.mjs';
@@ -319,6 +321,8 @@ export function parseIntents(sentence, world) {
   if (dug) return [{ do: 'dig', ...dug }];
   const trees = parseTrees(sentence);   // blossom, autumn and bare trees
   if (trees) return [trees];
+  const water = parseWater(sentence);   // a water stream and lily pads
+  if (water) return [water];
   const fx = effectIntent(sentence);
   if (fx) return [{ do: 'effect', ...fx }];
   const out = [];
@@ -841,6 +845,13 @@ export function compileIntents(world, intents, context = {}) {
       notes.push(r.message);
     };
 
+    const water = (it) => {
+      const r = compileWater(w, it, { find: (word) => findPlaces(w, word).hits, all: places(w), selected: context.selected, centre: context.centre ? [context.centre.x, context.centre.z] : [0, 0], groundY });
+      if (!r.ok) throw new Refuse(r.message);
+      run(r.ops);
+      notes.push(r.message);
+    };
+
     intents.forEach((it, i) => {
       if (!it || typeof it !== 'object') throw new Refuse('The director could not read that request.');
       if (it.do === 'move') move(it, i);
@@ -894,6 +905,7 @@ export function compileIntents(world, intents, context = {}) {
       }
       else if (it.do === 'dig') dig(it);
       else if (it.do === 'trees') trees(it);
+      else if (it.do === 'water') water(it);
       else if (it.do === 'weather') {
         const { do: _, ...sky } = it;
         run([{ op: 'set_sky', ...sky }]);
@@ -975,7 +987,7 @@ export function directorPrompt(world) {
   }
   return text;
 }
-const DO_NAMES = 'move, shots, follow, reverse, act, rename, rig, sway, effect, look, lookcheck, ground, dig, trees, weather, fall';
+const DO_NAMES = 'move, shots, follow, reverse, act, rename, rig, sway, effect, look, lookcheck, ground, dig, trees, water, weather, fall';
 // Asks the model (complete(messages) -> text) for intents and compiles them; one retry with the reason when the reply cannot be read.
 export async function askModel(sentence, world, complete, context = {}) {
   const messages = [{ role: 'system', content: directorPrompt(world) }, { role: 'user', content: String(sentence).slice(0, MAX_TEXT) }];

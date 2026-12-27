@@ -18,6 +18,7 @@ const GAP = 0.05;             // minimum gap between two pieces of furniture
 const DOOR_SIDE = 0.2;        // keep-out beside a door opening
 const DOOR_DEPTH = 1.1;       // keep-out depth in front of a door, from the wall line
 const WINDOW_SILL = 0.9;
+const PANE_OUT = WALL_THICK / 2 + 0.01;   // a window pane stands just proud of the wall, so the wall does not hide its glass
 const TALL = WINDOW_SILL;   /* a piece taller than the sill may not stand in front of a window */
 const STEP = 0.25;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -218,6 +219,7 @@ export function layoutRoom(room) {
 }
 
 // ---- walls, doors and windows as items of existing kinds (wall, door, window_frame) ----
+// The ceiling is added with the whole room (roomItems), not here: it is not part of the walls.
 export function shellItems(room) {
   const out = [], H = Math.min(12, Math.max(0.5, room.height));
   for (const wall of WALLS) {
@@ -237,8 +239,12 @@ export function shellItems(room) {
       out.push({ role: `door ${wall}`, kind: 'door', params: { width: d.width ?? DEFAULT_DOOR_WIDTH, height: Math.min(2.1, H) }, position: [r3(x), 0, r3(z)], rotationY: f.rot });
     }
     for (const d of (room.windows ?? []).filter((q) => q.wall === wall)) {
-      const [x, z] = onWall(room, wall, d.offset, 0);
-      out.push({ role: `window ${wall}`, kind: 'window_frame', params: { width: d.width ?? DEFAULT_WINDOW_WIDTH, height: Math.min(1.2, Math.max(0.4, H - WINDOW_SILL - 0.3)) }, position: [r3(x), WINDOW_SILL, r3(z)], rotationY: f.rot });
+      // The wall is solid, so a window is a pane on each of its two faces: one seen from inside the room, one from outside.
+      const params = { width: d.width ?? DEFAULT_WINDOW_WIDTH, height: Math.min(1.2, Math.max(0.4, H - WINDOW_SILL - 0.3)) };
+      for (const [side, inward, turn] of [['', PANE_OUT, 0], [' outside', -PANE_OUT, 180]]) {
+        const [x, z] = onWall(room, wall, d.offset, inward);
+        out.push({ role: `window ${wall}${side}`, kind: 'window_frame', params: { ...params }, position: [r3(x), WINDOW_SILL, r3(z)], rotationY: (f.rot + turn) % 360 });
+      }
     }
   }
   return out.map((it) => ({ layer: 'build', ...it }));
@@ -247,7 +253,9 @@ export function shellItems(room) {
 // The whole room: shell then furniture, with unique ids `${prefix}-<n>` and positions moved by `origin`. Used by the furnish_room operation.
 export function roomItems(room, prefix, origin = [0, 0, 0]) {
   const { items, skipped } = layoutRoom(room);
-  const all = [...shellItems(room), ...items];
+  const height = Math.min(12, Math.max(0.5, room.height));
+  const ceiling = { role: 'ceiling', kind: 'ceiling', params: { width: room.width, depth: room.depth }, position: [0, r3(height - 0.01), 0], rotationY: 0 };
+  const all = [...shellItems(room), ...items, ceiling];
   return {
     skipped,
     items: all.map((it, i) => ({ id: `${prefix}-${i + 1}`, kind: it.kind, label: 'hand_made', position: [r3(it.position[0] + origin[0]), r3(it.position[1] + origin[1]), r3(it.position[2] + origin[2])],

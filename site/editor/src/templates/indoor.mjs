@@ -1,6 +1,6 @@
 // Indoor place templates for the Templates catalogue: homes, offices, shops and cafes, public rooms. Pure and deterministic (no clock, no random).
 // Every room is built the same way the Rooms panel builds one: walls, doors and windows come from shellItems (src/interiors.mjs), plain home rooms also
-// take their furniture from layoutRoom, and everything else is placed by hand. Rooms have no ceiling, so they can be seen from above and filmed from inside.
+// take their furniture from layoutRoom, and everything else is placed by hand. A ceiling is drawn only from below, so a room is still seen into from above.
 // Metres; north is -z, east is +x. rotationY 0 faces +z (south), 90 east, 180 north, 270 west. A person's heading uses the same angles.
 import { createWorld, validateWorld } from '../world.mjs';
 import { buildKind } from '../kinds.mjs';
@@ -37,11 +37,10 @@ function room(name, { w, d, h = 2.8, doors, windows = [], floor = WOOD, walls = 
   };
   push('ground', 'floor_slab', 0, 0, { params: { width: w, depth: d, height: 0.02, colour: floor } });
   for (const it of shellItems(spec)) {
-    let [x, y, z] = it.position;
-    // A window pane is thinner than a wall, so it is moved just proud of the inside face; otherwise it would be hidden inside the wall.
-    if (it.kind === 'window_frame') { const a = (it.rotationY * Math.PI) / 180; x += 0.07 * Math.sin(a); z += 0.07 * Math.cos(a); }
+    const [x, y, z] = it.position;
     push('build', it.kind, x, z, { params: it.params, rot: it.rotationY, y, material: it.kind === 'wall' ? walls : undefined });
   }
+  push('build', 'ceiling', 0, 0, { params: { width: w, depth: d }, y: h - 0.01 });
   const api = {
     // A piece at x,z.
     add(kind, x, z, params, rot, y, material) { push('build', kind, x, z, { params, rot, y, material }); return api; },

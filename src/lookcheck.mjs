@@ -35,7 +35,7 @@ const PLANTS = [...TREES, 'bush', 'cactus', 'plant_pot'];
 const NATURAL = [...PLANTS, 'rock', 'stalagmite'];       // only these are turned and resized: buildings, walls and benches line up on purpose
 const DRESSING = [...PLANTS, 'bench', 'lamp_post', 'fence', 'picnic_table'];
 const BUILDINGS = ['house', 'shop', 'warehouse', 'tower_block', 'tower', 'lighthouse'];
-const WATER = ['pond', 'sea_water', 'fountain'];
+const WATER = ['pond', 'sea_water', 'fountain', 'stream', 'lily_pads'];
 const ROADS = ['road', 'ribbon', 'railway_track', 'rail_track'];
 // things that are meant to be above or below the ground beside them
 const AIRY = new Set([...WATER, ...ROADS, 'roof', 'window_frame', 'bridge', 'pier', 'boat', 'aeroplane', 'sign', 'flag', 'screen', 'wall_board', 'curtain',

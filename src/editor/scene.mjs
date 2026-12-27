@@ -13,7 +13,7 @@ import { isDigItem, validateDigItem, digSurface, ROCK_COLOUR } from '../dig.mjs'
 import { LAYERS } from '../world.mjs';
 import { buildKind, clampParams } from '../kinds.mjs';
 import { isAnimalKind } from '../kinds-animals.mjs';
-import { validateTerrain, terrainMesh, heightRange, MATERIAL_COLOURS, MATERIALS, TERRAIN_KIND } from '../terrain.mjs';
+import { validateTerrain, paintedMesh, heightRange, MATERIAL_COLOURS, MATERIALS, TERRAIN_KIND } from '../terrain.mjs';
 import { skyView, longViewAir } from '../sky.mjs';
 import { ROUTE_POINT, ROUTE_SPEED, personLook } from './shoot-panel.mjs';
 import { castLooks, figureParts, figureScale } from '../look.mjs';
@@ -26,6 +26,7 @@ import { isModelItem } from '../glbimport.mjs';
 import { isEffectItem } from '../effects.mjs';
 import { keepOut } from '../groundcover.mjs';
 import { picturesOf } from '../assetsurfaces.mjs';
+import { isBuilding } from '../sitefit.mjs';
 
 // Used only for items whose kind is not a parametric kind (for example the terrain grid or an unknown name).
 function fallbackShape(item) {
@@ -51,6 +52,9 @@ function cachedMesh(item) {
   if (!m) { m = mapItemMesh(item); if (meshCache.size >= MESH_CACHE_LIMIT) meshCache.delete(meshCache.keys().next().value); meshCache.set(key, m); }
   return m;
 }
+// the material preset of a thing drawn as one triangle mesh (a rock block, a loaded building)
+const surfaceOf = (item) => { const m = materialFor(item.material); return m ? { material: { name: m.name, roughness: m.roughness, metalness: m.metalness } } : {}; };
+const PANE_COLOUR = '#9fd3e6', DARK_PANE = '#4d6f80';
 const r6 = (n) => { const v = Math.round(n * 1e6) / 1e6; return v === 0 ? 0 : v; };
 
 export function buildScene(world, selected = null) {
@@ -109,7 +113,7 @@ export function buildScene(world, selected = null) {
         if (mesh.indices.length) meshes.push({
           key: `${layerName}/${item.id}#0`, layer: layerName, id: item.id, kind: item.kind, type: 'trimesh', size: [...item.size],
           position: [r6(base[0]), r6(base[1]), r6(base[2])], rotation: [0, r6(item.rotationY ?? 0), 0], scale: [1, 1, 1],
-          colour: isSel ? SELECTED_COLOUR : ROCK_COLOUR, label, selected: isSel, flat: true,
+          colour: isSel ? SELECTED_COLOUR : (materialFor(item.material)?.colour ?? ROCK_COLOUR), label, selected: isSel, flat: true, ...surfaceOf(item),
           trimesh: { positions: mesh.positions, normals: mesh.normals, indices: mesh.indices },
         });
         continue;
@@ -120,7 +124,7 @@ export function buildScene(world, selected = null) {
         meshes.push({
           key: `${layerName}/${item.id}#0`, layer: layerName, id: item.id, kind: item.kind, type: 'trimesh', size: [1, 1, 1],
           position: [r6(base[0]), r6(base[1]), r6(base[2])], rotation: [0, 0, 0], scale: [1, 1, 1],
-          colour: isSel ? SELECTED_COLOUR : (item.colour ?? DEFAULT_COLOURS[item.kind]), label, selected: isSel,
+          colour: isSel ? SELECTED_COLOUR : (materialFor(item.material)?.colour ?? item.colour ?? DEFAULT_COLOURS[item.kind]), label, selected: isSel, ...surfaceOf(item),
           trimesh: { positions: mesh.positions, normals: mesh.normals, indices: mesh.indices },
         });
         continue;
@@ -133,8 +137,13 @@ export function buildScene(world, selected = null) {
         const f = fallbackShape(item);
         parts = [{ shape: f.type, size: f.size, offset: [0, f.type === 'plane' ? 0 : f.size[1] / 2, 0], colour: LABEL_COLOURS[label] }];
       }
-      const mat = materialFor(item.material); // a preset replaces the colour of every part and adds roughness and metalness
+      // A preset replaces the colour and adds roughness and metalness. On a building it takes the walls and what is painted like them;
+      // the roof, the door, the trim and the panes keep their own look, as in the film look (../buildsurfaces.mjs).
+      const preset = materialFor(item.material), building = !!preset && isBuilding(item), walls = building ? parts[0]?.colour : null;
       parts.forEach((p, n) => {
+        const mat = preset && (!building || p.colour === walls) ? preset : null;
+        // glass walls: the panes are made darker, or they could not be told from the wall
+        const own = building && preset.name === 'glass' && p.colour === PANE_COLOUR ? DARK_PANE : p.colour;
         const [ox, oy, oz] = p.offset.map((v) => v * k);
         meshes.push({
           key: `${layerName}/${item.id}#${n}`,
@@ -147,7 +156,8 @@ export function buildScene(world, selected = null) {
           position: [r6(base[0] + ox * c + oz * s), r6(base[1] + oy), r6(base[2] - ox * s + oz * c)],
           rotation: [0, r6(rotY), 0],
           scale: [1, 1, 1],
-          colour: isSel ? SELECTED_COLOUR : (mat ? mat.colour : p.colour),
+          colour: isSel ? SELECTED_COLOUR : (mat ? mat.colour : own),
+          ...(p.ceiling ? { ceiling: true } : {}),
           label,
           selected: isSel,
           ...(mat ? { material: { name: mat.name, roughness: mat.roughness, metalness: mat.metalness } } : {}),
@@ -177,10 +187,15 @@ export function sceneToGlbParts(scene, headPieces = null) {
       return [{ id: m.key, kind: 'box', position: headBoxCentre({ position: m.position, rotationY: m.rotation[1], scale: m.scale[0] }), rotation: [...m.rotation], size: [...m.size], color: m.colour }];
     }
     if (m.type === 'terrain') {
-      const t = m.terrain, mesh = terrainMesh({ kind: TERRAIN_KIND, ...t });
+      const t = m.terrain, mesh = paintedMesh({ kind: TERRAIN_KIND, ...t });
       return mesh.groups.map((g) => ({ id: `${m.key}/${MATERIALS[g.material]}`, kind: 'trimesh', position: [...m.position], positions: mesh.positions, normals: mesh.normals, indices: g.indices, color: MATERIAL_COLOURS[g.material], roughness: 0.95 }));
     }
     if (m.type === 'trimesh') return [{ id: m.key, kind: 'trimesh', position: [...m.position], ...(m.rotation?.some((v) => v) ? { rotation: [...m.rotation] } : {}), positions: m.trimesh.positions, normals: m.trimesh.normals, indices: m.trimesh.indices, color: m.colour, roughness: 0.9 }];
+    if (m.ceiling) {   // the same one face that looks down as on screen
+      const a = (m.rotation[1] * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), hw = m.size[0] / 2, hd = m.size[2] / 2;
+      const positions = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].flatMap(([x, z]) => [r6(x * c + z * s), 0, r6(-x * s + z * c)]);
+      return [{ id: m.key, kind: 'trimesh', position: [...m.position], positions, normals: [0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0], indices: [0, 1, 2, 0, 2, 3], color: m.colour, roughness: 0.95 }];
+    }
     const part = { id: m.key, kind: m.type, position: [...m.position], rotation: [...m.rotation], color: m.colour };
     if (m.material) { part.roughness = m.material.roughness; part.metallic = m.material.metalness; }
     if (m.type === 'box' || m.type === 'plane') part.size = [...m.size];
