@@ -1,0 +1,73 @@
+// e2e for "no control that does nothing": each control that used to be switched off now works, or is gone. Headless Chrome, software GL, a FAKE
+// bridge (no network, no account). Screenshots are written to out/dead-*.png.
+import path from "node:path";
+import { main, OUT } from "./page.mjs";
+import { createWorld } from "../../src/world.mjs";
+import { applyOperations } from "../../src/ops.mjs";
+import { worldToFragment } from "../../src/share.mjs";
+
+const world = applyOperations(createWorld("Yard"), [
+  { op: "add_item", layer: "build", id: "bench-1", kind: "bench", position: [0, 0, 0] },
+  { op: "add_item", layer: "build", id: "tree-1", kind: "tree", position: [5, 0, 2] },
+  { op: "add_cast", id: "person-1", kind: "person", name: "Mei", position: [-4, 0, 3] },
+]);
+
+const fakeInit = () => {
+  window.__calls = [];
+  const fake = { signedIn: () => true, isPaid: () => true, signInUrl: () => "/app/", ready: async () => {}, account: () => null,
+    api: async (p) => { window.__calls.push(p); if (p === "/v1/me") return { plan: "free" }; if (p === "/v1/keys") return { providers: [{ provider: "openai", status: "connected" }] };
+      if (p === "/v1/fal/status") return { connected: false }; if (p === "/v1/effects/keys") return { services: [{ provider: "modalh3", connected: true }] }; return {}; } };
+  Object.defineProperty(window, "SyokOpenWorldBridge", { get: () => fake, set: () => {}, configurable: true });
+};
+
+async function saved(page) {
+  await page.evaluate(() => { document.getElementById("status").textContent = ""; document.getElementById("save").click(); });
+  await page.waitForFunction(() => /Saved in this browser/.test(document.getElementById("status").textContent));
+  const w = await page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem("syok-open-world:syok-open-world-project")).world));
+  await page.evaluate(() => { document.getElementById("status").textContent = ""; });
+  return w;
+}
+const ids = (w) => Object.values(w.layers).flatMap((l) => l.items.map((i) => i.id)).sort();
+const undo = (page) => page.evaluate(() => document.getElementById("undo").click());
+const shot = (page, name) => page.screenshot({ path: path.join(OUT, `dead-${name}.png`) });
+const showPanels = (page) => page.evaluate(() => { for (const p of ["outline", "inspector"]) if (document.getElementById(p).hidden) document.getElementById(`toggle-${p}`).click(); });
+let start;
+
+const steps = [
+  { name: "Duplicate in the Inspector copies the selected thing beside it, selects the copy, and one Undo takes it back", async run({ page, assert }) {
+    await page.waitForSelector("#director-panel[data-mounted=true]", { state: "attached" });
+    start = await saved(page);
+    await showPanels(page);
+    await page.click('#outline button[data-id="bench-1"]');
+    assert.equal(await page.locator("#insp-duplicate").isDisabled(), false);
+    await page.click("#insp-duplicate");
+    await page.waitForFunction(() => document.getElementById("inspector-title").textContent.includes("bench-2") || document.querySelector('#outline button[data-id="bench-2"][aria-current="true"]'));
+    await shot(page, "duplicate");
+    const w = await saved(page);
+    assert.deepEqual(ids(w), [...ids(start), "bench-2"].sort());
+    assert.notDeepEqual(w.layers.build.items.find((i) => i.id === "bench-2").position, [0, 0, 0]);
+    await undo(page);
+    assert.deepEqual(await saved(page), start);
+  } },
+  { name: "Ctrl+D and Cmd+D copy the selected cast member with a new name", async run({ page, assert }) {
+    await page.click('#outline button[data-id="person-1"]');
+    for (const key of ["Control+d", "Meta+d"]) {
+      await page.evaluate(() => document.activeElement?.blur());
+      await page.keyboard.press(key);
+      const w = await saved(page);
+      assert.deepEqual(w.layers.cast.items.map((i) => i.name), ["Mei", "Mei 2"], key);
+      await undo(page);
+      assert.deepEqual(await saved(page), start);
+      await page.click('#outline button[data-id="person-1"]');
+    }
+  } },
+  { name: "'duplicate the tree' typed in the words box copies it with no model call", async run({ page, assert }) {
+    await page.fill("#nl-input", "duplicate the tree"); await page.press("#nl-input", "Enter");
+    await page.waitForFunction(() => /Made a copy of Tree 1: Tree 2/.test(document.getElementById("nl-status").textContent));
+    assert.ok(ids(await saved(page)).includes("tree-2"));
+    assert.ok(!(await page.evaluate(() => window.__calls)).some((p) => /generate|chat/.test(p)));
+    await undo(page);
+    assert.deepEqual(await saved(page), start);
+  } },
+];
+await main(steps, { path: worldToFragment(world), initScript: fakeInit, screenshot: "deadcontrols.png", timeout: 30000 });

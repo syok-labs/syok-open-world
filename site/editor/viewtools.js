@@ -5,6 +5,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { outlineItems, itemName, kindName, typedNumber, shortNumber, flyStep, lookStep, FLY_KEYS } from './src/editor/viewtools.mjs';
 import { isTypingTarget } from './src/editor/keys.mjs';
 import { canBeNamed } from './src/ops.mjs';
+import { copyable } from './src/duplicate.mjs';
 import { mountReliefView } from './relief-view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -59,6 +60,7 @@ export function mountViewTools({ app, say }) {
     $('insp-rotation').textContent = `${shortNumber(it.rotationY ?? it.heading ?? 0)}°`;
     $('insp-scale').textContent = shortNumber(it.scale ?? 1);
     $('insp-kind').textContent = kindName(it.kind);
+    $('insp-duplicate').hidden = !copyable(sel.layer, it);
   }
   for (const f of fields) f.addEventListener('change', () => {
     const sel = app.selectedItem();
@@ -70,6 +72,7 @@ export function mountViewTools({ app, say }) {
     say(app.moveSelectedTo(p));
   });
   $('insp-delete').addEventListener('click', () => $('delete').click());
+  $('insp-duplicate').addEventListener('click', () => say(app.duplicateSelected()));
 
   const toggleOutline = $('toggle-outline'), toggleInspector = $('toggle-inspector');
   function setOutline(on) { outline.hidden = !on; toggleOutline.setAttribute('aria-pressed', String(on)); $('editor').dataset.outline = on ? 'open' : 'closed'; drawOutline(); }

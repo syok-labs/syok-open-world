@@ -1068,7 +1068,7 @@ export async function mountPage({ root, frame }) {
     e.preventDefault();
     if (act.type === 'undo') tell(true, app.undo() ? 'Undid the last change.' : 'Nothing to undo.');
     else if (act.type === 'redo') tell(true, app.redo() ? 'Redid the change.' : 'Nothing to redo.');
-    else { const r = act.type === 'delete' ? app.removeSelected() : app.nudgeSelected(act.dx, act.dz); tell(r.ok, r.message); }
+    else { const r = act.type === 'delete' ? app.removeSelected() : act.type === 'duplicate' ? app.duplicateSelected() : app.nudgeSelected(act.dx, act.dz); tell(r.ok, r.message); }
   });
 
   // ================= keeping up with the world =================

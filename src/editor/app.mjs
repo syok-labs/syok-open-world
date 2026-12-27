@@ -7,6 +7,7 @@ import { buildScene, sceneToGlbParts, sceneHasHeads } from './scene.mjs';
 import { setLookOps } from './shoot-panel.mjs';
 import { TEMPLATE_NAMES, buildTemplate } from '../templates.mjs';
 import { saveToStorage, loadFromStorage, StorageError } from '../storage.mjs';
+import { planCopy } from '../duplicate.mjs';
 import { sceneToGlb } from '../glb.mjs';
 import { modelsAsBoxes } from '../glbmerge.mjs';
 import { levelFile, levelManifest } from '../levelexport.mjs';
@@ -144,6 +145,16 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     setLook(id, field, value) {
       try { store.apply(setLookOps(id, field, value), { internal: true }); } catch (e) { return fail(e); }
       return { ok: true, message: field === 'clear' ? `${id} is back to the automatic look. Undo takes it back.` : `Changed the look of ${id}. Undo takes it back.` };
+    },
+    // A copy of the selected thing beside it, selected afterwards. One call is one undo step.
+    duplicateSelected() {
+      const s = selection.get();
+      if (!s) return { ok: false, message: 'Click an object first.' };
+      const plan = planCopy(store.getWorld(), s.layer, s.id);
+      if (plan.error) return { ok: false, message: plan.error };
+      try { store.apply([plan.op], { internal: true }); } catch (e) { return fail(e); }
+      selection.select(plan.layer, plan.id);
+      return { ok: true, message: plan.message };
     },
     removeSelected() {
       const it = this.selectedItem();

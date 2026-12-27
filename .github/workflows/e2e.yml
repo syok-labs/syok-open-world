@@ -1022,3 +1022,26 @@ jobs:
         with:
           name: e2e-view-starts-screenshots
           path: test/e2e/out/*.png
+
+  e2e-dead-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run controls that now work e2e (Duplicate, System status, View replay, removed switched-off controls; software GL, fake bridge, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node deadcontrols.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-dead-controls-screenshots
+          path: test/e2e/out/*.png

@@ -107,6 +107,7 @@ export function mountDirectorPanel({ app, nlCtl, walking = null }) {
       if (r.internal) { const done = app.restoreWorld(applyOperations(store.getWorld(), ops, { internal: true })); if (!done.ok) throw new Error(done.message); } else store.apply(ops);
     } catch (e) { emit({ phase: 'error', message: `The director could not make that change: ${e.message}`, applied: 0 }); return { ok: false }; }
     last = r.last ?? last;
+    if (r.select) app.select(r.select.layer, r.select.id);
     input.value = '';
     const walk = app.takeRouteNote(), message = walk && !r.message.includes(walk) ? `${r.message} ${walk}` : r.message;
     const what = reportChange(app, { tool: intents.some((i) => i.do === 'lookcheck') ? 'look-check' : 'director', sentence, before });

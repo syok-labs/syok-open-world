@@ -13,6 +13,7 @@ export function keyAction(ev, { typing = false, hasSelection = false, step = DEF
   if (mod && !ev.altKey) {
     if (k === 'z') return { type: ev.shiftKey ? 'redo' : 'undo' };
     if (k === 'y' && ev.ctrlKey && !ev.shiftKey) return { type: 'redo' };
+    if (k === 'd' && !ev.shiftKey && hasSelection) return { type: 'duplicate' };   // only with something selected, so the browser keeps the key otherwise
     return null;
   }
   if (ev.altKey || mod) return null;
