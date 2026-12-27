@@ -28,7 +28,7 @@ test('library: references are uploads, every other kind is an output; every sort
 });
 test('settings and developer addresses', () => {
   assert.equal(SETTINGS_SECTIONS[0], 'profile');
-  assert.equal(SETTINGS_SECTIONS.length, 9);
+  assert.equal(SETTINGS_SECTIONS.length, 10);   // updated: Settings now has the Logbook section
   assert.equal(sectionLabel('members'), 'Members and roles');
   assert.equal(subRoute('#/settings', 'settings', SETTINGS_SECTIONS), 'profile');
   assert.equal(subRoute('#/settings/usage', 'settings', SETTINGS_SECTIONS), 'usage');

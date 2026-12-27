@@ -742,6 +742,9 @@ html.syh-on .live-card{max-height:calc(100dvh - 116px)}
   html.syh-on .sidebar{gap:0;padding-top:2px;padding-bottom:2px}
   html.syh-on .nav-it{min-height:24px;padding-top:1px;padding-bottom:1px}
 }
+/* what the AI really changed, under the status line: wraps, never cut off */
+#editor .status-card .note.ai-change,.note.ai-change{white-space:normal;overflow:visible}
+.tool-effect{color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 6px;white-space:nowrap}
 
 /* Check my world */
 .world-check-list { list-style: none; margin: 0; padding: 0; }

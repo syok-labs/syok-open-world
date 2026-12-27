@@ -114,7 +114,7 @@ test('answers hold no key, token, endpoint or bridge function', () => {
   const texts = [api.call('describe'), api.call('summary'), api.call('listOps'), api.call('apply', { ops: [add('s1')] }), api.call('export', { format: 'world' })].map((r) => JSON.stringify(r));
   for (const t of texts) assert.ok(!/token|secret|password|bearer|authorization|api[-_]?key|endpoint|workers\.dev|SyokOpenWorldBridge/i.test(t), t.slice(0, 120));
   const src = (name) => import('node:fs').then((f) => f.readFileSync(new URL('../src/' + name, import.meta.url), 'utf8'));
-  return src('agentapi.mjs').then((t) => { const code = t.replace(/\/\/.*$/gm, ''); assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|localStorage|sessionStorage|document|window)\b|import\s*\(/.test(code), 'no network, no DOM, no storage of its own'); assert.deepEqual([...code.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./ops.mjs']); });
+  return src('agentapi.mjs').then((t) => { const code = t.replace(/\/\/.*$/gm, ''); assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|localStorage|sessionStorage|document|window)\b|import\s*\(/.test(code), 'no network, no DOM, no storage of its own'); assert.deepEqual([...code.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./ops.mjs', './worlddiff.mjs']); }); // updated: the reply says what really changed, worked out by the pure worlddiff.mjs
 });
 test('handleMessage: replies only to a listed origin, only when on, and only to that origin', () => {
   const { api } = mk();

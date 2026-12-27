@@ -45,6 +45,7 @@ import { createNl } from './src/nl.mjs';
 import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { createVoice } from './src/voice.mjs';
 import { createNlController } from './src/editor/ui-nl.mjs';
+import { reportWords, trackStore, changeNote } from './ai-changes.js';
 import { mountClarify } from './clarify-panel.js';
 import { mountTalk } from './talk-panel.js';
 import { createToolOpener } from './toolopen.js';
@@ -193,10 +194,11 @@ app.worldCheck = mountWorldCheck({ app, go: (fix) => goTo?.(fix) }); // "Check m
 // ---- words and voice (the model call goes only through window.SyokOpenWorldBridge) ----
 const physics = mountPhysics({ app, say });   // falling and colliding: subscribes before the view, so it knows of a change first
 app.physics = physics;
-const wordsCtl = physics.wordsController(createNlController({
-  nl: createNl({ store: physics.storeForWords(app.nlStore()), complete: createBridgeComplete(window.SyokOpenWorldBridge) }),
+const wordsStore = trackStore(physics.storeForWords(app.nlStore())); // remembers the world before and after, so the line says what really changed
+const wordsCtl = physics.wordsController(reportWords(createNlController({
+  nl: createNl({ store: wordsStore, complete: createBridgeComplete(window.SyokOpenWorldBridge) }),
   voice: createVoice({ root: window }),
-}));
+}), { app, store: wordsStore }));
 // seam P2 begin
 const directorCtl = mountDirectorPanel({ app, say, nlCtl: wordsCtl, walking });
 // seam P2 end
@@ -211,11 +213,12 @@ goTo = ({ route, panel, shot }) => {
   opener.go({ where: route ? { route } : { route: 'scene-builder', control: shot && $(`film-select-${shot}`) ? `film-select-${shot}` : panel } });
   if (shot) $(`film-select-${shot}`)?.click();
 };
-const nlCtl = withPicker(withThings(directorCtl), { route: () => appFrame.api.current().route, open: openTool });
+const nlCtl = withPicker(withThings(directorCtl, { app }), { route: () => appFrame.api.current().route, open: openTool });
 const nlInput = $('nl-input'), nlBuild = $('nl-build'), nlMic = $('nl-mic'), nlStatus = $('nl-status');
 nlMic.hidden = !nlCtl.voiceSupported;
 nlCtl.subscribe((st) => {
   nlStatus.textContent = st.message; nlStatus.dataset.state = st.phase;
+  changeNote(nlStatus, st.change);
   const busy = st.phase === 'working'; nlBuild.disabled = busy; nlMic.disabled = busy; nlInput.disabled = busy;
   if (st.phase === 'done' || st.opened) nlInput.value = '';
 });

@@ -306,7 +306,8 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     try {
       const t = await take(new File([glb], 'thing.glb'), name);
       const done = `Added ${name} from Poly Haven, at its real size. Undo takes it back.`;
-      if (t && put(t.model, t.triangles, origin, done)) return { ok: true, message: done };
+      const before = app.nlStore().getWorld();   // taken after the download and the file are ready, just before the one step that places it
+      if (t && put(t.model, t.triangles, origin, done)) return { ok: true, message: done, before, after: app.nlStore().getWorld() };
       return { ok: false, message: status.textContent };
     } catch (e) { return { ok: false, message: `Could not add ${name}: ${e.message}` }; }
     finally { busy = false; pickButton.disabled = false; }

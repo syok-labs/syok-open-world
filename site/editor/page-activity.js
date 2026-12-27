@@ -39,6 +39,7 @@ export function mountPage({ root, frame }) {
       el('p', { className: 'ws-sub' }, 'History and saved versions for this world, newest first. Spending across the account is in ', el('a', { href: '#/settings/usage', tip: 'Opens the spending summary.', textContent: 'Usage' }), '.')),
     el('div', { className: 'ws-bar' }, task, state, el('span', { className: 'ws-space' }), days),
     wrap, empty,
+    el('p', { id: 'activity-logbook', className: 'ws-note' }, 'What the AI changed in your world is listed in ', el('a', { href: '#/settings/logbook', tip: 'Opens the list of AI changes.', textContent: 'Settings > Logbook' }), '.'),
     el('h2', { textContent: 'Saved versions' }));
   draw();
 }

@@ -4,6 +4,7 @@
 // The interface is given the editor app and nothing else: no bridge, no sign-in, no saved endpoint, no key. All rules and answers are in ./src/agentapi.mjs; see docs/agent-api.md.
 // Mounts into the "Advanced" box made by settings-panel.js (or into <div id="settings-panel"> when that box is missing).
 import { AGENT_CONSENT_TEXT, MAX_ORIGINS, PROTOCOL, createAgentApi, handleMessage, loadAgentConfig, saveAgentConfig, normaliseAgentConfig, normaliseOrigin, applyAgentConfig, describeAgentChanges } from './src/agentapi.mjs';
+import { logChange, changeNote } from './ai-changes.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const OBJECT_NAME = 'SyokOpenWorldAgent';
@@ -41,7 +42,7 @@ export function mountAgentPanel({ app, say } = {}) {
   host.append(box);
 
   // ---- the two doors: the page object and postMessage. Both exist only while it is on. ----
-  const run = (method, params) => { calls += 1; last = typeof method === 'string' ? method.slice(0, 20) : '?'; const r = api.call(method, params); drawState(); if (CHANGES.includes(method)) document.dispatchEvent(new CustomEvent('syok:log-row', { detail: { task: `Agent: ${method}`, status: r.ok ? 'Succeeded' : 'Failed', detail: r.ok ? r.message ?? r.filename ?? '' : r.error, route: 'developer' } })); return r; };
+  const run = (method, params) => { calls += 1; last = typeof method === 'string' ? method.slice(0, 20) : '?'; const r = api.call(method, params); drawState(); if (r.ok && typeof r.changed === 'boolean') { changeNote(state, `Developer: ${r.line}`); if (r.changed) logChange(app, { tool: 'developer', line: r.line }); } if (CHANGES.includes(method)) document.dispatchEvent(new CustomEvent('syok:log-row', { detail: { task: `Agent: ${method}`, status: r.ok && r.changed !== false ? 'Succeeded' : 'Failed', detail: r.ok ? r.message ?? r.filename ?? '' : r.error, route: 'developer' } })); return r; };
   function onMessage(ev) {
     const r = handleMessage({ origin: ev.origin, data: ev.data }, { enabled: applied.enabled, origins: applied.config.origins, api: { call: run } });
     if (!r || !ev.source || typeof ev.source.postMessage !== 'function') return;

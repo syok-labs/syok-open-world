@@ -36,7 +36,7 @@ export function shortAnswer(message, fallback) {
 export function answerText(result) {
   switch (result?.kind) {
     case 'opened': return result.message;   // "Opened <tool>: <what it does>", said whole
-    case 'done': return `Done: ${result.applied} ${result.applied === 1 ? 'change' : 'changes'}.`;
+    case 'done': return result.message || `Done: ${result.applied} ${result.applied === 1 ? 'change' : 'changes'}.`;   // the message is what really changed
     case 'asked': return shortAnswer(result.question, 'I have one question. Please read it on screen.');
     case 'failed': return shortAnswer(result.message, 'That did not work. The reason is on screen.');
     case 'left': return shortAnswer(result.message, 'Nothing was changed.');

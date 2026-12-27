@@ -224,6 +224,63 @@ function checkLoadMap(o) {
 }
 
 
+// ---- what a refusal is, and what was not understood ----
+// Every field each model-facing operation knows. An operation may carry more: those that did not refuse it before still do not, but
+// opWarnings names them, so nothing is dropped without a word.
+export const OP_FIELDS = Object.freeze({
+  add_item: ['layer', 'id', 'kind', 'label', 'position', 'params', 'rotationY'], remove_item: ['layer', 'id'], set_label: ['layer', 'label'],
+  move_item: ['layer', 'id', 'position'], rotate_item: ['layer', 'id', 'rotationY'], set_params: ['layer', 'id', 'params'],
+  set_sky: ['hour', 'weather', 'amount', 'wind', 'picture'], terrain_create: ['size', 'cell', 'seed', 'amplitude'],
+  terrain_brush: ['tool', 'x', 'z', 'radius', 'strength', 'material', 'height', 'core'],
+  add_cast: ['id', ...CAST_FIELDS], remove_cast: ['id'], set_cast: ['id', ...CAST_FIELDS.filter((f) => f !== 'kind')], set_face: ['id', ...FACE_FIELDS, 'clear'],
+  add_camera: ['id', ...CAMERA_FIELDS, 'keyframes'], set_camera: ['id', ...CAMERA_FIELDS], add_keyframe: ['camera', 't', 'position', 'target', 'focalLength'],
+  set_cut_list: ['cuts', 'duration', 'fps'],
+});
+// the fields without which an operation cannot be read at all
+const REQUIRED = { add_item: ['layer', 'id', 'kind'], remove_item: ['layer', 'id'], set_label: ['layer', 'label'], move_item: ['layer', 'id', 'position'],
+  rotate_item: ['layer', 'id', 'rotationY'], set_params: ['layer', 'id', 'params'], terrain_brush: ['tool', 'x', 'z', 'radius'], add_cast: ['id', 'kind'],
+  remove_cast: ['id'], set_cast: ['id'], set_face: ['id'], add_camera: ['id'], set_camera: ['id'], add_keyframe: ['camera', 't', 'position', 'target'], set_cut_list: ['cuts'] };
+export const REFUSAL_TYPES = Object.freeze(['unknown_op', 'unknown_field', 'bad_value', 'missing_field', 'not_found', 'too_many']);
+
+export function opWarnings(ops) {
+  const out = [];
+  (Array.isArray(ops) ? ops : []).forEach((o, index) => {
+    if (!o || typeof o !== 'object' || !Object.hasOwn(OP_FIELDS, o.op)) return;
+    for (const field of Object.keys(o)) {
+      if (field === 'op' || OP_FIELDS[o.op].includes(field)) continue;
+      out.push({ index, op: o.op, type: 'unknown_field', field: field.slice(0, 40), message: `operation ${index}: "${o.op}" has no field "${field.slice(0, 40)}", so it was left out` });
+    }
+  });
+  return out;
+}
+
+// The short machine-readable type of a refusal, from its message and the operation it was about.
+export function refusalType(message, o) {
+  const m = String(message);
+  if (/unknown operation/.test(m)) return 'unknown_op';
+  if (/unknown field|has no parameter/.test(m)) return 'unknown_field';
+  if (/: no (item|cast member|cast person|camera|terrain)\b/.test(m)) return 'not_found';
+  if (/at most \d+ (cues|buildings|effects|blocks|strokes|items)|takes at most|too many/.test(m)) return 'too_many';
+  if (o && typeof o === 'object') {
+    if ((REQUIRED[o.op] ?? []).some((f) => o[f] === undefined)) return 'missing_field';
+    if (o.op === 'set_sky' && OP_FIELDS.set_sky.every((f) => o[f] === undefined)) return 'missing_field';
+  }
+  return 'bad_value';
+}
+
+// The names that would have been accepted, for a retry. '' when the message already lists them.
+export function validNames(type, o) {
+  if (type === 'unknown_op') return OP_NAMES.join(', ');
+  if ((type === 'unknown_field' || type === 'missing_field') && o && Object.hasOwn(OP_FIELDS, o.op)) return OP_FIELDS[o.op].join(', ');
+  return '';
+}
+
+// null when the operation passes, else { type, message }.
+export function refusalOf(o, opts = {}) {
+  const message = checkOperation(o, opts);
+  return message === null ? null : { type: refusalType(message, o), message };
+}
+
 // opts.strictKinds: add_item must use a kind from kinds.mjs (or an alias). The model-facing loop (words.mjs) sets it;
 // the editor keeps legacy free-form kinds working. add_item with params always requires a known kind.
 export function checkOperation(o, opts = {}) {
@@ -257,10 +314,11 @@ const dropOrphanFollows = (w, gone) => {
   }
 };
 
-export function applyOperations(world, ops, opts = {}) {
+function applyAll(world, ops, opts, at) {
   const w = structuredClone(world);
   const castBefore = world.layers.cast.items.map((m) => m.id);
   for (const [i, o] of ops.entries()) {
+    at.op = o;
     const err = checkOperation(o, opts);
     if (err) throw new Error(`operation ${i}: ${err}`);
     if (Object.hasOwn(PACKAGE_APPLY, o.op)) { PACKAGE_APPLY[o.op](w, o, i); continue; }
@@ -441,11 +499,18 @@ export function applyOperations(world, ops, opts = {}) {
       it.params = { ...(it.params ?? {}), ...clampGiven(it.kind, o.params) };
     }
   }
+  at.op = null;
   dropOrphanRoutes(w, new Set(castBefore));
   dropOrphanFollows(w, new Set(castBefore));
   const errors = validateWorld(w);
   if (errors.length) throw new Error('result invalid: ' + errors.join('; '));
   return w;
+}
+
+// Applies every operation or none. A refusal throws with its plain message and a short `type` (refusalType).
+export function applyOperations(world, ops, opts = {}) {
+  const at = { op: null };
+  try { return applyAll(world, ops, opts, at); } catch (e) { e.type = refusalType(e.message, at.op); e.op = at.op; throw e; }
 }
 
 // Names of the allowed operations, derived from the table above.

@@ -38,7 +38,7 @@ export const inTab = (rows, tab) => rows.filter((r) => (isPicture(r) ? 'outputs'
 /* ---- Settings ---- */
 export const SETTINGS_GROUPS = Object.freeze([
   { label: 'Personal', items: [['profile', 'Profile'], ['security', 'Security']] },
-  { label: 'Workspace', items: [['general', 'General'], ['members', 'Members and roles'], ['worlds', 'Worlds'], ['billing', 'Billing']] },
+  { label: 'Workspace', items: [['general', 'General'], ['members', 'Members and roles'], ['worlds', 'Worlds'], ['logbook', 'Logbook'], ['billing', 'Billing']] },
   { label: 'Keys and usage', items: [['keys', 'Your keys'], ['advanced', 'Advanced settings'], ['usage', 'Usage']] },
 ]);
 export const SETTINGS_SECTIONS = Object.freeze(SETTINGS_GROUPS.flatMap((g) => g.items.map(([id]) => id)));

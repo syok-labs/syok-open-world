@@ -5,6 +5,7 @@
 import { wants, parseIntents, compileIntents, answer, askModel, people, places } from './src/director.mjs';
 import { applyOperations } from './src/ops.mjs';
 import { createBridgeComplete } from './src/nl-bridge.mjs';
+import { reportChange, changeNote } from './ai-changes.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const NO_MODEL = ' Without signing in I can still do: "give me three shots", "reverse shot of camera 1", "NAME walks to the PLACE" and "follow NAME".';
@@ -44,7 +45,7 @@ export function mountDirectorPanel({ app, nlCtl, walking = null }) {
   app.subscribe(drawExamples); drawExamples();
 
   // ---- state shown under both boxes ----
-  const emit = (st) => { status.textContent = st.message; status.dataset.state = st.phase; go.disabled = input.disabled = st.phase === 'working'; for (const f of listeners) f({ ...st }); };
+  const emit = (st) => { status.textContent = st.message; status.dataset.state = st.phase; changeNote(status, st.change); go.disabled = input.disabled = st.phase === 'working'; for (const f of listeners) f({ ...st }); };
 
   // ---- the one short question, shown by the words box (the same place as its own quick question) and in this box ----
   const bar = document.getElementById('nl-clarify'), barText = document.getElementById('nl-clarify-question'), barList = document.getElementById('nl-clarify-choices'), barSkip = document.getElementById('nl-clarify-skip');
@@ -92,8 +93,10 @@ export function mountDirectorPanel({ app, nlCtl, walking = null }) {
     if (r.ask) { showQuestion({ sentence, intents, ask: r.ask, panel }); emit({ phase: 'idle', message: 'The director has one question.', applied: 0 }); return { ok: false, asked: true }; }
     if (!r.ok) { emit({ phase: 'error', message: r.message, applied: 0 }); return { ok: false }; }
     let more = '';
+    let before;
     try {
       const store = app.nlStore();
+      before = store.getWorld();
       let ops = r.ops;
       // falling and colliding: the motion is worked out here, so it is part of the same Undo step
       if (intents.some((i) => i.do === 'fall')) {
@@ -106,7 +109,9 @@ export function mountDirectorPanel({ app, nlCtl, walking = null }) {
     last = r.last ?? last;
     input.value = '';
     const walk = app.takeRouteNote(), message = walk && !r.message.includes(walk) ? `${r.message} ${walk}` : r.message;
-    emit({ phase: 'done', message: `${message}${more} Undo reverses it.`, applied: r.ops.length });
+    const what = reportChange(app, { tool: intents.some((i) => i.do === 'lookcheck') ? 'look-check' : 'director', sentence, before });
+    if (!what.changed) { emit({ phase: 'idle', message: what.line, applied: 0 }); return { ok: false, unchanged: true }; }
+    emit({ phase: 'done', message: `${message}${more} Undo reverses it.`, applied: r.ops.length, change: what.line });
     return { ok: true, applied: r.ops.length };
   }
   async function direct(sentence, panel = false) {

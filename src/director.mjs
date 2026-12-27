@@ -960,6 +960,7 @@ export function directorPrompt(world) {
   }
   return text;
 }
+const DO_NAMES = 'move, shots, follow, reverse, act, rename, rig, sway, effect, look, lookcheck, ground, dig, trees, weather, fall';
 // Asks the model (complete(messages) -> text) for intents and compiles them; one retry with the reason when the reply cannot be read.
 export async function askModel(sentence, world, complete, context = {}) {
   const messages = [{ role: 'system', content: directorPrompt(world) }, { role: 'user', content: String(sentence).slice(0, MAX_TEXT) }];
@@ -970,7 +971,7 @@ export async function askModel(sentence, world, complete, context = {}) {
     let intents;
     try { intents = extractJson(reply); if (!Array.isArray(intents)) intents = intents?.intents ?? (intents?.do ? [intents] : null); if (!Array.isArray(intents)) throw new Error('not a JSON array'); } catch (e) {
       why = e.message;
-      messages.push({ role: 'assistant', content: String(reply).slice(0, 800) }, { role: 'user', content: `That failed: ${why}. Answer with ONLY the JSON array.` });
+      messages.push({ role: 'assistant', content: String(reply).slice(0, 800) }, { role: 'user', content: `That failed: ${why}. Error type: bad_value. Valid "do" names: ${DO_NAMES}. Answer with ONLY the JSON array.` });
       continue;
     }
     if (!intents.length) return { ok: false, ops: [], message: 'The director makes paths and shots. That request is not one of them.' };
