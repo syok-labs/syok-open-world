@@ -95,17 +95,33 @@ const boxOf = (solid) => { const xs = solid.ring.map((p) => p[0]), zs = solid.ri
 // cut: { start, end }, when the camera is on screen. Returns the camera to add; the one given when it is clear, or when nothing clear was found
 // (the shot check then still tells the person). With mustSee (the camera is aimed at somebody) a clear camera that has a wall in its way is moved
 // too, when there is a clear place that sees them; otherwise it stays. Among the places that see, one on the front side comes first.
-export function fitCamera(world, cam, cut, { solids, fps, mustSee = false }) {
+// `before` is the camera of the cut in front of this one ({ cam, end }). A place from which the cut would turn the view right round what both
+// look at (the "cut jump" warning of the shot checks) is passed over while there is another.
+const TURN_LIMIT = 110;   // degrees, a little inside the shot checks' flipDegrees
+function turnsRound(world, before, cam, start) {
+  if (!before) return false;
+  const a = rigPose(before.cam, world, before.end), b = rigPose(cam, world, start);
+  if (Math.hypot(a.target[0] - b.target[0], a.target[2] - b.target[2]) > 10) return false;
+  const heading = (s) => (Math.atan2(s.position[0] - s.target[0], s.position[2] - s.target[2]) * 180) / Math.PI;
+  const d = Math.abs(heading(a) - heading(b)) % 360;
+  return Math.min(d, 360 - d) >= TURN_LIMIT;
+}
+
+export function fitCamera(world, cam, cut, { solids, fps, mustSee = false, before = null }) {
   const boxed = solids.map(boxOf), hiders = hidersOf(world);
   const clear = (c) => placementClear(world, c, cut.start, cut.end, { solids: nearby(boxed, c), fps });
+  const turns = (c) => turnsRound(world, before, c, cut.start);
   const asItIs = clear(cam), seenAsItIs = asItIs && (!mustSee || sees(world, cam, cut.start, cut.end, hiders));
-  if (seenAsItIs) return cam;
+  if (seenAsItIs && !turns(cam)) return cam;
   const list = places(cam.keyframes[0].position, cam.keyframes[0].target);
   let plain = null, behind = null;
   for (const { dx, dz } of list) {
     const moved = shifted(world, cam, dx, dz);
+    if (turns(moved)) continue;
     if (open(world, moved, cut.start, cut.end, nearby(boxed, moved), hiders)) { if (clear(moved)) { if (!mustSee || inFront(moved)) return moved; behind ??= moved; } }
     else if (!asItIs && !plain && clear(moved)) plain = moved;
   }
-  return behind ?? plain ?? cam;
+  if (behind) return behind;
+  if (seenAsItIs) return cam;   // every other clear view turns round just as far: a jarring cut is better than a subject nobody sees
+  return plain ?? (before ? fitCamera(world, cam, cut, { solids, fps, mustSee }) : cam);
 }
