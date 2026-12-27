@@ -144,7 +144,9 @@ const checkSetSheet = (o) => {
   const u = unknownMsg(o, ['sheet']); if (u) return u;
   return o.sheet === null ? null : checkKeptSheet(o.sheet);
 };
-const INTERNAL_OPS = { set_sheet: checkSetSheet, set_texture: checkSetTexture, set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, set_bible: checkSetBible, furnish_room: checkFurnishRoom,
+// set_ground_photo (groundphoto.mjs): INTERNAL like set_bible. Switches the Dutch aerial photo on the ground off or on; only the setting is saved.
+const checkSetGroundPhoto = (o) => unknownMsg(o, ['on']) ?? (typeof o.on === 'boolean' ? null : 'on must be true or false');
+const INTERNAL_OPS = { set_ground_photo: checkSetGroundPhoto, set_sheet: checkSetSheet, set_texture: checkSetTexture, set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, set_bible: checkSetBible, furnish_room: checkFurnishRoom,
   // Scene Builder packages: each check and apply function lives in the package's own module.
   set_actions: checkSetActions, set_rig: checkSetRig, place_model: checkPlaceModel, set_take: checkSetTake,
   // falling and colliding (src/motion.mjs)
@@ -201,7 +203,7 @@ const isStr = (s) => typeof s === 'string' && s.length > 0;
 export const MAX_LOAD_BUILDINGS = 3000;
 export const MAX_LOAD_ROADS = 3000;
 const MAP_LAYERS = ['ground', 'build'];
-const LOAD_FIELDS = ['sources', 'credit', 'terrain', 'buildings', 'roads', 'clearOthers', 'place'];
+const LOAD_FIELDS = ['sources', 'credit', 'terrain', 'buildings', 'roads', 'clearOthers', 'place', 'aerialPhoto'];
 const idOk = (id, prefix) => typeof id === 'string' && new RegExp(`^${prefix}-\\d{1,6}$`).test(id);
 function checkLoadMap(o) {
   const u = unknownMsg(o, LOAD_FIELDS); if (u) return u;
@@ -211,6 +213,7 @@ function checkLoadMap(o) {
   const ce = checkCreditCovers(o.credit, o.sources); if (ce.length) return ce[0];
   if (o.credit.length > 2000) return 'credit is longer than 2000 characters';
   if (o.clearOthers !== undefined && typeof o.clearOthers !== 'boolean') return 'clearOthers must be true or false';
+  if (o.aerialPhoto !== undefined && o.aerialPhoto !== false) return 'aerialPhoto may only be false';
   const pe = o.place === undefined ? null : checkPlace(o.place); if (pe) return pe;
   const B = o.buildings ?? [], R = o.roads ?? [];
   if (!Array.isArray(B) || !Array.isArray(R)) return 'buildings and roads must be lists';
@@ -345,6 +348,7 @@ function applyAll(world, ops, opts, at) {
       if (picture) w.sky.picture = { ...picture };
       continue;
     }
+    if (o.op === 'set_ground_photo') { if (o.on) delete w.aerialPhoto; else w.aerialPhoto = false; continue; }
     if (o.op === 'load_map') {
       for (const name of MAP_LAYERS) {
         const layer = w.layers[name];
@@ -354,6 +358,7 @@ function applyAll(world, ops, opts, at) {
       w.layers.ground.items.push(...structuredClone(o.roads ?? []));
       w.layers.build.items.push(...structuredClone(o.buildings ?? []));
       if (o.place) w.place = structuredClone(o.place); else delete w.place;
+      if (o.aerialPhoto === false) w.aerialPhoto = false; else delete w.aerialPhoto;
       for (const name of MAP_LAYERS) {
         const layer = w.layers[name];
         if (layer.items.some((x) => (x.label ?? layer.label) === 'map_data')) layer.credit = o.credit; else delete layer.credit;

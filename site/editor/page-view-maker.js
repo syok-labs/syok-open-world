@@ -17,6 +17,7 @@ import { buildCastPlan } from './src/editor/shoot-panel.mjs';
 import { collectCredits } from './src/geo.mjs';
 import { saveWorld } from './src/world.mjs';
 import { createWorldDraw } from './src/worlddraw.mjs';
+import { heldPhoto, AERIAL_CREDIT } from './src/groundphoto.mjs';
 import './assets-material.js';
 import { onPictures } from './src/assetsurfaces.mjs';
 import { createFaces } from './faces.js';
@@ -404,7 +405,7 @@ export function mountPage({ root, frame }) {
       worldStage.draw.applySky(desc.sky, { scene: worldStage.scene, sun: worldStage.sun, hemi: worldStage.hemi, centre });
       const boxes = group.children.filter((o) => !o.userData.ground).map((o) => new THREE.Box3().setFromObject(o)).filter((b) => !b.isEmpty()).map((b) => ({ min: b.min.toArray(), max: b.max.toArray() }));
       const lone = !world.layers.build.items.length && !world.layers.ground.items.length && world.layers.cast.items.length > 0;   // a character or an animal on its own
-      current = { kind: 'world', world, desc, plan, heads, name, key, centre, radius, boxes, lone, credits: collectCredits(world) };
+      current = { kind: 'world', world, desc, plan, heads, name, key, centre, radius, boxes, lone, credits: [...collectCredits(world), ...(desc.meshes.some((m) => m.photo && heldPhoto(m.photo)) ? [AERIAL_CREDIT] : [])] };
       use(worldStage);
       for (const f of moving) f();
       camera.near = Math.max(radius / 500, 0.05); camera.far = Math.max(radius * 100, 2000); camera.updateProjectionMatrix();
