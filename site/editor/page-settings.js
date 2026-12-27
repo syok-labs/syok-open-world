@@ -114,6 +114,8 @@ export function mountPage({ root, frame }) {
     const names = toolNames(rows), chosen = names.includes(logTool.value) ? logTool.value : '';
     logTool.replaceChildren(el('option', { value: '', textContent: 'All tools' }), ...names.map((n) => el('option', { value: n, textContent: n })));
     logTool.value = chosen;
+    logTool.disabled = !names.length;   // with no rows there is nothing to choose between
+    logTool.dataset.tip = names.length ? 'Shows only the changes one tool made.' : 'There are no changes to sort by tool yet.';
     const shown = filterByTool(rows, chosen);
     logBody.replaceChildren(...shown.map((r) => el('tr', {}, el('td', { textContent: dateText(r.at) }), el('td', { className: 'ws-task', textContent: r.name }), el('td', { textContent: r.sentence || '(no words)' }), el('td', { textContent: r.line }))));
     logTable.hidden = !shown.length; logEmpty.hidden = !!shown.length;

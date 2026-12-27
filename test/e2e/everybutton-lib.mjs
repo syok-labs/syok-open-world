@@ -10,6 +10,7 @@ import { chromium } from "playwright-core";
 import { startServer } from "./server.mjs";
 import { ROUTES, DEV_PAGES, parseRoute } from "../../src/editor/frame.mjs";
 import { SETTINGS_SECTIONS } from "../../src/workspace.mjs";
+import { cubePly } from "../helpers/cube-splat.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(here, "out");
@@ -23,8 +24,23 @@ const EMPTY_WORLD = JSON.stringify({ format: "syok-open-world", version: 1, name
    Keep this short: the rule is that a control does something. */
 const P1 = "waiting for P1 (branch later-p1-dead-controls builds it)";
 export const EXCEPTIONS = [
-  [/^#insp-duplicate$/, P1], [/System status/, P1], [/^#lb-m-replay$/, P1], [/Invite|#route-settings button.*[Ii]nvite/, P1], [/[Ss]ign out/, P1],
+  [/^#insp-duplicate$/, P1], [/System status/, P1], [/^#lb-m-replay$/, P1], [/Invite|#route-settings button.*[Ii]nvite/, P1], [/[Ss]ign out/, P1], [/#sf-engines button/, P1],
+  [/^#versions-name$/, "a name read by Save version; test/e2e/versions.mjs types one and checks it"],
 ];
+
+// The smallest model a page will take: one triangle.
+function triangleGlb() {
+  const bin = Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer);
+  const json = JSON.stringify({ asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    buffers: [{ byteLength: bin.length }], bufferViews: [{ buffer: 0, byteLength: bin.length }], accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3", min: [0, 0, 0], max: [1, 1, 0] }] });
+  const text = Buffer.from(json + " ".repeat((4 - (json.length % 4)) % 4));
+  const word = (...n) => Buffer.from(new Uint32Array(n).buffer);
+  return Buffer.concat([word(0x46546c67, 2, 28 + text.length + bin.length), word(text.length, 0x4e4f534a), text, word(bin.length, 0x004e4942), bin]);
+}
+const loaded = (input, name, buffer, route) => async (page) => {
+  await page.locator(input).setInputFiles({ name, mimeType: "application/octet-stream", buffer });
+  await page.waitForFunction((r) => ["ready", "loaded"].includes(document.getElementById("route-" + r).dataset.state) || !!document.getElementById("route-" + r).dataset.count, route, { timeout: 30000 }).catch(() => {});
+};
 
 /* ---------------------------------------------------------------- in the page ---------------------------------------------------------------- */
 
@@ -63,7 +79,7 @@ function prepare({ signed }) {
 
 // Every control that can be seen now, each with a key that stays the same over a reload.
 function collect() {
-  const SEL = 'button, a[href], a[id], [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], select, input:not([type="hidden"]), textarea, summary';
+  const SEL = 'button, a[href], a[id], [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], select, input:not([type="hidden"]):not([readonly]), textarea:not([readonly]), summary';   // a read-only box only shows text
   const list = [...document.querySelectorAll(SEL)];
   // things that only look pressable: a pointer cursor with no control around or inside it
   for (const n of document.querySelectorAll("body div, body span, body li, body img, body figure, body article, body p, body td")) {
@@ -125,6 +141,9 @@ const standIn = (url, method) => {
   if (p === "/v1/me") return { user: { email: "stand-in@example.com" }, personalWorkerUrl: WORKER, entitlement: { allowed: true }, isAdmin: false };
   if (p === "/v1/auth/refresh") return { accessToken: "standin-access", refreshToken: "standin-refresh", expiresIn: 86400 };
   if (p === "/v1/keys") return { keys: [], providers: [] };
+  // one ready-made connector and one of the person's own, with one tool each (the shape test/e2e/connectors.mjs uses)
+  if (p === "/v1/work/mcp") return { servers: [{ id: "exa", label: "Exa web search", url: "https://mcp.exa.ai/mcp", blurb: "Live web search.", keyHeader: "x-api-key", keyHint: "Optional key", hasKey: false }, { id: "c-shop", label: "Shop", url: "https://mcp.shop.example/mcp", blurb: "Your own server.", custom: true, hasKey: true }] };
+  if (/^\/v1\/work\/mcp\/[a-z0-9-]+\/tools$/.test(p)) return { server: { name: "stand-in", version: "1" }, instructions: "", tools: [{ name: "search", description: "Searches.", readOnly: true, inputSchema: { type: "object", required: ["query"], properties: { query: { type: "string" } } } }] };
   return { ok: true, hasKey: true, connected: false, pictures: true, keys: [], items: [], providers: [], models: [], jobs: [], history: [], status: method === "GET" ? "ready" : "queued" };
 };
 
@@ -279,10 +298,15 @@ export function seedsFor(group) {
     at("share menu", "#/scene-builder", { run: press1("#act-share") }),
     at("help menu", "#/scene-builder", { run: press1("#act-help") }),
     at("something selected", "#/scene-builder", { run: async (page) => { await page.locator("#toggle-outline").click(); await page.locator("#outline-list button").first().click({ timeout: 2000 }).catch(() => {}); } }),
+    at("edit with something selected", "#/scene-builder", { run: async (page) => { await page.locator("#toggle-outline").click(); await page.locator("#outline-list button").first().click({ timeout: 2000 }).catch(() => {}); await page.locator('#steps .step[data-step="edit"]').click(); } }),
+    at("after saving", "", { door: true, run: async (page) => { await page.evaluate(() => { document.getElementById("save").click(); document.dispatchEvent(new CustomEvent("syok:show-start")); }); } }),
     at("shoot with cameras", "#/scene-builder", { run: async (page) => { await page.locator('#steps .step[data-step="shoot"]').click(); await page.locator("#starter-shoot").click(); await page.locator("#shoot-add-person").click().catch(() => {}); } }),
   ];
   const tools = ["view-maker", "layout-builder", "picture-maker", "lighting", "mesh-maker", "splat-viewer", "film-editor"].map((r) => at(r, "#/" + r));
   tools.push(at("film editor with a picture", "#/film-editor", { run: async (page) => { await page.locator("#fe-add-picture-layer").click(); await page.locator("#fe-file").setInputFiles({ name: "dot.png", mimeType: "image/png", buffer: PNG }); await page.waitForSelector(".fe-clip"); } }));
+  tools.push(at("lighting with a model", "#/lighting", { run: loaded("#lt-file-model", "one.glb", triangleGlb(), "lighting") }),
+    at("mesh maker with a scan", "#/mesh-maker", { run: loaded("#mm-file", "cube.ply", Buffer.from(cubePly(1, 17)), "mesh-maker") }),
+    at("splat viewer with a scan", "#/splat-viewer", { run: loaded("#sv-file", "cube.ply", Buffer.from(cubePly(1, 17)), "splat-viewer") }));
   const work = [
     ...["library", "templates", "activity", "connectors"].map((r) => at(r, "#/" + r)),
     ...SETTINGS_SECTIONS.map((id) => at("settings " + id, "#/settings/" + id)),
@@ -327,7 +351,7 @@ export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpu
         try {
           s = await replay(state);
           const list = await visible(s);
-          const base = new Set(list.map((c) => c.key));
+          const base = new Set(list.filter((c) => !c.off).map((c) => c.key));
           for (const c of list) if (c.href != null) checkLink(c, where, problems, outsideLinks);
           for (const c of list) if (c.off && !disabled.has(c.key)) disabled.set(c.key, { where: `${tag}: ${where}`, tip: c.tip, label: c.label, near: c.near });
           const todo = list.filter((c) => !c.off && !done.has(c.key));
@@ -359,7 +383,7 @@ export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpu
             // did it show controls not seen before? then that is a state of its own
             // (another page is not: every page is a start of its own)
             if (state.path.length < depth && !r.effects.some((e) => e.startsWith("address "))) {
-              const fresh = await visible(s).then((l) => l.filter((x) => !base.has(x.key) && !done.has(x.key) && !queued.has(x.key))).catch(() => []);
+              const fresh = await visible(s).then((l) => l.filter((x) => !x.off && !base.has(x.key) && !done.has(x.key) && !queued.has(x.key))).catch(() => []);
               if (fresh.length) { for (const x of fresh) queued.add(x.key); queue.push({ ...state, path: [...state.path, c.key] }); }
             }
             if (r.effects.length || r.cannot || ["input", "select", "textarea"].includes(c.tag)) { await s.context.close(); s = null; }

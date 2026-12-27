@@ -6,7 +6,7 @@ export const TOUR_VERSION = 1;
 
 // target is the id of the element on the page to point at. A step whose element is missing or hidden is skipped by the page.
 export const TOUR_STEPS = Object.freeze([
-  Object.freeze({ id: 'template', target: 'template', title: 'Start from a template', text: 'Pick one of the templates here and press Start from template. The Seaside town is already loaded, so you can skip this and look around.' }),
+  Object.freeze({ id: 'template', target: 'world-template', title: 'Start from a template', text: 'Pick one of the templates here and press Start from template. The Seaside town is already loaded, so you can skip this and look around.' }),
   Object.freeze({ id: 'view', target: 'viewport', title: 'The 3D view', text: 'Drag to look around, scroll to zoom, and click an object to select it. The arrow keys move the selected object; Delete removes it.' }),
   Object.freeze({ id: 'undo', target: 'undo', title: 'Undo and Redo', text: 'Every change is one Undo step. Ctrl+Z or Cmd+Z takes it back, Ctrl+Shift+Z or Ctrl+Y puts it back.' }),
   Object.freeze({ id: 'words', target: 'nl-form', title: 'Say what to change', text: 'Type or speak a change, such as add a lighthouse on the left. This needs a signed-in Syok account; everything else works without one.' }),
