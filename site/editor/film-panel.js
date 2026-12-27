@@ -379,9 +379,9 @@ export function mountFilmPanel({ app, say }) {
   async function writeJobs(list) { others = list.filter((j) => !sameJob(j, keptJob)); await app.keepPut(JOB_KEY, jobsText(list)); }
   async function rememberJob(rec, was = rec) { const list = putJob(await storedJobs(), rec, was); keptJob = rec; await writeJobs(list); }
   async function unremember(was) {   // only this one: other jobs, and other tabs' jobs, stay
-    const list = await storedJobs();
-    if (sameJob(keptJob, was)) keptJob = null;
+    if (sameJob(keptJob, was)) keptJob = null;   // at once: the screen is drawn again before the browser's store has answered
     others = dropJob(others, was);
+    const list = await storedJobs();
     if (list.some((j) => sameJob(j, was))) await writeJobs(dropJob(list, was));
   }
   const forgetJob = (job) => unremember({ job });

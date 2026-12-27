@@ -59,7 +59,7 @@ export function mountPage({ root, frame }) {
   const exportBox = el('div', { id: 'fe-export-box', className: 'fe-row fe-box', hidden: true }, progress, exportText, stopBtn, saveBtn, keepBtn);
 
   // "Made with AI": AI footage the page knows about is marked without being asked; the person can mark other films, and can have it written on the picture.
-  const aiFound = el('span', { id: 'fe-ai-found', className: 'fe-hint', hidden: true, textContent: 'This film holds AI-made footage, so the saved file is marked “made with AI” in its details.' });
+  const aiFound = el('span', { id: 'fe-ai-found', className: 'fe-hint', hidden: true, textContent: 'AI footage: the file is marked “made with AI”.' });
   const aiMarkBox = el('input', { type: 'checkbox', id: 'fe-ai-mark', tip: 'Tick when you used AI footage from elsewhere.' }), aiMarkRow = el('label', {}, aiMarkBox, ' Mark the file as made with AI');
   const aiLineBox = el('input', { type: 'checkbox', id: 'fe-ai-line', tip: 'Writes the words in the corner of the picture.', checked: lineWanted() });
   aiLineBox.addEventListener('change', () => { wantLine(aiLineBox.checked); player.setLine(aiLineBox.checked); });
@@ -82,7 +82,7 @@ export function mountPage({ root, frame }) {
   // A film layout from Templates takes the place of the film that was open; that one is kept, and this button swaps it back.
   const earlierBtn = btn('fe-earlier', 'Bring back my earlier film', 'Swaps in the film you had before the template layout.', bringBack);
   const earlierRow = el('div', { id: 'fe-earlier-row', className: 'fe-row', hidden: true }, earlierBtn);
-  root.replaceChildren(el('h1', { className: 'fe-hidden', textContent: 'Film Editor' }), el('div', { className: 'fe-top' }, binBox, view, inspector), bar, status, aiRow, earlierRow, exportBox, time, layerBar);
+  root.replaceChildren(el('h1', { className: 'fe-hidden', textContent: 'Film Editor' }), el('div', { className: 'fe-top' }, binBox, view, inspector), bar, el('div', { className: 'fe-row fe-say' }, status, aiRow), earlierRow, exportBox, time, layerBar);
   const soundBox = mountFilmSound({ host: root, frame, adapter, film, apply: change, refresh: () => readMedia() });
 
   const player = createPlayer({ canvas, file: getClipFile, onFrame: (n, playing) => {

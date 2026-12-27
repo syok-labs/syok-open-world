@@ -30,7 +30,7 @@ export function createFramesBox({ onChange, say }) {
   for (const r of MODAL_RESOLUTIONS) resolution.append(el('option', { value: r, textContent: r === '480p' ? '480p (cheapest)' : '720p' }));
   resolution.value = DEFAULT_MODAL_RESOLUTION;
   resolution.addEventListener('change', () => onChange());
-  const length = el('select', { tip: 'Makes a shorter or longer Wan clip.', id: 'film-wan-length' }, el('option', { value: 'auto', textContent: 'As the shot needs' }), el('option', { value: '3', textContent: '3 seconds (cheaper)' }), el('option', { value: '5', textContent: '5 seconds' }));
+  const length = el('select', { tip: 'Makes a shorter or longer Wan clip.', id: 'film-wan-length' }, el('option', { value: '5', textContent: '5 seconds' }), el('option', { value: '3', textContent: '3 seconds (less GPU time)' }));
   length.setAttribute('aria-label', 'Clip length');
   length.addEventListener('change', () => onChange());
   const slots = WHICH.map(([which, label]) => {

@@ -116,8 +116,8 @@ export function modalFinalError(err) { return /couldn.t make this one|refused th
 export const WAN_ID = 'wan-modal';
 export const WANHD_ID = 'wanhd-modal';
 export const WAN_SECONDS = 5;                                  // the length asked for when nothing is chosen
-// The person's length choice: '3', '5', or 'auto' (3 s for a shot of 3 s or less, else 5 s: the shorter clip uses less GPU time).
-export const wanSeconds = (choice, shotSeconds) => (choice === '3' || choice === 3 ? 3 : choice === 'auto' ? durationFor(shotSeconds) : WAN_SECONDS);
+// The person's length choice: 5 s unless they choose '3' (less GPU time).
+export const wanSeconds = (choice) => (choice === '3' || choice === 3 ? 3 : WAN_SECONDS);
 // The one real run of each engine. took: seconds from the press to the clip. usd: the change on the owner's Modal usage page, so it is an estimate, not a
 // bill (it takes in the card's idle minutes up to the reading).
 export const WAN_MODAL_RUN = Object.freeze({ date: '27 Dec 2026', seconds: 5, resolution: '480p', took: 134, usd: 0.20 });
@@ -176,7 +176,7 @@ export function buildWanRequest({ engine, shot, prompt, startPicture, aspect, re
   if (text.length < MODAL_PROMPT_MIN) throw new Error('Write one sentence about what should happen.');
   if (text.length > MODAL_PROMPT_MAX) throw new Error(`The prompt is ${text.length} characters; the limit for sending is ${MODAL_PROMPT_MAX}.`);
   if (!MODAL_RESOLUTIONS.includes(resolution)) throw new Error(`resolution must be one of ${MODAL_RESOLUTIONS.join(', ')}`);
-  return { engine, shotId: shot.id, take: shot.takes.length, prompt: text, startPicture, aspect: ratioFor(aspect), duration: wanSeconds(length, shot.seconds), resolution, seconds: shot.seconds };
+  return { engine, shotId: shot.id, take: shot.takes.length, prompt: text, startPicture, aspect: ratioFor(aspect), duration: wanSeconds(length), resolution, seconds: shot.seconds };
 }
 export function buildWanStart(req) {
   return { path: GEN_RUN_PATH, init: { method: 'POST', body: JSON.stringify({ provider: 'modal', model: knownWan(req.engine).model, raw: true, prompt: req.prompt, images: [req.startPicture], aspect: req.aspect, duration: req.duration, resolution: req.resolution }) } };

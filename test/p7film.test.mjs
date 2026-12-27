@@ -152,10 +152,10 @@ test('a damaged saved limit stops sends, and a wrong amount is refused in plain 
 });
 
 // ---------- LTX waiting time and the Wan length choice ----------
-test('Wan can make 3 s: chosen, or by itself for a short shot; nothing chosen stays 5 s', () => {
-  assert.deepEqual(['auto', 'auto', '3', '5', undefined].map((c, i) => wanSeconds(c, [2.5, 4, 5, 2, 2][i])), [3, 5, 3, 5, 5]);
+test('Wan makes 5 s unless 3 s is chosen', () => {
+  assert.deepEqual(['3', '5', undefined, 'other'].map((c) => wanSeconds(c)), [3, 5, 5, 5]);
   const shot = { id: 'shot-1', engine: 'wan-modal', status: 'draft', takes: [{}], seconds: 2 };
-  const req = buildWanRequest({ engine: 'wan-modal', shot, prompt: 'The street wakes up.', startPicture: 'data:image/jpeg;base64,AAAA', length: 'auto' });
+  const req = buildWanRequest({ engine: 'wan-modal', shot, prompt: 'The street wakes up.', startPicture: 'data:image/jpeg;base64,AAAA', length: '3' });
   assert.equal(req.duration, 3);
 });
 
