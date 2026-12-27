@@ -117,7 +117,7 @@ app.setWalking(walking);
 const picker = $('template');
 for (const t of templateChoices()) picker.append(Object.assign(document.createElement('option'), { value: t.id, textContent: t.label }));
 picker.value = app.template();
-const ui = { undo: $('undo'), redo: $('redo'), save: $('save'), load: $('load'), exp: $('export'), expLevel: $('export-level'), expGodot: $('export-godot'), del: $('delete'), move: [...document.querySelectorAll('[data-move]')], start: $('start-template') };
+const ui = { undo: $('undo'), redo: $('redo'), save: $('save'), load: $('load'), exp: $('export'), expLevel: $('export-level'), expGodot: $('export-godot'), expLod: $('export-lod'), del: $('delete'), move: [...document.querySelectorAll('[data-move]')], start: $('start-template') };
 ui.start.addEventListener('click', () => say(app.newFromTemplate(picker.value)));
 ui.undo.addEventListener('click', () => app.undo());
 ui.redo.addEventListener('click', () => app.redo());
@@ -156,10 +156,16 @@ faces.on((st) => {
   const message = st === 'loading' ? 'Loading the human head model (about 32 MB, once)...' : st === 'ready' ? 'Head model ready.' : `The head model could not be loaded (${faces.error()}), so heads show as plain boxes.`;
   say({ ok: st !== 'failed', message });
 });
-const downloadGlb = async (godot) => {
+const SIMPLIFIER = '../vendor/meshoptimizer/meshopt_simplifier.js';   // loaded only when far copies are asked for
+const downloadGlb = async (godot, farCopies = false) => {
   if (app.needsHeads()) await faces.ensure();
-  const r = await withModels(app, app.exportGlb({ headPieces: (f) => faces.pieces(f), godot })); say(r); // withModels: imported models go in with their textures
-  appFrame.api.log({ task: godot ? 'Export for Godot' : 'Export GLB', status: r.ok ? 'Succeeded' : 'Failed', detail: r.message });
+  let lod = null;
+  if (farCopies) {
+    try { const { MeshoptSimplifier } = await import(SIMPLIFIER); await MeshoptSimplifier.ready; lod = MeshoptSimplifier.simplify; }
+    catch (e) { say({ ok: false, message: `The part that makes lighter copies could not be loaded (${e.message}). Nothing was downloaded.` }); return; }
+  }
+  const r = await withModels(app, app.exportGlb({ headPieces: (f) => faces.pieces(f), godot, lod })); say(r); // withModels: imported models go in with their textures
+  appFrame.api.log({ task: godot ? 'Export for Godot' : farCopies ? 'Export with far copies' : 'Export GLB', status: r.ok ? 'Succeeded' : 'Failed', detail: r.message });
   if (!r.ok) return;
   const url = URL.createObjectURL(new Blob([r.bytes], { type: 'model/gltf-binary' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: r.filename });
@@ -168,6 +174,7 @@ const downloadGlb = async (godot) => {
 };
 ui.exp.addEventListener('click', () => downloadGlb(false));
 ui.expGodot.addEventListener('click', () => downloadGlb(true));
+ui.expLod.addEventListener('click', () => downloadGlb(false, true));
 ui.expLevel.addEventListener('click', () => {
   const r = app.exportLevel(); say(r);
   appFrame.api.log({ task: 'Export level', status: r.ok ? 'Succeeded' : 'Failed', detail: r.message });

@@ -218,7 +218,7 @@ export const TOOLS_BOOK = Object.freeze([
     ['share my world', 'send my world to a friend', 'make a share link', 'get a link to my scene'],
     'Packs your world into a link that opens as a copy.', { effect: 'reads' }),
   tool('export', 'Export', scene('act-export'), 'Download your world or edit list as a file.',
-    ['export my world', 'download a glb', 'export to godot', 'export to final cut', 'download my scene'],
+    ['export my world', 'download a glb', 'export to godot', 'export to final cut', 'download my scene', 'export a model with far copies'],
     'Downloads the world as GLB or a game package, or the cuts for a video editor.', { effect: 'reads' }),
   tool('free-assets', 'Free assets', scene('assets-box'), 'Real sky photos, materials and things, free from Poly Haven.',
     ['free assets', 'open free assets', 'poly haven', 'give me a real sky', 'find a wooden table', 'make the road cobblestone', 'find a real material', 'find a free thing'],

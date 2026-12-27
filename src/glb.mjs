@@ -163,6 +163,9 @@ function checkExtras(x) {
   return back;
 }
 
+// The points, directions and triangles a part is written with (for src/lod.mjs).
+export const partGeometry = (part, idx = 0) => buildGeometry(part, idx);
+
 const pad4 = (n) => (n + 3) & ~3;
 
 export function sceneToGlb(scene) {

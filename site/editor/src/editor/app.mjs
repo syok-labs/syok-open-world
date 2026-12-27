@@ -8,6 +8,7 @@ import { setLookOps } from './shoot-panel.mjs';
 import { TEMPLATE_NAMES, buildTemplate } from '../templates.mjs';
 import { saveToStorage, loadFromStorage, StorageError } from '../storage.mjs';
 import { sceneToGlb } from '../glb.mjs';
+import { lodParts } from '../lod.mjs';
 import { modelsAsBoxes } from '../glbmerge.mjs';
 import { levelFile, levelManifest } from '../levelexport.mjs';
 import { godotLevel } from '../godotexport.mjs';
@@ -274,7 +275,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     // Credits: every layer credit in the world, plus the Google GNM line when at least one real head is in the file.
     // modelBoxes: put each imported model in as a plain box of its size (for callers that cannot wait for the model files, see the agent API;
     // the page's own Export adds the real models with their textures instead, so it leaves this off).
-    exportGlb({ headPieces = null, godot = false, modelBoxes = false } = {}) {
+    exportGlb({ headPieces = null, godot = false, lod = null, modelBoxes = false } = {}) {
       try {
         const scene = this.getScene();
         let heads = 0;
@@ -291,6 +292,12 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
           bytes = sceneToGlb({ name: scene.name, parts: g.parts, credits, extras: g.extras });
           filename = `${fileSlug(scene.name)}.godot.glb`;
           extra = ` Godot names: ${g.counts.collisionMeshes} shape${g.counts.collisionMeshes === 1 ? '' : 's'} with -col, ${g.counts.navmeshes} -navmesh.${g.warnings.length ? ' ' + g.warnings.join(' ') : ''}`;
+        } else if (lod) {
+          // lod: the simplifier. Heavy shapes get two lighter copies for far away, named as game engines expect (src/lod.mjs).
+          const r = lodParts(parts, lod);
+          bytes = sceneToGlb({ name: scene.name, parts: r.parts, credits });
+          filename = `${fileSlug(scene.name)}.far-copies.glb`;
+          extra = r.copied ? ` ${r.copied} shape${r.copied === 1 ? '' : 's'} got lighter far copies (_LOD1, _LOD2): ${r.before.toLocaleString('en-US')} triangles near, ${r.lightest.toLocaleString('en-US')} at the farthest. A plain 3D viewer shows the copies on top of each other; a game engine shows one at a time.` : ' No shape here is heavy enough to need a lighter copy.';
         } else bytes = sceneToGlb({ name: scene.name, parts, credits });
         const boxed = scene.meshes.filter((m) => m.type === 'head').length - heads;
         let models = '';

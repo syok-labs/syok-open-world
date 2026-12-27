@@ -1,7 +1,9 @@
 // e2e for package P10 (looks and sheets), headless Chrome with software GL, a FAKE bridge and no request that leaves this machine.
 // Reference sheets: a cast card and a thing can get one; the free maker is sent at once, a paid engine waits for the estimate and the tick; the
 // picture is kept with the character, survives a reload, and can be chosen in the Film step for an engine that takes a picture.
+// The level: the model with far copies names lighter copies for game engines.
 // The view: the Multicam tiles are drawn with the Look, the picture stays sharp after a browser zoom, and the editor box cannot be scrolled.
+import fs from "node:fs";
 import zlib from "node:zlib";
 import { main, goRoute } from "./page.mjs";
 
@@ -148,4 +150,24 @@ const view = [
   } },
 ];
 
-await main([...sheets, ...view], { beforeGoto, screenshot: "p10-looks-sheets.png", timeout: 60000 });
+const far = [
+  { name: "the model with far copies loads the simplifier only when asked, and names the lighter copies", async run({ page, url, assert, responses }) {
+    await page.goto(`${url}?finish=plain&far=1`, { waitUntil: "load" });
+    await page.waitForSelector("#starter-shoot", { state: "attached" });
+    await page.click("#nl-input");
+    await page.fill("#nl-input", "add a tree");
+    await page.press("#nl-input", "Enter");
+    await page.waitForFunction(() => document.querySelector("#viewport").dataset.shapes > 0);
+    assert.equal(responses.filter((r) => r.url.includes("meshoptimizer")).length, 0, "not loaded before it is asked for");
+    const [file] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => document.getElementById("export-lod").click())]);
+    assert.match(file.suggestedFilename(), /\.far-copies\.glb$/);
+    const bytes = fs.readFileSync(await file.path());
+    const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
+    const names = json.meshes.map((m) => m.name);
+    assert.ok(names.some((n) => n.endsWith("_LOD1")), names.join(" "));
+    assert.equal(responses.filter((r) => r.url.includes("meshopt_simplifier.js")).length, 1);
+    assert.match(await page.locator("#status").innerText(), /lighter far copies/);
+  } },
+];
+
+await main([...sheets, ...view, ...far], { beforeGoto, screenshot: "p10-looks-sheets.png", timeout: 60000 });
