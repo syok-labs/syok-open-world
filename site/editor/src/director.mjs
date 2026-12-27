@@ -26,6 +26,7 @@ import { rerouteAroundBoxes, MAX_COORD, MAX_SPEED } from './routes.mjs';
 import { extractJson } from './words.mjs';
 import { addActionOp } from './actions.mjs';
 import { rigPose } from './camrig.mjs';
+import { filmWorld } from './filmworld.mjs';
 import { parseFall, compileFall } from './falling.mjs';
 import { parseSway, compileSway } from './swaywords.mjs';
 import { effectIntent, effectDef, addEffectOp } from './effects.mjs';
@@ -571,6 +572,9 @@ export function compileIntents(world, intents, context = {}) {
       if (!Number.isInteger(count) || count < 1 || count > MAX_SHOTS) throw new Refuse(`The director makes 1 to ${MAX_SHOTS} shots at a time.`);
       if (it.mm !== undefined && !(isNum(it.mm) && it.mm >= 8 && it.mm <= 400)) throw new Refuse('A lens is 8 to 400 mm.');
       const refs = Array.isArray(it.of) ? it.of : [];
+      // the lens: what was said, else the default of this kind of world (./filmworld.mjs), else the shot's own
+      const fw = filmWorld(w), used = new Set();
+      const lensOf = (type) => { if (it.mm !== undefined) return it.mm; const own = fw?.lens[type]; if (own !== undefined) used.add(`${own} mm`); return own; };
       const all = people(w).filter((m) => m.kind === 'person');
       const group = refs.length === 1 && (typeof refs[0] === 'object' || GROUP.test(String(refs[0]).toLowerCase()));
       const needTwo = group || refs.length > 1 || types.includes('reverse') || types.includes('two') || (!refs.length && all.length >= 2);
@@ -613,14 +617,14 @@ export function compileIntents(world, intents, context = {}) {
         const single = (type, first) => {
           const me = first ? a : b, H = first ? HA : HB, toOther = first ? u : [-u[0], -u[1]], spec = SHOT_TYPES[type];
           const angle = Math.max(ANGLE, Math.asin(Math.min(0.87, 0.5 / d)));   // far enough round that the other person is not in the way
-          const dist = distanceFor(type, (HA + HB) / 2, it.mm);
+          const dist = distanceFor(type, (HA + HB) / 2, lensOf(type));
           const p = add(add(me, toOther, dist * Math.cos(angle)), n, dist * Math.sin(angle));
-          return still(`${shownName(subs[first ? 0 : 1])} ${spec.label}`, [p[0], EYE * ((HA + HB) / 2), p[1]], [me[0], spec.aim * H, me[1]], it.mm ?? spec.mm);
+          return still(`${shownName(subs[first ? 0 : 1])} ${spec.label}`, [p[0], EYE * ((HA + HB) / 2), p[1]], [me[0], spec.aim * H, me[1]], lensOf(type) ?? spec.mm);
         };
         for (const type of types) {
           if (type === 'reverse') { const base = lastSingle ?? { type: 'mcu', first: true }; if (!lastSingle) made.push(single('mcu', true)); made.push(single(base.type, !base.first)); lastSingle = { type: base.type, first: !base.first }; continue; }
           if (type === 'wide' || type === 'two') {
-            const spec = SHOT_TYPES[type], mm = it.mm ?? spec.mm, H = Math.max(HA, HB);
+            const spec = SHOT_TYPES[type], mm = lensOf(type) ?? spec.mm, H = Math.max(HA, HB);
             const hfov = (fovDegrees(SENSOR_36, mm) * Math.PI) / 180, vfov = (fovDegrees(SENSOR_36 / (16 / 9), mm) * Math.PI) / 180;
             const dist = Math.max((d + (type === 'wide' ? 2.5 : 1)) / 2 / Math.tan(hfov / 2), (spec.frame * H) / 2 / Math.tan(vfov / 2));
             const p = add(mid, n, dist);
@@ -636,7 +640,7 @@ export function compileIntents(world, intents, context = {}) {
         let k = 0;
         for (const type of types) {
           const spec = SHOT_TYPES[type] ?? SHOT_TYPES.mcu;
-          const dist = distanceFor(type, HA, it.mm);
+          const dist = distanceFor(type, HA, lensOf(type));
           let best = null;
           for (const off of [[25, -25, 0][k % 3], -30, 45, -70, 90, -90, 150]) {
             const g = h + (off * Math.PI) / 180, p = add(a, [Math.sin(g), Math.cos(g)], dist);
@@ -645,12 +649,13 @@ export function compileIntents(world, intents, context = {}) {
             if (!score) break;
           }
           k++;
-          made.push(still(`${shownName(m)} ${spec.label}`, [best.p[0], type === 'wide' ? 1.7 : EYE * HA, best.p[1]], [a[0], spec.aim * HA, a[1]], it.mm ?? spec.mm));
+          made.push(still(`${shownName(m)} ${spec.label}`, [best.p[0], type === 'wide' ? 1.7 : EYE * HA, best.p[1]], [a[0], spec.aim * HA, a[1]], lensOf(type) ?? spec.mm));
         }
         last = m.id;
       }
       const names = named.map(shownName).join(' and ');
       notes.push(`Added ${made.length} camera${made.length === 1 ? '' : 's'} on ${names}: ${made.map((id) => cameraList(w).find((c) => c.id === id).name).join('; ')}.`);
+      if (used.size) notes.push(`Used ${[...used].join(' and ')}, the default for “${fw.name}”. Say a lens, such as “50 mm”, to change it.`);
       if (subs.some((m) => routeOf(w, m.id))) notes.push(`They are framed where they are at the ${it.atEnd ? 'end' : 'start'} of the clip.`);
       const boxes = solids(w);
       if (made.some((id) => { const k = cameraList(w).find((c) => c.id === id).keyframes[0]; return blocked(boxes, k.position, k.target); })) notes.push('Something may block one of the views, so check it in the preview.');
@@ -670,7 +675,8 @@ export function compileIntents(world, intents, context = {}) {
       const m = person(it.who, [i, 'who']);
       last = m.id;
       const type = Object.hasOwn(SHOT_TYPES, it.shot) && it.shot !== 'two' ? it.shot : 'medium';
-      const spec = SHOT_TYPES[type], mm = it.mm ?? spec.mm;
+      const fw = filmWorld(w);
+      const spec = SHOT_TYPES[type], mm = it.mm ?? fw?.lens[type] ?? spec.mm, mode = fw && fw.feel !== 'tripod' ? { mode: fw.feel } : {};
       if (!(isNum(mm) && mm >= 8 && mm <= 400)) throw new Refuse('A lens is 8 to 400 mm.');
       const e = entry(m.id), H = m.kind === 'person' ? heightOf(e) : (e.height ?? FIGURE_HEIGHT) * e.scale;
       const times = [0];
@@ -699,12 +705,13 @@ export function compileIntents(world, intents, context = {}) {
         const p = rigPose(probe(best.side), w, 0);
         const title = `follow ${shownName(m)}, ${spec.label}`;
         id = addCam(title, [{ t: 0, position: p.position, target: p.target, focalLength: mm }]);
-        later([{ op: 'set_rig', id, rig: { follow: m.id, size, side: best.side } }], 'Following cameras');
+        later([{ op: 'set_rig', id, rig: { follow: m.id, size, side: best.side, ...mode } }], 'Following cameras');
+        if (mode.mode) notes.push(`It is ${mode.mode === 'handheld' ? 'hand held' : 'smooth'}, the default for “${fw.name}”.`);
         notes.push(`Added a ${spec.label} camera that follows ${shownName(m)} from ${best.side === 'behind' ? 'behind' : `the ${best.side}`}.${still}`);
         if (best.score) notes.push('Something may block the view, so check it in the preview.');
       } else {
         // a vehicle or a crowd: the same move written as keyframes
-        const dist = distanceFor(type, H, it.mm) * 2.5;
+        const dist = distanceFor(type, H, it.mm ?? fw?.lens[type]) * 2.5;
         const keys = times.map((t) => { const p = at2(e, t), c = add(p, dir, -dist); return { t, position: [c[0], EYE * H * 1.3, c[1]], target: [p[0], spec.aim * H, p[1]], focalLength: mm }; });
         id = addCam(`follow ${shownName(m)}, ${spec.label}`, keys, 'linear');
         notes.push(`Added a camera that follows ${shownName(m)}.${still}`);
@@ -911,7 +918,7 @@ export function compileIntents(world, intents, context = {}) {
     // the brief's Keep list wins over whatever was asked: the refused part is left out, and the notes about it are not repeated as if done
     const guard = guardKeep(world, ops);
     if (guard.kept.length && !guard.ops.length) return { ok: false, ops: [], message: guard.line };
-    return { ok: true, ops: guard.ops, message: guard.kept.length ? `${guard.line} The other changes were made.` : notes.join(' '), last, internal, ...(needsWalkMap ? { needsWalkMap } : {}) };
+    return { ok: true, ops: guard.ops, message: guard.kept.length ? `${guard.line} The other changes were made.` : notes.join(' '), ...(guard.kept.length ? { note: guard.line } : {}), last, internal, ...(needsWalkMap ? { needsWalkMap } : {}) };
   } catch (e) {
     if (e instanceof Ask) {
       if (e.ask.choices.length < 2) return { ok: false, ops: [], message: e.ask.question };

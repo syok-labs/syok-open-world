@@ -2,11 +2,25 @@
    (./src/worlddiff.mjs), never from what the AI said it would do. Nothing here changes a world, sends anything or spends anything. */
 import { diffWorld, changeLine } from './src/worlddiff.mjs';
 import { LOGBOOK_KEY, parseLogbook, addRow, serializeLogbook } from './src/logbook.mjs';
-import { opWarnings } from './src/ops.mjs';
+import { opWarnings, applyOperations } from './src/ops.mjs';
 import { toolById } from './src/toolbook.mjs';
 
 /* Talk sets this while it sends a sentence, so the words box's changes are written down under Talk's own name. */
-export const aiInput = { talk: false };
+export const aiInput = {
+  talk: false,
+  // Talk's Stop during a build: whatever that request was still doing is not applied. A new request starts clean.
+  stopped: false,
+  ctl: new AbortController(),
+  begin() { this.stopped = false; this.ctl = new AbortController(); },
+  stop() { this.stopped = true; this.ctl.abort(); },
+  signal() { return this.ctl.signal; },
+};
+export const STOPPED = 'Stopped, so nothing was changed.';
+
+/* True when these operations would leave the world exactly as it is: then nothing is applied, so Undo gets no empty step. */
+export function changesNothing(world, ops, opts) {
+  try { return JSON.stringify(applyOperations(world, ops, opts)) === JSON.stringify(world); } catch { return false; }   // a bad batch is left for the store to refuse
+}
 
 let queue = Promise.resolve();   // one write at a time, so rows written close together are all kept
 function write(app, row) {
@@ -50,8 +64,9 @@ export function trackStore(store) {
   return {
     getWorld: store.getWorld,
     apply(ops) {
+      if (aiInput.stopped) throw new Error(STOPPED);
       const before = store.getWorld();
-      const result = store.apply(ops);
+      const result = changesNothing(before, ops) ? before : store.apply(ops);
       last = { before, after: store.getWorld(), warnings: opWarnings(ops) };
       return result;
     },
@@ -80,7 +95,7 @@ export function reportWords(ctl, { app, store, tool = 'words-box' }) {
     state: () => (own ? { ...own } : ctl.state()),
     subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
     async submit(text) {
-      if (ctl.state().phase !== 'working') { sentence = typeof text === 'string' ? text.trim() : ''; unchanged = false; store.take(); }
+      if (ctl.state().phase !== 'working') { aiInput.begin(); sentence = typeof text === 'string' ? text.trim() : ''; unchanged = false; store.take(); }
       const r = await ctl.submit(text);
       return r.ok && unchanged ? { ok: false, unchanged: true } : r;
     },

@@ -2,6 +2,7 @@
 // It goes to the page and brings the tool into view by giving a control the focus. It never clicks a button, so nothing is sent or spent.
 import { TOOLS_BOOK, EFFECT_WORDS } from './src/toolbook.mjs';
 import { HELP_ID } from './src/toolpick.mjs';
+import { assetQuery, assetQueryNote } from './src/wordsinput.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const FOCUSABLE = 'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), summary, a[href], [tabindex="0"]';
@@ -58,7 +59,11 @@ export function createToolOpener({ frame }) {
     if (tool.id === 'picture-maker' && !/^(open|show|go|take)\b/i.test(sentence)) {
       try { await frame.keep.put(PREFILL, sentence); } catch { /* storage blocked: the page just opens empty */ }
     }
+    // "find a wooden table": the shelf is opened and asked for it, on the right tab
+    const query = tool.id === 'free-assets' ? assetQuery(sentence) : null;
+    if (query) document.dispatchEvent(new CustomEvent('syok:assets-search', { detail: query }));
     go(tool);
+    return query ? assetQueryNote(query) : undefined;
   }
   return { open, go };
 }
