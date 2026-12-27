@@ -105,5 +105,16 @@ const steps = [
     assert.doesNotMatch(text, /not available yet/i);
     await shot(page, "plugins");
   } },
+  { name: "Settings has no Members section with a switched-off Invite; General opens the working Build with friends", async run({ page, assert }) {
+    await page.evaluate(() => { location.hash = "#/settings/general"; });
+    await page.waitForSelector("#settings-friends");
+    assert.equal(await page.locator('#route-settings a[data-section="members"], #pane-members').count(), 0);
+    assert.equal(await page.locator("#route-settings button:disabled:visible").count(), 0);
+    await shot(page, "settings");
+    await page.click("#settings-friends");
+    await page.waitForSelector('#menu-share[data-open="true"] #live-panel fieldset');
+    await page.locator("#live-panel").scrollIntoViewIfNeeded();
+    await shot(page, "friends");
+  } },
 ];
 await main(steps, { path: worldToFragment(world), initScript: fakeInit, screenshot: "deadcontrols.png", timeout: 30000 });

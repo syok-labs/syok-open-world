@@ -64,10 +64,9 @@ export function mountPage({ root, frame }) {
     el('h3', { textContent: 'Display preferences' }), note('Saved in this browser and used on every page.'),
     card(motionRow, qualityRow));
 
-  /* ---- Security, Members, Billing ---- */
+  /* ---- Security, Billing ---- */
   section('security', note('Signing in, your password and the security of your account are handled by your Syok account. This page has no sign-in of its own and keeps no password or key.'),
     card(row('Syok account', 'Sign-in and security settings live there.', el('a', { className: 'ws-btn', tip: 'Goes to Syok for sign-in and security.', href: '/app/', textContent: 'Open the Syok app' }))));
-  section('members', card(row('Members and roles', 'Not built yet: worlds are kept in this browser, one person.', el('button', { className: 'ws-btn', tip: 'Inviting people is not built yet.', type: 'button', textContent: 'Invite', disabled: true }))));
   section('billing', note('This page has no billing and takes no payment.'),
     card(row('Film and pictures', 'Paid to your own provider through your own key. The estimate is shown before anything is sent.')));
 
@@ -80,7 +79,11 @@ export function mountPage({ root, frame }) {
     try { await frame.keep.put(TEMPLATE_KEY, tpl.value); tplStatus.textContent = 'Saved. The next time this page opens it starts from this template.'; }
     catch { tplStatus.textContent = 'This browser would not keep the choice (its storage is blocked or full).'; }
   });
-  section('general', card(row('Default template for new worlds', 'The world this page opens with. Kept in this browser.', tpl)), tplStatus);
+  // there are no member accounts here: working with other people is done with a live link, in the Share menu
+  const friends = el('button', { id: 'settings-friends', className: 'ws-btn', tip: 'Opens the live link in the Share menu.', type: 'button', textContent: 'Build with friends' });
+  friends.addEventListener('click', () => { frame.navigate('scene-builder'); setTimeout(() => { if (document.getElementById('menu-share').dataset.open !== 'true') document.querySelector('[data-menu="menu-share"]').click(); }, 0); });
+  section('general', card(row('Default template for new worlds', 'The world this page opens with. Kept in this browser.', tpl),
+    row('Work together', 'Friends join your world through a live link. There are no member accounts or roles.', friends)), tplStatus);
 
   /* ---- Worlds ---- */
   const worlds = el('div', { id: 'settings-worlds', className: 'ws-box' }), worldsStatus = note('', { id: 'settings-worlds-status', role: 'status' });
