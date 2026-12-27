@@ -57,5 +57,5 @@ export function createToolOpener({ frame }) {
     }
     go(tool);
   }
-  return { open };
+  return { open, go };
 }

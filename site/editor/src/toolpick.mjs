@@ -92,7 +92,13 @@ export function withPicker(ctl, { route, open }) {
       const help = hit.tool.id === HELP_ID;
       own = { phase: 'idle', message: help ? 'Here is what you can do.' : openedMessage(hit.tool), applied: 0, opened: hit.tool.id };
       for (const f of listeners) f({ ...own });
-      open(hit.tool, sentence.trim());
+      // a tool may answer with one more line (Check my world gives its summary); it joins the line that names the tool
+      const said = own;
+      Promise.resolve(open(hit.tool, sentence.trim())).then((more) => {
+        if (typeof more !== 'string' || !more || own !== said) return;
+        own = { ...said, message: `${said.message} ${more}` };
+        for (const f of listeners) f({ ...own });
+      }, () => {});
       return Promise.resolve({ ok: true, opened: hit.tool.id });
     },
   };

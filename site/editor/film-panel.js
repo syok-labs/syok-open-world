@@ -835,6 +835,13 @@ export function mountFilmPanel({ app, say }) {
     try { await bridge()?.ready?.(); } catch { /* not signed in: the check below says so */ }
     const rec = await storedJob(); if (rec && !task) resume(rec);
   })().catch(() => {});
+  // "Check my world" (./worldcheck-panel.js) asks what this panel knows: the shots, their drafts and which start pictures are attached.
+  document.addEventListener('syok:world-facts', (e) => {
+    if (!keptLoaded) return;
+    e.detail.shots = shots;
+    e.detail.pictures = Object.fromEntries(shots.map((s) => [s.id, !!(depthEngine(s.engine) ? depthBox.look() : framesBox.pictures(s.id).startPicture)]));
+    e.detail.checkOptions = Object.fromEntries(shots.filter(videoedit).map((s) => [s.id, { maxClipSeconds: VIDEOEDIT.maxSeconds, engineName: VIDEOEDIT.model }]));
+  });
   const read = (name) => Promise.resolve(app.keepGet(name)).catch(() => null);
   Promise.all([read(KEEP_NAME), read(H3_NOT_HERE_NAME)]).then(([t, n]) => { notHere = notHere || n === '1'; kept = typeof t === 'string' ? t : null; keptLoaded = true; shots = []; refresh(); });
   refresh();
