@@ -4,6 +4,7 @@
 import { loadArea } from './mapload.js';
 import { MIN_SIDE_METRES, MAX_SIDE_METRES } from './src/mapbuild.mjs';
 import { searchStreets, MIN_QUERY } from './src/streetsearch.mjs';
+import { saveLoadTime } from './src/drawarea.mjs';
 
 export const EXAMPLE = Object.freeze({ lat: '3.1390', lon: '101.6869', side: '500', name: 'central Kuala Lumpur' });
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -45,6 +46,17 @@ export function mountAreaPanel({ app, say }) {
     if (!d || !Number.isFinite(d.lat) || !Number.isFinite(d.lon)) return;
     lat.value = String(Math.round(d.lat * 1e4) / 1e4); lon.value = String(Math.round(d.lon * 1e4) / 1e4);
     status.textContent = `${typeof d.name === 'string' ? d.name : 'The chosen place'}: latitude and longitude filled in. Press "Load this area" to download it.`; status.dataset.state = 'idle';
+  });
+
+  // The shape drawn on the small map (draw-area.js). It holds only while the three fields still say what it filled in.
+  let drawn = null;
+  const fieldsNow = () => `${lat.value} ${lon.value} ${side.value}`;
+  document.addEventListener('syok:area-drawn', (ev) => {
+    const d = ev.detail;
+    if (!d?.polygon) { drawn = null; return; }
+    lat.value = String(d.lat); lon.value = String(d.lon); side.value = String(d.sideMetres);
+    drawn = { fields: fieldsNow(), polygon: d.polygon };
+    status.textContent = 'Your drawn area is filled in. Press "Load this area" to download it.'; status.dataset.state = 'idle';
   });
 
   // Street search: only the names of the area loaded above; nothing is downloaded here.
@@ -93,13 +105,19 @@ export function mountAreaPanel({ app, say }) {
     try {
       input = { lat: parseNum(lat.value, 'Latitude'), lon: parseNum(lon.value, 'Longitude'), sideMetres: parseNum(side.value, 'Box side'), clearOthers: clear.checked };
     } catch (e) { show('error', e.message); return; }
+    input.polygon = drawn && drawn.fields === fieldsNow() ? drawn.polygon : null;
     busy = true; go.disabled = true;
+    const started = Date.now();
     show('loading', 'Loading...');
     try {
       const r = await loadArea({ ...input, onProgress: (t) => show('loading', t) });
       const done = app.loadMap(r.op);
+      if (done.ok) {
+        try { saveLoadTime(globalThis.localStorage, Date.now() - started, r.requests); } catch { /* no storage */ }
+        document.dispatchEvent(new CustomEvent('syok:area-loaded', { detail: { lat: input.lat, lon: input.lon, sideMetres: input.sideMetres, polygon: input.polygon, streets: r.streets, report: r.report, notes: r.notes } }));
+      }
       const left = Object.entries(r.report.skipped).filter(([k]) => !/outside/.test(k)).reduce((n, [, v]) => n + v, 0);
-      show(done.ok ? 'done' : 'error', [done.message, ...r.notes, left ? `${left} map features were left out (tunnels, rail, hidden or unusable shapes).` : '', r.report.holesIgnored ? `${r.report.holesIgnored} courtyards are filled in.` : ''].filter(Boolean).join(' '));
+      show(done.ok ? 'done' : 'error', [done.message, ...r.notes, done.ok && input.polygon ? 'Only what lies inside your drawn shape was kept.' : '', left ? `${left} map features were left out (tunnels, rail, hidden or unusable shapes).` : '', r.report.holesIgnored ? `${r.report.holesIgnored} courtyards are filled in.` : ''].filter(Boolean).join(' '));
       credit.textContent = done.ok ? `Credit saved with this project: ${r.report.credit}` : '';
       if (done.ok) {
         streets = Array.isArray(r.streets) ? r.streets : []; street.value = ''; closeList(); street.disabled = streets.length === 0;

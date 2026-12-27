@@ -100,7 +100,7 @@ async function loadTerrain(box, provider, budget) {
 
 // input: { lat, lon, sideMetres, clearOthers?, onProgress?(text) }. Returns { op, report, notes }.
 // Throws a plain Error when the buildings and roads cannot be loaded; a failure of only the terrain gives flat ground and a note.
-export async function loadArea({ lat, lon, sideMetres, clearOthers = false, onProgress = () => {} }) {
+export async function loadArea({ lat, lon, sideMetres, clearOthers = false, polygon = null, onProgress = () => {} }) {
   refuseIfOff();                                                    // the connection switch is OFF: nothing is requested
   const box = areaBox({ lat, lon, sideMetres });                    // refuses a bad box before any request
   let total = 0;
@@ -131,7 +131,7 @@ export async function loadArea({ lat, lon, sideMetres, clearOthers = false, onPr
   else if (terrain.provider === 'aws') notes.push('Terrain came from the AWS fallback.');
   onProgress('Building the neighbourhood...');
   const built = buildMap({
-    lat, lon, sideMetres, clearOthers,
+    lat, lon, sideMetres, clearOthers, polygon,
     vectorTiles: vplan.tiles.map((t, i) => ({ ...t, bytes: vres[i].value })),
     terrainTiles: terrain ? terrain.tiles : null, terrainProvider: terrain ? terrain.provider : 'mapterhorn',
   });
