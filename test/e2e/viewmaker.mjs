@@ -288,7 +288,9 @@ const steps = [
     await page.click("#vm-close");
     await page.setInputFiles("#vm-world-file", worldFile("people.json", castWorld));
     await worldOpen(page, "Lone people");
-    assert.match(await text(page, "#vm-world-note"), /Not drawn here: falling rain\./);
+    // updated: View Maker draws the falling rain now, so nothing is listed as left out, and the rain is really set up in the picture
+    assert.doesNotMatch(await text(page, "#vm-world-note"), /Not drawn here|falling rain/);
+    await page.waitForFunction(() => document.getElementById("vm-view").dataset.roofCells === "0");   // worked out only while something falls; people give no cover
     await page.click("#vm-add");
     const d = await download(page, "#vm-png-1");
     assert.ok(colours(d.png) > 10, `${colours(d.png)} colours`);

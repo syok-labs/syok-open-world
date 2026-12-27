@@ -56,11 +56,12 @@ test('a named place picks the nearest one; nothing there is said plainly; things
 });
 test('an effect nobody pointed anywhere never lands inside a building; inside is only by asking', () => {
   const centre = { centre: { x: 0, z: 0 } };
-  for (const s of ['add a campfire', 'add a campfire in the middle', 'add smoke in the middle of the view', 'add a campfire by the unicorn']) {
+  for (const s of ['add a campfire', 'add a campfire in the middle', 'add smoke in the middle of the view', 'add a campfire in the middle of the view', 'add a campfire by the unicorn']) {
     const r = say(base(), s, centre);
     const [x, , z] = effectItems(r.world)[0].position;
     assert.ok(Math.abs(x) > 4.3 || Math.abs(z) > 3.3, `${s} is at ${x}, ${z}, inside the house`);
     assert.match(r.message, /just outside the house/);
+    assert.doesNotMatch(r.message, /could not find “the/);
   }
   const inside = say(base(), 'add a campfire in the middle of house-1', centre);
   assert.ok(Math.abs(effectItems(inside.world)[0].position[0]) < 1);

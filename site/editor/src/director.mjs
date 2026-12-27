@@ -801,7 +801,7 @@ export function compileIntents(world, intents, context = {}) {
       const prep = it.prep ?? 'by', on = /^(?:on|on top of|above|over)$/.test(prep), inside = /^(?:in|inside|from|at|under)$/.test(prep);
       let spot = null, where = '';
       // "the middle of the house" means inside the house
-      const word = bare(it.place ?? '').replace(/^(?:very )?(?:middle|centre|center) of (?:the |a |my )?(?!view$|world$|scene$|map$|screen$|village$|town$|place$|yard$|garden$|square$)/, '');
+      const word = bare(it.place ?? '').replace(/^(?:very )?(?:middle|centre|center) of (?!(?:the |a |my )?(?:view|world|scene|map|screen|village|town|place|yard|garden|square)$)(?:the |a |my )?/, '');
       const top = /^(?:chimney|roof)(?: of (?:the |a )?(.+))?$/.exec(word);
       const pronoun = /^(?:here|there|it|this|that|the selected (?:object|thing|one))$/.test(word);
       const person = !top && word ? (pronoun ? w.layers.cast.items.find((c) => c.id === context.selected && c.position) : findPeople(w, word)[0]) : null;
