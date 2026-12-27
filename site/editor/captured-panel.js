@@ -4,7 +4,7 @@
 // The splat renderer (Spark, site/vendor/spark, MIT) is loaded only when a file is picked, from our own pinned copy.
 // What the world file keeps (src/splatlayer.mjs): label, file name, point count, scale, credit. NOT the splat: after a reload the same file must be picked again.
 import * as THREE from 'three';
-import { inspectSplat, HEADER_BYTES, makeSplatItem, setCapturedOp, scaleFromDistance, distance, describeItem, readFailure, DEFAULT_CREDIT } from './src/splatlayer.mjs';
+import { inspectSplat, HEADER_BYTES, splatKeyOf, makeSplatItem, setCapturedOp, scaleFromDistance, distance, describeItem, readFailure, DEFAULT_CREDIT } from './src/splatlayer.mjs';
 import { levelFromPoints, levelFromUp, withScale, rotationOf, matrixFromEuler, MIN_CLICKS, MAX_CLICKS, TILT_MAX } from './src/splatlevel.mjs';
 import { readCentres, buildProxy, proxyIsCurrent, CELL_CHOICES, MODES, MAX_PROXY_SIZE, MAX_READ } from './src/splatproxy.mjs';
 import { arriveUpright, madeByScan, standingView } from './src/scanview.mjs';
@@ -17,7 +17,7 @@ const SPARK = '../vendor/spark/spark.module.min.js';
 // The scan's file is kept in this browser's own database (as View Maker keeps its places), so it is there again after a reload. Only the last
 // few are kept, because a scan is large. The key says which file of which world item it is.
 const KEPT = 'splat-kept', KEEP_LAST = 3;
-const keyOf = (item) => `splat:${item.format}:${item.count}:${item.fileName}`;
+const keyOf = splatKeyOf;
 async function keepSplat(key, bytes) {
   const list = JSON.parse((await getAsset(KEPT).catch(() => undefined)) ?? '[]').filter((k) => k !== key);
   while (list.length >= KEEP_LAST) await removeClip(list.shift()).catch(() => {});
@@ -66,7 +66,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
   const SAVED_NOTE = 'Saved with its level, size and place. To cut stray points away too, ';
   const saveNote = el('span', { id: 'captured-save-note', className: 'note' });
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Captured place (ground layer)' }),
-    el('p', { className: 'note', textContent: 'Pick a splat file (.ply, .splat, .spz or .ksplat) from your own device. It is read in this page and not sent anywhere. The world file remembers its name, point count, scale and credit, but NOT the splat itself. This browser keeps a copy of the last 3 scans, so they come back after a reload. On another device, or after clearing this site\'s data, pick the same file again. Untested on real phone captures.' }),
+    el('p', { className: 'note', textContent: 'Pick a splat file (.ply, .splat, .spz or .ksplat) from your own device. It is read in this page. It leaves this page only when you ask: in a downloaded world file, in a copy or link kept in your own Syok storage, or to friends you build with. The plain saved world remembers its name, point count, scale and credit, but NOT the splat itself. This browser keeps a copy of the last 3 scans, so they come back after a reload. On another device, or after clearing this site\'s data, pick the same file again. Untested on real phone captures.' }),
     el('p', { id: 'captured-limits', className: 'note', textContent: 'A scan can be up to 500 MB and 3,000,000 points.' }),
     el('p', { id: 'captured-brush-help', className: 'note', textContent: 'No splat yet? The default way to make one from photos without renting a GPU is Brush, a free Apache-2.0 trainer by Arthur Brussee that runs in the browser on your own graphics chip (WebGPU: Chrome or Edge, its readme says Chrome 134 or newer on Windows and macOS). It needs photos AND their camera positions, as COLMAP data or a Nerfstudio dataset, so run COLMAP on your photos first; photos alone are not enough. Open the Brush web demo, load the dataset (a folder or a zip), train, export the result as a .ply file if it offers that, then pick that file here. Nothing in this page talks to Brush, and nobody has run this route with Syok Open World yet, so the time, the quality and whether your computer can hold it are unknown. Scale is not set by Brush: set it here afterwards.' }),
     el('div', { className: 'bar' }, el('label', { textContent: 'File ' }, file), el('label', { textContent: 'Captured by ' }, source), el('label', { textContent: 'Licence ' }, licence)),
@@ -213,7 +213,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
       const r = await inspectSplat({ fileName: item.fileName, head: bytes.subarray(0, HEADER_BYTES), size: bytes.length, ksplat: true });
       if (!r.ok || keyOf(r) !== key) return;
       await makeMesh(bytes, r);
-      root.splatFile = new File([blob], item.fileName);
+      root.splatFile = new File([blob], item.fileName); root.splatKey = key;
       if (!everShown) frameSplat();
       everShown = true; root.dataset.state = 'ready'; root.dataset.restored = 'true';
       busy = false; reconcile();
@@ -245,7 +245,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
       if (JSON.stringify(item) !== JSON.stringify(old)) { const done = app.setCaptured(!same && app.capturedProxy() ? setCapturedOp(item, null) : setCapturedOp(item)); if (!done.ok) { reconcile(); return tell(false, done.message); } }
       const stood = same ? '' : await standUp({ item, flipped, up });
       reconcile();
-      root.splatFile = f; // the picked file itself, so the Layout Builder page can draw the same splat in this visit (nothing is stored or sent)
+      root.splatKey = keyOf(item); root.splatFile = f; // the picked file itself, so the Layout Builder page can draw the same splat in this visit (nothing is stored or sent)
       everShown = true;
       const told = same ? `Loaded ${r.fileName} again; your saved scale (${item.scale}) and credit are kept.` : `Loaded ${r.fileName}: ${r.count.toLocaleString('en-US')} points, labelled captured. The size is a guess until you set the real scale below.${stood || ' Undo takes it back.'}`;
       tell(true, told);   // the scan is on screen: say so before the copy is written

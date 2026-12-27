@@ -99,10 +99,13 @@ export async function readBundle(bytes) {
     if (manifest.version !== BUNDLE_VERSION) throw new Error('That world file was made by a newer version of this page. Reload the page and try again. Nothing was changed.');
     const world = loadWorld(dec.decode(await unpack(bytes, view, dir.get('world.json'), MAX_TEXT)));
     const want = wantedFiles(world), models = [];
+    const seen = new Set();
     let scan = null, total = 0;
     for (const f of manifest.files) {
       if (!f || typeof f.name !== 'string' || !/^[0-9a-f]{64}$/.test(f.sha256) || !Number.isSafeInteger(f.size)) throw new Error(BAD);
       const isScan = f.kind === 'scan';
+      if (seen.has(`${f.kind}:${f.sha256}`)) throw new Error(BAD);   // our own files list each one once; again and again would unpack it again and again
+      seen.add(`${f.kind}:${f.sha256}`);
       if (!isScan && f.kind !== 'model') continue;
       total += f.size;
       if (total > MAX_BUNDLE_BYTES) throw new Error(BAD);

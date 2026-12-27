@@ -6,7 +6,6 @@
 
 export const SAVES = 'Open World/worlds';
 export const LINKS = 'Open World/links';
-export const KEEP_PER_NAME = 3;               // older saves of one name are removed after a new one is safely there
 export const CONFIRM_BYTES = 5 * 1024 * 1024; // a bigger upload shows its size and the room left, and waits for a second press
 export const FRAGMENT = '#from=';
 const LINK_RE = /^#from=([a-z0-9-]+\.[a-z0-9-]+)\/([rob][a-f0-9]{32})$/;
@@ -29,18 +28,30 @@ export function tooBig(size, u, words) {
   if (size > u.left) return `This is ${words(size)}, and your storage has ${words(u.left)} left. Delete old files, or download a world file instead.`;
   return '';
 }
-// A file name the storage keeps unchanged (it drops letters that are not plain Latin ones).
+// A file name the storage keeps unchanged. It drops letters that are not plain Latin ones, so a name with any of those (夜市) travels as its
+// letters written in hex after "u8-", and nameOf reads it back: otherwise every such world would be called "world".
+const MAX_HEX = 120;   // 40 Chinese letters
 export function slug(name) {
-  return String(name ?? '').normalize('NFKD').replace(/[^A-Za-z0-9 _-]+/g, ' ').trim().replace(/\s+/g, '-').slice(0, 50).replace(/^-+|-+$/g, '') || 'world';
+  const plain = String(name ?? '').normalize('NFKC').trim(), bare = plain.normalize('NFKD').replace(/\p{M}+/gu, '');
+  if (/[^\x00-\x7f]/.test(bare.replace(/[\p{P}\p{S}\p{Z}]/gu, ''))) {
+    let hex = '';
+    for (const ch of plain) { const h = [...new TextEncoder().encode(ch)].map((b) => b.toString(16).padStart(2, '0')).join(''); if (hex.length + h.length > MAX_HEX) break; hex += h; }
+    return `u8-${hex}`;
+  }
+  return bare.replace(/[^A-Za-z0-9 _-]+/g, ' ').trim().replace(/\s+/g, '-').slice(0, 50).replace(/^-+|-+$/g, '') || 'world';
 }
+const nameOf = (stem) => {
+  const m = /^u8-((?:[0-9a-f]{2}){1,60})$/.exec(stem);
+  if (!m) return stem;
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(m[1].match(/../g), (h) => parseInt(h, 16))).replace(/[\p{Cc}\p{Cf}]/gu, '') || stem; } catch { return stem; }
+};
 export const fileName = (name) => `${slug(name)}.world.zip`;
-const stemOf = (n) => String(n).replace(/(?: \(\d+\))?(\.zip)$/, '$1').replace(/\.world(?: \(\d+\))?\.zip$/, '.world.zip');
 const OURS = (f) => f && f.kind !== 'folder' && (f.folder === SAVES || f.folder === LINKS) && /\.zip$/.test(f.name);
 
 /** The worlds and links kept there, newest first. */
 export async function list(bridge) {
   const r = await bridge.api('/v1/store/files');
-  return (Array.isArray(r.files) ? r.files : []).filter(OURS).map((f) => ({ id: String(f.id), name: String(f.name).replace(/(\.world)?( \(\d+\))?\.zip$/, ''), file: String(f.name), size: Number(f.size) || 0, createdAt: Number(f.createdAt) || 0, link: f.folder === LINKS, url: String(f.url ?? '') }))
+  return (Array.isArray(r.files) ? r.files : []).filter(OURS).map((f) => ({ id: String(f.id), name: nameOf(String(f.name).replace(/(\.world)?( \(\d+\))?\.zip$/, '')), file: String(f.name), size: Number(f.size) || 0, createdAt: Number(f.createdAt) || 0, link: f.folder === LINKS, url: String(f.url ?? '') }))
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 export async function upload(bridge, { folder, name, bytes }) {
@@ -52,14 +63,9 @@ export async function upload(bridge, { folder, name, bytes }) {
 export async function remove(bridge, id) {
   await bridge.api(`/v1/store/files/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
-/** Saves one world, then clears saves of the same name beyond the newest KEEP_PER_NAME. The new copy is always written first. */
+/** Saves one world as a new copy. Nothing is ever removed by itself: two different worlds can have the same name. The list has a Delete button. */
 export async function saveCopy(bridge, { name, bytes }) {
-  const made = await upload(bridge, { folder: SAVES, name: fileName(name), bytes });
-  try {
-    const older = (await list(bridge)).filter((f) => !f.link && f.id !== made.id && stemOf(f.file) === fileName(name));
-    for (const f of older.slice(KEEP_PER_NAME - 1)) await remove(bridge, f.id);
-  } catch { /* the new copy is there; an old one staying is harmless */ }
-  return made;
+  return upload(bridge, { folder: SAVES, name: fileName(name), bytes });
 }
 
 /** The part of a share address that names a kept file. */

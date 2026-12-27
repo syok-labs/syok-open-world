@@ -37,6 +37,7 @@ export function createFileSharing({ app, send, ask, note, owner }) {
   async function give(to, hashes) {
     const { send: list } = planFiles(await have());
     for (const f of list.filter((x) => hashes.includes(x.hash))) {
+      if (queue.some((q) => q.to === to && q.piece.hash === f.hash)) continue;   // already on its way: asking again adds nothing
       const bytes = new Uint8Array(await f.blob.arrayBuffer());
       for (const piece of piecesOf(f.hash, bytes)) queue.push({ to, piece });
     }

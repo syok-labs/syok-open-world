@@ -31,7 +31,7 @@ export function mountStoragePanel({ app, say }) {
   app.keepGet(AUTO_KEY).then((v) => { auto.checked = v === '1'; });
   auto.addEventListener('change', async () => {
     await app.keepPut(AUTO_KEY, auto.checked ? '1' : '0');
-    tell(true, auto.checked ? 'From now on, Save world also keeps a copy in your storage.' : 'Save world now keeps the world in this browser only.');
+    tell(true, auto.checked ? 'From now on, Save world also keeps a new copy in your storage. Old copies stay until you delete them in the list here.' : 'Save world now keeps the world in this browser only.');
   });
 
   async function ready() {
@@ -87,7 +87,10 @@ export function mountStoragePanel({ app, say }) {
       const what = `${f.name} (${f.link ? 'link' : 'saved'}, ${sizeWords(f.size)}, ${f.createdAt ? new Date(f.createdAt).toISOString().slice(0, 16).replace('T', ' ') : ''})`;
       const open = el('button', { type: 'button', className: 'cloud-open', tip: 'Opens this copy in the editor.', textContent: 'Open' });
       const del = el('button', { type: 'button', className: 'cloud-delete', tip: f.link ? 'Deletes this file, which ends its link.' : 'Deletes this copy from your storage.', textContent: 'Delete' });
+      // two presses, because the world on screen goes away and Undo does not bring it back
       open.addEventListener('click', async () => {
+        if (open.dataset.sure !== '1') { open.dataset.sure = '1'; open.textContent = 'Press again to replace the world on screen'; return; }
+        delete open.dataset.sure; open.textContent = 'Open';
         open.disabled = true;
         try { tell(true, 'Downloading...'); const r = await openBundle(app, await downloadKept(f.url, MAX_BUNDLE_BYTES)); tell(r.ok, r.ok ? `${r.message} Undo does not bring the old world back.` : r.message); }
         catch (e) { tell(false, e.message); }

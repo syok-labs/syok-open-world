@@ -3,6 +3,7 @@
 import { checkLook, planFixes, fixedSentence } from './src/lookcheck.mjs';
 import { lookPrompt, readNotes, LOOK_ESTIMATE } from './src/lookvision.mjs';
 import { createBridgeComplete } from './src/nl-bridge.mjs';
+import { spend, spendNote } from './spend-gate.js';
 import { reportChange, changeNote } from './ai-changes.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -44,13 +45,15 @@ export function mountLookCheck({ app, say = () => {} }) {
     notes.replaceChildren(); tick.checked = false; send.disabled = true;
     picture = app.viewPicture?.() ?? '';
     const why = picture ? missing() : 'This browser cannot draw 3D, so there is no picture to send.';
-    said.textContent = why || 'Nothing has been sent yet.';
+    said.textContent = why || ['Nothing has been sent yet.', spendNote(null)].filter(Boolean).join(' ');
     confirm.hidden = !!why;
     if (!why) shot.src = picture;
   });
   tick.addEventListener('change', () => { send.disabled = !tick.checked || asking; });
   send.addEventListener('click', async () => {
     if (asking || !tick.checked || !picture || missing()) return;
+    const limit = spend(null);   // no price is known, so it is not added up, but a used-up monthly limit stops it
+    if (!limit.ok) { tick.checked = false; send.disabled = true; said.textContent = limit.line; return; }
     asking = true; tick.checked = false; send.disabled = true; ask.disabled = true;
     said.textContent = 'Sending the picture and waiting for the answer…';
     try {

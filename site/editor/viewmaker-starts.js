@@ -59,7 +59,7 @@ export function createStarts({ frame, open, showStart, log }) {
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); frame.say(message); };
   function draw() {
     estimate.hidden = tickRow.hidden = !staged;
-    estimate.textContent = staged ? S.scanEstimate(staged.estimate) : '';
+    estimate.textContent = staged ? [S.scanEstimate(staged.estimate), spendNote(null)].filter(Boolean).join(' ') : '';
     make.hidden = !source;
     make.disabled = busy || !!kept || !source?.ready() || (!!staged && !tick.checked);
     stop.hidden = !(busy && kept);
