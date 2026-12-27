@@ -3,7 +3,7 @@
 // sums for the graphics chip from the tables here, so what is tested here is what is drawn.
 import { clampParams } from './kinds.mjs';
 
-export const WATER_KINDS = Object.freeze(['pond', 'sea_water', 'fountain']);
+export const WATER_KINDS = Object.freeze(['pond', 'sea_water', 'fountain', 'stream']);
 export const WATER_COLOUR = '#3a78b5';
 export const STONE_COLOUR = '#8d9096';
 export const ETA = 1 / 1.33;                       // air into water: how much a look straight through the surface is bent
@@ -209,6 +209,16 @@ export function waterRich(item, ctx) {
   if (item.kind === 'sea_water') {
     const cell = best ? 1 : 3, cols = clamp(Math.ceil(p.width / cell), 8, best ? 120 : 40), rows = clamp(Math.ceil(p.depth / cell), 8, best ? 120 : 40);
     return { meshes: [{ ...sheet(p.width, p.depth, 0.1, 2.5, cols, rows), surface: water('sea'), castShadow: false }] };
+  }
+  if (item.kind === 'stream') {
+    const L = p.length, W = p.width, cols = clamp(Math.ceil(L), 8, best ? 120 : 60);
+    const moved = (mesh, dz) => { for (let i = 2; i < mesh.positions.length; i += 3) mesh.positions[i] += dz; return mesh; };
+    const bank = Math.min(0.3, W * 0.14);
+    return { meshes: [
+      { ...sheet(L, W - bank, 0.1, 0.5, cols, best ? 12 : 6), surface: water('pond'), castShadow: false },
+      // a low stone bank on each side, just proud of the water
+      ...[-1, 1].map((side) => ({ ...moved(sheet(L, bank, 0.13, 0.5, cols, 1), side * (W - bank) / 2), surface: stone() })),
+    ] };
   }
   const r = p.radius, h = p.height, around = best ? 64 : 32;
   return { meshes: [
