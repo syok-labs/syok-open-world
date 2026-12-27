@@ -207,6 +207,7 @@ async function visible(s) {
 }
 
 // Does to one control what a person would do.
+const SLOW = new Set();   // controls that needed more than 3 s to take a press
 async function act(s, c) {
   const page = s.page, el = page.locator(`[data-eb="${c.i}"]`);
   await el.evaluate((n) => { window.__ebQuiet = true; n.scrollIntoView({ block: "center", inline: "center" }); window.__ebQuiet = false; });
@@ -228,7 +229,15 @@ async function act(s, c) {
     if (c.tag !== "textarea") await el.press("Enter"); else await el.blur();
     return "";
   }
-  await el.click({ timeout: 3000 });
+  try { await el.click({ timeout: 3000 }); }
+  catch (e) {
+    // A busy machine drawing 3D in software can take longer than that. Only when the control itself is what a pointer
+    // would hit is it given more time, and it is listed as slow. It still has to have an effect to pass.
+    const clear = /Timeout/.test(e.message) && await el.evaluate((n) => { const r = n.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && (t === n || n.contains(t)); });
+    if (!clear) throw e;
+    SLOW.add(c.key ?? c.i);
+    if (!/performing click action/.test(e.message)) await el.click({ timeout: 20000 });   // never pressed twice
+  }
   return "";
 }
 
@@ -504,7 +513,7 @@ function report({ name, results, disabled, problems, outsideLinks, pressed, stop
   summary.words = [...new Set(results.flatMap((r) => r.effects.filter((e) => /coming soon|not built|not yet/i.test(e)).map((e) => `${r.key}: ${e.slice(0, 200)}`)))];
   fs.writeFileSync(path.join(OUT, `${name}.json`), JSON.stringify({ summary, results, disabled: [...disabled] }, null, 1));
   const text = [`${pressed} presses on ${enabled.size} different controls (${worked.size} did something)`];
-  for (const [title, list] of [["DEAD", dead], ["SWITCHED OFF EVERYWHERE HERE AND NOT SAYING WHY", neverOn], ["OFF IN THIS JOB, SAYING WHAT IS NEEDED", offSays], ["PROBLEMS", problems], ["ERRORS WHILE PRESSING", summary.errors], ["ONLY ITS OWN STATE CHANGED", summary.own], ["SAYS NOT BUILT OR SOON AFTER A PRESS", summary.words], ["OUTSIDE LINKS (not fetched)", summary.outsideLinks], ["NOT REACHED (not pressed)", notReached], ["ALLOWED (with reason)", EXCEPTIONS.map(([re, why]) => `${re}: ${why}`)]]) {
+  for (const [title, list] of [["DEAD", dead], ["SWITCHED OFF EVERYWHERE HERE AND NOT SAYING WHY", neverOn], ["OFF IN THIS JOB, SAYING WHAT IS NEEDED", offSays], ["PROBLEMS", problems], ["ERRORS WHILE PRESSING", summary.errors], ["ONLY ITS OWN STATE CHANGED", summary.own], ["SLOW TO PRESS (over 3 s with nothing over it)", [...SLOW]], ["SAYS NOT BUILT OR SOON AFTER A PRESS", summary.words], ["OUTSIDE LINKS (not fetched)", summary.outsideLinks], ["NOT REACHED (not pressed)", notReached], ["ALLOWED (with reason)", EXCEPTIONS.map(([re, why]) => `${re}: ${why}`)]]) {
     text.push("", `${title}: ${list.length}`, ...list.map((l) => "  " + l));
   }
   if (stopped) text.push("", "STOPPED: " + stopped);

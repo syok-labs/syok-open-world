@@ -13,7 +13,6 @@ export function createSampleShots({ player }) {
     frames: (id) => kept.get(id) ?? null,
     load(defs) {
       loading ??= (async () => {
-        await new Promise((r) => setTimeout(r, 0));   // the press that asked for the pictures finishes and shows first
         const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
         renderer.setSize(W, H, false);
         renderer.setClearColor(0x7b8aa6, 1);   // a soft sky tone, so that light effects can be seen
