@@ -87,5 +87,15 @@ const steps = [
     assert.equal(await page.inputValue("#film-engine"), "h3-modal");
     await shot(page, "engines");
   } },
+  { name: "Film sound offers the temp music and no music engine that cannot be used", async run({ page, assert }) {
+    await page.evaluate(() => { location.hash = "#/film-editor"; });
+    await page.waitForSelector("#route-film-editor[data-ready]");
+    await page.click("#fe-sound");
+    await page.waitForSelector("#sf-music-make");
+    assert.equal(await page.locator("#sf-music button:disabled, #sf-engines").count(), 0);
+    assert.doesNotMatch(await page.locator("#sf-music").innerText(), /cannot be used|Not wired|none can be used/i);
+    await page.locator("#sf-music").scrollIntoViewIfNeeded();
+    await shot(page, "music");
+  } },
 ];
 await main(steps, { path: worldToFragment(world), initScript: fakeInit, screenshot: "deadcontrols.png", timeout: 30000 });

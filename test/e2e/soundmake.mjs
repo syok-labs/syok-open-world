@@ -72,8 +72,8 @@ const steps = [
     assert.equal(await page.locator("#sf-lines li").count(), 3);
     assert.match(await page.locator("#sf-effects-estimate").innerText(), /Free, made on this device/);
     assert.match(await page.locator("#sf-music-estimate").innerText(), /Free, made on this device: a temp track of 8 s/);
-    assert.match(await page.locator("#sf-music").innerText(), /temp track is a simple placeholder.*none can be used yet.*would need your own fal\.ai key/s);
-    assert.equal(await page.locator("#sf-engines button:not([disabled])").count(), 0);
+    assert.match(await page.locator("#sf-music").innerText(), /temp track is a simple placeholder/);   // updated: the engines that cannot be used are no longer listed
+    assert.equal(await page.locator("#sf-music button:disabled, #sf-engines").count(), 0);
     const list = await page.locator("#sf-fx-list").innerText();
     for (const want of [/Rain, 0 to 8 s/, /Sea waves/, /City hum/, /Footsteps of Person 1, \d+ steps/]) assert.match(list, want);
   } },

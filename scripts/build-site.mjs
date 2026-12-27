@@ -48,7 +48,7 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   // seam P5 end
 
   // seam P8 begin
-  'scenesound.mjs', 'soundmake.mjs', 'soundfilm.mjs', 'musicengines.mjs',
+  'scenesound.mjs', 'soundmake.mjs', 'soundfilm.mjs',
   // seam P8 end
 
   // the Look: how a world is drawn (styles, levels, detailed shapes and surfaces)
