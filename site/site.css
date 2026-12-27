@@ -277,7 +277,7 @@ html[data-sidebar="collapsed"] #menu-more{left:100px}
 .street-box{position:relative;margin:10px 0 0;max-width:100%}
 .street-box label{display:flex;flex-direction:column;gap:4px;max-width:100%}
 .street-box input{width:100%}
-#film-package,#film-upscale-recipe{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--tile);border:1px solid var(--line);border-radius:8px;padding:8px;font-family:var(--font-mono);font-size:12px}#film-prompt{width:100%}
+#film-package{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--tile);border:1px solid var(--line);border-radius:8px;padding:8px;font-family:var(--font-mono);font-size:12px}#film-prompt{width:100%}
 .refthumb{max-width:120px;max-height:90px;border:1px solid var(--line);border-radius:4px;background:var(--surface)}
 .captured-badge{position:absolute;top:64px;left:152px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;pointer-events:none}
 .tour-spot{position:fixed;z-index:50;border-radius:8px;pointer-events:none;box-shadow:0 0 0 3px var(--accent),0 0 0 9999px rgba(20,20,19,.45)}

@@ -24,7 +24,8 @@ const steps = [
     await page.selectOption("#film-engine", "modal-ltx-frames"); // updated: the checks below are about the LTX engine, which is no longer the default
     assert.deepEqual(await page.locator("#film-engine option:disabled").allInnerTexts(), ["Modal depth-guided (not built)"]);
     assert.match(await text(page, "#film-estimate"), /estimate, not measured/);
-    assert.match(await text(page, "#film-sizes"), /960 by 544.*1920 by 1088.*544, not 540/);
+    assert.match(await text(page, "#film-sizes"), /960 by 544.*544, not 540/);   // updated: no enlarged size is promised, nothing here can enlarge
+    assert.doesNotMatch(await text(page, "#film-sizes"), /1920|enlarg/);
   } },
   { name: "buttons: Approve and Retake are off until a draft is made; nothing can be sent and the page says what is missing", async run({ page, assert }) {
     assert.equal(await page.isDisabled("#film-approve"), true);

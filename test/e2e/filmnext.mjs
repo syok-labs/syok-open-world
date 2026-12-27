@@ -1,7 +1,6 @@
-// e2e for the successor test entry (Alibaba wan3.0-video, never run) and the upscale recipe option, with a FAKE bridge and no network.
+// e2e for the successor test entry (Alibaba wan3.0-video, never run), with a FAKE bridge and no network. // updated: the upscale recipe box was removed (nothing can run it)
 // Proves: the entry is absent from the Film engine list until its switch is applied (risk box first), is listed alone (LTX stays off), keeps Send off with the
-// reason in words and an honest note; the upscale tick box writes only comment lines into the EDL / OTIO / Final Cut XML downloads; a bad shape gives a plain
-// sentence and no notes; switching the entry off puts the shot back on the default engine; and in every step no request left the page (bridge calls = 0).
+// reason in words and an honest note; no enlarging control is offered and the edit files carry no enlarging notes; switching the entry off puts the shot back on the default engine; and in every step no request left the page (bridge calls = 0).
 import fs from "node:fs";
 import { runPage } from "./page.mjs";
 
@@ -33,7 +32,7 @@ const noTraffic = async (page, assert) => { assert.equal(await calls(page), 0, "
 const grab = async (page, id) => { const dl = page.waitForEvent("download"); await page.click(id); const d = await dl; return { name: d.suggestedFilename(), text: fs.readFileSync(await d.path(), "utf8") }; };
 
 const steps = [
-  { name: "off by default: the Film list has the three built-in engines, nothing is stored, and the upscale option is off", async run({ page, assert }) {
+  { name: "off by default: the Film list has the three built-in engines, nothing is stored, and no enlarging control is offered", async run({ page, assert }) {
     await page.click("#starter-shoot");
     await page.waitForFunction(() => document.getElementById("film-panel").dataset.shots === "3");
     assert.deepEqual(await engines(page), BUILT_IN);
@@ -41,8 +40,7 @@ const steps = [
     await openAdv(page);
     assert.equal(await page.isChecked("#adv-successor-on"), false);
     assert.equal(await page.getAttribute("#settings-panel", "data-successor"), "off");
-    assert.equal(await page.isChecked("#film-upscale-on"), false);
-    assert.equal(await page.getAttribute("#film-panel", "data-upscale"), "");
+    assert.equal(await page.locator("[id^=film-upscale]").count(), 0);   // updated: the box is gone
     await noTraffic(page, assert);
   } },
   { name: "ticking the switch alone changes nothing: Apply stays off until the risk box is ticked", async run({ page, assert }) {
@@ -80,54 +78,12 @@ const steps = [
     assert.ok(!/token|secret|password|key=/i.test(dump), "no secret-looking text in storage");
     await noTraffic(page, assert);
   } },
-  { name: "upscale option: a plan for the selected shot's engine is shown, the recipe is plain text, and the tick box off writes nothing", async run({ page, assert }) {
-    assert.match(await text(page, "#film-upscale-note"), /Plan for .*\(1280 by 720 from Alibaba wan3\.0-video/);
-    assert.match(await text(page, "#film-upscale-note"), /stretched by 0\.74 percent/); assert.match(await text(page, "#film-upscale-note"), /Not written into the edit files until you tick the box/);
-    assert.match(await text(page, "#film-upscale-recipe"), /^mkdir frames out_frames\nffmpeg -i input\.mp4 /); assert.match(await text(page, "#film-upscale-recipe"), /realesrgan-ncnn-vulkan -i frames -o out_frames -n realesr-animevideov3 -s 2 -f png/);
-    assert.deepEqual(await page.$$eval("#film-upscale-method option", (o) => o.map((x) => x.value)), ["realesrgan-ncnn", "realesrgan-python"]);
-    assert.match(await text(page, "#film-upscale-method"), /\(MIT\)[\s\S]*\(BSD-3-Clause\)/);
-    assert.equal(await page.inputValue("#film-upscale-fps"), "30");
-    assert.equal(await page.getAttribute("#film-panel", "data-upscale"), "");
-    const edl = await grab(page, "#edit-export-edl");
-    assert.doesNotMatch(edl.text, /UPSCALE/);
-    await noTraffic(page, assert);
-  } },
-  { name: "tick the upscale box: the EDL, OTIO and Final Cut XML downloads carry the recipe as notes only, and the clips are the same", async run({ page, assert }) {
-    const before = { edl: (await grab(page, "#edit-export-edl")).text, otio: JSON.parse((await grab(page, "#edit-export-otio")).text), fcp: (await grab(page, "#edit-export-fcpxml")).text };
-    await page.check("#film-upscale-on");
-    const data = JSON.parse(await page.getAttribute("#film-panel", "data-upscale"));
-    assert.deepEqual(data, { target: "hd-1088", method: "realesrgan-ncnn", model: "realesr-animevideov3", fps: 30, width: 1280, height: 720, seconds: data.seconds });
-    const edl = await grab(page, "#edit-export-edl");
-    assert.match(edl.text, /\n\* UPSCALE PLAN \(plan only: nothing was run, nothing is upscaled by this page\): 1280x720 to 1920x1088 with Real-ESRGAN, portable program/);
-    assert.ok(edl.text.indexOf("* UPSCALE PLAN") < edl.text.indexOf("001  AX")); assert.equal((edl.text.match(/^\d{3}  AX /gm) || []).length, 3);
-    assert.equal(edl.text.split("\n").filter((l) => !l.startsWith("* UPSCALE")).join("\n").replace("\n\n\n", "\n\n"), before.edl, "only comment lines were added");
-    const otio = JSON.parse((await grab(page, "#edit-export-otio")).text);
-    assert.ok(Array.isArray(otio.metadata.syok_upscale_plan) && otio.metadata.syok_upscale_plan.some((l) => /^UPSCALE LICENCE: .*MIT/.test(l)));
-    assert.deepEqual({ ...otio, metadata: {} }, { ...before.otio, metadata: {} });
-    const fcp = (await grab(page, "#edit-export-fcpxml")).text;
-    assert.match(fcp, /<fcpxml version="1\.10">\n  <!--\n/); assert.equal((fcp.match(/<asset-clip /g) || []).length, 3);
-    assert.equal(fcp.replace(/\n  <!--\n[\s\S]*?\n  -->/, ""), before.fcp);
-    assert.match(await page.locator("#status").innerText(), /with the upscale recipe as notes; nothing was upscaled/);
-    await noTraffic(page, assert);
-  } },
-  { name: "the python route and other targets give the right recipe; a frame rate the plan cannot use gives a plain sentence and writes no notes", async run({ page, assert }) {
-    await page.selectOption("#film-engine", "ltx").catch(() => {});   // not listed (LTX is off): the call is ignored
-    await page.selectOption("#film-upscale-method", "realesrgan-python");
-    assert.match(await text(page, "#film-upscale-recipe"), /^python inference_realesrgan_video\.py -i input\.mp4 -n realesr-animevideov3 -s 1\.512 --suffix out -o results/);
-    await page.selectOption("#film-upscale-target", "qhd-1440");
-    assert.match(await text(page, "#film-upscale-recipe"), /-s 2 --suffix out/); assert.doesNotMatch(await text(page, "#film-upscale-recipe"), /scale=/);
-    await page.selectOption("#film-upscale-target", "uhd-2176");
-    assert.match(await text(page, "#film-upscale-note"), /^Plan for /); assert.match(await text(page, "#film-upscale-recipe"), /-s 3\.023 --suffix out/); assert.match(await text(page, "#film-upscale-recipe"), /scale=3840:2176:flags=lanczos/);
-    await page.fill("#film-upscale-fps", "0");
-    assert.match(await text(page, "#film-upscale-note"), /^No plan: The frame rate must be a number from 1 to 120\./);
-    assert.equal(await page.getAttribute("#film-panel", "data-upscale"), "", "no plan, no data");
-    assert.equal(await page.isHidden("#film-upscale-recipe"), true);
-    const edl = await grab(page, "#edit-export-edl");
-    assert.doesNotMatch(edl.text, /UPSCALE/);
+  // updated: the three upscale recipe steps became one: the edit files carry no enlarging notes
+  { name: "the edit files are saved with no enlarging notes", async run({ page, assert }) {
+    for (const id of ["edl", "otio", "fcpxml"]) assert.doesNotMatch((await grab(page, `#edit-export-${id}`)).text, /upscale/i, id);
     await noTraffic(page, assert);
   } },
   { name: "phone width: the new boxes do not make the page scroll sideways", async run({ page, assert }) {
-    await page.fill("#film-upscale-fps", "30"); await page.selectOption("#film-upscale-target", "hd-1088");
     await page.setViewportSize({ width: 390, height: 844 });
     await openAdv(page);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
