@@ -1,5 +1,6 @@
 /* Developer pages (#/developer, /docs, /api-keys, /operations, /playground). The playground only calls window.SyokOpenWorldAgent, which exists while the
    owner has outside-agent control switched on; this page itself makes no network call and holds no key. */
+import { offTip } from './src/editor/shell.mjs';
 import { DEVELOPER_PAGES, DOCS, AGENT_PROMPT, REPO_URL, subRoute, agentRows, parseRequest, replyText, dateText } from './src/workspace.mjs';
 import { ACTIVITY_KEY, parseLog } from './src/activity.mjs';
 
@@ -66,7 +67,7 @@ export function mountPage({ root, frame }) {
   const out = el('pre', { id: 'dev-reply', tip: 'The answer to your request.', tabIndex: 0 }); out.setAttribute('aria-label', 'Reply'); out.setAttribute('aria-live', 'polite');
   redraw.playground = () => {
     const on = !!window.SyokOpenWorldAgent;
-    send.disabled = !on;
+    offTip(send, !on, 'Switch outside-agent control on first, in Settings.');
     why.replaceChildren(...(on ? ['Outside-agent control is on. A request that changes the world is a real change (Undo brings it back).']
       : ['Send is off because outside-agent control is off. Switch it on in ', link(TURN_ON, 'Settings, Advanced settings', 'Opens where outside control is switched on.'), '.']));
   };

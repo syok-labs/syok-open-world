@@ -74,7 +74,7 @@ export function mountAgentPanel({ app, say } = {}) {
     let plain = [];
     try { plain = describeAgentChanges(applied, { enabled: draft.enabled, config: normaliseAgentConfig({ origins: draft.origins }) }); } catch (e) { plain = [String(e.message)]; }
     changes.replaceChildren(...(plain.length ? plain : ['Nothing yet.']).map((t) => el('li', { textContent: t })));
-    apply.disabled = !consent.checked || sameAs({ enabled: applied.enabled, origins: applied.config.origins }, draft);
+    apply.disabled = !consent.checked || sameAs({ enabled: applied.enabled, origins: applied.config.origins }, draft); apply.dataset.tip = apply.disabled ? 'Change something and tick the box first.' : 'Saves who is allowed to send changes.';
     apply.setAttribute('aria-disabled', String(apply.disabled));
     drawState();
   }

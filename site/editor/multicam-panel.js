@@ -2,6 +2,7 @@
 // Each tile is drawn from the same scene by the page's own renderer into a small corner of its canvas (which the open view covers), only while
 // this view is open, with the Look the view has (its own pipeline, ./finish.js), and copied into the tile's own picture. The canvas itself is never resized, so the page layout does not move. The scene's clock is the Shoot panel's preview (#shoot-scrub and #shoot-play), so the cast moves exactly as in the preview.
 // All logic and every world change is in ./src/multicam.mjs: one press = one set_cut_list operation = one Undo step.
+import { offTip } from './src/editor/shell.mjs';
 import * as THREE from 'three';
 import { MAX_VIEWS, keyIndex, viewCameras, cutTrack, cutIndexAt, durationOf, snapTime, cutAt, setCutCamera, moveCutStart, removeCut, autoCutOps } from './src/multicam.mjs';
 import { rigPose } from './src/camrig.mjs';
@@ -94,7 +95,8 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
       pick.addEventListener('change', () => { if (!apply(setCutCamera(world(), i, pick.value))) drawTrack(); });
       const start = el('input', { tip: 'Set when this part begins, in seconds.', id: `multicam-cut-start-${i}`, type: 'number', min: 0, max: d, step: 0.25, value: Math.round(c.start * 1000) / 1000, disabled: i === 0 }); start.setAttribute('aria-label', `Start of cut ${i + 1} in seconds`);
       start.addEventListener('change', () => { if (!apply(moveCutStart(world(), i, start.value === '' ? NaN : Number(start.value)))) drawTrack(); });
-      const del = btn(`multicam-cut-remove-${i}`, 'Remove', 'Takes this camera change out of the list.', { disabled: cuts.length === 1 }); del.setAttribute('aria-label', `Remove cut ${i + 1}`);
+      const del = btn(`multicam-cut-remove-${i}`, 'Remove', 'Takes this camera change out of the list.', { disabled: cuts.length === 1 }); if (del.disabled) del.dataset.tip = 'Add a second camera change first, then remove one.';
+      if (i === 0) start.dataset.tip = 'The first camera change always starts at zero.'; del.setAttribute('aria-label', `Remove cut ${i + 1}`);
       del.addEventListener('click', () => apply(removeCut(world(), i)));
       const why = reasons?.track === JSON.stringify(cuts) ? reasons.why[i] : '';   // only while the track is still the one Auto cut made
       const li = el('li', {}, pick, el('label', {}, 'from ', start, ' s'), el('span', { className: 'note', textContent: `to ${secs(c.end)}${why ? ` · ${why}` : ''}` }), del);
@@ -112,7 +114,7 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
     cameras = next; shown = w;
     if (!same || !grid.firstChild) buildTiles();
     scrub.max = String(durationOf(w));
-    undo.disabled = !app.canUndo();
+    offTip(undo, !app.canUndo(), 'Nothing to take back yet; change something first.');
     drawTrack(); showClock();
   }
   function showClock() {

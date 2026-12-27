@@ -1,6 +1,7 @@
 // "Draw the area on a map": a small flat map around the Area point, on which the person draws the shape to load. DOM only.
 // Nothing is requested until "Show the map" is pressed, and the tiles come through mapload.js (same hosts, same guards).
 // The geometry is in ./src/polygon.mjs and what the map shows in ./src/drawarea.mjs.
+import { offTip } from './src/editor/shell.mjs';
 import { getBytes } from './mapload.js';
 import { planTileJson, versionFromTileJson, MAX_TOTAL_BYTES } from './src/mapplan.mjs';
 import { planMapTiles, mapView, mapShapes, previewShape, previewText, readLoadTime, VIEW_METRES, MAP_CREDIT } from './src/drawarea.mjs';
@@ -11,7 +12,7 @@ if (root) mount(root);
 
 function mount(box) {
   const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
-  const button = (id, textContent, tip) => el('button', { type: 'button', id, textContent, tip, disabled: true });
+  const button = (id, textContent, tip) => { const b = el('button', { type: 'button', id, textContent, tip }); offTip(b, true, 'Press Show map and place corners first.'); return b; };
   const show = button('draw-show', 'Show the map', 'Downloads a small flat map around the Area point.');
   show.disabled = false;
   const finish = button('draw-finish', 'Finish shape', 'Joins the last corner to the first one.');
@@ -93,9 +94,9 @@ function mount(box) {
 
   // Buttons and the preview follow the shape.
   function refresh() {
-    finish.disabled = !view || closed || corners.length < 3; undo.disabled = !view || !corners.length; clear.disabled = !view || !corners.length;
+    offTip(finish, !view || closed || corners.length < 3, closed ? 'The shape is already finished; no corner is needed.' : 'Place at least three corners on the map first.'); offTip(undo, !view || !corners.length, 'Place a corner on the map first.'); offTip(clear, !view || !corners.length, 'Place a corner on the map first.');
     const p = view && closed ? previewShape(polygon(), view) : null;
-    use.disabled = !p?.ok;
+    offTip(use, !p?.ok, 'Draw and finish a shape that fits first.');
     let store = null; try { store = globalThis.localStorage; } catch { /* no storage */ }
     preview.textContent = p?.ok ? previewText(p, readLoadTime(store)) : '';
     canvas.dataset.corners = String(corners.length); canvas.dataset.closed = String(closed);

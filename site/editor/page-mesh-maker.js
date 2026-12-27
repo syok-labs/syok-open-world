@@ -1,4 +1,5 @@
 // Mesh Maker: turns the points of a splat file from your own device into a coloured surface and saves it as a .glb. Nothing is uploaded.
+import { offTip } from './src/editor/shell.mjs';
 import { el, icon, iconButton, download, openSplatFile, createStage } from './splat-stage.js';
 import { buildMesh, meshScene, boundsOf, boxFromShares, suggestCell, TARGETS, MAX_SMOOTH } from './src/meshmaker.mjs';
 import { meshName, sizeText } from './src/splatview.mjs';
@@ -105,8 +106,8 @@ export function mountPage({ root, frame }) {
   const crumb = () => frame.setCrumb({ session: file ? file.fileName : 'Untitled session', saved: null }, 'mesh-maker');
 
   function buttons() {
-    create.disabled = busy || !file?.centres;
-    dl.disabled = !made; clear.disabled = !file; fitBtn.disabled = !file;
+    offTip(create, busy || !file?.centres, busy ? 'Wait until the mesh is made first.' : 'Choose a scan first.');
+    offTip(dl, !made, 'Create the mesh first.'); offTip(clear, !file, 'Choose a scan first.'); offTip(fitBtn, !file, 'Choose a scan first.');
     root.dataset.mesh = made ? (made.stale ? 'stale' : 'current') : 'none';
   }
   /* A setting changed after the mesh was made: the mesh stays, and says it is from the earlier settings. */

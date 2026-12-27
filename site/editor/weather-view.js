@@ -2,6 +2,7 @@
 // Particle places depend only on fixed seeds, the time and the camera, so the same frame always looks the same.
 // The depth pass (scene.overrideMaterial) never shows the particles. Drops and flakes stop at roofs, awnings and ceilings (./src/shelter.mjs),
 // worked out from what is really drawn. Like the effects view it can be mounted on any three.js scene (controls: false adds no sliders).
+import { offTip } from './src/editor/shell.mjs';
 import * as THREE from 'three';
 import { RAIN_MAX, SNOW_MAX, BOX, RAIN_SPEED, SNOW_SPEED, WIND_SPEED, seeds, particleCount, fallsFrom, amountOf, windOf, seeingDistance } from './src/weather.mjs';
 import { wetSnowShader } from './src/finish.mjs';
@@ -218,8 +219,8 @@ export function mountWeatherView({ app, scene, invalidate, say, host = document.
     ground.uWet.value = falls === 'rain' ? amountOf(sky) : 0;
     ground.uSnow.value = falls === 'snow' ? amountOf(sky) : 0;
     amount.value = String(amountOf(sky)); wind.value = String(windOf(sky));
-    amount.disabled = sky.weather === 'clear';
-    wind.disabled = !falls;
+    offTip(amount, sky.weather === 'clear', 'Choose rain, snow or fog first.');
+    offTip(wind, !falls, 'Choose rain or snow first.');
     info.dataset.count = String(count);
     info.textContent = count ? `${count} ${falls === 'rain' ? 'rain drops' : 'snow flakes'} in the air. They are in the recorded clip, not in the depth clip. They stop at roofs and awnings, and none falls indoors.`
       : sky.weather === 'fog' && amountOf(sky) > 0 ? `You can see roughly ${seeingDistance(sky.fogDensity)} m.` : '';

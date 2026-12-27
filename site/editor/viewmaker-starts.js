@@ -3,6 +3,7 @@
 // The rule: the first press only checks the connection and shows the estimate with a tick box; the second press, with the tick, sends once.
 // Nothing is ever sent again by itself. A paid run is remembered in this browser until its place is kept here, so "Stop waiting", a reload
 // or a failed save never needs a second paid send.
+import { offTip } from './src/editor/shell.mjs';
 import * as S from './src/scanjob.mjs';
 import { spend, spendBlock, spendNote } from './spend-gate.js';
 import * as P from './src/picturemaker.mjs';
@@ -61,7 +62,7 @@ export function createStarts({ frame, open, showStart, log }) {
     estimate.hidden = tickRow.hidden = !staged;
     estimate.textContent = staged ? [S.scanEstimate(staged.estimate), spendNote(null)].filter(Boolean).join(' ') : '';
     make.hidden = !source;
-    make.disabled = busy || !!kept || !source?.ready() || (!!staged && !tick.checked);
+    offTip(make, busy || !!kept || !source?.ready() || (!!staged && !tick.checked), busy || kept ? 'A run is waiting; finish it first.' : !source?.ready() ? 'Add your photos or video first.' : 'Tick the box to agree first.');
     stop.hidden = !(busy && kept);
     again.hidden = forget.hidden = busy || !kept;
     link.hidden = !url; if (url) link.href = url; else link.removeAttribute('href');
@@ -356,8 +357,8 @@ export function createStarts({ frame, open, showStart, log }) {
   const say = (ok, message) => { picStatus.textContent = message; picStatus.dataset.ok = String(ok); };
   function drawText() {
     engineNote.textContent = P.ENGINES[P.engineOf(engine.value)].note;
-    paint.disabled = painting || !words.value.trim() || !priceBox.hidden;
-    picSend.disabled = painting || !picTick.checked || !pending;
+    offTip(paint, painting || !words.value.trim() || !priceBox.hidden, !words.value.trim() ? 'Type your words first.' : 'Answer the price question below first.');
+    offTip(picSend, painting || !picTick.checked || !pending, 'Tick the box to agree first.');
     words.disabled = engine.disabled = painting;
   }
   const unprice = () => { pending = null; picTick.checked = false; priceBox.hidden = true; drawText(); };
