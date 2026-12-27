@@ -194,7 +194,7 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
       const names = [f.props.name, f.props.name_en, f.props['name:latin']].filter((n) => typeof n === 'string');
       for (const line of f.geometry) for (const run of clipLineToRect(line, 0, 0, N.extent, N.extent)) {
         const sc = run.map((p) => { const s = toScene(N.extent, p); return [s.x, s.z]; });
-        for (const piece of clipLineToRect(sc, -hw, -hh, hw, hh).flatMap(inShape)) streets.add(names, f.props.class, piece);
+        for (const piece of clipLineToRect(sc, -hw, -hh, hw, hh).flatMap(inShape)) streets.add(names, f.props.class, piece, { keep: f.props.brunnel !== 'tunnel' });
       }
     }
   }

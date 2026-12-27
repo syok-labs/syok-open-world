@@ -5,6 +5,8 @@ export const MIN_QUERY = 2;               // characters, after trimming; a singl
 export const MAX_STREETS = 5000;          // names kept per loaded area (a 1 km box holds far fewer)
 export const MAX_NAME_CHARS = 120;
 export const DEFAULT_LIMIT = 8;
+export const MAX_STREET_PIECES = 300;     // pieces of one name kept for "Walk the camera down a street"
+export const MAX_PIECE_POINTS = 60000;    // corners kept in all of them together
 
 // Lower case, accents removed ("Jalan Pudu" = "JALAN  pudú"), runs of spaces folded to one.
 export function normalizeName(text) {
@@ -29,11 +31,12 @@ export function midpointAlong(pts) {
 // Collects named road pieces while the tiles are walked. add(names, cls, pts): names = display name first, then optional other
 // spellings (English, Latin) that also match; pts = [[x, z], ...] in scene metres. Pieces of one name (any case or accents) merge into
 // one street whose point, name spelling and class are those of its longest piece. list() gives the streets, longest first, then by name.
+// Each street also carries its pieces (rounded to a centimetre, bounded), unless add is told { keep: false } (a tunnel).
 export function createStreetCollector() {
   const byKey = new Map();
-  let dropped = 0;
+  let dropped = 0, points = 0;
   return {
-    add(names, cls, pts) {
+    add(names, cls, pts, { keep = true } = {}) {
       const list = (Array.isArray(names) ? names : [names]).filter((n) => typeof n === 'string' && n.trim() !== '' && n.length <= MAX_NAME_CHARS);
       if (list.length === 0 || !Array.isArray(pts) || pts.length < 2) return;
       const key = normalizeName(list[0]);
@@ -42,16 +45,17 @@ export function createStreetCollector() {
       let s = byKey.get(key);
       if (!s) {
         if (byKey.size >= MAX_STREETS) { dropped++; return; }
-        s = { name: list[0].trim(), class: typeof cls === 'string' ? cls : '', length: 0, best: 0, pts: null, keys: new Set([key]) };
+        s = { name: list[0].trim(), class: typeof cls === 'string' ? cls : '', length: 0, best: 0, pts: null, pieces: [], keys: new Set([key]) };
         byKey.set(key, s);
       }
       for (const n of list.slice(1)) { const k = normalizeName(n); if (k) s.keys.add(k); }
       s.length += len;
+      if (keep && s.pieces.length < MAX_STREET_PIECES && points + pts.length <= MAX_PIECE_POINTS) { points += pts.length; s.pieces.push(pts.map((c) => [Math.round(c[0] * 100) / 100, Math.round(c[1] * 100) / 100])); }
       if (len > s.best || s.pts === null) { s.best = len; s.pts = pts; s.name = list[0].trim(); if (typeof cls === 'string' && cls) s.class = cls; }
     },
     get dropped() { return dropped; },
     list() {
-      return [...byKey.values()].map((s) => { const m = midpointAlong(s.pts); return { name: s.name, class: s.class, length: Math.round(s.length), keys: [...s.keys], x: m[0], z: m[1] }; })
+      return [...byKey.values()].map((s) => { const m = midpointAlong(s.pts); return { name: s.name, class: s.class, length: Math.round(s.length), keys: [...s.keys], x: m[0], z: m[1], pieces: s.pieces }; })
         .sort((a, b) => b.length - a.length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     },
   };
