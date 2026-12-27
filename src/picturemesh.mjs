@@ -52,7 +52,7 @@ function modalEstimate(detail) {
 export const TRELLIS_MODAL = Object.freeze({
   id: 'trellis2-modal',
   name: 'TRELLIS.2 on your own Modal account',
-  note: 'It makes one textured 3D model from one picture. The back of the object is guessed. It was never run from this page. Made with TRELLIS.2 (MIT licence).',
+  note: 'It makes one textured 3D model from one picture. The back of the object is guessed. It was never run from this page. Made with TRELLIS.2 (MIT licence). Built with DINOv3.',
   key: 'modalh3',
   where: 'your Modal dashboard',
   keyCall: () => ({ path: '/v1/effects/keys', init: { method: 'GET' } }),

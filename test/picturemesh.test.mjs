@@ -21,6 +21,7 @@ test('the engine list: one engine today, with everything another engine would ne
     for (const k of ['estimate', 'send', 'poll', 'save', 'started', 'status', 'saved', 'refusal', 'connected', 'keyCall']) assert.equal(typeof x[k], 'function', k);
   }
   assert.match(e().note, /one textured 3D model from one picture.*back of the object is guessed.*never run from this page.*TRELLIS\.2 \(MIT licence\)/);
+  assert.match(e().note, /Built with DINOv3\.$/);   // Meta's DINOv3 licence asks for these words where its weights are passed on; shown here to be safe
   assert.equal(M.MESH_LICENCE_LINE, 'Not for military or weapon-related uses: the licence of a model this depends on forbids them.');
   assert.match(readFileSync(new URL('../NOTICE', import.meta.url), 'utf8'), /TRELLIS\.2[\s\S]*DINOv3[\s\S]*military/);
   assert.match(PRIVACY.find((p) => p.id === 'model').text, /picture you chose.*your own Modal account.*after you tick/);

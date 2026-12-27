@@ -77,6 +77,7 @@ const steps = [
     assert.equal(await page.locator("#picmesh-licence").isVisible(), true);
     assert.equal(await page.locator("#picmesh-licence").innerText(), "Not for military or weapon-related uses: the licence of a model this depends on forbids them.");
     assert.match(await page.locator("#picmesh-note").innerText(), /back of the object is guessed.*never run from this page.*TRELLIS\.2 \(MIT licence\)/);
+    assert.match(await page.locator("#picmesh-note").innerText(), /Built with DINOv3\./);
     const tips = await page.$$eval("#picmesh-box :is(summary, input, select, button, a)", (all) => all.map((n) => [n.id || n.tagName, n.dataset.tip ?? "", (n.textContent || "").trim()]));
     assert.equal(tips.length, 10);
     for (const [id, tip, label] of tips) { const n = tip.split(/\s+/).filter(Boolean).length; assert.ok(n >= 3 && n <= 20 && tip.endsWith(".") && tip !== label, `${id}: "${tip}"`); }
