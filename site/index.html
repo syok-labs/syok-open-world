@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://syok-ai-router.hosehmanagement.workers.dev https://*.workers.dev wss://*.workers.dev https://tiles.mapterhorn.com https://elevation-tiles-prod.s3.amazonaws.com https://tiles.openfreemap.org https://api.polyhaven.com https://dl.polyhaven.org https://fal.media https://*.fal.media https://videos.magichour.ai">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://syok-ai-router.hosehmanagement.workers.dev https://*.workers.dev wss://*.workers.dev https://tiles.mapterhorn.com https://elevation-tiles-prod.s3.amazonaws.com https://tiles.openfreemap.org https://photon.komoot.io https://api.polyhaven.com https://dl.polyhaven.org https://fal.media https://*.fal.media https://videos.magichour.ai">
 <title>Syok Open World</title>
 <meta name="description" content="An open-source 3D world editor in your browser: start from a template, edit, save and export a .glb file. Apache-2.0.">
 <link rel="icon" href="data:,">
@@ -164,7 +164,19 @@
           <div id="assets-panel" class="panels"><details id="assets-box" class="panel"><summary data-tip="Opens free sky photos, materials and things to pick from.">Free assets from Poly Haven</summary></details></div>
           <div id="panels" class="panels"></div>
           <div id="area-panel" class="panels"></div>
+          <details id="place-box" class="panel place-box">
+            <summary data-tip="Opens a search for a place by its name.">Find a place by name</summary>
+            <label for="place-input">Place or address</label>
+            <div class="bar">
+              <input id="place-input" type="text" autocomplete="off" spellcheck="false" maxlength="120" enterkeyhint="search" placeholder="For example, Petronas Towers" data-tip="Type a place name, then press Search.">
+              <button id="place-go" type="button" data-tip="Sends your words to the place search, once.">Search</button>
+            </div>
+            <p id="place-status" class="note" role="status" aria-live="polite">Nothing is sent until you press Search.</p>
+            <ul id="place-list" aria-label="Places found" hidden></ul>
+            <p id="place-credit" class="note"></p>
+          </details>
           <div id="drawarea-panel" class="panels"><details id="draw-area-box" class="panel"><summary data-tip="Opens a small map for drawing the area to load.">Draw the area on a map</summary></details></div>
+          <div id="place-panel" class="panels"><details id="about-place-box" class="panel"><summary data-tip="Shows where this map came from, with its credits.">About this place</summary></details></div>
           <div id="city-box" class="city-box">
             <label for="city-input">Jump to a city</label>
             <input id="city-input" type="text" role="combobox" aria-expanded="false" aria-controls="city-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a city name" data-tip="Type a city name to fill in its map position.">
@@ -359,6 +371,7 @@
 <script type="module" src="editor/entrygate.js"></script>
 <script type="module" src="editor/editor.js"></script>
 <script type="module" src="editor/cities-box.js"></script>
+<script type="module" src="editor/place-box.js"></script>
 <script type="module" src="editor/draw-area.js"></script>
 </body>
 </html>

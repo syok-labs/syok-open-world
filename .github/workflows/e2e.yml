@@ -105,6 +105,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node streetsearch.mjs
+      - name: Run place search e2e (stand-in Photon answer, nothing sent while typing, one request per press, kept answers, choosing fills the Area fields, 380 px wide; no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node placesearch.mjs
       - name: Run Film panel e2e (shots per camera, Make draft builds a package only, Approve / Retake / Drop, Send disabled, shot states kept across a reload, corrupt stored value ignored, zero outside requests; software GL)
         working-directory: test/e2e
         env:
@@ -928,6 +933,7 @@ jobs:
         with:
           name: e2e-relief-screenshots
           path: test/e2e/out/*.png
+  # The record of the real place and "Try the missing parts again": a job of its own, with recorded tiles.
   e2e-draw-area:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -950,7 +956,50 @@ jobs:
         with:
           name: e2e-draw-area-screenshots
           path: test/e2e/out/*.png
-  # View Maker's three starts (photos or video, one picture, words) with a stand-in bridge: a job of its own.
+  e2e-street-camera:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run street camera e2e (pick a street of the loaded area, make the camera, preview through it, Undo, the typed sentence, 390 px wide, recorded tiles, no other request; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node streetwalk.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-street-camera-screenshots
+          path: test/e2e/out/*.png
+  e2e-place:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run place record e2e (a failed tile is asked for alone, Load what arrived, About this place, Copy credits, save, reload and Undo; recorded tiles, software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node placerecord.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-place-screenshots
+          path: test/e2e/out/*.png
   e2e-view-starts:
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -13,7 +13,7 @@ const throwsMsg = (fn, re) => assert.throws(fn, (e) => re.test(e.message));
 test('hosts: bare names only, frozen, no scheme or path or port', () => {
   assert.ok(Object.isFrozen(M.HOSTS));
   for (const [k, h] of Object.entries(M.HOSTS)) { assert.match(h, /^[a-z0-9.-]+\.[a-z]{2,}$/, k); assert.ok(!/[:/?#@]/.test(h), k); }
-  assert.deepEqual(Object.keys(M.HOSTS).sort(), ['terrain_aws', 'terrain_mapterhorn', 'vector_ofm']);
+  assert.deepEqual(Object.keys(M.HOSTS).sort(), ['search_photon', 'terrain_aws', 'terrain_mapterhorn', 'vector_ofm']); // updated: Find a place by name adds the place search host (Photon)
   assert.equal(M.METHOD, 'GET');
   assert.throws(() => { 'use strict'; M.HOSTS.evil = 'example.com'; });
 });

@@ -11,6 +11,7 @@ export const HOSTS = Object.freeze({
   terrain_mapterhorn: 'tiles.mapterhorn.com',            // CORS "*" on GET, verified 22 Dec 2026
   terrain_aws: 'elevation-tiles-prod.s3.amazonaws.com',  // CORS "*" on GET, verified 22 Dec 2026
   vector_ofm: 'tiles.openfreemap.org',                   // CORS "*", verified 22 Dec 2026
+  search_photon: 'photon.komoot.io',                     // place search by name (src/placesearch.mjs); CORS not verified from the build machine
 });
 // geonames.org is not here on purpose: its download answers without CORS headers, so a browser cannot read it. The file is hosted by the site.
 
@@ -35,6 +36,9 @@ export const TERRAIN_PROVIDERS = Object.freeze({
 
 const isInt = Number.isInteger;
 const PATH_RE = /^\/[A-Za-z0-9_\-./]*$/;
+// The ONE address with a query string: the place search. Only this host, only this shape; the words are percent-encoded (dots included).
+const PHOTON_PATH_RE = /^\/api\/\?q=(?:[A-Za-z0-9_-]|%[0-9A-F]{2}){1,400}&limit=6&lang=en$/;
+export const MAX_SEARCH_BYTES = 128 * 1024;             // six places are a few KB
 
 /* ---------- request plans ---------- */
 // Returns an error string or null. Used on every plan before it is trusted.
@@ -43,7 +47,8 @@ export function checkRequest(r) {
   const keys = Object.keys(r).sort().join(',');
   if (keys !== 'hostKey,maxBytes,path') return 'request must hold exactly hostKey, path and maxBytes';
   if (!Object.hasOwn(HOSTS, r.hostKey)) return `host key "${r.hostKey}" is not on the allowlist`;
-  if (typeof r.path !== 'string' || !PATH_RE.test(r.path)) return 'path must start with / and use only letters, digits, _ - . /';
+  if (r.hostKey === 'search_photon') { if (typeof r.path !== 'string' || !PHOTON_PATH_RE.test(r.path)) return 'a place search path must be /api/?q=WORDS&limit=6&lang=en'; }
+  else if (typeof r.path !== 'string' || !PATH_RE.test(r.path)) return 'path must start with / and use only letters, digits, _ - . /';
   if (r.path.includes('..') || r.path.includes('//')) return 'path must not contain .. or //';
   if (!isInt(r.maxBytes) || r.maxBytes < 1 || r.maxBytes > MAX_VECTOR_TILE_BYTES) return `maxBytes must be an integer 1..${MAX_VECTOR_TILE_BYTES}`;
   return null;
@@ -61,6 +66,10 @@ export const hostFor = (hostKey) => {
 function checkTileCap(maxTiles) {
   if (!isInt(maxTiles) || maxTiles < 1 || maxTiles > MAX_TILES) throw new Error(`maxTiles must be an integer 1..${MAX_TILES}`);
 }
+
+// One place search. The words are encoded so that nothing in them can add a parameter or change the path.
+export const planPlaceSearch = (words) => request('search_photon',
+  `/api/?q=${encodeURIComponent(words).replace(/[!'()*.~]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))}&limit=6&lang=en`, MAX_SEARCH_BYTES);
 
 /* ---------- terrain ---------- */
 // Plan the terrain tiles for a box. opts: provider ('mapterhorn' default | 'aws'), cell (metres per height sample wanted,

@@ -96,8 +96,12 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'polyhaven.mjs',
   // sentences that ask for a real thing from Poly Haven
   'thingwords.mjs',
+  // "Walk the camera down a street" (pulls in streetroute.mjs)
+  'streetcamera.mjs',
   // what the AI really changed, and the logbook of it
   'worlddiff.mjs', 'logbook.mjs',
+  // Find a place by name
+  'placesearch.mjs',
   // Draw the area on a small map
   'drawarea.mjs',
 ];

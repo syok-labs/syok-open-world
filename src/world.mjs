@@ -15,11 +15,12 @@ import { checkEffectItems } from './effects.mjs';
 import { checkDigItems } from './dig.mjs';
 import { validateFinish } from './finish.mjs';
 import { textureId } from './polyhaven-refs.mjs';
+import { checkPlace } from './place.mjs';
 // cast.mjs, shoot.mjs and geo.mjs import from this file too; they only use LAYERS/LABELS inside functions, so the cycle is safe.
 // World file format: one open JSON file, five layers, every layer labelled.
 // Optional Scene Builder fields, all absent by default so older files load unchanged: cast member `role` (cast.mjs), events items
 // `action_row` (actions.mjs), events items `effect` (effects.mjs), camera `rig` (camrig.mjs, checked with the camera), build items `model` (glbimport.mjs),
-// build items `dig_block` (dig.mjs), `finish` on the world itself (finish.mjs), ground and build items `texture` and `roofTexture` ('ph:<id>', polyhaven-refs.mjs).
+// build items `dig_block` (dig.mjs), `place` on the world itself (the real place it was loaded from, place.mjs), `finish` on the world itself (finish.mjs), ground and build items `texture` and `roofTexture` ('ph:<id>', polyhaven-refs.mjs).
 export const LAYERS = ['ground', 'build', 'cast', 'shoot', 'events'];
 export const LABELS = ['captured', 'map_data', 'generated', 'hand_made'];
 export const FORMAT = 'syok-open-world';
@@ -59,6 +60,7 @@ export function validateWorld(w) {
   if (w.sky !== undefined) { const se = checkSky(w.sky); if (se) errors.push(se); }
   if (w.bible !== undefined) { const be = checkBible(w.bible); if (be) errors.push(be); }   // optional: files without a Bible load unchanged
   if (w.finish !== undefined) { const fe = validateFinish(w.finish); if (fe) errors.push(fe); }   // optional: files without a Look load unchanged
+  if (w.place !== undefined) { const pe = checkPlace(w.place); if (pe) errors.push(pe); }   // optional: files without a place record load unchanged
   checkMotion(w, errors);   // optional: loose things and their baked motion
   for (const k of Object.keys(w.layers)) if (!LAYERS.includes(k)) errors.push(`unknown layer "${k}"`);
   return errors;
