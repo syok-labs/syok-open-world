@@ -10,6 +10,9 @@ import { turnVector } from '../src/motion.mjs';
 import { levelManifest } from '../src/levelexport.mjs';
 import { sceneToGlb } from '../src/glb.mjs';
 import { parseGlb } from '../src/glbimport.mjs';
+import { createEditorApp } from '../src/editor/app.mjs';
+import { memoryAdapter } from '../src/storage.mjs';
+import { mergeModels } from '../src/glbmerge.mjs';
 
 const kf = (t, position, target, focalLength = 35) => ({ t, position, target, focalLength });
 const HALF = Math.SQRT1_2;
@@ -70,4 +73,18 @@ test('the GLB carries each camera and its move; a world with no camera writes th
   assert.equal(parseGlb(sceneToGlb({ name: 'n', parts })).json.cameras, undefined);
   const only = parseGlb(sceneToGlb({ name: 'n', parts: [], cameras: [cam] })).json;
   assert.ok(only.buffers[0].byteLength > 0 && !only.meshes);
+});
+
+test('the editor’s own GLB export holds the cameras, and keeps them when models are merged in', async () => {
+  const app = createEditorApp({ adapter: memoryAdapter(), template: 'market_street' });
+  const r = app.exportGlb();
+  assert.equal(r.ok, true, r.message);
+  const count = app.nlStore().getWorld().layers.shoot.items.filter((c) => c.kind === 'camera').length;
+  assert.equal(parseGlb(r.bytes).json.cameras?.length ?? 0, count);
+  app.nlStore().apply([{ op: 'add_camera', id: 'cam-x', name: 'Moving', keyframes: [kf(0, [0, 2, 10], [0, 1, 0]), kf(3, [4, 2, 8], [0, 1, 0])] }]);
+  const moved = app.exportGlb(), a = parseGlb(moved.bytes).json;
+  assert.equal(a.cameras.length, count + 1); assert.ok(a.animations.some((x) => x.name === 'Camera moves'));
+  assert.match(moved.message, /with their moves/);
+  const merged = parseGlb(mergeModels(moved.bytes, [])).json;
+  assert.equal(merged.cameras.length, count + 1); assert.ok(merged.animations.some((x) => x.name === 'Camera moves'));
 });
