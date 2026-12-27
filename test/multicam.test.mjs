@@ -152,12 +152,12 @@ test('the widest camera is chosen by who it really shows: a crowd counts person 
     const w = createWorld('W'); w.layers.build.items.push(...extra);
     const s = createStore(w);
     const cam = (id, position, target, focalLength) => ({ op: 'add_camera', id, name: id, focalLength, keyframes: [{ t: 0, position, target, focalLength }] });
-    s.apply([cam('near', [0, 1.6, 10], [0, 1.2, 0], 35), cam('other', [30, 1.6, 0], [20, 1.2, 0], 35)]);
+    s.apply([cam('near', [0, 1.6, 10], [0, 1.2, 0], 35), cam('other', [20, 1.6, 10], [20, 1.2, 0], 35)]);
     return s;
   };
   const add = (s, kind, at, count) => s.apply(P.addCastOps(s.getWorld(), kind, { at, count }).ops);
-  // one person in front of "near", a crowd of ten in front of "other": the crowd wins (as one entry each it was a tie)
-  const a = make([]); add(a, 'person', [0, 0]); add(a, 'crowd', [20, 0], 10);
+  // two people in front of "near", a crowd of ten in front of "other": the crowd wins (as one entry it lost)
+  const a = make([]); add(a, 'person', [-1, 0]); add(a, 'person', [1, 0]); add(a, 'crowd', [20, 0], 10);
   assert.equal(widestCamera(a.getWorld()), 'other');
   // two people in front of "near" behind a wall, one in front of "other": the one that is seen wins
   const b = make([{ id: 'wall-1', kind: 'wall', label: 'hand_made', position: [0, 0, 5], params: { length: 12, height: 4, thickness: 0.3 } }]);
