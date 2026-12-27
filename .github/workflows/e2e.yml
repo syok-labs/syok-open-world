@@ -1022,3 +1022,25 @@ jobs:
         with:
           name: e2e-view-starts-screenshots
           path: test/e2e/out/*.png
+  e2e-p7-film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run film later-list e2e (speed, cross-dissolve, AI mark, match by eye, cut long shot, monthly limit, Wan 3 s, two remembered paid videos; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node p7film.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-p7-film-screenshots
+          path: test/e2e/out/*.png

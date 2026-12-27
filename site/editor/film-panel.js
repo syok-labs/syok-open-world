@@ -870,7 +870,7 @@ export function mountFilmPanel({ app, say }) {
     app.nlStore().apply(r.ops);
     const carried = carryShots(world(), before, shots); shots = carried.shots;
     rekey(carried.moved);
-    draw(); tell(true, `Cut into ${r.parts} shots of about ${r.seconds} s each. Undo takes it back.`);
+    draw(); tell(true, `Cut into ${r.parts} shots of about ${Math.round(r.seconds * 10) / 10} s each. Undo takes it back.`);
   });
   approve.addEventListener('click', () => act('approve', 'Approved. Enlarging is a separate step, not built yet.'));
   retake.addEventListener('click', () => act('retake', 'Marked for retake. Change the prompt or engine, then Make draft.'));
