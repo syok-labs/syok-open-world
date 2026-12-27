@@ -134,5 +134,56 @@ const steps = [
     await page.waitForSelector("#status-dialog[open] #status-rows li");
     await page.click("#status-close");
   } },
+  { name: "View replay plays back this visit's changes in Layout Builder, with pause, step and speed, and changes nothing", async run({ page, assert }) {
+    await page.reload();
+    await page.waitForSelector("#director-panel[data-mounted=true]", { state: "attached" });
+    // two copies of whatever thing on the ground this world holds (earlier steps have replaced the first world with a starter)
+    const start2 = await saved(page), first = start2.layers.build.items[0].id;
+    await showPanels(page);
+    await page.click(`#outline button[data-id="${first}"]`);
+    for (let n = 1; n <= 2; n++) {
+      await page.evaluate(() => document.activeElement?.blur());
+      await page.keyboard.press("Control+d");
+      assert.equal((await saved(page)).layers.build.items.length, start2.layers.build.items.length + n);
+    }
+    const before = await saved(page);
+    await page.evaluate(() => { location.hash = "#/layout-builder"; });
+    await page.waitForSelector('#lb-canvas[data-ready="true"]');
+    await page.click("#lb-menu"); await page.click("#lb-m-replay");
+    await page.click("#lb-rp-play");   // pause
+    const at = () => page.getAttribute("#lb-canvas", "data-replay");
+    const items = async () => Number(await page.getAttribute("#lb-canvas", "data-items"));
+    await page.click("#lb-rp-next"); await page.click("#lb-rp-next");
+    assert.equal(await at(), "2");
+    const last = await items();
+    assert.match(await page.locator("#lb-replay-step").innerText(), /Step 2 of 2: Added 1 /i);
+    await page.click("#lb-rp-prev");
+    assert.equal(await items(), last - 1);
+    await page.click("#lb-rp-prev");
+    assert.equal(await items(), last - 2);
+    await page.selectOption("#lb-rp-speed", "4");
+    await page.click("#lb-rp-play");
+    await page.waitForFunction(() => document.getElementById("lb-canvas").dataset.replay === "2" && document.getElementById("lb-rp-play").textContent === "Play");
+    await page.click("#lb-rp-prev");
+    await shot(page, "replay");
+    await page.keyboard.press("Delete");
+    await page.click("#lb-rp-close");
+    assert.equal(await page.locator("#lb-replay").isVisible(), false);
+    assert.equal(await items(), last);
+    assert.deepEqual(await saved(page), before);
+  } },
+  { name: "'replay how i built it' typed in the words box opens the replay; a world with no changes says why there is none", async run({ page, assert }) {
+    await page.evaluate(() => { location.hash = "#/scene-builder"; });
+    await page.fill("#nl-input", "replay how i built it"); await page.press("#nl-input", "Enter");
+    await page.waitForSelector("#lb-replay:not([hidden])");
+    await page.click("#lb-rp-close");
+    await page.reload();
+    await page.waitForSelector("#director-panel[data-mounted=true]", { state: "attached" });
+    await page.evaluate(() => { location.hash = "#/layout-builder"; });
+    await page.waitForSelector('#lb-canvas[data-ready="true"]');
+    await page.click("#lb-menu"); await page.click("#lb-m-replay");
+    assert.equal(await page.locator("#lb-replay").isVisible(), false);
+    await page.waitForFunction(() => /Nothing to replay yet/.test(document.getElementById("route-layout-builder").textContent));
+  } },
 ];
 await main(steps, { path: worldToFragment(world), initScript: fakeInit, screenshot: "deadcontrols.png", timeout: 30000 });

@@ -66,6 +66,11 @@ export function createStore(initialWorld, { limit = 200 } = {}) {
       return true;
     },
     historySize: () => ({ undo: past.length, redo: future.length }),
+    // Read only, for replay: the world after each step still on the undo list, oldest first, the one on screen last. Changes nothing.
+    history() {
+      const steps = [...past, world];
+      return { length: steps.length, at: (i) => structuredClone(steps[i]) };
+    },
     subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
   };
 }

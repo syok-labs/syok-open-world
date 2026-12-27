@@ -30,6 +30,7 @@ import { parseFall, compileFall } from './falling.mjs';
 import { parseSway, compileSway } from './swaywords.mjs';
 import { effectIntent, effectDef, addEffectOp, effectName } from './effects.mjs';
 import { planCopy, copyable } from './duplicate.mjs';
+import { itemName } from './editor/viewtools.mjs';
 import { LAYERS } from './world.mjs';
 import { parseGround, compileGround } from './ground.mjs';
 import { parseFinish, finishOf, raysOf } from './finish.mjs';
@@ -361,6 +362,9 @@ function copyHits(world, ref) {
   const as = (layer, list) => list.map((x) => ({ layer, id: x.id, label: x.name || x.id }));
   const byId = LAYERS.flatMap((l) => as(l, world.layers[l].items.filter((x) => x.id === ref && copyable(l, x))));
   if (byId.length) return byId;
+  // the name a copy is announced by ("Tree 2") works too
+  const named = LAYERS.flatMap((l) => as(l, world.layers[l].items.filter((x) => copyable(l, x) && bare(itemName(x)) === q)));
+  if (named.length) return named;
   const cams = cameraList(world).filter((c) => bare(c.name) === q || bare(c.id) === q);
   if (cams.length) return as('shoot', cams);
   const someone = findPeople(world, ref);

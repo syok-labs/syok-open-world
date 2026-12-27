@@ -19,6 +19,8 @@ import { clarify, withChoice } from './src/clarify.mjs';
 import { safeName } from './src/splatlayer.mjs';
 import { rotationOf } from './src/splatlevel.mjs';
 import * as L from './src/layoutbuilder.mjs';
+import { buildScene } from './src/editor/scene.mjs';
+import { diffWorld, changeLine } from './src/worlddiff.mjs';
 import { createFaces } from './faces.js';
 import { withModels } from './glbimport-panel.js';
 
@@ -229,8 +231,7 @@ export async function mountPage({ root, frame }) {
   const sendScene = row('lb-send-scene', 'video', 'Scene Builder', 'Opens this layout to build and film it.'), sendLight = row('lb-send-lighting', 'gear', 'Lighting', 'Opens this layout to set the lights.'), sendPicture = row('lb-send-picture', 'camera', 'Picture Maker', 'Makes a picture from this layout view.');
   const sendSub = el('div', { id: 'lb-sendsub', className: 'lb-subrows', hidden: true }, sendScene, sendLight, sendPicture);
   const mGlb = row('lb-m-glb', 'mesh', 'Download GLB', 'Saves the scene as a 3D model file.'), mExport = row('lb-m-export', 'down', 'Export layout file', 'Saves this layout to your computer.');
-  const mReplay = row('lb-m-replay', 'clock', 'View replay', 'Replaying is not built yet.', { disabled: true });
-  mReplay.append(el('small', { textContent: 'Not built yet' })); mReplay.title = 'Not built yet';
+  const mReplay = row('lb-m-replay', 'clock', 'View replay', 'Plays back how this layout was built, step by step.');
   const mManage = withChevron(row('lb-m-manage', 'dots', 'Manage this scene', 'Opens rename, copy and delete.'));
   const mRename = row('lb-m-rename', 'layout', 'Rename', 'Gives this layout a new name.'), mDuplicate = row('lb-m-duplicate', 'pip', 'Duplicate as a new scene', 'Makes a second copy of this layout.'), mDelete = row('lb-m-delete', 'x', 'Delete this scene', 'Removes this layout after asking you first.');
   const manageSub = el('div', { id: 'lb-managesub', className: 'lb-subrows', hidden: true }, mRename, mDuplicate, mDelete);
@@ -362,8 +363,8 @@ export async function mountPage({ root, frame }) {
     return g;
   }
   // Scene meshes to draw for one item. Cast and cameras are drawn here as simple markers (Scene Builder draws them as figures).
-  function drawList(items) {
-    const meshes = app.getScene().meshes, sel = app.selection.get(), own = new Map(items.map((i) => [`${i.layer}/${i.id}`, i]));
+  function drawList(items, scene) {
+    const meshes = scene.meshes, sel = replay ? null : app.selection.get(), own = new Map(items.map((i) => [`${i.layer}/${i.id}`, i]));
     const out = [], marked = new Set();
     for (const m of meshes) {
       if (m.type === 'terrain') continue;
@@ -430,12 +431,12 @@ export async function mountPage({ root, frame }) {
     dirty = true;
     if (!isShown()) return;
     dirty = false;
-    const w = world(), items = L.listLayoutItems(w), bp = prefs.blueprint, blueprint = prefs.mode === 'blueprint', colours = L.blueprintColours(bp.colours);
+    const w = replay ? replay.steps.at(replay.at) : world(), shown = replay ? buildScene(w, null) : app.getScene(), items = L.listLayoutItems(w), bp = prefs.blueprint, blueprint = prefs.mode === 'blueprint', colours = L.blueprintColours(bp.colours);
     clear(itemGroup); clear(terrainGroup); clear(lineGroup);
     for (const g of ownGeos.splice(0)) g.dispose();
     canvasBox.dataset.mode = prefs.mode; canvasBox.dataset.colours = String(bp.colours);
     scene.background.set(blueprint ? colours.ground : '#ffffff');
-    const box = new THREE.Box3(), meshes = drawList(items), lines = [], flags = [], chosen = [];
+    const box = new THREE.Box3(), meshes = drawList(items, shown), lines = [], flags = [], chosen = [];
     let lineCount = 0, extended = 0;
     for (const m of meshes) {
       const mesh = buildMesh(m, blueprint);
@@ -453,7 +454,7 @@ export async function mountPage({ root, frame }) {
       }
     }
     // terrain
-    const terrain = app.getScene().meshes.find((m) => m.type === 'terrain');
+    const terrain = shown.meshes.find((m) => m.type === 'terrain');
     let contours = 0;
     if (terrain && visible.terrain) {
       const data = { kind: 'heightgrid', ...terrain.terrain }, t = terrainMesh(data);
@@ -1028,6 +1029,56 @@ export async function mountPage({ root, frame }) {
     swap(createWorld('Unsaved scene'), 'Scene deleted. Undo brings it back.');
   });
 
+  // ================= view replay =================
+  // Plays back the undo list of this visit, step by step, in the plan view. The world itself is never touched: only what is drawn changes,
+  // and a cover over the page keeps clicks and keys from editing while it runs.
+  let replay = null, replayTimer = 0;
+  const rpText = el('p', { id: 'lb-replay-step' });
+  rpText.setAttribute('role', 'status'); rpText.setAttribute('aria-live', 'polite');
+  const rpButton = (id, textContent, tip) => el('button', { id, type: 'button', className: 'lb-btn quiet', textContent, tip });
+  const rpPrev = rpButton('lb-rp-prev', 'Step back', 'Shows the step before this one.'), rpPlay = rpButton('lb-rp-play', 'Pause', 'Plays or pauses the replay.');
+  const rpNext = rpButton('lb-rp-next', 'Step on', 'Shows the step after this one.'), rpClose = rpButton('lb-rp-close', 'Close replay', 'Goes back to editing the scene as it is.');
+  const rpSpeed = el('select', { id: 'lb-rp-speed', tip: 'Choose how fast the replay runs.' }, ...[['0.5', 'Slow'], ['1', 'Normal speed'], ['2', 'Fast'], ['4', 'Very fast']].map(([value, textContent]) => el('option', { value, textContent })));
+  rpSpeed.setAttribute('aria-label', 'Replay speed'); rpSpeed.value = '1';
+  const replayBox = el('div', { id: 'lb-replay', className: 'lb-replay', hidden: true }, el('div', { className: 'lb-replaycard' }, rpText, el('div', { className: 'lb-bar' }, rpPrev, rpPlay, rpNext, rpSpeed, rpClose)));
+  root.append(replayBox);
+  const lastStep = () => replay.steps.length - 1;
+  function drawReplay() {
+    const i = replay.at;
+    rpText.textContent = i === 0 ? `Start: the scene before the first change. ${lastStep()} step${lastStep() === 1 ? '' : 's'} to come.` : `Step ${i} of ${lastStep()}: ${changeLine(diffWorld(replay.steps.at(i - 1), replay.steps.at(i)))}`;
+    rpPlay.textContent = replay.playing ? 'Pause' : 'Play';
+    rpPrev.disabled = i === 0; rpNext.disabled = i === lastStep();
+    canvasBox.dataset.replay = String(i);
+    rebuild();
+  }
+  function pauseReplay() { clearInterval(replayTimer); replayTimer = 0; if (replay) replay.playing = false; }
+  function playReplay() {
+    pauseReplay();
+    if (replay.at === lastStep()) replay.at = 0;
+    replay.playing = true;
+    replayTimer = setInterval(() => { replay.at += 1; if (replay.at === lastStep()) pauseReplay(); drawReplay(); }, 1200 / Number(rpSpeed.value));
+    drawReplay();
+  }
+  function stepReplay(d) { pauseReplay(); replay.at = Math.min(lastStep(), Math.max(0, replay.at + d)); drawReplay(); }
+  function stopReplay() {
+    if (!replay) return;
+    pauseReplay(); replay = null; replayBox.hidden = true; delete canvasBox.dataset.replay; rebuild();
+  }
+  function startReplay() {
+    const steps = app.history();
+    show(null, 'menu');
+    if (steps.length < 2) return tell(false, 'Nothing to replay yet. Change the scene first: replay covers the changes since this world was opened.');
+    replay = { steps, at: 0, playing: false, now: saveWorld(world()) };
+    replayBox.hidden = false;
+    playReplay(); rpPlay.focus();
+  }
+  mReplay.addEventListener('click', startReplay);
+  rpPlay.addEventListener('click', () => { if (replay.playing) { pauseReplay(); drawReplay(); } else playReplay(); });
+  rpPrev.addEventListener('click', () => stepReplay(-1));
+  rpNext.addEventListener('click', () => stepReplay(1));
+  rpSpeed.addEventListener('change', () => { if (replay?.playing) playReplay(); });
+  rpClose.addEventListener('click', () => { stopReplay(); menuBtn.focus(); });
+
   // ================= built-in agent: the same words-to-changes path as the Scene Builder prompt box =================
   const chatStore = trackStore(app.nlStore());
   const nlCtl = reportWords(createNlController({ nl: createNl({ store: chatStore, complete: createBridgeComplete(window.SyokOpenWorldBridge) }) }), { app, store: chatStore, tool: 'layout-builder' });
@@ -1063,6 +1114,7 @@ export async function mountPage({ root, frame }) {
   // The same keys as Scene Builder (whose own handler only listens while Scene Builder is on screen).
   document.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || !isShown()) return;
+    if (replay) { if (e.key === 'Escape') stopReplay(); return; }   // nothing is edited while a replay is on screen
     const act = keyAction(e, { typing: isTypingTarget(e.target), hasSelection: !!app.selectedItem() });
     if (!act) return;
     e.preventDefault();
@@ -1082,7 +1134,7 @@ export async function mountPage({ root, frame }) {
     drawModes();
     if (prefs.mode === 'splat' && splatReason()) setMode('geometry');
   }
-  app.subscribe((ev = {}) => { if (ev.reframe) needFit = true; noteScene(); refresh(); rebuild(); });
+  app.subscribe((ev = {}) => { if (replay && saveWorld(world()) !== replay.now) stopReplay(); if (ev.reframe) needFit = true; noteScene(); refresh(); rebuild(); });
 
   if (renderer) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1099,7 +1151,7 @@ export async function mountPage({ root, frame }) {
   if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(stage);
   window.addEventListener('resize', resize);
   // Coming back to this page: draw what changed while it was hidden.
-  new MutationObserver(() => { if (!root.hidden) { noteScene(); refresh(); resize(); } }).observe(root, { attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(() => { if (root.hidden) stopReplay(); else { noteScene(); refresh(); resize(); } }).observe(root, { attributes: true, attributeFilter: ['hidden'] });
 
   setStep('layout'); noteScene(); refresh(); resize();
   canvasBox.dataset.ready = 'true';

@@ -97,6 +97,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     async keepRemove(name) { try { await adapter?.remove?.(name); return true; } catch { return false; } },
     canUndo: () => store.canUndo(),
     canRedo: () => store.canRedo(),
+    history: () => store.history(),   // for View replay (Layout Builder): reads the undo list, changes nothing
     undo: () => store.undo(),
     redo: () => store.redo(),
     select: (layer, id) => selection.select(layer, id),

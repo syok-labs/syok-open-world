@@ -94,3 +94,12 @@ test('typed sentences copy without a model: by name, by kind, the selected one, 
   assert.equal(picked.select.id, 'bench-3');
   for (const s of ['copy the map credits', 'copy a picture into a scene', 'duplicate this world', 'copy the link']) assert.notEqual(parseIntents(s, w)?.[0]?.do, 'duplicate', s);
 });
+
+test('the name a copy is announced by works in a typed sentence, when there are several of a kind', () => {
+  let w = base();
+  w = run(w, compileIntents(w, parseIntents('duplicate the bench', w), {}).ops);
+  for (const [said, id] of [['duplicate bench 2', 'bench-3'], ['copy Bench 1', 'bench-3']]) {
+    const r = compileIntents(w, parseIntents(said, w), {});
+    assert.equal(r.ok, true, `${said}: ${r.message}`); assert.equal(r.select.id, id);
+  }
+});
