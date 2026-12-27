@@ -46,6 +46,7 @@ test('every control named in the book is in the page markup or made by an editor
 const REACH = [
   ['give me a real sky', 'free-assets'], ['find a wooden table', 'free-assets'], ['make the road cobblestone', 'free-assets'], ['free assets', 'free-assets'], ['poly haven', 'free-assets'],
   ['show me what you changed', 'logbook'], ['what did you change', 'logbook'], ['open the logbook', 'logbook'],
+  ['relief view', 'relief'], ['show the relief', 'relief'], ['show the hills', 'relief'], ['show contour lines', 'relief'], ['show how high the ground is', 'relief'],
   ['change the look', 'look'], ['turn on shadows', 'look'], ['make it prettier', 'look'],
   ['open the scene builder', 'scene-builder'], ['go back to my world', 'scene-builder'], ['build a world', 'scene-builder'],
   ['turn photos into a 3D place', 'view-maker'], ['turn my photos into 3d', 'view-maker'], ['open the view maker', 'view-maker'],
@@ -68,6 +69,7 @@ const REACH = [
   ['change the weather', 'weather'], ['weather settings', 'weather'],
   ['stand things in the photo', 'sky-photo'], ['turn the sky photo', 'sky-photo'], ['remove the sky photo', 'sky-photo'],
   ['load a real place', 'area'], ['find a street', 'area'],
+  ['draw my area on the map', 'draw-area'], ['draw a shape on the map', 'draw-area'],
   ['jump to a city', 'city-jump'], ['search for a city', 'city-jump'],
   ['find a place by name', 'place-search'], ['search for a place', 'place-search'], ['find an address', 'place-search'], ['find a landmark', 'place-search'],
   ['furnish a room', 'interiors'],

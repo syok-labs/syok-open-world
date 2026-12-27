@@ -30,6 +30,9 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'camrig.mjs',
   // seam P4 end
 
+  // the Relief view setting
+  'relief.mjs',
+
   // free materials on surfaces
   'assettargets.mjs',
 
@@ -95,6 +98,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'worlddiff.mjs', 'logbook.mjs',
   // Find a place by name
   'placesearch.mjs',
+  // Draw the area on a small map
+  'drawarea.mjs',
 ];
 const root = new URL('../', import.meta.url);
 
