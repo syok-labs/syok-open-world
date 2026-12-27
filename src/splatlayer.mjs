@@ -5,7 +5,7 @@
 // (The levelling fields rotation, groundPoint, levelled, levelMethod are named here but checked in src/splatlevel.mjs checkSplatLevels, called by world.mjs and ops.mjs, so this module stays import-free.)
 // What the world file keeps: label 'captured', file name, format, point count, scale, a credit line. NOT the splat itself.
 
-export const FORMATS = ['ply', 'splat', 'spz'];
+export const FORMATS = ['ply', 'splat', 'spz', 'ksplat'];
 export const MAX_BYTES = 500 * 1024 * 1024;     // refuse files above this (about 2 million full-quality splats; compress to .spz for more)
 export const MAX_POINTS = 3_000_000;            // refuse above this: a weak laptop cannot sort more every frame
 export const MIN_POINTS = 100;                  // fewer is not a place
@@ -79,6 +79,20 @@ export function parseSplatSize(size) {
   return { ok: true, format: 'splat', count };
 }
 
+// ---- .ksplat (GaussianSplats3D's packed layout: a 4096 byte header, then 1024 bytes for each section, then the points) ----
+export function parseKsplatHeader(head, size) {
+  if (!head || head.length < 4096 || size < 4096) return refuse('The .ksplat file is too short to have a header.');
+  const dv = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  const major = head[0], minor = head[1], sections = dv.getUint32(4, true), count = dv.getUint32(16, true), packing = dv.getUint16(20, true);
+  if (major !== 0 || minor < 1 || packing > 2) return refuse('This is not an .ksplat file this page can read.');
+  if (sections < 1 || 4096 + sections * 1024 > size) return refuse('The .ksplat file is cut off or damaged.');
+  const lim = limits(count, size); if (lim) return refuse(lim);
+  let listed = 0;
+  for (let i = 0; i < sections && 4096 + i * 1024 + 8 <= head.length; i++) listed += dv.getUint32(4096 + i * 1024 + 4, true);   // room each section asks for
+  if (listed > MAX_POINTS * 2) return refuse('The .ksplat file says it holds far more than it can. It was not opened.');
+  return { ok: true, format: 'ksplat', count };
+}
+
 // ---- .spz (gzip, then a 16-byte header: 'NGSP', version, points, SH degree, fractional bits, flags, reserved) ----
 export function parseSpzHeader(raw, size) {
   if (!raw || raw.length < 16) return refuse('The .spz file is too short to have a header.');
@@ -111,15 +125,16 @@ export async function unzipPrefix(head, n = 16) {
 }
 
 // head: the first HEADER_BYTES of the file (Uint8Array); size: the whole file's byte length. Never throws.
-export async function inspectSplat({ fileName, head, size }) {
+export async function inspectSplat({ fileName, head, size, ksplat = false }) {   // ksplat: only the Captured panel reads that one
   try {
     const format = formatOf(fileName);
-    if (!format) return refuse('Pick a .ply, .splat or .spz file.');
+    if (!format || (format === 'ksplat' && !ksplat)) return refuse('Pick a .ply, .splat or .spz file.');
     if (!Number.isFinite(size) || size <= 0) return refuse('The file is empty.');
     if (size > MAX_BYTES) return refuse(limits(1, size));
     let r;
     if (format === 'ply') r = parsePlyHeader(head, size);
     else if (format === 'splat') r = parseSplatSize(size);
+    else if (format === 'ksplat') r = parseKsplatHeader(head, size);
     else {
       if (!head || head.length < 2 || head[0] !== 0x1f || head[1] !== 0x8b) return refuse('This .spz is not zipped the way .spz files are (no gzip marker).');
       const raw = await unzipPrefix(head);
@@ -155,7 +170,7 @@ export function checkSplatItem(it) {
   if (it.id !== SPLAT_ID) return `id must be "${SPLAT_ID}" (one captured layer for now)`;
   if (it.label !== 'captured') return 'label must be "captured"';
   if (typeof it.fileName !== 'string' || !it.fileName || it.fileName.length > 120 || /[\\/\u0000-\u001f]/.test(it.fileName)) return 'fileName must be a plain file name (no folders)';
-  if (!FORMATS.includes(it.format) || formatOf(it.fileName) !== it.format) return 'format must be ply, splat or spz and match the file name';
+  if (!FORMATS.includes(it.format) || formatOf(it.fileName) !== it.format) return 'format must be ply, splat, spz or ksplat and match the file name';
   if (!Number.isInteger(it.count) || it.count < MIN_POINTS || it.count > MAX_POINTS) return `count must be a whole number from ${MIN_POINTS} to ${MAX_POINTS}`;
   if (!Array.isArray(it.position) || it.position.length !== 3 || !it.position.every(Number.isFinite) || it.position.some((v) => Math.abs(v) > 100000)) return 'position must be three finite numbers';
   if (!Number.isFinite(it.scale) || it.scale < SCALE_MIN || it.scale > SCALE_MAX) return `scale must be from ${SCALE_MIN} to ${SCALE_MAX}`;

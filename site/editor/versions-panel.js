@@ -19,7 +19,7 @@ export function mountVersionsPanel({ app, say }) {
   const list = el('ul', { id: 'versions-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Saved versions');
   const diff = el('p', { id: 'versions-diff', className: 'note', role: 'status', tabIndex: 0, tip: 'Tells you what differs from the chosen version.' }); diff.setAttribute('aria-live', 'polite');
   root.append(el('details', { id: 'versions-box', className: 'panel' }, el('summary', { tip: 'Shows the copies of this world you saved.', textContent: 'Versions of this world' }),
-    el('p', { className: 'note', textContent: `Save the world as it is now under a name (up to ${MAX_VERSIONS}). Kept on this device only; nothing is uploaded. Restore puts a version back as one step, and Undo brings your world back. A captured place (a splat) is kept as its label, file name, scale, levelling and credit only: the splat file is never kept in a version, so after a restore pick the same file again in the Captured panel.` }),
+    el('p', { className: 'note', textContent: `Save the world as it is now under a name (up to ${MAX_VERSIONS}). Kept on this device only; nothing is uploaded. Restore puts a version back as one step, and Undo brings your world back. A captured place (a splat) is kept as its label, file name, scale, levelling and credit only: the splat file is never kept in a version, so after a restore pick the same file again in the Captured panel, unless this browser still keeps it (the last 3 scans), when it comes back by itself.` }),
     el('div', { className: 'bar' }, el('label', { textContent: 'Name ' }, name), save), list, diff, status));
 
   const write = async (next) => {

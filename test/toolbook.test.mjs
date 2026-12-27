@@ -107,6 +107,7 @@ const REACH = [
   ['add a real object', 'real-thing'], ['bring in a real object', 'real-thing'],
   ['what can you do', 'what-can-i-do'], ['what tools are there', 'what-can-i-do'], ['help', 'what-can-i-do'], ['What can I do here?', 'what-can-i-do'],
   ['walk the camera down a street', 'street-camera'],
+  ['save the captured place', 'save-scan'], ['export my scan as ply', 'save-scan'],
 ];
 
 test('every entry says truthfully what it can do to the world', () => {
