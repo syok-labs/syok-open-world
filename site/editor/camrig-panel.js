@@ -1,6 +1,6 @@
 // Camera feel: per camera, follow a person, handheld shake or a smooth gimbal. DOM only. The maths is in ./src/camrig.mjs (rigPose) and every
 // change goes through app.setRig, so one change is one Undo step.
-import { RIG_DEFAULTS, MAX_SMOOTHING_SECONDS } from './src/camrig.mjs';
+import { RIG_DEFAULTS, MAX_SMOOTHING_SECONDS, canFollow } from './src/camrig.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const select = (id, options, tip) => { const s = el('select', { id, tip }); for (const [value, textContent] of options) s.append(el('option', { value, textContent })); return s; };
@@ -13,7 +13,7 @@ export function mountCamrigPanel({ app, say }) {
   const root = document.getElementById('camrig-panel');
   if (!root) return;
   const world = () => app.nlStore().getWorld();
-  const camera = select('camrig-camera', [], 'Choose which camera these settings change.'), follow = select('camrig-follow', [], 'Choose a person for the camera to follow.');
+  const camera = select('camrig-camera', [], 'Choose which camera these settings change.'), follow = select('camrig-follow', [], 'Choose a person, animal or vehicle for the camera to follow.');
   const size = select('camrig-size', [['wide', 'Wide'], ['medium', 'Medium'], ['closeup', 'Close-up']], 'Choose how close the camera frames the person.');
   const side = select('camrig-side', [['front', 'In front'], ['behind', 'Behind'], ['left', 'Their left'], ['right', 'Their right']], 'Choose which side of the person to film from.');
   const mode = select('camrig-mode', [['tripod', 'Tripod'], ['handheld', 'Handheld'], ['gimbal', 'Gimbal']], 'Choose a still, shaky or smooth camera.');
@@ -28,12 +28,12 @@ export function mountCamrigPanel({ app, say }) {
   const gimbalBox = el('div', { id: 'camrig-gimbal-box' }, row('Smoothing', smoothing, smoothOut),
     el('p', { className: 'note', textContent: 'A gimbal is a steady hand-held mount. This softens the start, stop and turns between keyframes. More seconds is smoother.' }));
   const status = el('p', { id: 'camrig-status', className: 'note', role: 'status' });
-  const form = el('div', { id: 'camrig-form' }, row('Camera', camera), row('Follow a person', follow), followBox, row('Camera feel', mode), el('p', { className: 'note', textContent: 'Tripod holds still, handheld shakes a little, gimbal glides.' }), handBox, gimbalBox);
+  const form = el('div', { id: 'camrig-form' }, row('Camera', camera), row('Follow', follow), followBox, row('Camera feel', mode), el('p', { className: 'note', textContent: 'Tripod holds still, handheld shakes a little, gimbal glides.' }), handBox, gimbalBox);
   const empty = el('p', { id: 'camrig-empty', className: 'note', textContent: 'Add a camera first (Add camera, or Starter 3-camera shoot). Then choose how it moves here.' });
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Camera feel' }), empty, form, status));
 
   const cameras = () => world().layers.shoot.items.filter((i) => i.kind === 'camera');
-  const people = () => world().layers.cast.items.filter((i) => i.kind === 'person');
+  const people = () => world().layers.cast.items.filter((i) => canFollow(i.kind));
   const fill = (node, options, value) => {
     node.replaceChildren(...options.map(([v, textContent]) => el('option', { value: v, textContent })));
     node.value = options.some(([v]) => v === value) ? value : options[0]?.[0] ?? '';

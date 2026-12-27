@@ -54,7 +54,7 @@ function parseColor(c) {
   throw new Error('colour must be "#rrggbb" or 3-4 floats in 0..1');
 }
 
-function eulerToQuat([x, y, z]) {
+export function eulerToQuat([x, y, z]) {
   const d = Math.PI / 360;
   const [sx, cx, sy, cy, sz, cz] = [Math.sin(x * d), Math.cos(x * d), Math.sin(y * d), Math.cos(y * d), Math.sin(z * d), Math.cos(z * d)];
   // intrinsic XYZ order (three.js default)
@@ -217,22 +217,44 @@ export function sceneToGlb(scene) {
     nodes.push(node);
   });
 
-  const bin = new Uint8Array(offset);
-  let o = 0; for (const c of chunks) { bin.set(c, o); o += c.length; }
+  // Optional scene.cameras (src/exportrest.mjs cameraMoves): one glTF camera and node each; the ones that move share one animation.
+  const cameras = [], channels = [], samplers = [];
+  for (const cam of (!Array.isArray(scene) && scene.cameras) || []) {
+    cameras.push({ type: 'perspective', name: cam.name, perspective: { yfov: cam.yfov, aspectRatio: cam.aspect, znear: cam.near, zfar: cam.far } });
+    const first = cam.samples[0], node = nodes.length;
+    nodes.push({ name: cam.name, camera: cameras.length - 1, translation: [...first.position], rotation: [...first.rotation] });
+    if (cam.samples.length < 2) continue;
+    const floats = (list, type) => {
+      const a = new Float32Array(list.flat()), view = addView(new Uint8Array(a.buffer));
+      const acc = { bufferView: view, componentType: 5126, count: list.length, type };
+      if (type === 'SCALAR') { acc.min = [a[0]]; acc.max = [a[a.length - 1]]; }
+      accessors.push(acc); return accessors.length - 1;
+    };
+    const input = floats(cam.samples.map((s) => [s.t]), 'SCALAR');
+    for (const [path, key, type] of [['translation', 'position', 'VEC3'], ['rotation', 'rotation', 'VEC4']]) {
+      samplers.push({ input, output: floats(cam.samples.map((s) => s[key]), type), interpolation: 'LINEAR' });
+      channels.push({ sampler: samplers.length - 1, target: { node, path } });
+    }
+  }
+  const bin2 = new Uint8Array(offset);
+  { let at = 0; for (const c of chunks) { bin2.set(c, at); at += c.length; } }
 
   const json = {
     asset: { version: '2.0', generator: 'syok-open-world glb.mjs' },
     scene: 0, scenes: [nodes.length ? { name, nodes: nodes.map((_, i) => i) } : { name }],
   };
+  if (cameras.length) json.cameras = cameras;
+  if (channels.length) json.animations = [{ name: 'Camera moves', channels, samplers }];
   if (!Array.isArray(scene) && scene.extras !== undefined) json.scenes[0].extras = checkExtras(scene.extras);
   if (nodes.length) json.nodes = nodes; // glTF forbids empty arrays
-  if (meshes.length) Object.assign(json, { meshes, materials, accessors, bufferViews, buffers: [{ byteLength: bin.length }] });
+  if (meshes.length) Object.assign(json, { meshes, materials });
+  if (accessors.length) Object.assign(json, { accessors, bufferViews, buffers: [{ byteLength: bin2.length }] });
   // Credits (map data licences, attributions) travel with the file: asset.extras.credits (list) and asset.copyright (one line).
   const credits = (!Array.isArray(scene) && Array.isArray(scene.credits) ? scene.credits : []).filter((c) => typeof c === 'string' && c.trim());
   if (credits.length) { json.asset.extras = { credits: [...credits] }; json.asset.copyright = credits.join(' | '); }
   let jsonBytes = new TextEncoder().encode(JSON.stringify(json));
   const jsonLen = pad4(jsonBytes.length);
-  const hasBin = bin.length > 0;
+  const bin = bin2, hasBin = bin.length > 0;
   const total = 12 + 8 + jsonLen + (hasBin ? 8 + bin.length : 0);
   const out = new Uint8Array(total), dv = new DataView(out.buffer);
   dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);

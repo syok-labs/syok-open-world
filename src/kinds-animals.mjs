@@ -10,6 +10,12 @@ const BLACK = '#1c1a19', WHITE = '#f4f1ea', PINK = '#e8a0a8';
 
 const pair = (make, x) => [make(-x), make(x)];
 const lower = (by, parts) => parts.map((p) => ({ ...p, offset: [p.offset[0], p.offset[1] - by, p.offset[2]], ...(p.hinge ? { hinge: [p.hinge[0], p.hinge[1] - by, p.hinge[2]] } : {}) }));
+// Parts that move while the animal walks its path (src/gait.mjs): `limb` names the leg, arm or wing and `joint` is where it swings from.
+// A pair is named ...L (x below 0) and ...R. The marking changes nothing about how the animal looks at rest.
+const limb = (name, [jx, jy, jz], ...parts) => parts.map((p) => {
+  const side = Math.sign(p.offset[0]);
+  return { ...p, limb: `${name}${side < 0 ? 'L' : 'R'}`, joint: [side * jx, jy, jz] };
+});
 const eyes = (x, y, z, size = 0.035, c = BLACK) => pair((sx) => ball(size, size, size, sx, y, z, c), x);
 // Parts that hang loose and may sway (src/sway.mjs): `hinge` is where the part joins the body. A part off the middle line gets L or R and the
 // hinge on its own side; 'tail2' hangs from the end of 'tail'. The marking changes nothing about how the animal looks at rest.
@@ -20,7 +26,7 @@ const loose = (name, [hx, hy, hz], ...parts) => parts.map((p) => {
 // Four legs under a body: hx half the spread left to right, zf / zb front and back, h leg length, w thickness, hoof colour for the foot.
 function legs(hx, zf, zb, h, w, colour, foot = colour) {
   const out = [];
-  for (const z of [zf, zb]) for (const x of [-hx, hx]) out.push(box(w, h * 0.86, w, x, h * 0.14 + (h * 0.86) / 2, z, colour), box(w * 1.12, h * 0.14, w * 1.25, x, h * 0.07, z + w * 0.1, foot));
+  for (const z of [zf, zb]) for (const x of [-hx, hx]) out.push(...limb(z === zf ? 'leg-f' : 'leg-b', [hx, h, z], box(w, h * 0.86, w, x, h * 0.14 + (h * 0.86) / 2, z, colour), box(w * 1.12, h * 0.14, w * 1.25, x, h * 0.07, z + w * 0.1, foot)));
   return out;
 }
 
@@ -53,16 +59,16 @@ const DEFS = {
     box(0.38, 0.36, 0.32, 0, 0.66, 0.55, c), box(0.2, 0.15, 0.1, 0, 0.6, 0.76, d), ...pair((x) => ball(0.04, 0.05, 0.03, x, 0.6, 0.815, BLACK), 0.045),
     ...loose('ear', [0.13, 0.84, 0.54], ...pair((x) => spike(0.14, 0.16, 0.08, x, 0.92, 0.54, d), 0.13)), ...eyes(0.1, 0.74, 0.715), ...loose('tail', [0, 0.6, -0.54], rod(0.05, 0.14, 0, 0.66, -0.56, d), ball(0.08, 0.08, 0.08, 0, 0.75, -0.57, d))]; }],
   chicken: ['Chicken', () => { const c = '#f3efe4', y = '#e39b22'; return [
-    ball(0.24, 0.24, 0.32, 0, 0.27, -0.02, c), ...pair((x) => rod(0.03, 0.16, x, 0.09, 0, y), 0.055), ...pair((x) => box(0.07, 0.02, 0.1, x, 0.01, 0.025, y), 0.055),
+    ball(0.24, 0.24, 0.32, 0, 0.27, -0.02, c), ...limb('leg', [0.055, 0.18, 0], ...pair((x) => rod(0.03, 0.16, x, 0.09, 0, y), 0.055), ...pair((x) => box(0.07, 0.02, 0.1, x, 0.01, 0.025, y), 0.055)),
     box(0.09, 0.14, 0.09, 0, 0.39, 0.1, c), ball(0.13, 0.13, 0.13, 0, 0.48, 0.12, c), box(0.04, 0.035, 0.08, 0, 0.47, 0.21, y), box(0.03, 0.06, 0.09, 0, 0.565, 0.12, '#cc2b22'), box(0.025, 0.055, 0.025, 0, 0.415, 0.18, '#cc2b22'),
     ...eyes(0.055, 0.5, 0.165, 0.022), ...pair((x) => ball(0.05, 0.14, 0.22, x, 0.29, -0.03, '#ded8c6'), 0.12), ...loose('tail', [0, 0.32, -0.16], box(0.05, 0.16, 0.09, 0, 0.4, -0.18, c))]; }],
   duck: ['Duck', () => { const c = '#f2d33c', o = '#e8741c'; return [
-    ball(0.26, 0.22, 0.42, 0, 0.21, -0.03, c), ...pair((x) => rod(0.035, 0.1, x, 0.06, 0, o), 0.065), ...pair((x) => box(0.09, 0.02, 0.12, x, 0.01, 0.03, o), 0.065),
+    ball(0.26, 0.22, 0.42, 0, 0.21, -0.03, c), ...limb('leg', [0.065, 0.13, 0], ...pair((x) => rod(0.035, 0.1, x, 0.06, 0, o), 0.065), ...pair((x) => box(0.09, 0.02, 0.12, x, 0.01, 0.03, o), 0.065)),
     box(0.09, 0.16, 0.09, 0, 0.34, 0.12, c), ball(0.16, 0.14, 0.16, 0, 0.45, 0.14, c), box(0.11, 0.035, 0.12, 0, 0.43, 0.26, o), ...eyes(0.065, 0.48, 0.19, 0.025),
     ...pair((x) => ball(0.05, 0.12, 0.28, x, 0.23, -0.05, '#dcb923'), 0.13), ...loose('tail', [0, 0.28, -0.2], box(0.14, 0.08, 0.1, 0, 0.28, -0.25, c))]; }],
   bird: ['Bird in flight', () => { const c = '#f4f4f2', g = '#9aa0a8'; return [
     ball(0.16, 0.15, 0.46, 0, 0.14, 0, c), ball(0.13, 0.13, 0.14, 0, 0.2, 0.26, c), spike(0.05, 0.05, 0.12, 0, 0.19, 0.37, '#e39b22'), ...eyes(0.055, 0.22, 0.3, 0.022),
-    ...pair((x) => box(0.34, 0.03, 0.22, x, 0.2, 0.02, c), 0.24), ...pair((x) => box(0.28, 0.025, 0.16, x, 0.27, -0.02, g), 0.54), ...pair((x) => box(0.14, 0.02, 0.09, x, 0.32, -0.05, BLACK), 0.74),
+    ...limb('wing', [0.07, 0.19, 0], ...pair((x) => box(0.34, 0.03, 0.22, x, 0.2, 0.02, c), 0.24), ...pair((x) => box(0.28, 0.025, 0.16, x, 0.27, -0.02, g), 0.54), ...pair((x) => box(0.14, 0.02, 0.09, x, 0.32, -0.05, BLACK), 0.74)),
     ...loose('tail', [0, 0.14, -0.21], box(0.16, 0.025, 0.18, 0, 0.14, -0.3, g)), ...pair((x) => box(0.025, 0.025, 0.14, x, 0.07, -0.2, '#e39b22'), 0.04)]; }],
   deer: ['Deer', () => { const c = '#a86b35', d = '#4a2e1a', t = '#d8c39a'; return [
     ball(0.42, 0.48, 1.15, 0, 0.99, 0, c), ...legs(0.13, 0.38, -0.4, 0.82, 0.085, c, d),
@@ -88,8 +94,8 @@ const DEFS = {
     ...loose('ear', [0.2, 1.4, 0.7], ...pair((x) => ball(0.13, 0.13, 0.09, x, 1.46, 0.7, c), 0.21)), ...loose('tail', [0, 0.92, -0.66], box(0.07, 0.07, 0.34, 0, 0.92, -0.82, c)), ...loose('tail2', [0, 0.92, -0.98], box(0.07, 0.45, 0.07, 0, 0.72, -0.98, c), ball(0.16, 0.2, 0.16, 0, 0.45, -0.98, d))]; }],
   monkey: ['Monkey', () => { const c = '#6b4327', t = '#d9ae85'; return [
     ball(0.32, 0.42, 0.26, 0, 0.52, 0, c), ball(0.2, 0.26, 0.1, 0, 0.5, 0.1, t),
-    ...pair((x) => box(0.09, 0.32, 0.09, x, 0.2, 0, c), 0.1), ...pair((x) => box(0.11, 0.06, 0.18, x, 0.03, 0.04, t), 0.1),
-    ...pair((x) => box(0.075, 0.42, 0.075, x, 0.45, 0.03, c), 0.21), ...pair((x) => ball(0.09, 0.09, 0.09, x, 0.22, 0.03, t), 0.21),
+    ...limb('leg', [0.1, 0.36, 0], ...pair((x) => box(0.09, 0.32, 0.09, x, 0.2, 0, c), 0.1), ...pair((x) => box(0.11, 0.06, 0.18, x, 0.03, 0.04, t), 0.1)),
+    ...limb('arm', [0.19, 0.66, 0.03], ...pair((x) => box(0.075, 0.42, 0.075, x, 0.45, 0.03, c), 0.21), ...pair((x) => ball(0.09, 0.09, 0.09, x, 0.22, 0.03, t), 0.21)),
     ball(0.3, 0.28, 0.27, 0, 0.86, 0.02, c), ball(0.2, 0.2, 0.1, 0, 0.845, 0.13, t), ...eyes(0.045, 0.89, 0.18, 0.032), box(0.08, 0.02, 0.02, 0, 0.8, 0.18, BLACK),
     ...loose('ear', [0.14, 0.88, 0.01], ...pair((x) => ball(0.07, 0.12, 0.1, x, 0.88, 0.01, t), 0.17)), ...loose('tail', [0, 0.36, -0.11], box(0.05, 0.05, 0.28, 0, 0.36, -0.24, c)), ...loose('tail2', [0, 0.36, -0.38], box(0.05, 0.42, 0.05, 0, 0.55, -0.38, c), box(0.05, 0.05, 0.12, 0, 0.77, -0.34, c))]; }],
   fish: ['Fish', () => { const c = '#f07d1a', d = '#c4560c'; return [
@@ -119,7 +125,7 @@ const DEFS = {
       ...pair((s) => ball(0.035, 0.035, 0.035, x + s, 0.34, 0.78, BLACK), 0.05), box(0.015, 0.01, 0.12, x, 0.28, 0.87, '#cc2b22'));
     return out; }],
   rabbit: ['Rabbit', () => { const c = '#d9d2c4', d = '#b9b0a0'; return [
-    ball(0.22, 0.24, 0.3, 0, 0.16, -0.05, c), ...pair((x) => box(0.07, 0.05, 0.18, x, 0.025, 0.0, d), 0.08), ...pair((x) => box(0.045, 0.14, 0.045, x, 0.07, 0.09, c), 0.05),
+    ball(0.22, 0.24, 0.3, 0, 0.16, -0.05, c), ...limb('leg-b', [0.08, 0.12, -0.05], ...pair((x) => box(0.07, 0.05, 0.18, x, 0.025, 0.0, d), 0.08)), ...limb('leg-f', [0.05, 0.14, 0.09], ...pair((x) => box(0.045, 0.14, 0.045, x, 0.07, 0.09, c), 0.05)),
     ball(0.17, 0.16, 0.16, 0, 0.31, 0.11, c), ...loose('ear', [0.045, 0.37, 0.08], ...pair((x) => ball(0.05, 0.22, 0.035, x, 0.47, 0.08, c), 0.045), ...pair((x) => ball(0.025, 0.17, 0.02, x, 0.47, 0.095, PINK), 0.045)),
     ...eyes(0.055, 0.34, 0.175, 0.028), ball(0.03, 0.025, 0.025, 0, 0.3, 0.19, PINK), ...loose('tail', [0, 0.18, -0.17], ball(0.1, 0.1, 0.1, 0, 0.18, -0.21, WHITE))]; }],
 };

@@ -5,6 +5,7 @@ import { rigPose } from './camrig.mjs';
 import { buildCastPlan, poseAt, cameraList, previewDuration } from './editor/shoot-panel.mjs';
 import { estimateSpeechSeconds } from './soundplan.mjs';
 import { actionRows } from './actions.mjs';
+import { bodiesAt, hidersOf, hiddenBehind } from './shotcheck.mjs';
 
 export const MAX_VIEWS = 9;
 export const MIN_HOLD = 2;        // seconds: the automatic cut never holds a camera for less
@@ -167,11 +168,22 @@ export function angleBetween(point, a, b) {
   const va = sub(a, point), vb = sub(b, point), l = len(va) * len(vb);
   return l > 0 ? Math.acos(Math.min(1, Math.max(-1, dot(va, vb) / l))) / rad : 0;
 }
+// How many people, animals and vehicles the camera really shows at time 0: a crowd is counted person by person, and whoever is behind a
+// building or rock is not counted.
+function shownCount(state, camera, plan, hiders) {
+  let n = 0;
+  for (const e of plan) for (const at of bodiesAt(e, 0)) {
+    const one = { ...e, kind: e.kind === 'crowd' ? 'person' : e.kind, scale: e.scale ?? 1, route: null, position: at };
+    for (const seen of inPicture(camera, state, [one], 0)) if (!hiddenBehind(hiders, state.position, seen.point)) n++;
+  }
+  return n;
+}
 // The camera that shows the most at time 0: most people in the picture, then the widest stretch of ground at its target.
 export function widestCamera(world, plan = buildCastPlan(world)) {
+  const hiders = hidersOf(world);
   const rows = viewCameras(world).filter((c) => c.keyframes.length).map((c) => {
     const s = rigPose(c, world, 0);
-    return { id: c.id, people: inPicture(c, s, plan, 0).length, width: 2 * len(sub(s.target, s.position)) * Math.tan((s.hfov * rad) / 2) };
+    return { id: c.id, people: shownCount(s, c, plan, hiders), width: 2 * len(sub(s.target, s.position)) * Math.tan((s.hfov * rad) / 2) };
   });
   return rows.sort((a, b) => b.people - a.people || b.width - a.width)[0]?.id ?? null;
 }

@@ -411,6 +411,7 @@ if (!renderer) {
   const swayView = mountSway({ app, scene, say });
   scene.userData.poseMotion = (time) => { physics.pose(group, time); swayView.poseItems(group, time); scene.userData.poseModels?.(time); };
   scene.userData.prepareMotion = () => physics.ensure();
+  scene.userData.playMotion = (time) => { swayView.poseItems(group, time); scene.userData.poseModels?.(time); }; // Play moves the loose things itself
   mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces });
   streetCam.useView({ scene, camera, controls, host, invalidate }); // so its Preview can look through the new camera
   // effects: fire, smoke, water and the rest, in the view and in the recording, and the box that places them
@@ -454,7 +455,7 @@ if (!renderer) {
   mountLivePanel({ app, say, camera, renderer, host });
   // seam P9b end
   views?.attach({ scene, camera, controls, renderer, invalidate, groups: () => group });
-  mountPlay({ app, scene, camera, controls, renderer, invalidate, say }); // walk the scene at eye height
+  mountPlay({ app, scene, camera, controls, renderer, invalidate, say, groups: () => group }); // walk the scene at eye height
   walking.attachView({ scene, invalidate });
   controls.addEventListener('change', invalidate);
   app.subscribe(invalidate);
@@ -490,11 +491,12 @@ if (!renderer) {
     if (scene.userData.recording) { invalidate(); return; }
     if (hold) return; // this frame is left undrawn so the next one tells the browser's own pace
     if (pipe.probing(now)) invalidate(); // the Look was switched off as too slow: a short burst of plain frames now and then shows whether to try it again
-    if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < (weatherView.animating() || effectsView.animating() || moving ? 33 : 500)) return;
+    if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < (weatherView.animating() || effectsView.animating() || moving || scene.userData.modelsMoving?.() ? 33 : 500)) return;
     if (stale) stale--;
     drawnAt = now;
     const time = stillMotion() ? 0 : now / 1000;
     moving = tickLook(time) > 0 && !stillMotion(); // something in the Look moves by itself (wind, water)
+    scene.userData.idleModels?.(stillMotion() ? null : now / 1000); // a brought-in model's own movement
     // seam P3 begin
     views?.render(() => (multicam.active() ? multicam.draw() : finishNow().level === 'plain' ? renderer.render(scene, camera) : pipe.render(scene, camera, { time })));
     // seam P3 end

@@ -83,13 +83,14 @@
       <div id="relief-key" class="relief-key" role="status" aria-label="Relief key" hidden><span id="relief-key-bar" class="relief-key-bar" aria-hidden="true"></span><span id="relief-key-text"></span></div>
       <div id="play-hud" class="play-hud" role="group" aria-label="Walking around" hidden>
         <p class="play-help" role="status" aria-live="polite">Walk: W S or up and down. Side step: A D. Turn: left and right, or drag. Esc leaves.</p>
+        <div class="play-acts"></div>
         <div class="play-pad">
           <button type="button" data-walk="turnleft" aria-label="Turn left" data-tip="Hold to turn to the left.">&#8630;</button>
           <button type="button" data-walk="ahead" aria-label="Walk forward" data-tip="Hold to walk the way you face.">&#8593;</button>
           <button type="button" data-walk="back" aria-label="Walk back" data-tip="Hold to step backwards.">&#8595;</button>
           <button type="button" data-walk="turnright" aria-label="Turn right" data-tip="Hold to turn to the right.">&#8631;</button>
         </div>
-        <button id="play-leave" type="button" data-tip="Goes back to building your scene.">Leave (Esc)</button>
+        <button id="play-leave" type="button" data-tip="Goes back to building your scene.">Leave<span class="play-key"> (Esc)</span></button>
       </div>
       <nav id="steps" class="steps fl" aria-label="Editing steps">
     <button type="button" data-tip="Opens the tools for making the place." class="step" data-step="build" aria-controls="side-panel" aria-expanded="false"><span class="step-n" aria-hidden="true">1</span> Build</button>

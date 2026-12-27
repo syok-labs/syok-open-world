@@ -163,7 +163,9 @@ test('world drawing: items, height grid, sun and cast become three.js objects', 
   const made = buildCastPlan(w).map((e) => { const o = draw.castObject(e, { own: (m) => m }); draw.poseCast(e, o.object, o.rig, 0); return o.object; });
   assert.equal(made.length, 3);
   assert.deepEqual(made[0].position.toArray().map((v) => Math.round(v) + 0), [1, 0, 2]);
-  assert.equal(made[2].count, 3);
+  // updated: a crowd is no longer one capsule each; it is three whole figures, drawn as instanced pieces
+  assert.equal(made[2].userData.people, 3);
+  assert.ok(made[2].children.every((m) => m.isInstancedMesh) && made[2].children.reduce((n, m) => n + m.count, 0) >= 3 * 15);
   const scene = new THREE.Scene(), { hemi, sun } = draw.makeLights();
   draw.applySky(desc.sky, { scene, sun, hemi, centre: new THREE.Vector3() });
   assert.equal(`#${scene.background.getHexString()}`, desc.sky.backgroundHex);

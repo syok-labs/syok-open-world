@@ -178,3 +178,18 @@ test('on every built-in template the starter shoot has no problem to fix', () =>
   }
   assert.deepEqual(found, {});
 });
+
+test('the starter shoot raises no warning of any check on any template, with a person standing in the open or with nobody', async () => {
+  const H = await import('./helpers/shoots.mjs');
+  const { shotsFromWorld } = await import('../src/film.mjs');
+  const { runShotChecks } = await import('../src/shotchecks.mjs');
+  const { checkShots } = await import('../src/shotcheck.mjs');
+  const { starterShootOps } = await import('../src/recorder-ui.mjs');
+  const { createStore } = await import('../src/editor/store.mjs');
+  const { buildTemplate } = await import('../src/templates.mjs');
+  for (const t of H.TEMPLATE_NAMES) for (const s of [H.standing(t).s, createStore(buildTemplate(t))]) {
+    s.apply(starterShootOps(s.getWorld()).ops);
+    const w = s.getWorld();
+    assert.deepEqual([...checkShots(w).map((r) => r.message), ...shotsFromWorld(w).flatMap((shot) => runShotChecks({ world: w, shot }).filter((r) => !r.ok).map((r) => r.message))], [], t);
+  }
+});

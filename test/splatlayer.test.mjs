@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
-import { ply, splat } from './helpers/synthetic-splat.mjs';
-import { inspectSplat, parsePlyHeader, parseSplatSize, parseSpzHeader, scaleFromDistance, distance, makeSplatItem, checkSplatItem, setCapturedOp, checkSplatItems, findSplatItem, describeItem, safeName, formatOf, MAX_POINTS, MAX_BYTES, HEADER_BYTES, SPLAT_ID } from '../src/splatlayer.mjs';
+import { ply, splat, ksplat } from './helpers/synthetic-splat.mjs';
+import { inspectSplat, parsePlyHeader, parseSplatSize, parseSpzHeader, scaleFromDistance, distance, makeSplatItem, checkSplatItem, setCapturedOp, checkSplatItems, findSplatItem, describeItem, safeName, formatOf, MAX_POINTS, MAX_BYTES, HEADER_BYTES, SPLAT_ID, parseKsplatHeader } from '../src/splatlayer.mjs';
 import { createWorld, validateWorld } from '../src/world.mjs';
 import { applyOperations } from '../src/ops.mjs';
 import { createStore } from '../src/editor/store.mjs';
@@ -138,4 +138,18 @@ test('the module has no DOM, no network and no three.js', async () => {
   const src = readFileSync(new URL('../src/splatlayer.mjs', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
   assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|document|window|localStorage|import\s*\()|from\s+'three/.test(src));
   assert.ok(!/^import\s/m.test(src), 'no imports at all');
+});
+
+test('.ksplat is read from its header where the page asks for it, and damaged or oversized ones are refused plainly', async () => {
+  const bytes = ksplat(400), head = bytes.subarray(0, HEADER_BYTES);
+  const r = await inspectSplat({ fileName: 'a.ksplat', head, size: bytes.length, ksplat: true });
+  assert.equal(r.ok, true, r.message); assert.equal(r.format, 'ksplat'); assert.equal(r.count, 400);
+  assert.equal((await inspectSplat({ fileName: 'a.ksplat', head, size: bytes.length })).ok, false);   // the other pickers do not take it
+  const bad = (edit, re) => { const b = bytes.slice(); edit(new DataView(b.buffer)); const x = parseKsplatHeader(b, b.length); assert.equal(x.ok, false); assert.match(x.message, re); };
+  bad((d) => d.setUint8(1, 0), /not an \.ksplat/);
+  bad((d) => d.setUint32(4, 100000, true), /cut off/);
+  bad((d) => d.setUint32(16, MAX_POINTS + 1, true), /point/i);
+  bad((d) => d.setUint32(4100, 4_000_000_000, true), /far more/);
+  assert.equal(parseKsplatHeader(bytes.subarray(0, 100), 100).ok, false);
+  assert.equal(makeSplatItem(r).format, 'ksplat');   // and the world file takes it
 });

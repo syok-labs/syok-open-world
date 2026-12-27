@@ -1,5 +1,6 @@
 // Editor model for the page: template picker, edit, undo/redo, save/load, GLB export. Pure: no DOM, no three.js.
 // The browser layer (site/editor/editor.js) only draws this and forwards clicks.
+import { restPoses, partsAtRest, cameraMoves } from '../exportrest.mjs';
 import { createStore } from './store.mjs';
 import { hookStore } from '../livelink.mjs';
 import { createSelection } from './selection.mjs';
@@ -277,7 +278,9 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
         const scene = this.getScene();
         let heads = 0;
         const wrapped = headPieces ? (face) => { const p = headPieces(face); if (p) heads++; return p; } : null;
-        const parts = sceneToGlbParts(scene, wrapped);
+        // fallen things are written where they come to rest, and every camera goes in with its move
+        const world = store.getWorld(), rests = restPoses(world), cameras = cameraMoves(world);
+        const parts = partsAtRest(sceneToGlbParts(scene, wrapped), rests);
         const credits = [...collectCredits(store.getWorld()), ...(heads ? [GNM_CREDIT] : [])];
         let bytes, extra = '', filename = `${fileSlug(scene.name)}.glb`;
         if (godot) {
@@ -286,10 +289,12 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
           if (!lm.ok) return { ok: false, message: lm.errors.join(' ') };
           const g = godotLevel({ parts, manifest: lm.manifest, name: scene.name });
           if (!g.ok) return { ok: false, message: g.errors.join(' ') };
-          bytes = sceneToGlb({ name: scene.name, parts: g.parts, credits, extras: g.extras });
+          bytes = sceneToGlb({ name: scene.name, parts: g.parts, credits, extras: g.extras, cameras });
           filename = `${fileSlug(scene.name)}.godot.glb`;
           extra = ` Godot names: ${g.counts.collisionMeshes} shape${g.counts.collisionMeshes === 1 ? '' : 's'} with -col, ${g.counts.navmeshes} -navmesh.${g.warnings.length ? ' ' + g.warnings.join(' ') : ''}`;
-        } else bytes = sceneToGlb({ name: scene.name, parts, credits });
+        } else bytes = sceneToGlb({ name: scene.name, parts, credits, cameras });
+        if (cameras.length) extra += ` ${cameras.length} camera${cameras.length === 1 ? '' : 's'}${cameras.some((c) => c.samples.length > 1) ? ' with their moves' : ''}.`;
+        if (rests.size) extra += ` ${rests.size} thing${rests.size === 1 ? '' : 's'} where ${rests.size === 1 ? 'it comes' : 'they come'} to rest.`;
         const boxed = scene.meshes.filter((m) => m.type === 'head').length - heads;
         let models = '';
         if (modelBoxes) { const r = modelsAsBoxes(store.getWorld(), bytes); bytes = r.bytes; if (r.count) models = ` ${r.count} imported model${r.count === 1 ? '' : 's'} as ${r.count === 1 ? 'a plain box' : 'plain boxes'}.`; }

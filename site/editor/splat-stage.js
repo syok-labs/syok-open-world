@@ -165,5 +165,5 @@ export function createStage(host) {
     setCrop(null); setAxes(false);
     splat = null; raw = null; flipped = false; upright = null; turned = null;
   }
-  return { THREE, renderer, scene, camera, controls, canvas, render, show, remove, fit, level, openView, up, bounds, centres: centresNow, setFlip, setAxes, setCrop, get splat() { return splat; }, get flipped() { return flipped; } };
+  return { THREE, renderer, scene, camera, controls, canvas, render, show, remove, fit, level, openView, up, bounds, centres: centresNow, setFlip, setAxes, setCrop, get splat() { return splat; }, get flipped() { return flipped; }, get spark() { return sparkModule; } };
 }
