@@ -64,6 +64,9 @@ const SEAM_FILES = [
   // dig
   'dig-panel.js',
 
+  // find a place by name
+  'place-box.js',
+
   // walking routes (Recast): loads the pinned library on first use
   'walking.js',
 

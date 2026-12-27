@@ -69,6 +69,7 @@ const REACH = [
   ['stand things in the photo', 'sky-photo'], ['turn the sky photo', 'sky-photo'], ['remove the sky photo', 'sky-photo'],
   ['load a real place', 'area'], ['find a street', 'area'],
   ['jump to a city', 'city-jump'], ['search for a city', 'city-jump'],
+  ['find a place by name', 'place-search'], ['search for a place', 'place-search'], ['find an address', 'place-search'], ['find a landmark', 'place-search'],
   ['furnish a room', 'interiors'],
   ['add my scan to the world', 'captured'],
   ['open the story bible', 'story-bible'],
