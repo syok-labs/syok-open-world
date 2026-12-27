@@ -305,6 +305,12 @@ const ownButton = (s, c) => s.page.evaluate((i) => {
   }
   return null;
 }, c.i);
+// The first button after a typing box in the same row, when that one is switched off: its number in this list of controls, or null.
+const offButton = (s, c) => s.page.evaluate((i) => {
+  const field = document.querySelector(`[data-eb="${i}"]`);
+  const next = field && [...field.parentElement.querySelectorAll("button")].find((x) => x.getClientRects().length && x.checkVisibility() && (field.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING));
+  return next?.disabled ? next.getAttribute("data-eb") : null;
+}, c.i);
 // What pressing that button does. Digits are dropped so that times and counters do not make two runs differ.
 async function pressOwn(s) {
   const page = s.page;
@@ -439,7 +445,11 @@ export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpu
             }
             const r = await press(s, target);
             if (!r.effects.length && !r.cannot && isText(target)) {
-              const button = await ownButton(s, target).catch(() => null);
+              // its own button is off here (signed out, for example): the box can only wait for it, and the button must say what is needed.
+              // The jobs where that button is on prove that it reads the box.
+              const off = await offButton(s, target).catch(() => null), waits = off === null ? null : (await visible(s)).find((x) => String(x.i) === off);
+              const button = waits && SAYS_WHAT_IS_NEEDED.test(`${waits.tip} ${waits.why}`) ? null : await ownButton(s, target).catch(() => null);
+              if (waits && !button) r.effects.push(`waits for its button ${waits.key}, which is off here and says what is needed`);
               if (button) {
                 const typedRun = await pressOwn(s).catch(() => null);
                 let proven = !!typedRun?.some((x) => /typed words/.test(x));
@@ -509,11 +519,12 @@ function report({ name, results, disabled, problems, outsideLinks, pressed, stop
   const says = ([, d]) => SAYS_WHAT_IS_NEEDED.test(`${d.tip} ${d.why}`);
   const neverOn = stillOff.filter((x) => !says(x)).map(line), offSays = stillOff.filter(says).map(line);
   const summary = { pressed, controls: enabled.size, dead, neverOn, problems, errors: [...new Set(errors)], outsideLinks: [...outsideLinks].sort(), selected: [...new Set(selected)], notReached, stopped };
+  summary.waits = [...new Set(results.flatMap((r) => r.effects.filter((e) => /^waits for its button/.test(e)).map((e) => `${r.key} ${e}`)))];
   summary.own = [...new Set(results.filter((r) => r.effects[0] === "only its own on or off state changed").map((r) => r.key))];
   summary.words = [...new Set(results.flatMap((r) => r.effects.filter((e) => /coming soon|not built|not yet/i.test(e)).map((e) => `${r.key}: ${e.slice(0, 200)}`)))];
   fs.writeFileSync(path.join(OUT, `${name}.json`), JSON.stringify({ summary, results, disabled: [...disabled] }, null, 1));
   const text = [`${pressed} presses on ${enabled.size} different controls (${worked.size} did something)`];
-  for (const [title, list] of [["DEAD", dead], ["SWITCHED OFF EVERYWHERE HERE AND NOT SAYING WHY", neverOn], ["OFF IN THIS JOB, SAYING WHAT IS NEEDED", offSays], ["PROBLEMS", problems], ["ERRORS WHILE PRESSING", summary.errors], ["ONLY ITS OWN STATE CHANGED", summary.own], ["SLOW TO PRESS (over 3 s with nothing over it)", [...SLOW]], ["SAYS NOT BUILT OR SOON AFTER A PRESS", summary.words], ["OUTSIDE LINKS (not fetched)", summary.outsideLinks], ["NOT REACHED (not pressed)", notReached], ["ALLOWED (with reason)", EXCEPTIONS.map(([re, why]) => `${re}: ${why}`)]]) {
+  for (const [title, list] of [["DEAD", dead], ["SWITCHED OFF EVERYWHERE HERE AND NOT SAYING WHY", neverOn], ["OFF IN THIS JOB, SAYING WHAT IS NEEDED", offSays], ["PROBLEMS", problems], ["ERRORS WHILE PRESSING", summary.errors], ["ONLY ITS OWN STATE CHANGED", summary.own], ["TYPING BOXES WHOSE BUTTON IS OFF HERE", summary.waits], ["SLOW TO PRESS (over 3 s with nothing over it)", [...SLOW]], ["SAYS NOT BUILT OR SOON AFTER A PRESS", summary.words], ["OUTSIDE LINKS (not fetched)", summary.outsideLinks], ["NOT REACHED (not pressed)", notReached], ["ALLOWED (with reason)", EXCEPTIONS.map(([re, why]) => `${re}: ${why}`)]]) {
     text.push("", `${title}: ${list.length}`, ...list.map((l) => "  " + l));
   }
   if (stopped) text.push("", "STOPPED: " + stopped);

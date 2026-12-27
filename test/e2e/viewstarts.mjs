@@ -40,6 +40,7 @@ const fakeBridge = ({ job, job2, host }) => {
       call.entries = [...new TextDecoder("latin1").decode(await file.arrayBuffer()).matchAll(/PK\x01\x02[\s\S]{42}(photo-\d{3}\.jpg)/g)].length;
     } else if (o.body) call.body = JSON.parse(o.body);
     window.__calls.push(call);
+    if (path === "/v1/effects/keys" && window.__slow) await new Promise((go) => { window.__go = go; });
     if (path === "/v1/effects/keys") return { services: [{ provider: "modalh3", connected: window.__key }] };
     if (path === "/v1/effects/modal/scan") {
       if (window.__send === "downloading") throw fail(409, { weights: "downloading", message: "The scan model files are not on your Modal account yet; their download has started." });
@@ -135,6 +136,20 @@ const steps = [
     await page.waitForSelector("#vm-tick-row:not([hidden])");
     await page.check("#vm-tick"); await page.selectOption("#vm-quality", "full");
     assert.equal(await page.isHidden("#vm-tick-row"), true, "a change takes the tick away");
+    assert.equal((await sends(page)).length, 0);
+  } },
+  { name: "a change while the upload is being prepared takes the old price away: nothing can be sent for the old choice", async run({ page, assert }) {
+    await page.selectOption("#vm-quality", "quick");
+    await page.evaluate(() => { window.__slow = true; });
+    await page.click("#vm-make");
+    await page.waitForFunction(() => !!window.__go);
+    await page.selectOption("#vm-quality", "full");
+    await page.evaluate(() => { window.__slow = false; window.__go(); });
+    await says(page, /Something was changed meanwhile/);
+    assert.equal(await page.isHidden("#vm-tick-row"), true, "the price of the old choice is on screen");
+    await review(page);
+    assert.match(await page.locator("#vm-estimate").innerText(), /Full quality/);
+    await page.selectOption("#vm-quality", "quick"); await page.selectOption("#vm-quality", "full");
     assert.equal((await sends(page)).length, 0);
   } },
   { name: "model files still downloading (409): said plainly, and it can be pressed again", async run({ page, assert }) {
