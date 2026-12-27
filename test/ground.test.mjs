@@ -196,7 +196,7 @@ test('a sentence is one Undo step, and the same words give the same world', () =
 test('older worlds load unchanged; unshaped ground does not move anybody', () => {
   const worlds = [...TEMPLATE_NAMES.map((n) => [n, buildTemplate(n)]), ...catalogue().entries.filter((e) => e.type === 'place').map((e) => [e.id, worldFor(e)])];
   assert.ok(worlds.length > 50);
-  for (const [id, w] of worlds) { assert.deepEqual(loadWorld(saveWorld(w)), w, id); assert.equal(shapedGround(w), null, id); }
+  for (const [id, w] of worlds) { assert.deepEqual(loadWorld(saveWorld(w)), w, id); if (id !== 'castle_ground') assert.equal(shapedGround(w), null, id); }   // updated: why: the castle now stands on a hill of real ground
   const old = applyOperations(createWorld('old'), [{ op: 'terrain_create', size: 33, cell: 2, seed: 4, amplitude: 6 }]);
   assert.equal(shapedGround(old), null);
   assert.deepEqual(loadWorld(saveWorld(old)), old);

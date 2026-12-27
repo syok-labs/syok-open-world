@@ -81,7 +81,7 @@ const roundabout = () => {
   });
   return make('Roundabout', 10,
     [patch(0, 0, 90, 90, GRASS), ...ring, road(-30, 0, 30, 8), road(30, 0, 30, 8), road(0, -30, 30, 8, 90), road(0, 30, 30, 8, 90)],
-    [['hill_marker', 0, 0, { radius: 8, height: 1 }], ['statue', 0, 0, { height: 6 }], ...[[5, 0], [-5, 0], [0, 5], [0, -5]].map(([x, z]) => ['bush', x, z, { radius: 0.9 }]),
+    [['hill_marker', 0, 0, { radius: 8, height: 1 }], ['statue', 0, 0, { height: 6 }, 0, 0.98], ...[[5, 0], [-5, 0], [0, 5], [0, -5]].map(([x, z]) => ['bush', x, z, { radius: 0.9 }, 0, 0.85]),
       car(13, -1, 0, 90), car(-9, 9.3, 1, 225), car(-26, 2, 2), car(24, -2, 1, 180), car(2, 28, 0, 90), ['bus_vehicle', -2, -30, { length: 9, tone: 3 }, 270],
       ...[[-22, -22], [22, -22], [-22, 22], [22, 22]].flatMap(([x, z]) => [tree(x, z, 7), tree(x * 1.35, z, 5), tree(x, z * 1.35, 6)]),
       lamp(-18, -6), lamp(18, 6), lamp(6, -18), lamp(-6, 18), ['sign', -20, 6, undefined, 90], ['sign', 20, -6, undefined, 90], ['sign', 6, 20], ['sign', -6, -20]],
