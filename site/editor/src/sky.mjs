@@ -112,12 +112,18 @@ export function skyView(sky = DEFAULT_SKY, air = 1) {
   return { ...view, air, fogDensity: Math.max(0, st.fogDensity - clear) + clear * air };
 }
 
-// How thin the clear-air haze must be for the ground of a world: 1 (unchanged) for every ground up to LONG_VIEW_METRES across with no more
-// than LONG_VIEW_RELIEF metres between its lowest and highest point. A wider or taller ground (a mountain or a district from map data) is
-// looked at from kilometres away, where the haze of a small scene would hide all of it, so its haze thins in proportion to its width.
+// How thin the clear-air haze must be for the ground of a world: 1 (unchanged) for a ground up to WIDE_METRES across. A wider one is looked at
+// whole from about one and a quarter times its own width away, where the haze of a small scene would hide most of it, so its haze thins in
+// proportion to its width: about 85 parts of 100 of a thing's own colour are left at that distance.
+//  - `real` (a place loaded from map data): in proportion at every width.
+//  - other grounds: not below WIDE_FLOOR up to LONG_VIEW_METRES across; wider, or with more than LONG_VIEW_RELIEF metres between the lowest and
+//    the highest point (a mountain), 300 over the width.
+export const WIDE_METRES = 200, WIDE_AIR_METRES = 120, WIDE_FLOOR = 0.15;
 export const LONG_VIEW_METRES = 2000, LONG_VIEW_RELIEF = 100, MIN_AIR = 0.02;
-export function longViewAir(extentMetres, reliefMetres = 0) {
-  if (!(extentMetres > 0) || !Number.isFinite(extentMetres)) return 1;
-  if (!(extentMetres > LONG_VIEW_METRES) && !(reliefMetres > LONG_VIEW_RELIEF)) return 1;
-  return clamp(300 / extentMetres, MIN_AIR, 1);
+export function longViewAir(extentMetres, reliefMetres = 0, real = false) {
+  if (!(extentMetres > WIDE_METRES) || !Number.isFinite(extentMetres)) return 1;
+  const wide = clamp(WIDE_AIR_METRES / extentMetres, MIN_AIR, 1);
+  if (real) return wide;
+  const long = extentMetres > LONG_VIEW_METRES || reliefMetres > LONG_VIEW_RELIEF ? clamp(300 / extentMetres, MIN_AIR, 1) : 1;
+  return Math.min(long, Math.max(wide, WIDE_FLOOR));
 }
