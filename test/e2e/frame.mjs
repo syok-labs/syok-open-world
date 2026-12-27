@@ -364,7 +364,7 @@ const steps = [
     await first.click();
     assert.equal(await attr(page, "#outline-list button >> nth=0", "aria-current"), "true");
     assert.equal(await text(page, "#inspector-title"), name);
-    assert.equal(await page.isEnabled("#insp-duplicate"), false);
+    assert.equal(await page.isEnabled("#insp-duplicate"), true);   // updated: Duplicate is built, so it is on for the selected thing (deadcontrols.mjs presses it)
     assert.equal(await page.isEnabled("#undo"), false);
     const before = await page.inputValue("#pos-x"), next = String(Number(before) + 3);
     await page.locator("#pos-x").fill(next); await page.locator("#pos-x").press("Enter");
