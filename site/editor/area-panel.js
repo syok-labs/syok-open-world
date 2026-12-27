@@ -104,6 +104,7 @@ export function mountAreaPanel({ app, say }) {
       if (done.ok) {
         streets = Array.isArray(r.streets) ? r.streets : []; street.value = ''; closeList(); street.disabled = streets.length === 0;
         street.placeholder = streets.length ? 'Type a street name' : 'No street names in this area';
+        document.dispatchEvent(new CustomEvent('syok:area-loaded', { detail: { lat: input.lat, lon: input.lon, sideMetres: input.sideMetres, polygon: null, streets, report: r.report, notes: r.notes } }));
         sayStreet(streets.length ? `${streets.length} named streets ready. Type at least ${MIN_QUERY} letters.` : 'This area has no street names in the map data.');
       }
       say(done);

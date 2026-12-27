@@ -12,6 +12,8 @@ import { mountEffectsPanel } from './effects-panel.js';
 import { mountDigPanel } from './dig-panel.js';
 import { mountPicturePanel } from './picture-panel.js';
 import { mountAreaPanel } from './area-panel.js';
+import { mountStreetCamera } from './street-camera.js';
+import { withStreetWalk } from './src/streetcamera.mjs';
 import { mountLookCheck } from './lookcheck-panel.js';
 import { mountWorldCheck } from './worldcheck-panel.js';
 import { mountBriefOffer } from './brief-offer.js';
@@ -186,6 +188,7 @@ mountVersionsPanel({ app, say }); // named snapshots of the world, kept on this 
 mountLibraryPanel({ app, say, adapter }); // takes, clips, references and sounds with stars, kept in this browser
 mountInteriorsPanel({ app, say });
 mountAreaPanel({ app, say }); // loads real buildings, roads and terrain on a button press; nothing is requested before that
+const streetCam = mountStreetCamera({ app, say }); // "Walk the camera down a street", in the Find a street box
 mountPicturePanel({ app }); // "Start from a picture": nothing is sent before its button is pressed
 app.lookCheck = mountLookCheck({ app, say }); // "Look check": lists what looks fake; nothing changes until a press
 let goTo = null;   // set below, once the tool opener exists
@@ -213,7 +216,7 @@ goTo = ({ route, panel, shot }) => {
   opener.go({ where: route ? { route } : { route: 'scene-builder', control: shot && $(`film-select-${shot}`) ? `film-select-${shot}` : panel } });
   if (shot) $(`film-select-${shot}`)?.click();
 };
-const nlCtl = withPicker(withThings(directorCtl, { app }), { route: () => appFrame.api.current().route, open: openTool });
+const nlCtl = withStreetWalk(withPicker(withThings(directorCtl, { app }), { route: () => appFrame.api.current().route, open: openTool }), { walk: streetCam.walk });
 const nlInput = $('nl-input'), nlBuild = $('nl-build'), nlMic = $('nl-mic'), nlStatus = $('nl-status');
 nlMic.hidden = !nlCtl.voiceSupported;
 nlCtl.subscribe((st) => {
@@ -407,6 +410,7 @@ if (!renderer) {
   scene.userData.poseMotion = (time) => { physics.pose(group, time); swayView.poseItems(group, time); scene.userData.poseModels?.(time); };
   scene.userData.prepareMotion = () => physics.ensure();
   mountShootPanel({ app, scene, camera, controls, renderer, host, say, faces });
+  streetCam.useView({ scene, camera, controls, host, invalidate }); // so its Preview can look through the new camera
   // effects: fire, smoke, water and the rest, in the view and in the recording, and the box that places them
   const effectsView = mountEffectsView({ app, scene, invalidate, say });
   mountEffectsPanel({ app, scene, say, player: effectsView.player, renderer });

@@ -98,6 +98,7 @@ const REACH = [
   ['make a 3D model from this picture', 'picture-model'], ['turn my picture into a 3d model', 'picture-model'], ['make a model from a picture', 'picture-model'],
   ['add a real object', 'real-thing'], ['bring in a real object', 'real-thing'],
   ['what can you do', 'what-can-i-do'], ['what tools are there', 'what-can-i-do'], ['help', 'what-can-i-do'], ['What can I do here?', 'what-can-i-do'],
+  ['walk the camera down a street', 'street-camera'],
 ];
 
 test('every entry says truthfully what it can do to the world', () => {
