@@ -45,3 +45,49 @@ test('prompt: prop wording, whitespace collapsed, different seed changes text, i
   assert.notEqual(buildSheetPrompt(makeSheet({ ...base, seed: 1 })), buildSheetPrompt(makeSheet({ ...base, seed: 2 })));
   assert.throws(() => buildSheetPrompt({ ...base }), /views/);
 });
+
+// ---- what a world keeps of a sheet ----
+import { checkKeptSheet, withPicture, withoutPicture, usedPicture, sheetKindOf, startingLook, parseProps, nextPropId, MAX_PICTURES } from '../src/charsheet.mjs';
+import { applyOperations } from '../src/ops.mjs';
+import { validateWorld } from '../src/world.mjs';
+import { buildTemplate } from '../src/templates.mjs';
+import { castLooks } from '../src/look.mjs';
+
+const kept = { look: 'red jacket', views: ['front', 'back'], seed: 7, pictures: [] };
+
+test('a kept sheet: pictures go in front, the chosen one is used, removing it falls back', () => {
+  let k = withPicture(kept, { clip: 'a', by: 'made by x' });
+  k = withPicture(k, { link: 'https://example.com/b.png' });
+  assert.equal(checkKeptSheet(k), null);
+  assert.equal(usedPicture(k).link, 'https://example.com/b.png');
+  assert.equal(usedPicture({ ...k, use: 'a' }).clip, 'a');
+  assert.equal(usedPicture(withoutPicture(k, 'https://example.com/b.png')).clip, 'a');
+  assert.equal(withoutPicture(withoutPicture(k, 'a'), 'https://example.com/b.png').use, undefined);
+  for (let i = 0; i < MAX_PICTURES + 3; i++) k = withPicture(k, { clip: `c${i}` });
+  assert.equal(k.pictures.length, MAX_PICTURES);
+  for (const bad of [{ ...kept, extra: 1 }, { ...kept, views: [] }, { ...kept, pictures: [{ link: 'http://x.test/a.png' }] }, { ...kept, pictures: [{ clip: 'a', link: 'https://x.test/' }] }, { ...kept, use: 'nothing' }, null]) assert.equal(typeof checkKeptSheet(bad), 'string');
+});
+
+test('set_sheet saves a sheet on a cast member, is one operation, and null takes it away; old worlds are untouched', () => {
+  const w = buildTemplate('seaside_town');
+  const withCast = applyOperations(w, [{ op: 'add_cast', id: 'person-9', kind: 'person', position: [0, 0, 0] }, { op: 'add_cast', id: 'crowd-9', kind: 'crowd', count: 3, position: [5, 0, 0] }]);
+  const op = { op: 'set_sheet', id: 'person-9', sheet: kept };
+  assert.throws(() => applyOperations(withCast, [op]), /unknown operation/);   // internal: the typed words never reach it
+  const after = applyOperations(withCast, [op], { internal: true });
+  assert.deepEqual(after.layers.cast.items.find((m) => m.id === 'person-9').sheet, kept);
+  assert.deepEqual(validateWorld(after).errors ?? [], []);
+  const gone = applyOperations(after, [{ op: 'set_sheet', id: 'person-9', sheet: null }], { internal: true });
+  assert.equal('sheet' in gone.layers.cast.items.find((m) => m.id === 'person-9'), false);
+  assert.throws(() => applyOperations(withCast, [{ op: 'set_sheet', id: 'crowd-9', sheet: kept }], { internal: true }), /crowd/);
+  assert.throws(() => applyOperations(withCast, [{ op: 'set_sheet', id: 'person-9', sheet: { ...kept, views: ['x'] } }], { internal: true }), /views/);
+});
+
+test('a new sheet starts from what the world knows', () => {
+  const m = { id: 'person-1', kind: 'person', position: [0, 0, 0] };
+  const look = startingLook(m, castLooks([{ ...m, look: { top: '#d62828', head: 'cap', headColour: '#23395b' } }]).get('person-1'));
+  assert.match(look, /red top/); assert.match(look, /cap \(dark blue\)/);
+  assert.equal(sheetKindOf({ kind: 'vehicle' }), 'prop'); assert.equal(sheetKindOf({ kind: 'crowd' }), null);
+  assert.equal(nextPropId([{ id: 'prop-4' }]), 'prop-5');
+  assert.deepEqual(parseProps('not json'), []);
+  assert.equal(parseProps(JSON.stringify([{ id: 'prop-1', name: 'Lamp', ...kept }, { id: 'x', name: 'Bad', ...kept }])).length, 1);
+});

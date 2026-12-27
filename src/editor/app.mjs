@@ -145,6 +145,11 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       try { store.apply(setLookOps(id, field, value), { internal: true }); } catch (e) { return fail(e); }
       return { ok: true, message: field === 'clear' ? `${id} is back to the automatic look. Undo takes it back.` : `Changed the look of ${id}. Undo takes it back.` };
     },
+    // a cast member's reference sheet (charsheet.mjs), or null to take it away
+    setSheet(id, sheet) {
+      try { store.apply([{ op: 'set_sheet', id, sheet }], { internal: true }); } catch (e) { return fail(e); }
+      return { ok: true, message: 'Reference sheet saved. Undo takes it back.' };
+    },
     removeSelected() {
       const it = this.selectedItem();
       if (!it) return { ok: false, message: 'Click an object first.' };

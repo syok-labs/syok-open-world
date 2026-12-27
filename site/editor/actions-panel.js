@@ -4,6 +4,7 @@
 // Spoken lines are the Sound panel's own items (set_sound): both panels show the same data. Mounts into #actions-panel.
 import { actionRows, spokenLines, addActionOp, changeActionOp, removeActionOp, movedTimes, addLineOp, changeLineOp, removeLineOp, MAX_ACTION_TEXT } from './src/actions.mjs';
 import { castLooks } from './src/look.mjs';
+import { openSheetBox } from './charsheet-panel.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const named = (node, label) => { node.setAttribute('aria-label', label); return node; };
@@ -46,9 +47,11 @@ export function mountActionsPanel({ app, say }) {
   };
   const list = el('div', { id: 'actions-cast' });
   const empty = el('p', { className: 'note', textContent: 'Add a person above. Each person gets a card here: a name, a role and what they do.' });
+  const thing = el('button', { tip: 'Makes a picture sheet for an object in your story.', id: 'sheet-thing', type: 'button', textContent: 'Reference sheet for a thing' });
+  thing.addEventListener('click', () => openSheetBox({ app, say }));
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'People: who they are and what they do' }),
     el('p', { className: 'note', textContent: 'Times are seconds from the start of the clip. Names, roles, actions and spoken lines go into the words of each shot that sees the person (Film step).' }),
-    empty, list, status));
+    empty, list, el('div', { className: 'bar', id: 'sheet-block' }, thing), status));
 
   const cards = new Map();
   const castItems = () => world().layers.cast.items;
@@ -69,8 +72,10 @@ export function mountActionsPanel({ app, say }) {
     const newLine = named(el('input', { tip: 'Type words for this person to say.', id: `act-line-new-${id}`, type: 'text', maxLength: 300, placeholder: 'What they say', autocomplete: 'off' }), 'New spoken line');
     const newAt = num(`act-line-new-at-${id}`, 'New line starts at (seconds)');
     const addLine = el('button', { tip: 'Adds the typed words to this person.', id: `act-line-add-${id}`, type: 'button', textContent: 'Add line' });
+    const sheet = el('button', { tip: 'Makes pictures of this one from several sides.', id: `act-sheet-${id}`, type: 'button', textContent: 'Reference sheet' });
+    sheet.addEventListener('click', () => openSheetBox({ app, say, id }));
     const node = el('section', { className: 'act-card', id: `act-card-${id}` },
-      el('div', { className: 'act-who' }, ...(person ? [colour] : []), field('Name', name), field('Role', role)),
+      el('div', { className: 'act-who' }, ...(person ? [colour] : []), field('Name', name), field('Role', role), ...(m.kind === 'crowd' ? [] : [sheet])),
       lane, scale, rows,
       el('div', { className: 'act-add' }, newText, field('From', newStart), field('To', newEnd), add),
       ...(person ? [lines, el('div', { className: 'act-add' }, newLine, field('At', newAt), addLine)] : []));

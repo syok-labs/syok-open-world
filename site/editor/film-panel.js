@@ -20,6 +20,7 @@ import { adapterFor, adapterById, engineOptions, newShotEngine, pickEngine, afte
 import { DEPTH_IDS, DEPTH_DONE, offerProblem, depthEngine, parseDepthQuote, quoteLine, quoteRefusal, startRefusal } from './src/filmsend-depth.mjs';
 import { JOB_KEY, jobText, readJob, finishedRecord } from './src/filmjob.mjs';
 import { createDepthBox } from './film-depth.js';
+import { createSheetPick } from './film-sheets.js';
 import { libraryChoices } from './film-library.js';
 import { MODAL_ID, WAN_IDS, wanEngine } from './src/filmsend-modal.mjs';
 import { createFramesBox } from './film-frames.js';
@@ -141,6 +142,7 @@ export function mountFilmPanel({ app, say }) {
   const realNote = el('p', { id: 'film-real-note', className: 'note' });
   const framesBox = createFramesBox({ onChange: () => { unstage(); draw(); }, say: (ok, message) => tell(ok, message) });
   const depthBox = createDepthBox({ onChange: () => { unstage(); draw(); } });
+  const sheetPick = createSheetPick({ app, depthBox, refImage });
   const credits = new Map();   // `shot#take` -> the credits Magic Hour said it charged
   // A paid video that is still being made, or finished and not yet in the Library, is remembered in this browser; this line shows it, whatever shot is picked.
   const keptNote = el('p', { id: 'film-kept-note', className: 'note', role: 'status' }); keptNote.setAttribute('aria-live', 'polite');
@@ -202,7 +204,7 @@ export function mountFilmPanel({ app, say }) {
     el('div', { className: 'bar' }, el('label', { textContent: 'Engine ' }, engine), el('label', { textContent: 'Retakes you expect ' }, retakeCount)),
     el('label', { textContent: 'Prompt text ' }, prompt), engineNote, estimate,
     checksNote, checksList, overrideBox,
-    framesBox.node, h3Box.node, depthBox.node, confirmBox, el('div', { className: 'bar' }, real), realNote, missing, runBox,
+    framesBox.node, h3Box.node, depthBox.node, sheetPick.node, confirmBox, el('div', { className: 'bar' }, real), realNote, missing, runBox,
     el('div', { className: 'bar' }, make, approve, retake, drop), clipBox, takesList, sendBox, out);
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Film: shots to finished video' }),
     el('p', { className: 'note', textContent: 'One shot per camera, or one per cut once there is a cut list. Press Make it real to see the estimate. Tick the box and press it again to send; nothing goes to an engine before that. Every send needs both; a failed send is not counted. Make draft only builds the package.' }),
@@ -460,6 +462,7 @@ export function mountFilmPanel({ app, say }) {
     if (w30) sendEngine.value = SEND_ENGINE_WAN30; else if (sendEngine.value === SEND_ENGINE_WAN30) sendEngine.value = DEFAULT_SEND_ENGINE;
     sendEngine.disabled = w30;
     const ve = route() === SEND_ENGINE_VIDEOEDIT || w30, why = controlDisabledReason(route());
+    sheetPick.show(depth ? 'look' : alibaba && ve ? 'link' : '');   // only the engines that take a picture of the look
     if (alibaba) fillResolutions(route() === SEND_ENGINE_WAN30 ? SEND_ENGINE_WAN30 : SEND_ENGINE_VIDEOEDIT);
     controlPick.disabled = ve; controlWhy.textContent = why; resolutionLabel.hidden = !ve; resolutionLabel.style.display = ve ? '' : 'none'; refLabel.hidden = !ve; refLabel.style.display = ve ? '' : 'none';   // the page's label rule would otherwise beat the hidden attribute
     lengthNote.textContent = `Longest shot for this route: ${maxSecondsFor(route())} s${ve ? ` (shortest ${minSecondsFor(route())} s)` : ''}.${w30 ? ` ${SUCCESSOR_RATE_NOTE} This route has never been run.` : (ve ? ` ${RATE_NOTE}` : '')}`;
