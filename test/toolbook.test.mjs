@@ -44,6 +44,8 @@ test('every control named in the book is in the page markup or made by an editor
 
 // [sentence, tool id]
 const REACH = [
+  ['export a model with far copies', 'export'],
+  ['make a reference sheet', 'reference-sheet'], ['make a character sheet', 'reference-sheet'], ['prop reference sheet', 'reference-sheet'],
   ['give me a real sky', 'free-assets'], ['find a wooden table', 'free-assets'], ['make the road cobblestone', 'free-assets'], ['free assets', 'free-assets'], ['poly haven', 'free-assets'],
   ['show me what you changed', 'logbook'], ['what did you change', 'logbook'], ['open the logbook', 'logbook'],
   ['relief view', 'relief'], ['show the relief', 'relief'], ['show the hills', 'relief'], ['show contour lines', 'relief'], ['show how high the ground is', 'relief'],

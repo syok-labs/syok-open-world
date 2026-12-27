@@ -18,6 +18,8 @@ import { surfaceMaterial, partGeometry, partSurface } from './surfaces.mjs';
 import { DEFAULT_STYLE, DEFAULT_WEAR, castsShadow } from './finish.mjs';
 import { lampRig } from './surfacedraw.mjs';
 import './richkinds.mjs';
+import { Kit } from './buildkit.mjs';
+import { car, CAR_COLOURS } from './build-car.mjs';
 import { pictureSet, claimPictures, dressWithPictures, chooseParts, areaOf, wallsAndRoof, hideWhenDrawn } from './assetsurfaces.mjs';
 
 export const CAST_COLOURS = Object.freeze({ vehicle: 0xffb000, selected: 0xff2d55 });
@@ -292,7 +294,6 @@ export function createWorldDraw(THREE) {
   }
 
   // ---- cast ----
-  const wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.25, 14).rotateZ(Math.PI / 2);
   const PART_GEO = { box: boxGeo, cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 16), cone: new THREE.ConeGeometry(0.5, 1, 20), sphere: new THREE.SphereGeometry(0.5, 16, 12) };
   const lambert = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 });
   // ---- the real head of a person with a face, from the GNM model: a box until the model is loaded. Loading it (faces.ensure) is the caller's choice ----
@@ -319,12 +320,25 @@ export function createWorldDraw(THREE) {
     for (const p of geos) g.add(new THREE.Mesh(p.geometry, own(new THREE.MeshStandardMaterial({ color: p.name === 'skin' ? skin : p.colour, roughness: p.roughness, metalness: 0 }))));
     return g;
   }
+  // A vehicle of the cast is the same car as the shelf's detailed one (src/build-car.mjs), turned so its front is +z (heading 0).
+  let carMeshes = null;
   function vehicle(colour, own) {
-    const g = new THREE.Group(), body = own(lambert(colour)), dark = own(lambert(0x222222));
-    const hull = new THREE.Mesh(boxGeo, body); hull.scale.set(1.8, 0.7, 4.2); hull.position.y = 0.35 + 0.35;
-    const cabin = new THREE.Mesh(boxGeo, body); cabin.scale.set(1.6, 0.6, 2.0); cabin.position.set(0, 1.4 + 0.0, -0.2);
-    g.add(hull, cabin);
-    for (const [x, z] of [[-0.9, 1.4], [0.9, 1.4], [-0.9, -1.4], [0.9, -1.4]]) { const wh = new THREE.Mesh(wheelGeo, dark); wh.position.set(x, 0.35, z); g.add(wh); }
+    if (!carMeshes) {
+      const K = new Kit();
+      car(K, { length: 4.2, width: 1.8, bodyColour: 0 }, { best: false });
+      carMeshes = K.finish().meshes.map((m) => {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(m.positions, 3)); geometry.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3)); geometry.setIndex(new THREE.BufferAttribute(m.indices, 1));
+        geometry.rotateY(-Math.PI / 2); geometry.computeBoundingSphere();
+        return { geometry, colour: m.surface.colour, painted: m.surface.colour === CAR_COLOURS[0] };
+      });
+    }
+    const g = new THREE.Group(), mats = new Map();
+    for (const m of carMeshes) {
+      const c = m.painted ? colour : m.colour;
+      if (!mats.has(c)) mats.set(c, own(lambert(c)));
+      g.add(new THREE.Mesh(m.geometry, mats.get(c)));
+    }
     return g;
   }
   // Loose parts (sway.mjs): each segment's meshes go into a group that turns about its joint. At rest the groups do nothing at all.

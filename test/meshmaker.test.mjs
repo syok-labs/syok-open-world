@@ -110,7 +110,32 @@ test('the mesh writes a .glb the glTF validator accepts, with the source note in
     assert.equal(r.issues.numWarnings, 0, JSON.stringify(r.issues.messages));
     assert.equal(r.info.totalTriangleCount, 240);
     const text = new TextDecoder().decode(glb);
-    assert.match(text, /from cube\.ply: a blocky surface/);
+    assert.match(text, /from cube\.ply: a surface from splat point positions/);   // updated: it is no longer always blocky
     assert.ok(!text.includes('folder/'));
   }
+});
+
+test('every point format gives its colours, and the mesh and the .glb carry them with a collision name', async () => {
+  const validator = await import('gltf-validator');
+  const pts = cubePoints(1, 17);
+  const files = { ply: plyFromPoints(pts), spz: spzFromPoints(pts) };
+  for (const [format, bytes] of Object.entries(files)) {
+    const r = await readSplatCentres({ fileName: `cube.${format}`, bytes, format });
+    assert.equal(r.colours.length, r.centres.length, format);
+    const first = [...r.colours.slice(0, 3)].map((v) => v / 255);
+    first.forEach((v, k) => assert.ok(Math.abs(v - pts[0].rgb[k]) < 0.02, `${format} channel ${k}: ${v}`));
+    for (const smooth of [0, 3]) {
+      const m = buildMesh(r.centres, { ...OPTS, smooth, colours: r.colours });
+      assert.equal(m.colours.length, m.positions.length);
+      assert.ok(new Set(m.colours.map((v) => v.toFixed(2))).size > 3, 'the faces of the cube differ in colour');
+      const glb = sceneToGlb(meshScene(m, 'cube.ply'));
+      const report = await validator.validateBytes(glb);
+      assert.equal(report.issues.numErrors, 0, JSON.stringify(report.issues.messages));
+      assert.equal(report.issues.numWarnings, 0, JSON.stringify(report.issues.messages));
+      const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + new DataView(glb.buffer).getUint32(12, true))));
+      assert.equal(json.meshes[0].name, 'mesh-col');
+      assert.ok('COLOR_0' in json.meshes[0].primitives[0].attributes);
+    }
+  }
+  assert.equal(buildMesh(CUBE, OPTS).colours, undefined, 'no colours in, none out');
 });

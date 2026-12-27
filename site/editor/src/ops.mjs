@@ -8,6 +8,7 @@ import { checkSkyPicture } from './polyhaven-refs.mjs';
 import { makeCastMember } from './cast.mjs';
 import { FACE_DEFAULTS, FACE_FIELDS, makeFace, validateFace } from './face.mjs';
 import { LOOK_FIELDS, validateLook } from './look.mjs';
+import { checkKeptSheet } from './charsheet.mjs';
 import { createCamera, addKeyframe, MAX_DURATION, MAX_FPS } from './shoot.mjs';
 import { createTerrain, applyBrush, checkBrush, validateTerrain, TERRAIN_ID, TERRAIN_KIND } from './terrain.mjs';
 import { validateSoundItem, MAX_CUES } from './soundplan.mjs';
@@ -137,7 +138,13 @@ const checkSetTexture = (o) => {
   if (o.part !== undefined && o.part !== 'roof') return 'part must be "roof", or left out';
   return o.texture === null || textureId(o.texture) ? null : 'texture must look like ph:<asset name> (or null to remove it)';
 };
-const INTERNAL_OPS = { set_texture: checkSetTexture, set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, set_bible: checkSetBible, furnish_room: checkFurnishRoom,
+// set_sheet: INTERNAL like set_look. A cast member's reference sheet (charsheet.mjs): { op, id, sheet } or { op, id, sheet: null } to take it away.
+const checkSetSheet = (o) => {
+  if (!isStr(o.id)) return 'set_sheet needs id (a cast member)';
+  const u = unknownMsg(o, ['sheet']); if (u) return u;
+  return o.sheet === null ? null : checkKeptSheet(o.sheet);
+};
+const INTERNAL_OPS = { set_sheet: checkSetSheet, set_texture: checkSetTexture, set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, set_bible: checkSetBible, furnish_room: checkFurnishRoom,
   // Scene Builder packages: each check and apply function lives in the package's own module.
   set_actions: checkSetActions, set_rig: checkSetRig, place_model: checkPlaceModel, set_take: checkSetTake,
   // falling and colliding (src/motion.mjs)
@@ -380,6 +387,13 @@ function applyAll(world, ops, opts, at) {
         const { op, id, ...fields } = o;
         items[at] = tryMake(i, () => makeCastMember({ ...items[at], ...fields }));
       }
+      continue;
+    }
+    if (o.op === 'set_sheet') {
+      const items = w.layers.cast.items;
+      const at = items.indexOf(castFor(w, o.id, i));
+      const { sheet: _old, ...rest } = items[at];
+      items[at] = o.sheet === null ? rest : tryMake(i, () => makeCastMember({ ...rest, sheet: structuredClone(o.sheet) }));
       continue;
     }
     if (o.op === 'set_face') {

@@ -1,12 +1,14 @@
 # Film upscale: a plan and a recipe, nothing is run
 
+**The tick box was removed on 28 Dec 2026:** the router has no upscale route, so the page offered a plan that nothing in Syok could carry out. `src/upscale.mjs` and its tests stay for when a route exists.
+
 Written 24 Dec 2026. **Nothing was run.** No upscaler was installed or started, no clip was read, and no picture was judged by eye. This feature writes text only.
 
 ## What it is
 
 Shots are made small first (a draft) and enlarged later (`PLAN.md`; owner decision: "upscale before export in later stages"). The Film panel has a box, off by default: **Write an upscale recipe into the edit files**. When ticked, the Edit export downloads (EDL, OTIO, Final Cut XML) carry the plan as comment lines. Nothing else changes in those files: clips, times and names are the same (tested: removing the notes gives the old file byte for byte; without a plan the files are byte for byte what they were).
 
-The code is `src/upscale.mjs` (pure; no network, DOM, storage or process). `planUpscale` returns either a plan or a list of plain-words problems; it never throws for a bad input. Tests: `test/upscale.test.mjs`, `test/filmnext.test.mjs`, `test/e2e/filmnext.mjs`.
+The code is `src/upscale.mjs` (pure; no network, DOM, storage or process). `planUpscale` returns either a plan or a list of plain-words problems; it never throws for a bad input. Tests: `test/upscale.test.mjs`.
 
 ## Target sizes
 

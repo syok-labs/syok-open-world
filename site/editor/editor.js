@@ -119,7 +119,7 @@ app.setWalking(walking);
 const picker = $('template');
 for (const t of templateChoices()) picker.append(Object.assign(document.createElement('option'), { value: t.id, textContent: t.label }));
 picker.value = app.template();
-const ui = { undo: $('undo'), redo: $('redo'), save: $('save'), load: $('load'), exp: $('export'), expLevel: $('export-level'), expGodot: $('export-godot'), del: $('delete'), move: [...document.querySelectorAll('[data-move]')], start: $('start-template') };
+const ui = { undo: $('undo'), redo: $('redo'), save: $('save'), load: $('load'), exp: $('export'), expLevel: $('export-level'), expGodot: $('export-godot'), expLod: $('export-lod'), del: $('delete'), move: [...document.querySelectorAll('[data-move]')], start: $('start-template') };
 ui.start.addEventListener('click', () => say(app.newFromTemplate(picker.value)));
 ui.undo.addEventListener('click', () => app.undo());
 ui.redo.addEventListener('click', () => app.redo());
@@ -158,10 +158,16 @@ faces.on((st) => {
   const message = st === 'loading' ? 'Loading the human head model (about 32 MB, once)...' : st === 'ready' ? 'Head model ready.' : `The head model could not be loaded (${faces.error()}), so heads show as plain boxes.`;
   say({ ok: st !== 'failed', message });
 });
-const downloadGlb = async (godot) => {
+const SIMPLIFIER = '../vendor/meshoptimizer/meshopt_simplifier.js';   // loaded only when far copies are asked for
+const downloadGlb = async (godot, farCopies = false) => {
   if (app.needsHeads()) await faces.ensure();
-  const r = await withModels(app, app.exportGlb({ headPieces: (f) => faces.pieces(f), godot })); say(r); // withModels: imported models go in with their textures
-  appFrame.api.log({ task: godot ? 'Export for Godot' : 'Export GLB', status: r.ok ? 'Succeeded' : 'Failed', detail: r.message });
+  let lod = null;
+  if (farCopies) {
+    try { const { MeshoptSimplifier } = await import(SIMPLIFIER); await MeshoptSimplifier.ready; lod = MeshoptSimplifier.simplify; }
+    catch (e) { say({ ok: false, message: `The part that makes lighter copies could not be loaded (${e.message}). Nothing was downloaded.` }); return; }
+  }
+  const r = await withModels(app, app.exportGlb({ headPieces: (f) => faces.pieces(f), godot, lod })); say(r); // withModels: imported models go in with their textures
+  appFrame.api.log({ task: godot ? 'Export for Godot' : farCopies ? 'Export with far copies' : 'Export GLB', status: r.ok ? 'Succeeded' : 'Failed', detail: r.message });
   if (!r.ok) return;
   const url = URL.createObjectURL(new Blob([r.bytes], { type: 'model/gltf-binary' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: r.filename });
@@ -170,6 +176,7 @@ const downloadGlb = async (godot) => {
 };
 ui.exp.addEventListener('click', () => downloadGlb(false));
 ui.expGodot.addEventListener('click', () => downloadGlb(true));
+ui.expLod.addEventListener('click', () => downloadGlb(false, true));
 ui.expLevel.addEventListener('click', () => {
   const r = app.exportLevel(); say(r);
   appFrame.api.log({ task: 'Export level', status: r.ok ? 'Succeeded' : 'Failed', detail: r.message });
@@ -370,7 +377,7 @@ if (!renderer) {
     // materials that something outside rebuild() took out of the scene (the ground's): let go by the keeper, not at once
     retire(materials) { keeper.retire(materials); invalidate(); },
     // a pipeline for another renderer of this scene, at the level the scene is drawn at now
-    pipeFor(other) { const p = createFinish(THREE, other); p.setFinish({ style: look.style, level: finishNow().level }); return p; },
+    pipeFor(other, options) { const p = createFinish(THREE, other, options); p.setFinish({ style: look.style, level: finishNow().level }); return p; },
     // the level for one recording, kept until the returned function is called; the scene is drawn again only when it differs from the view's
     beginRecording() {
       const level = testRecordLevel ?? pipe.recordLevel(), differs = level !== finishNow().level;
@@ -469,7 +476,7 @@ if (!renderer) {
   app.subscribe(invalidate);
   for (const type of ['pointerdown', 'pointerup', 'wheel', 'keydown', 'input', 'change', 'click', 'syok:fly-to', 'syok-film-changed', 'syok:route']) document.addEventListener(type, invalidate, { capture: true, passive: true });
   faces.on(invalidate);
-  const resize = () => { if (!host.clientWidth) return; renderer.setSize(W(), H(), false); pipe.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };
+  const resize = () => { if (!host.clientWidth) return; pipe.rebase(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(W(), H(), false); pipe.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };
   window.addEventListener('resize', resize);
   // the view also changes size with no window resize (the sidebar collapsing, a panel opening): the picture must be drawn again at the new shape, not stretched
   if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(host);

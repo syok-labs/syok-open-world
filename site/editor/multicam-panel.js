@@ -1,6 +1,6 @@
 // Scene Builder package P3 (browser layer): every camera of the scene side by side, cut between them with keys 1 to 9, and the cut track.
 // Each tile is drawn from the same scene by the page's own renderer into a small corner of its canvas (which the open view covers), only while
-// this view is open, and copied into the tile's own picture. The canvas itself is never resized, so the page layout does not move. The scene's clock is the Shoot panel's preview (#shoot-scrub and #shoot-play), so the cast moves exactly as in the preview.
+// this view is open, with the Look the view has (its own pipeline, ./finish.js), and copied into the tile's own picture. The canvas itself is never resized, so the page layout does not move. The scene's clock is the Shoot panel's preview (#shoot-scrub and #shoot-play), so the cast moves exactly as in the preview.
 // All logic and every world change is in ./src/multicam.mjs: one press = one set_cut_list operation = one Undo step.
 import * as THREE from 'three';
 import { MAX_VIEWS, keyIndex, viewCameras, cutTrack, cutIndexAt, durationOf, snapTime, cutAt, setCutCamera, moveCutStart, removeCut, autoCutOps } from './src/multicam.mjs';
@@ -128,6 +128,14 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
 
   // ---- drawing: each camera into the renderer at tile size, then copied into the tile ----
   const eye = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 1000), background = new THREE.Color(0xf0eee6), before = new THREE.Color(), size = new THREE.Vector2();
+  let lookPipe = null;   // the Look for the tiles: its own chain at tile size, so the view's full-size one is left as it is
+  function lookFor() {
+    const finish = scene.userData.finish, now = finish?.now();
+    if (!now || now.level === 'plain') return null;
+    lookPipe ||= finish.pipeFor(renderer, { ownsRatio: false });
+    lookPipe.setFinish({ style: now.style, level: now.level });
+    return lookPipe;
+  }
   function draw() {
     if (!open || scene.userData.recording) return;
     showClock();
@@ -139,6 +147,8 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
     scene.traverse((o) => { if (o.visible && (o.isLine || o.isLineSegments || o.isGridHelper || o.userData.helper)) hidden.push(o); });
     for (const o of hidden) o.visible = false;
     renderer.getClearColor(before); const alpha = renderer.getClearAlpha(), t = now();
+    const pipe = lookFor();
+    view.dataset.look = pipe ? pipe.level() : 'plain';
     try {
       cameras.forEach((c, i) => {
         const tile = tiles[i], ctx = tile.context;
@@ -149,7 +159,8 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
         area(Math.floor((boxW - w) / 2), Math.floor((boxH - h) / 2), w, h);
         eye.fov = s.vfov; eye.aspect = c.aspect; eye.near = c.near; eye.far = c.far; eye.updateProjectionMatrix();
         eye.position.set(...s.position); eye.lookAt(...s.target);
-        renderer.render(scene, eye);
+        if (pipe) pipe.render(scene, eye, { time: t, shot: { ...s, aperture: c.aperture }, size: [w, h] });
+        else renderer.render(scene, eye);
         ctx.drawImage(canvas, 0, canvas.height - boxH, boxW, boxH, 0, 0, TILE_W, TILE_H);
         tile.lens.textContent = `${Math.round(s.focalLength)} mm`;
       });

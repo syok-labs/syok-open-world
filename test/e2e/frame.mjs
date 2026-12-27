@@ -322,7 +322,7 @@ const steps = [
     assert.equal(await shown(page, "#door-title"), true, "New world shows the start card");
     await page.locator("#door-skip").click();
     await page.locator("#act-export").click();
-    assert.deepEqual(await page.$$eval("#menu-export button.mi", (n) => n.map((b) => (b.querySelector("span")?.textContent ?? b.textContent).trim())), ["3D model (GLB)", "Level file", "Godot project", "Film timeline (FCPXML)"]);
+    assert.deepEqual(await page.$$eval("#menu-export button.mi", (n) => n.map((b) => (b.querySelector("span")?.textContent ?? b.textContent).trim())), ["3D model (GLB)", "Level file", "Godot project", "Model with far copies", "Film timeline (FCPXML)"]);   // updated: the export menu also offers a model with lighter far copies
     assert.equal(await page.isEnabled("#export-fcpxml"), false, "no film timeline before there is a shoot");
     const dl = page.waitForEvent("download");
     await page.locator("#export").click();
