@@ -30,6 +30,9 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'camrig.mjs',
   // seam P4 end
 
+  // the Relief view setting
+  'relief.mjs',
+
   // free materials on surfaces
   'assettargets.mjs',
 

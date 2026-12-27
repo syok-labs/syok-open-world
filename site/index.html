@@ -80,6 +80,7 @@
         <button id="view-walkmap" class="vm" type="button" aria-pressed="false" data-tip="Draws the ground where people and animals can walk."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg><span>Walking map</span></button>
         <button id="view-play" class="vm vm-play" type="button" aria-pressed="false" data-tip="Walks around your scene at eye height."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5l11 7-11 7z"/></svg><span>Play</span></button>
       </div>
+      <div id="relief-key" class="relief-key" role="status" aria-label="Relief key" hidden><span id="relief-key-bar" class="relief-key-bar" aria-hidden="true"></span><span id="relief-key-text"></span></div>
       <div id="play-hud" class="play-hud" role="group" aria-label="Walking around" hidden>
         <p class="play-help" role="status" aria-live="polite">Walk: W S or up and down. Side step: A D. Turn: left and right, or drag. Esc leaves.</p>
         <div class="play-pad">
@@ -332,6 +333,7 @@
   <div id="menu-more" class="shell-menu" role="group" aria-label="More panels"></div>
   <div id="menu-viewport" class="shell-menu" role="group" aria-label="Viewport settings" data-stays>
     <label class="check"><input id="view-grid" type="checkbox" data-tip="Draws a grid on the ground of the view."> Show grid</label>
+    <label class="check"><input id="view-relief" type="checkbox" data-tip="Colours the ground by height and slope, so hills stand out."> Relief</label>
     <label for="view-fov">Field of view <output id="view-fov-out">50</output></label>
     <input id="view-fov" type="range" min="25" max="90" step="1" value="50" data-tip="Slide to see more or less of the scene at once.">
   </div>

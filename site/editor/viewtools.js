@@ -5,6 +5,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { outlineItems, itemName, kindName, typedNumber, shortNumber, flyStep, lookStep, FLY_KEYS } from './src/editor/viewtools.mjs';
 import { isTypingTarget } from './src/editor/keys.mjs';
 import { canBeNamed } from './src/ops.mjs';
+import { mountReliefView } from './relief-view.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -131,6 +132,9 @@ export function mountViewTools({ app, say }) {
     const cam = () => [camera.position.toArray(), controls.target.toArray()];
 
     $('view-grid').addEventListener('change', (e) => { grid.visible = e.target.checked; invalidate(); });
+    const relief = mountReliefView({ scene });
+    $('view-relief').addEventListener('change', (e) => { relief?.set(e.target.checked); invalidate(); });
+    relief?.set($('view-relief').checked);
     $('view-fov').addEventListener('input', (e) => { camera.fov = Number(e.target.value); $('view-fov-out').textContent = e.target.value; camera.updateProjectionMatrix(); invalidate(); });
     for (const r of document.querySelectorAll('input[name="nav-mode"]')) r.addEventListener('change', () => {
       mode = r.value; controls.enabled = mode === 'orbit'; keys.clear(); look = null;
@@ -173,13 +177,13 @@ export function mountViewTools({ app, say }) {
         if (toggles.original) scene.traverse((o) => { if (o.userData.finishOnly && o.visible) hidden.push(o); }); // light of the Look is not part of the original
         for (const o of hidden) o.visible = false;
         if (toggles.original) scene.overrideMaterial = plain;
-        try { draw(); } finally { if (toggles.original) scene.overrideMaterial = null; for (const o of hidden) o.visible = true; }
+        try { if (relief) relief.around(draw, { plain: toggles.original }); else draw(); } finally { if (toggles.original) scene.overrideMaterial = null; for (const o of hidden) o.visible = true; }
         const data = renderer.domElement.dataset;
         data.draws = String((Number(data.draws) || 0) + 1);
         data.camera = camera.position.toArray().map((v) => Math.round(v * 100) / 100).join(',');
         // where the gizmo sits on the canvas, in CSS pixels
         if (mover.object) { const v = proxy.position.clone().project(camera), c = renderer.domElement; data.gizmoAt = `${Math.round((v.x + 1) / 2 * c.clientWidth)},${Math.round((1 - v.y) / 2 * c.clientHeight)}`; } else delete data.gizmoAt;
-        data.view = [grid.visible ? 'grid' : '', mover.object ? 'gizmo' : '', toggles.original ? 'original' : '', toggles.icons ? 'noicons' : ''].filter(Boolean).join(' ');
+        data.view = [grid.visible ? 'grid' : '', mover.object ? 'gizmo' : '', toggles.original ? 'original' : '', toggles.icons ? 'noicons' : '', $('view-relief').checked ? 'relief' : ''].filter(Boolean).join(' ');
       },
     };
   }

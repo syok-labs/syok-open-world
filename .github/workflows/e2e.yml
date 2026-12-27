@@ -906,6 +906,28 @@ jobs:
         with:
           name: e2e-model-picture-screenshots
           path: test/e2e/out/*.png
+  e2e-relief:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run Relief view e2e (off by default, same picture when off, never in exported pictures or GLB, no program built while the camera moves; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node relief.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-relief-screenshots
+          path: test/e2e/out/*.png
   e2e-draw-area:
     runs-on: ubuntu-latest
     timeout-minutes: 20

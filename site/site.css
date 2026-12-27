@@ -117,6 +117,12 @@ html[data-tour-open="true"] .start-wrap{display:none}
 .histbar{left:98px;top:14px}
 .histbar .fb{font-size:0}
 .view-menu{left:98px;top:64px;z-index:12;flex-direction:column}
+.relief-key{position:absolute;z-index:9;left:50%;top:64px;transform:translateX(-50%);width:max-content;max-width:min(360px,calc(100% - 200px));padding:6px 10px;font-size:12px;line-height:1.35;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);pointer-events:none}
+.relief-key[hidden]{display:none}
+.relief-key-bar{display:block;height:6px;border-radius:3px;margin-bottom:4px}
+.relief-key-bar[hidden]{display:none}
+@media (max-width:700px){.relief-key{top:112px;left:108px;right:58px;transform:none;width:auto;max-width:none}}
+.route[data-pill-row="2"] #editor .relief-key{top:var(--under-pill)}
 .vm{display:flex;align-items:center;justify-content:flex-start;gap:10px;height:34px;min-width:34px;padding:0 8px;margin:0 0 3px;border:0;border-radius:8px;background:transparent;font-weight:400;white-space:nowrap}
 .vm:last-child{margin:0}
 .vm span{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
