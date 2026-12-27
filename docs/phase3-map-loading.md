@@ -160,6 +160,10 @@ I checked that the endpoint sends `access-control-allow-origin: *`, so it is tec
 
 Nominatim is **not** added to `HOSTS` in `src/mapplan.mjs`.
 
+### (d3) Find a place by name: the owner's decision of 27 Dec 2026
+
+The owner approved a search by name on **Photon** (`photon.komoot.io`), whose owner says project use is welcome while requests stay reasonable and that extensive use is throttled or banned. This replaces the "no search service" decision below for Photon only; **Nominatim stays unused** (its policy forbids this kind of use). One request per press of Search or Enter, never while typing; at least 1 second between requests; up to 100 answers kept in the browser for 30 days; no automatic retry. The request goes through `getBytes` of `mapload.js`. `checkRequest` allows a query string for this one host, in one exact shape. Code: `src/placesearch.mjs`, `site/editor/place-box.js`. The service's CORS header could not be checked from the build machine. To switch the search off for everyone, remove the box and the host.
+
 ### (d2) Street search: decision of 24 Dec 2026 (re-read at the primary sources): no search service; "Find a street in this area" built from the loaded tiles
 
 **What was built (24 Dec 2026, after the decision below).** Not a geocoder: a box in the Area panel, "Find a street in this area", that searches the street names of the area the person has already loaded. It adds **no host, no key, no CSP change and no request**.
