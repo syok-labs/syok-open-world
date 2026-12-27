@@ -1000,3 +1000,25 @@ jobs:
         with:
           name: e2e-place-screenshots
           path: test/e2e/out/*.png
+  e2e-view-starts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run View Maker starts e2e (no app or no tick sends nothing, one multipart send, polled, saved, opened inside the place, Check again after a reload, two ticks for words; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node viewstarts.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-view-starts-screenshots
+          path: test/e2e/out/*.png

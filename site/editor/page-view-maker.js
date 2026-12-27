@@ -1,12 +1,15 @@
 // View Maker page. Three routes in, all honest about what works:
 // (1) "Open a splat file": the file is read here, drawn with our vendored Spark copy, and up to 8 cameras can be placed to save PNG views. Nothing is uploaded.
-// (2) "Photos": the capture gate (./src/capturegate.mjs through ./src/splatjob.mjs) checks the photos on this device and shows the job that would go to the
-//     owner's own "SPLAT" endpoint. Sending is not built (same as the Captured panel), so the send button stays disabled with the reason. No network call here.
+// (2) "Photos", "One image", "Text": a 3D place made on the person's own Modal account, after their tick (./viewmaker-starts.js).
 // (3) "Open a world": from the Templates page, from Scene Builder or from a saved world file. It is drawn by ./src/worlddraw.mjs, the code Scene Builder
 //     draws with, and is only looked at: nothing here changes the world or the editor.
 import * as THREE from 'three';
 import { inspectSplat, HEADER_BYTES } from './src/splatlayer.mjs';
-import { getSplatRuntime, buildSplatJob, describeJob, splatMissing, laplacianVariance, fitLongSide, MAX_PHOTOS, MIN_PHOTOS, ITERATIONS, LONG_SIDE, MATCHERS, DEFAULT_MATCHER } from './src/splatjob.mjs';
+import { createStarts } from './viewmaker-starts.js';
+import { pictureView } from './src/scanjob.mjs';
+import { readSplatCentres, flipCentres } from './src/meshmaker.mjs';
+import { findUpFor, levelCentres, standingView } from './src/scanview.mjs';
+import { rotationFromTo } from './src/splatlevel.mjs';
 import { MAX_CAMERAS, VIEW_WIDTH, VIEW_HEIGHT, CAMERAS_KEY, addCamera, removeCamera, viewName, viewFileName, flipCameras, flipPoint, fileKey, readKept, writeKept, gateLines, gateSummary, moveAxes, directionOf, anglesOf, look, PREFILL_KEY, NOT_A_WORLD, MAX_WORLD_CHARS, readWorldText, parsePrefill, textHash, notDrawn, viewOf } from './src/viewmaker.mjs';
 import { buildScene } from './src/editor/scene.mjs';
 import { buildCastPlan } from './src/editor/shoot-panel.mjs';
@@ -44,7 +47,7 @@ export function mountPage({ root, frame }) {
   let splatStage = null, worldStage = null;   // { renderer, scene, ... }; renderer and scene above are the ones in use
   let stamp = 0, drawn = '';                  // a world is drawn again only when something changed
   let current = null;                  // { kind: 'splat'|'world', file, name, count, key, radius, centre }
-  let cameras = [], flipped = false, placing = false, yaw = 0, pitch = 0, loadRun = 0, busy = false, raf = 0, last = 0, photoRun = 0;
+  let cameras = [], flipped = false, placing = false, yaw = 0, pitch = 0, loadRun = 0, busy = false, raf = 0, last = 0;
   const keys = new Set();
 
   // ---------- page ----------
@@ -56,11 +59,10 @@ export function mountPage({ root, frame }) {
   const fileInput = attr(el('input', { tip: 'Choose a 3D scan file.', id: 'vm-file', type: 'file', accept: '.ply,.splat,.spz', hidden: true }), { 'aria-label': 'Splat file (.ply, .splat or .spz)' });
 
   // start card
-  const tile = (id, ic, title, small, note, disabled, tip) => el('button', { id, tip, type: 'button', className: 'vm-opt', disabled }, el('span', { className: 'vm-th' }, icon(ic, 44)), el('b', { textContent: title }), el('small', { textContent: small }), el('small', { className: 'vm-why', textContent: note }));
-  const photosTile = tile('vm-tile-photos', 'photos', 'Photos', 'Several photos of the same place', 'Checks them here. Sending is not built.', false, 'Start from several photos of one place.');
-  const imageTile = tile('vm-tile-image', 'image', 'One image', 'Grow a scene from a single picture', 'Not built yet: needs an image-to-3D engine', true, 'Growing a scene from one picture is not ready.');
-  const textTile = tile('vm-tile-text', 'text', 'Text', 'Type what the place looks like', 'Not built yet: make a picture in Picture Maker first', true, 'Making a place from typed words is not ready.');
-  const toPicture = el('a', { tip: 'Opens the picture making page.', id: 'vm-to-picture', href: '#/picture-maker', textContent: 'Go to Picture Maker' });
+  const tile = (id, ic, title, small, note, tip) => el('button', { id, tip, type: 'button', className: 'vm-opt' }, el('span', { className: 'vm-th' }, icon(ic, 44)), el('b', { textContent: title }), el('small', { textContent: small }), el('small', { className: 'vm-why', textContent: note }));
+  const photosTile = tile('vm-tile-photos', 'photos', 'Photos', 'Photos or a video of one place', 'Cost shown before sending', 'Start from several photos, or one video.');
+  const imageTile = tile('vm-tile-image', 'image', 'One image', 'A 3D place from a single picture', 'Only what it shows is made', 'Start from one picture of a place.');
+  const textTile = tile('vm-tile-text', 'text', 'Text', 'Type what the place looks like', 'A picture first, then the place', 'Start by describing a place in words.');
   const openFile = el('button', { tip: 'Choose a scan file of a real place.', id: 'vm-open', type: 'button', className: 'vm-btn vm-open' }, icon('file'), 'Open a splat file');
   const useScene = button('vm-world-scene', 'Use the world open in Scene Builder', 'Takes a copy of your Scene Builder world to photograph.');
   const openWorldBtn = button('vm-world-open', 'Open a world file', 'Picks a saved world file from your computer.');
@@ -70,35 +72,13 @@ export function mountPage({ root, frame }) {
   const k = (t) => el('i', { className: 'vm-k', textContent: t });
   const start = el('div', { className: 'vm-card', id: 'vm-start' },
     el('h1', {}, icon('view', 22), 'View Maker'),
-    el('p', { className: 'vm-sub', textContent: 'Open a splat of a place or a world, or check photos of a place, then set cameras to get new views.' }),
-    el('div', { className: 'vm-sf' }, el('b', { textContent: 'Start from' }), el('span', { className: 'vm-chips' }, el('span', { className: 'vm-chip', textContent: 'Photos need your own GPU endpoint' }), el('span', { className: 'vm-chip', textContent: 'Cost unknown until measured' }))),
-    el('div', { className: 'vm-opts' }, photosTile, imageTile, el('div', { className: 'vm-optwrap' }, textTile, toPicture)),
+    el('p', { className: 'vm-sub', textContent: 'Open a splat of a place or a world, or make a place from photos, a picture or words, then set cameras to get new views.' }),
+    el('div', { className: 'vm-sf' }, el('b', { textContent: 'Start from' }), el('span', { className: 'vm-chips' }, el('span', { className: 'vm-chip', textContent: 'Made on your own Modal account' }), el('span', { className: 'vm-chip', textContent: 'Cost not measured yet' }))),
+    el('div', { className: 'vm-opts' }, photosTile, imageTile, textTile),
     el('div', { className: 'vm-filerow' }, openFile, el('small', { textContent: 'Have a .ply, .splat or .spz? It stays on this device.' })),
     el('div', { className: 'vm-filerow vm-worldrow' }, el('b', { textContent: 'Open a world' }), useScene, openWorldBtn),
     el('div', { className: 'vm-tuts' }, howBtn, docsBtn),
     el('div', { className: 'vm-hints' }, el('span', {}, 'Move ', ...['W', 'A', 'S', 'D', 'Q', 'E'].map(k)), el('span', {}, 'Look around ', k('Right click'), ' or ', k('Two-finger drag'))));
-
-  // photos card
-  const phFiles = attr(el('input', { tip: 'Choose many photos of the same place.', id: 'vm-photos', type: 'file', multiple: true, accept: 'image/jpeg,image/png' }), { 'aria-label': 'Photos of the place (JPEG or PNG)' });
-  const num = (id, range, label, tip) => attr(el('input', { id, tip, type: 'number', min: range.min, max: range.max, step: 1, value: range.default }), { 'aria-label': label });
-  const phIter = num('vm-steps', ITERATIONS, 'Training steps', 'Set how long the 3D place is worked on.'), phSide = num('vm-side', LONG_SIDE, 'Longest side in pixels', 'Set the largest photo size to use.');
-  const phMatch = attr(el('select', { id: 'vm-matcher', tip: 'Choose how photos are lined up with each other.' }, ...MATCHERS.map((m) => el('option', { value: m, textContent: m, selected: m === DEFAULT_MATCHER }))), { 'aria-label': 'How photos are matched' });
-  const phProgress = attr(el('p', { id: 'vm-progress', className: 'vm-progress' }), { role: 'status', 'aria-live': 'polite' });
-  const phGate = attr(el('ul', { id: 'vm-gate', className: 'vm-gate' }), { 'aria-label': 'Photo check' });
-  const phLines = attr(el('ul', { id: 'vm-lines', className: 'vm-lines' }), { 'aria-label': 'What the job would do' });
-  const phRequest = el('pre', { id: 'vm-request' });
-  const phMore = el('details', { id: 'vm-jobmore', hidden: true }, el('summary', { tip: 'Shows exactly what would be sent.', textContent: 'The job it would send' }), phLines, phRequest);
-  const send = button('vm-send', 'Send to my endpoint', 'Sends the photos to the service you added.', 'vm-btn');
-  const sendWhy = el('p', { id: 'vm-send-why', className: 'vm-why' });
-  send.disabled = true; send.setAttribute('aria-describedby', 'vm-send-why');
-  const back = button('vm-back', 'Back', 'Goes back to the start choices.');
-  const photosCard = el('div', { className: 'vm-card vm-photos', id: 'vm-photos-card', hidden: true },
-    el('h2', {}, icon('photos', 22), 'Photos of a place'),
-    el('p', { className: 'vm-sub', textContent: `Pick ${MIN_PHOTOS} to ${MAX_PHOTOS} JPEG or PNG photos. Size and sharpness are checked on this device; people and gaps between photos are not checked.` }),
-    el('div', { className: 'vm-row' }, phFiles),
-    el('details', { id: 'vm-settings' }, el('summary', { tip: 'Opens finer settings for building the place.', textContent: 'Job settings' }), el('div', { className: 'vm-row' }, el('label', {}, 'Steps ', phIter), el('label', {}, 'Long side (px) ', phSide), el('label', {}, 'Matching ', phMatch))),
-    phProgress, phGate, phMore,
-    el('div', { className: 'vm-row vm-foot' }, back, send), sendWhy);
 
   // tools shown once a splat is open
   const nameOut = el('b', { id: 'vm-name' }), infoOut = el('small', { id: 'vm-info' });
@@ -125,9 +105,11 @@ export function mountPage({ root, frame }) {
     el('li', { textContent: `Press Set cameras, then click the view. A camera is placed where you stand, turned to the spot you clicked. Up to ${MAX_CAMERAS}.` }),
     el('li', { textContent: 'Download each camera as a PNG view.' })),
     el('p', { textContent: 'You can also open a world: the one in Scene Builder, a saved world file, or a template. Cameras and PNG views work the same way, and the world is not changed.' }),
-    el('p', { textContent: 'No splat yet? Photos can be checked here, but building a splat from them is not built into this page. The Captured panel in Scene Builder describes Brush, a free trainer that runs in your own browser; nobody has tried that route with Syok Open World yet.' }), howClose);
+    el('p', { textContent: 'No splat yet? Photos, One image and Text make one on your own Modal account. The cost is shown first and nothing is sent without your tick. It was never run from this page.' }), howClose);
 
-  canvasBox.append(view, start, photosCard, tools, camPanel, full, status);
+  const starts = createStarts({ frame, open: openMade, showStart: () => screen('start'), log: (task, state, detail) => log(task, state, detail) });
+  start.querySelector('.vm-opts').after(starts.madeBox);
+  canvasBox.append(view, start, ...starts.cards, tools, camPanel, full, status);
   root.append(canvasBox, fileInput, worldInput, how);
 
   // ---------- small helpers ----------
@@ -136,7 +118,7 @@ export function mountPage({ root, frame }) {
   const crumb = () => frame.setCrumb({ session: current ? current.name : 'Untitled session', saved: current && (cameras.length || flipped) ? 'Saved in this browser' : null }, 'view-maker');
   const shown = () => !root.hidden && root.isConnected;
   const screen = (which) => {
-    start.hidden = which !== 'start'; photosCard.hidden = which !== 'photos';
+    start.hidden = which !== 'start'; starts.screen(which, start);
     const open3d = which === 'splat' || which === 'world';
     view.hidden = !open3d; tools.hidden = !open3d; camPanel.hidden = !open3d;
     canvasBox.dataset.screen = which; status.textContent = '';
@@ -217,6 +199,7 @@ export function mountPage({ root, frame }) {
   }
   function overview() {
     if (current.kind === 'world') { const v = viewOf(current.boxes, { fov: camera.fov, aspect: camera.aspect, single: current.lone }); goTo(v.position, v.target); return; }
+    if (current.stand) { const at = (p) => (flipped ? flipPoint(p) : p); goTo(at(current.stand.position), at(current.stand.target)); return; }
     const c = current.centre.toArray(), r = current.radius;
     goTo([c[0], c[1] + r * 0.5, c[2] + r * 1.2], c);
   }
@@ -481,8 +464,33 @@ export function mountPage({ root, frame }) {
   }
 
   // ---------- opening a file ----------
-  async function open(file) {
-    if (!file || busy) return;
+  // The level turn first (only for a place this page made), then "Turn upright" (half a turn about x).
+  function turnMesh(level) {
+    mesh.quaternion.identity();
+    if (level) mesh.quaternion.copy(level);
+    if (flipped) mesh.quaternion.premultiply(new THREE.Quaternion(1, 0, 0, 0));
+    mesh.updateMatrixWorld(true);
+  }
+  // A place made here, and where a person would stand inside it. The app writes it y up; when it could not tell up from the cameras, the points decide.
+  async function standIn(file, made, format) {
+    const read = await readSplatCentres({ fileName: file.name, bytes: new Uint8Array(await file.arrayBuffer()), format });
+    if (!read.ok) return { level: null, stand: null };
+    if (made.mode === 'picture') return { level: null, stand: pictureView(read.centres) ?? standingView(read.centres) };
+    const up = made.upright ? { flat: false } : findUpFor(read.centres, { yUp: true });
+    if (!up.flat) return { level: null, stand: standingView(read.centres) };
+    const R = rotationFromTo(up.up, [0, 1, 0]);
+    const level = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().set(R[0], R[1], R[2], 0, R[3], R[4], R[5], 0, R[6], R[7], R[8], 0, 0, 0, 0, 1));
+    return { level, stand: standingView(levelCentres(read.centres, up.up)) };
+  }
+  // What the three starts hand over: the same open as a file picked here, then what was made is said beside its name.
+  async function openMade(file, made) {
+    if (busy) return false;
+    const ok = await open(file, made);
+    if (ok && made.note) infoOut.textContent += `. ${made.note}`;
+    return ok;
+  }
+  async function open(file, made = null) {
+    if (!file || busy) return false;
     const mine = ++loadRun;
     canvasBox.dataset.state = 'reading';
     try {
@@ -496,28 +504,32 @@ export function mountPage({ root, frame }) {
       await next.initialized;
       await writing;
       const kept = await readStore();
-      if (mine !== loadRun) { next.dispose?.(); return; }
+      const placed = made ? await standIn(file, made, r.format) : { level: null, stand: null };
+      if (mine !== loadRun) { next.dispose?.(); return false; }
       clearWorld();
       if (mesh) { splatStage.scene.remove(mesh); mesh.dispose?.(); }
       mesh = next; splatStage.scene.add(mesh);
       const key = fileKey(r.fileName, r.count);
       ({ cameras, flipped } = readKept(kept, key));
-      mesh.rotation.x = flipped ? Math.PI : 0; mesh.updateMatrixWorld(true);
+      turnMesh(placed.level);
       const box = mesh.getBoundingBox(true);
       const centre = box.getCenter(new THREE.Vector3());
+      if (placed.level) centre.applyQuaternion(placed.level);
       if (flipped) centre.fromArray(flipPoint(centre.toArray()));
-      current = { kind: 'splat', file, name: r.fileName, count: r.count, key, centre, radius: Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.5) };
+      current = { kind: 'splat', file, name: r.fileName, count: r.count, key, centre, radius: Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.5), level: placed.level, stand: placed.stand, up: !made ? '' : made.mode === 'picture' || made.upright ? 'keep' : 'yup' };
       use(splatStage);
       camera.near = current.radius / 500; camera.far = current.radius * 100; camera.updateProjectionMatrix();
       nameOut.textContent = r.fileName; infoOut.textContent = `${r.count.toLocaleString('en-US')} points`;
       showOpen('splat');
       log('Open splat', 'Succeeded', `${r.fileName}, ${r.count.toLocaleString('en-US')} points`);
       tell(true, cameras.length ? `Opened ${r.fileName}. Your ${cameras.length} saved camera${cameras.length === 1 ? ' is' : 's are'} back.` : `Opened ${r.fileName}.`);
+      return true;
     } catch (e) {
-      if (mine !== loadRun) return;
+      if (mine !== loadRun) return false;
       canvasBox.dataset.state = 'failed';
       log('Open splat', 'Failed', `${file.name}: ${e?.message ?? e}`);
       tell(false, `Could not open that file: ${e?.message ?? e}`);
+      return false;
     }
   }
   function close() {
@@ -538,6 +550,7 @@ export function mountPage({ root, frame }) {
       const input = document.getElementById('captured-file'), panel = document.getElementById('captured-panel');
       if (!input || !panel) throw new Error('the Captured panel is not on this page');
       const dt = new DataTransfer(); dt.items.add(file);
+      input.dataset.flip = String(flipped); input.dataset.up = current.up ?? '';   // what is seen here is what arrives there
       delete panel.dataset.state; delete panel.dataset.ok;
       frame.navigate('scene-builder');
       input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -554,60 +567,12 @@ export function mountPage({ root, frame }) {
     } finally { toScene.disabled = false; }
   }
 
-  // ---------- photos ----------
-  const syncSend = () => { sendWhy.textContent = splatMissing(getSplatRuntime())[0]; photosCard.dataset.splat = getSplatRuntime(); };
-  document.addEventListener('syok-splat-changed', syncSend);
-  async function measurePhoto(f) {
-    const out = { name: f.name, bytes: f.size, width: 0, height: 0 };
-    try {
-      const bmp = await createImageBitmap(f);
-      out.width = bmp.width; out.height = bmp.height;
-      const sz = fitLongSide(bmp.width, bmp.height, 256);
-      const c = document.createElement('canvas'); c.width = sz.width; c.height = sz.height;
-      const ctx = c.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(bmp, 0, 0, sz.width, sz.height); bmp.close?.();
-      const px = ctx.getImageData(0, 0, sz.width, sz.height).data, gray = new Float32Array(sz.width * sz.height);
-      for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
-      const b = laplacianVariance(gray, sz.width, sz.height); if (b !== null) out.blur = Math.round(b * 10) / 10;
-    } catch { out.width = 0; out.height = 0; }
-    return out;
-  }
-  async function checkPhotos() {
-    const mine = ++photoRun, files = [...(phFiles.files ?? [])];
-    phGate.replaceChildren(); phLines.replaceChildren(); phRequest.textContent = ''; phMore.hidden = true; photosCard.dataset.state = 'reading';
-    if (!files.length) { phProgress.textContent = ''; photosCard.dataset.state = 'idle'; return; }
-    try {
-      let photos;
-      if (files.length > MAX_PHOTOS) photos = files.map((f) => ({ name: f.name, bytes: f.size, width: 0, height: 0 }));   // not decoded: refused by count first
-      else {
-        photos = [];
-        for (let i = 0; i < files.length; i++) {
-          photos.push(await measurePhoto(files[i]));
-          if (mine !== photoRun) return;
-          phProgress.textContent = `Checked ${i + 1} of ${files.length} photos on this device...`;
-        }
-      }
-      const job = buildSplatJob({ photos, iterations: Number(phIter.value), maxLongSide: Number(phSide.value), matcher: phMatch.value });
-      phGate.replaceChildren(...gateLines(job).map((l) => el('li', { className: l.level === 'stop' ? 'vm-stop' : 'vm-note', textContent: `${l.level === 'stop' ? 'Stop' : 'Note'}: ${l.text}` })));
-      if (job.ok) { phLines.replaceChildren(...describeJob(job).map((t) => el('li', { textContent: t }))); phRequest.textContent = JSON.stringify(job.request, null, 2); phMore.hidden = false; }
-      phProgress.textContent = gateSummary(job, files.length);
-      photosCard.dataset.state = job.ok ? 'ready' : 'refused';
-      log('Check photos', job.ok ? 'Succeeded' : 'Failed', phProgress.textContent);
-    } catch (e) {
-      photosCard.dataset.state = 'failed'; phProgress.textContent = `The check could not finish: ${e?.message ?? e}`;
-      log('Check photos', 'Failed', phProgress.textContent);
-    }
-  }
-
   // ---------- events ----------
-  photosTile.addEventListener('click', () => { screen('photos'); syncSend(); phFiles.focus(); });
-  back.addEventListener('click', () => { screen('start'); });
-  phFiles.addEventListener('change', checkPhotos);
-  for (const n of [phIter, phSide, phMatch]) n.addEventListener('change', () => { if (phFiles.files?.length) checkPhotos(); });
+  for (const [n, which] of [[photosTile, 'photos'], [imageTile, 'image'], [textTile, 'text']]) n.addEventListener('click', () => { screen(which); starts.focus(which); });
   for (const n of [openFile, another]) n.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => { const f = fileInput.files?.[0]; fileInput.value = ''; open(f); });
   canvasBox.addEventListener('dragover', (e) => e.preventDefault());
-  canvasBox.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f && canvasBox.dataset.screen !== 'photos') (/\.json$/i.test(f.name) ? openWorldFile : open)(f); });
+  canvasBox.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f && !['photos', 'image', 'text'].includes(canvasBox.dataset.screen)) (/\.json$/i.test(f.name) ? openWorldFile : open)(f); });
   useScene.addEventListener('click', useSceneWorld);
   openWorldBtn.addEventListener('click', () => worldInput.click());
   worldInput.addEventListener('change', () => { const f = worldInput.files?.[0]; worldInput.value = ''; openWorldFile(f); });
@@ -627,7 +592,7 @@ export function mountPage({ root, frame }) {
   flipBtn.addEventListener('click', () => {
     if (!mesh || busy) return;
     flipped = !flipped; cameras = flipCameras(cameras);
-    mesh.rotation.x = flipped ? Math.PI : 0; mesh.updateMatrixWorld(true);
+    turnMesh(current.level);
     current.centre.fromArray(flipPoint(current.centre.toArray()));
     overview(); changed(); tell(true, flipped ? 'Turned upright. Cameras turned with it.' : 'Turned back.');
   });
@@ -677,6 +642,6 @@ export function mountPage({ root, frame }) {
   }, { passive: false });
 
   window.addEventListener('hashchange', () => keys.clear());
-  screen('start'); syncSend(); crumb();
+  screen('start'); crumb();
   takePrefill();
 }
