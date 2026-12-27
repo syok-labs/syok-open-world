@@ -35,6 +35,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
 
   // seam P5 begin
   'glbimport.mjs',
+  // a model made from one picture, on the person's own account
+  'picturemesh.mjs',
   'glbmerge.mjs',
   'weather.mjs',
   'picturebuild.mjs',
