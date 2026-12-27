@@ -15,6 +15,7 @@ import { collectCredits } from '../geo.mjs';
 import { GNM_CREDIT } from '../face.mjs';
 import { DEFAULT_SKY } from '../sky.mjs';
 import { findSplatItem } from '../splatlayer.mjs';
+import { groundMoved, LEVELLED } from '../sitefit.mjs';
 import { TERRAIN_ID, TERRAIN_KIND, heightRange, validateTerrain } from '../terrain.mjs';
 
 export const SAVE_NAME = 'syok-open-world-project';
@@ -112,8 +113,9 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       if (![dx, dz].every(Number.isFinite)) return { ok: false, message: 'Bad move.' };
       const p = [it.position[0] + dx, it.position[1], it.position[2] + dz];
       if (p.some((v) => Math.abs(v) > NUDGE_LIMIT)) return { ok: false, message: 'That is outside the world.' };
+      const before = store.getWorld();
       try { store.apply([{ op: 'move_item', layer: it.layer, id: it.id, position: p }]); } catch (e) { return fail(e); }
-      return { ok: true, message: [`Moved ${it.id}.`, this.takeRouteNote()].filter(Boolean).join(' ') };
+      return { ok: true, message: [`Moved ${it.id}.`, groundMoved(before, store.getWorld()) && LEVELLED, this.takeRouteNote()].filter(Boolean).join(' ') };
     },
     // Puts the selected item at a typed position [x, y, z] in metres. One call is one undo step; the same place is no step.
     moveSelectedTo(position) {
@@ -122,8 +124,9 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
       if (!Array.isArray(position) || position.length !== 3 || !position.every(Number.isFinite)) return { ok: false, message: 'Bad position.' };
       if (position.some((v) => Math.abs(v) > NUDGE_LIMIT)) return { ok: false, message: 'That is outside the world.' };
       if (position.every((v, i) => v === it.position[i])) return { ok: true, message: `${it.id} is already there.` };
+      const before = store.getWorld();
       try { store.apply([{ op: 'move_item', layer: it.layer, id: it.id, position: [...position] }]); } catch (e) { return fail(e); }
-      return { ok: true, message: [`Moved ${it.id}.`, this.takeRouteNote()].filter(Boolean).join(' ') };
+      return { ok: true, message: [`Moved ${it.id}.`, groundMoved(before, store.getWorld()) && LEVELLED, this.takeRouteNote()].filter(Boolean).join(' ') };
     },
     // Sets (or with null removes) the material preset of the selected ground or build object. One undo step.
     setMaterialSelected(name) {
