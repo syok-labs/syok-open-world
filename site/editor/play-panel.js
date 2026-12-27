@@ -226,11 +226,18 @@ export function mountPlay({ app, scene, camera, controls, renderer, invalidate, 
     play.pitch = THREE.MathUtils.clamp(play.pitch - (e.clientY - l.y) * LOOK, -TILT, TILT);
     l.x = e.clientX; l.y = e.clientY;
   }, true);
-  const release = (e) => { pads.delete(e.pointerId); if (play?.look?.id === e.pointerId) play.look = null; };
+  // a quick tap on an arrow is one clear step or turn, not a movement too small to see
+  const TAP_MS = 450, since = new Map(), ends = new Map();
+  const lift = (id) => {
+    if (!pads.has(id)) return;
+    const rest = TAP_MS - (performance.now() - since.get(id));
+    if (rest > 0) ends.set(id, setTimeout(() => pads.delete(id), rest)); else pads.delete(id);
+  };
+  const release = (e) => { lift(e.pointerId); if (play?.look?.id === e.pointerId) play.look = null; };
   window.addEventListener('pointerup', release, true);
   window.addEventListener('pointercancel', release, true);
   for (const b of hud.querySelectorAll('button[data-walk]')) {
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); pads.set(e.pointerId, b.dataset.walk); });
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); clearTimeout(ends.get(e.pointerId)); since.set(e.pointerId, performance.now()); pads.set(e.pointerId, b.dataset.walk); });
     // from the keyboard: holding Enter or Space on an arrow walks
     b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') keys.add(b.dataset.walk); });
     b.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.key === ' ') keys.delete(b.dataset.walk); });

@@ -46,7 +46,7 @@ export function createPictureMeshBox({ app, place }) {
   function draw() {
     note.textContent = current().note;
     estimate.hidden = tickRow.hidden = !staged;
-    estimate.textContent = staged ? current().estimate(detail.value) : '';
+    estimate.textContent = staged ? [current().estimate(detail.value), spendNote(null)].filter(Boolean).join(' ') : '';
     make.disabled = busy || !!kept || (staged && !tick.checked);
     stop.hidden = !(busy && kept);
     again.hidden = forget.hidden = busy || !kept;

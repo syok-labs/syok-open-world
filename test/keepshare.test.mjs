@@ -1,14 +1,14 @@
 // Keep and share: the world file that carries everything, worlds in the person's own storage, share addresses, files and chat for friends.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld } from '../src/world.mjs';
+import { createWorld, saveWorld } from '../src/world.mjs';
 import { applyOperations } from '../src/ops.mjs';
 import { sceneToGlb } from '../src/glb.mjs';
 import { zipStore } from '../src/zip.mjs';
 import { makeSplatItem, setCapturedOp } from '../src/splatlayer.mjs';
-import { buildBundle, readBundle, sha256Bytes, needsBundle, isZip, wantedFiles } from '../src/worldbundle.mjs';
+import { buildBundle, readBundle, sha256Bytes, needsBundle, isZip, wantedFiles, BUNDLE_FORMAT, BUNDLE_VERSION } from '../src/worldbundle.mjs';
 import * as cloud from '../src/cloudworlds.mjs';
-import { planFiles, piecesOf, createReceiver, FILE_LIMIT, TOTAL_LIMIT, PIECE_BYTES } from '../src/livefiles.mjs';
+import { planFiles, piecesOf, createReceiver, FILE_LIMIT, TOTAL_LIMIT, SESSION_LIMIT, PIECE_BYTES } from '../src/livefiles.mjs';
 import { createOwnerLink, createGuestLink, CHAT_BURST } from '../src/livelink.mjs';
 import { createStore } from '../src/editor/store.mjs';
 
@@ -52,6 +52,13 @@ test('a damaged, altered or foreign zip opens nothing and says so plainly', asyn
     await assert.rejects(readBundle(bad), /Nothing was changed\.$/);
   }
 });
+test('a world file that lists one model again and again is refused instead of unpacked again and again', async () => {
+  const { w, hash } = await fullWorld();
+  const one = { kind: 'model', name: 'chair.glb', sha256: hash, size: GLB.length }, text = (v) => new TextEncoder().encode(typeof v === 'string' ? v : JSON.stringify(v));
+  const zip = (n) => zipStore([{ name: 'manifest.json', data: text({ format: BUNDLE_FORMAT, version: BUNDLE_VERSION, files: Array(n).fill(one) }) }, { name: 'world.json', data: text(saveWorld(w)) }, { name: `models/${hash}.glb`, data: GLB }]);
+  assert.equal((await readBundle(zip(1))).models.length, 1);
+  await assert.rejects(readBundle(zip(2)), /Nothing was changed\.$/);
+});
 
 function fakeBridge({ files = [], quota = 100e6, used = 0 } = {}) {
   const calls = [];
@@ -75,14 +82,15 @@ function fakeBridge({ files = [], quota = 100e6, used = 0 } = {}) {
     },
   };
 }
-test('saving to own storage uses the Storage routes, keeps the last three saves of a name and no other file', async () => {
+test('saving to own storage uses the Storage routes, adds a copy each time and never deletes one by itself', async () => {
   const b = fakeBridge({ files: [{ id: 'other', name: 'holiday.zip', folder: 'Photos', size: 1, createdAt: 1, kind: 'file' }] });
   for (let i = 0; i < 5; i++) await cloud.saveCopy(b, { name: 'Harbour', bytes: new Uint8Array(10) });
   await cloud.saveCopy(b, { name: 'Harbour two', bytes: new Uint8Array(10) });
   assert.match(b.calls[0], /^PUT \/v1\/store\/files\?folder=Open%20World%2Fworlds&name=Harbour\.world\.zip$/);
   const mine = await cloud.list(b);
-  assert.equal(mine.filter((f) => f.name === 'Harbour').length, 3);
-  assert.equal(mine.length, 4);
+  assert.equal(mine.filter((f) => f.name === 'Harbour').length, 5);   // updated: it removed older saves by name, which could remove another world with the same name
+  assert.equal(mine.length, 6);
+  assert.ok(!b.calls.some((c) => c.startsWith('DELETE')));
   assert.ok(b.files.some((f) => f.id === 'other'), 'files that are not ours stay');
   assert.ok(b.calls.every((c) => /\/v1\/store\//.test(c)));
 });
@@ -152,4 +160,17 @@ test('chat goes through the owner to everyone, a view-only friend included, and 
   assert.ok(notes.some((n) => /Slow down/.test(n)));
   time = 20000; guests.g2.say('later');
   assert.equal(heard.owner.at(-1), 'Lee: later');
+});
+
+test('a world with a name in Chinese keeps its own file name and is listed under its real name', async () => {
+  const b = fakeBridge({ files: [] });
+  for (const name of ['我的城堡', '夜市', '夜市', 'Café Royal', '']) await cloud.saveCopy(b, { name, bytes: new Uint8Array(1) });
+  assert.deepEqual((await cloud.list(b)).map((f) => f.name).sort(), ['Cafe-Royal', 'world', '夜市', '夜市', '我的城堡'].sort());
+  assert.ok(b.files.every((f) => /^[A-Za-z0-9 _.()-]+$/.test(f.name) && f.name.length <= 160), 'the storage changes no letter of the file name');
+  assert.ok(cloud.slug('城'.repeat(500)).length < 130);
+});
+test('a friend\'s page takes a bounded amount in one session, however often the owner announces files', () => {
+  const r = createReceiver(async () => ''), size = 9 * 1024 * 1024;
+  for (let i = 0; i < 100; i++) r.expect([{ hash: String(i), kind: 'model', name: 'm', size }]);
+  assert.equal(r.waiting(), Math.floor(SESSION_LIMIT / size));
 });

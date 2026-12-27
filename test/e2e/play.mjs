@@ -72,6 +72,12 @@ const steps = [
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(800); await page.mouse.up();
     const b = await at(page);
     assert.ok(Math.hypot(b.x - a.x, b.z - a.z) > 0.2, "walked");
+    // a quick tap is one clear turn, and it ends by itself
+    await page.click('#play-hud button[data-walk="turnright"]');
+    await page.waitForFunction((y) => JSON.parse(document.documentElement.dataset.play).yaw < y - 0.08, b.yaw, { timeout: 10000 });
+    await page.waitForTimeout(900);
+    const c = await at(page); await page.waitForTimeout(500);
+    assert.equal((await at(page)).yaw, c.yaw, "the turn went on after the tap");
     await page.screenshot({ path: path.join(OUT, "play-390.png") });
     await page.click("#play-leave");
     assert.equal(await at(page), null);

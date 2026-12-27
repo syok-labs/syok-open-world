@@ -60,7 +60,7 @@ export function createStarts({ frame, open, showStart, log }) {
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); frame.say(message); };
   function draw() {
     estimate.hidden = tickRow.hidden = !staged;
-    estimate.textContent = staged ? S.scanEstimate(staged.estimate) : '';
+    estimate.textContent = staged ? [S.scanEstimate(staged.estimate), spendNote(null)].filter(Boolean).join(' ') : '';
     make.hidden = !source;
     offTip(make, busy || !!kept || !source?.ready() || (!!staged && !tick.checked), busy || kept ? 'A run is waiting; finish it first.' : !source?.ready() ? 'Add your photos or video first.' : 'Tick the box to agree first.');
     stop.hidden = !(busy && kept);

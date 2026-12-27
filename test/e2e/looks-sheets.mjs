@@ -75,13 +75,44 @@ const sheets = [
     assert.equal(calls.length, 2);
     assert.equal("freeOnly" in calls[1].body, false);
   } },
+  { name: "with the monthly limit used up, a paid sheet is not sent and says why; under the limit the estimate is added up", async run({ page, assert }) {
+    const cap = (value) => page.evaluate((v) => { const d = new Date(); localStorage.setItem("syok-open-world:spend-cap", JSON.stringify({ v: 1, cap: v, month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, spent: 0 })); }, value);
+    const sent = () => page.evaluate(() => window.__calls.filter((c) => c.body && c.body.prompt).length);
+    const before = await sent();
+    const press = async (engine) => {
+      await page.selectOption("#sheet-engine", engine);
+      await page.waitForFunction(() => !document.getElementById("sheet-make").disabled);
+      await page.click("#sheet-make");
+      await page.waitForSelector("#sheet-confirm:not([hidden])");
+      const words = await page.locator("#sheet-estimate").innerText();
+      await page.check("#sheet-tick");
+      await page.click("#sheet-send");
+      return words;
+    };
+    await cap(0);
+    for (const engine of ["alibaba", "providers"]) {
+      assert.match(await press(engine), /will not be sent/);
+      await page.waitForFunction(() => /^Not sent: .*monthly limit/.test(document.getElementById("sheet-status").textContent));
+    }
+    assert.equal(await sent(), before, "sent past the monthly limit");
+    await cap(5);
+    assert.match(await press("alibaba"), /Monthly limit: US\$0\.00 of US\$5\.00 used; this send adds/);
+    await page.waitForFunction((n) => window.__calls.filter((c) => c.body && c.body.prompt).length === n + 1, before);
+    // the stand-in answers "not found", a clear no: nothing was made, so the amount is taken off again
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("syok-open-world:spend-cap")).spent === 0);
+    await page.evaluate(() => localStorage.removeItem("syok-open-world:spend-cap"));
+    await page.waitForFunction(() => !document.getElementById("sheet-make").disabled);
+  } },
   { name: "a thing gets its own sheet from your own picture, without sending anything", async run({ page, assert }) {
     await page.selectOption("#sheet-who", "new");
     await page.fill("#sheet-name", "Brass lantern");
     await page.fill("#sheet-look", "Old brass, round glass, a ring handle");
+    // leaving both boxes in the same moment made the thing twice
+    await page.evaluate(() => { for (const id of ["sheet-name", "sheet-look"]) document.getElementById(id).dispatchEvent(new Event("change")); });
     await page.setInputFiles("#sheet-file", { name: "lantern.png", mimeType: "image/png", buffer: png(32, 32, [46, 158, 68]) });
     await page.waitForFunction(() => /on the sheet/.test(document.getElementById("sheet-status").textContent));
     assert.equal(await pictures(page), 1);
+    assert.equal(await page.locator("#sheet-who option", { hasText: "Brass lantern" }).count(), 1, "one thing, made once");
     assert.equal((await made(page)).length, 2);
     await page.click("#sheet-close");
   } },

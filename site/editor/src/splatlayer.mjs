@@ -22,6 +22,9 @@ const PLY_SIZES = { char: 1, int8: 1, uchar: 1, uint8: 1, short: 2, int16: 2, us
 const PLY_NEEDED = ['x', 'y', 'z', 'scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3', 'opacity'];
 const fmtN = (n) => n.toLocaleString('en-US');
 
+// Which scan an item (or an inspected file) means: two different scans can have one file name.
+export const splatKeyOf = (item) => `splat:${item.format}:${item.count}:${item.fileName}`;
+
 export const formatOf = (fileName) => {
   const m = /\.([A-Za-z0-9]+)$/.exec(String(fileName ?? ''));
   const ext = m ? m[1].toLowerCase() : '';

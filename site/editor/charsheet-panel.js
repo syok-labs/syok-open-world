@@ -2,6 +2,7 @@
 // it with the character. The engines, the body sent and the estimate are Picture Maker's own (./src/picturemaker.mjs): the free maker is sent at
 // once, anything that can spend shows the estimate and waits for the tick and Send. One call per press, never retried. Rules: ./src/charsheet.mjs.
 // A cast member's sheet is saved in the world (one Undo step); a prop's sheet is kept in this browser. Pictures are kept in the Library.
+import { spend, spendNote } from './spend-gate.js';
 import * as S from './src/charsheet.mjs';
 import * as P from './src/picturemaker.mjs';
 import { castLooks } from './src/look.mjs';
@@ -92,7 +93,10 @@ function createBox({ app, say }) {
       kind: m ? S.sheetKindOf(m) : 'prop', look: draft.look, views: draft.views, seed: draft.seed, source: 'generated', castIds: m ? [m.id] : [] };
   }
   // Saves `next` for the subject `at` (which may no longer be the one on screen: a picture can arrive after the person looked elsewhere).
-  async function save(at, next, propName) {
+  // One save after another: two that overlap would each read the old list, and a new thing would be made twice.
+  const inTurn = (work) => { let last = Promise.resolve(); return (...args) => { const mine = last.then(() => work(...args)); last = mine.catch(() => {}); return mine; }; };
+  const save = inTurn(saveNow);
+  async function saveNow(at, next, propName) {
     if (at.startsWith('cast:')) {
       const id = at.slice(5);
       if (!members().some((m) => m.id === id)) throw new Error('That character is no longer in this world. The picture is in your Library.');
@@ -147,14 +151,15 @@ function createBox({ app, say }) {
   }
   function unstage() { staged = null; tick.checked = false; confirm.hidden = true; }
 
+  let drawing = 0;
   async function drawPictures() {
-    const k = draft, rows = [];
+    const mine = ++drawing, k = draft, rows = [];
     urls.forEach((u) => URL.revokeObjectURL(u)); urls = [];
     for (const [i, p] of k.pictures.entries()) {
       const id = S.pictureId(p), used = S.pictureId(S.usedPicture(k)) === id;
       let src = p.link ?? '';
       if (p.clip) { const blob = await getClipFile(p.clip).catch(() => null); if (blob) { src = URL.createObjectURL(blob); urls.push(src); } }
-      if (k !== draft) return;   // another subject was chosen while the files were being read
+      if (mine !== drawing) return;   // a newer drawing has started; words typed meanwhile do not stop this one
       const view = src ? el('img', { src, alt: `${subjectName()} reference sheet ${i + 1}` }) : el('p', { className: 'note', textContent: 'This picture is not kept in this browser.' });
       const use = btn(`sheet-use-${i}`, used ? 'In use' : 'Use this one', 'Makes this the picture used in the Film step.', { disabled: used });
       use.addEventListener('click', () => change({ ...draft, use: id }, 'This picture is the one in use now.'));
@@ -164,7 +169,7 @@ function createBox({ app, say }) {
       if (src) bar.append(el('a', { id: `sheet-download-${i}`, textContent: 'Download', tip: 'Saves this picture to your computer.', href: src, download: `${subjectName() || 'sheet'} reference.${p.link ? 'png' : 'jpg'}`, target: '_blank', rel: 'noopener noreferrer' }));
       rows.push(el('li', {}, view, el('p', { className: 'note', textContent: `${p.by ?? 'Picture'}${p.link ? '. A web link that may stop working; download it now.' : ''}` }), bar));
     }
-    if (k === draft) grid.replaceChildren(...rows);
+    if (mine === drawing) grid.replaceChildren(...rows);
   }
   async function change(next, message) {
     try {
@@ -179,7 +184,8 @@ function createBox({ app, say }) {
     draft = { ...draft, look: look.value, views: S.VIEWS.filter((v) => ticks.find((t) => t.value === v).checked) };
     unstage(); draw();
   }
-  async function keepWords() {
+  const keepWords = inTurn(keepWordsNow);
+  async function keepWordsNow() {
     if (S.checkKeptSheet(draft) || !subjectName() || (subject === NEW && !name.value.trim())) return;
     const before = kept();
     if (subject !== NEW && before.look === draft.look && String(before.views) === String(draft.views) && (!prop() || prop().name === subjectName())) return;
@@ -204,14 +210,20 @@ function createBox({ app, say }) {
     const base = now ? { look: now.look, views: now.views, seed: now.seed, pictures: now.pictures, ...(now.use ? { use: now.use } : {}) } : sheet;
     const next = S.withPicture(base, picture);
     const saved = await save(at, next, at.startsWith('cast:') ? undefined : title);
-    if (subject === at) { subject = saved; draft = next; fillWho(); drawPictures(); }
+    if (subject === at) { subject = saved; draft = next; fillWho(); await drawPictures(); }
     document.dispatchEvent(new CustomEvent('syok:sheets'));
   }
 
   const blobOf = (url) => { const [head, data] = url.split(','); return new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: head.slice(5, head.indexOf(';')) }); };
+  const usdOf = (id) => (id === 'alibaba' ? P.PRICE.usd : null);   // for the monthly limit; null = no price is known
   async function run(job) {
     if (!job || busy || blocked()) return draw();
-    unstage(); busy = true; draw();
+    // the monthly limit: written down in the same breath as the send, and taken back only after a clear no
+    const paid = P.ENGINES[job.engine].spends ? spend(usdOf(job.engine)) : null;
+    unstage();
+    if (paid && !paid.ok) { draw(); return tell(false, paid.line); }
+    busy = true; draw();
+    let answered = false;
     try {
       if (job.engine === 'free') {   // asked again right before sending: the account may have changed in another tab
         free = await askFree();
@@ -219,11 +231,12 @@ function createBox({ app, say }) {
       }
       tell(true, 'Making the reference sheet. This can take a minute.');
       const answer = await bridge().api(P.routeOf(job.engine), { method: 'POST', body: JSON.stringify(job.body) });
+      answered = true;
       const got = job.engine === 'alibaba' ? { url: P.parseAnswer(answer), provider: 'alibaba', model: P.MODEL } : P.parseMedia(answer);
       const by = `made by ${P.madeBy(got)}`.slice(0, 80);
       await addPicture(job.at, job.sheet, job.title, P.isData(got.url) ? { blob: blobOf(got.url), by } : { link: got.url, by });
       tell(true, `The reference sheet of ${job.title} is ready.`);
-    } catch (e) { tell(false, P.errorText(e)); }
+    } catch (e) { if (!answered && e?.status >= 400 && e.status < 500) paid?.back(); tell(false, P.errorText(e)); }
     busy = false; draw();
   }
 
@@ -246,7 +259,7 @@ function createBox({ app, say }) {
     let keys = null;
     if (job.engine === 'providers') { try { keys = P.pictureKeys(await bridge().api(P.KEYS_ROUTE)); } catch { keys = null; } }
     staged = job;
-    estimate.textContent = job.engine === 'alibaba' ? P.estimateText(1) : P.providersEstimateText(1, keys);
+    estimate.textContent = [job.engine === 'alibaba' ? P.estimateText(1) : P.providersEstimateText(1, keys), spendNote(usdOf(job.engine))].filter(Boolean).join(' ');
     tick.checked = false; confirm.hidden = false; status.textContent = ''; draw(); tick.focus();
   });
   tick.addEventListener('change', draw);

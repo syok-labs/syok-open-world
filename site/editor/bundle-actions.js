@@ -1,17 +1,19 @@
 // The browser side of the "everything" world file (./src/worldbundle.mjs): gathering a world's imported models and captured scan from this
 // browser, and opening such a file again. Used by Download world file, Versions, Share and My Syok storage.
-// The scan is the file the Captured panel holds in this visit (its `splatFile`); this file does not read or change how that panel keeps it.
+// The scan is the file the Captured panel holds in this visit (its `splatFile`, and `splatKey`: which scan that is); this file does not read or change how that panel keeps it.
 import { buildBundle, readBundle, wantedFiles, scanItem, sizeWords, carriedWords } from './src/worldbundle.mjs';
+import { splatKeyOf } from './src/splatlayer.mjs';
 import { modelClipId } from './src/glbimport.mjs';
 import { getModelFile } from './clipstore.js';
 import { keepModel } from './clip-keeper.js';
 
 const panel = () => document.getElementById('captured-panel');
 
-/** The scan file for this world if the page holds it now, else null. */
+/** The scan file for this world if the page holds it now, else null. Two different scans can have one file name, so the format and the number
+ * of points must match too: another world's scan never goes into this world's file, link or friends' pages. */
 export function scanFile(world) {
-  const item = scanItem(world), f = panel()?.splatFile;
-  return item && f && f.name === item.fileName ? f : null;
+  const item = scanItem(world), root = panel(), f = root?.splatFile;
+  return item && f && f.name === item.fileName && root.splatKey === splatKeyOf(item) ? f : null;
 }
 export async function gather(world) {
   const want = wantedFiles(world), models = [], missing = [];

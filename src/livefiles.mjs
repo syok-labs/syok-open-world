@@ -2,6 +2,7 @@
 // Pure: no DOM, no network. The friend's page checks every piece; nothing is kept until a whole file matches its hash.
 export const FILE_LIMIT = 10 * 1024 * 1024;   // one file
 export const TOTAL_LIMIT = 20 * 1024 * 1024;  // all files together, for one friend
+export const SESSION_LIMIT = 60 * 1024 * 1024; // everything a friend's page takes in one session: the owner may swap models while building
 export const PIECE_BYTES = 72000;             // 96,000 characters as text: under the room's 140,000 character message limit
 export const PIECE_EVERY_MS = 120;            // about 600 KB a second, well under the room's message rate
 
@@ -24,11 +25,13 @@ export function piecesOf(hash, bytes) {
 /** The friend's side. expect(list) names what may come; take(piece) -> null | { file, bytes } when one is complete and right. */
 export function createReceiver(hashOf) {
   const wanted = new Map();   // hash -> { file, bytes, at, next }
+  const taken = new Map();    // hash -> size: everything accepted since the start, so asking again and again cannot pass the limit
+  let all = 0;
   return {
     expect(files) {
-      let total = 0;
       for (const f of files) {
-        if (f.size > FILE_LIMIT || f.size < 1 || (total += f.size) > TOTAL_LIMIT) continue;
+        if (f.size > FILE_LIMIT || f.size < 1) continue;
+        if (!taken.has(f.hash)) { if (all + f.size > SESSION_LIMIT) continue; taken.set(f.hash, f.size); all += f.size; }
         if (!wanted.has(f.hash)) wanted.set(f.hash, { file: f, bytes: null, at: 0, next: 0 });
       }
     },

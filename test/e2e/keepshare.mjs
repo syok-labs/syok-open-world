@@ -7,7 +7,7 @@ import { main, OUT, openMenu, reveal } from "./page.mjs";
 import { fakeRoom, WORKER } from "./fakeroom.mjs";
 import { texturedGlb } from "../helpers/textured-glb.mjs";
 import { ply } from "../helpers/synthetic-splat.mjs";
-import { readBundle } from "../../src/worldbundle.mjs";
+import { readBundle, buildBundle } from "../../src/worldbundle.mjs";
 
 const SHOTS = process.env.SHOTS_DIR || OUT;
 const shot = (p, name) => p.screenshot({ path: path.join(SHOTS, name) });
@@ -109,6 +109,10 @@ await main([
     await page.waitForFunction(() => document.querySelectorAll("#cloud-list li[data-id]").length === 2);
     await page.locator("#storage-panel").scrollIntoViewIfNeeded();
     await shot(page, "keepshare-storage-1366.png");
+    const open = page.locator("#cloud-list .cloud-open").first(), before = asked.length;
+    await open.click();
+    assert.match(await open.textContent(), /Press again to replace the world on screen/);
+    assert.equal(asked.length, before, "one press replaces nothing");
     const del = page.locator("#cloud-list .cloud-delete").first();
     await del.click();
     assert.equal(kept.length, 2, "one press deletes nothing");
@@ -152,6 +156,25 @@ await main([
     const got = await downloaded(page, () => page.click("button[data-act=file]"));
     const back = await readBundle(got.bytes);
     assert.deepEqual([back.models.length, !!back.scan, back.missing.length], [1, true, 0]);
+  } },
+  { name: "a world that names another scan with the same file name never carries this one", async run({ page, url, assert }) {
+    const p = await fresh(page, "mixup");
+    await p.goto(url);
+    await p.waitForSelector("#glbimport-panel[data-mounted=true]", { state: "attached" });
+    await skipStart(p);
+    await p.setInputFiles("#open-file-input", worldZip);
+    await complete(p);
+    // somebody else's world: the same file name, a different scan (another point count) whose file this browser never had
+    const other = structuredClone((await readBundle(new Uint8Array(worldZip.buffer))).world);
+    other.name = "Other";
+    other.layers.ground.items.find((i) => i.fileName === "yard.ply").count = 3000;
+    await p.setInputFiles("#open-file-input", { name: "other.world.zip", mimeType: "application/zip", buffer: Buffer.from(await buildBundle(other, {})) });
+    await p.waitForFunction(() => /Other/.test(document.getElementById("world-name").textContent));
+    await p.waitForTimeout(1500);
+    const out = await readBundle((await downloaded(p, () => press(p, "save-file"))).bytes);
+    assert.equal(out.scan, null, "the first world's scan was packed into the other world");
+    assert.ok(out.missing.includes("yard.ply"));
+    await p.context().close();
   } },
   { name: "a friend receives the model and the scan, and both can talk", async run({ page, url, assert }) {
     await page.evaluate(() => { location.hash = "#/scene-builder"; });
