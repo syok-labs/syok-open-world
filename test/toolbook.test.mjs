@@ -37,7 +37,7 @@ test('every route exists, every page has an entry, and every op named exists', (
 test('every control named in the book is in the page markup or made by an editor file', () => {
   const dir = new URL('../site/', import.meta.url);
   const html = readFileSync(new URL('index.html', dir), 'utf8');
-  const js = ['weather-view', 'panels', 'area-panel', 'cities-box', 'interiors-panel', 'captured-panel', 'bible-panel', 'glbimport-panel', 'effects-panel', 'picture-panel', 'shoot-panel', 'actions-panel', 'director-panel', 'camrig-panel', 'multicam-panel', 'phonecam-panel', 'live-panel', 'film-panel', 'sound-panel', 'filmsound-panel', 'share-panel', 'recorder', 'settings-panel', 'talk-panel', 'page-film-editor', 'sky-photo']
+  const js = ['weather-view', 'panels', 'area-panel', 'cities-box', 'interiors-panel', 'captured-panel', 'bible-panel', 'glbimport-panel', 'effects-panel', 'picture-panel', 'shoot-panel', 'actions-panel', 'director-panel', 'camrig-panel', 'multicam-panel', 'phonecam-panel', 'live-panel', 'film-panel', 'sound-panel', 'filmsound-panel', 'share-panel', 'recorder', 'settings-panel', 'talk-panel', 'page-film-editor', 'sky-photo', 'picturemesh-box']
     .map((f) => readFileSync(new URL(`editor/${f}.js`, dir), 'utf8')).join('\n');
   for (const t of TOOLS_BOOK) if (t.where.control) assert.ok(html.includes(`id="${t.where.control}"`) || js.includes(`'${t.where.control}'`), `${t.id}: no control #${t.where.control}`);
 });
@@ -95,6 +95,7 @@ const REACH = [
   ['share my world', 'share'], ['make a share link', 'share'],
   ['export to godot', 'export'], ['download a glb', 'export'],
   ['check the look', 'look-check'], ['what looks fake', 'look-check'], ['why does it look fake', 'look-check'], ['fix what looks fake', 'look-check'], ['make it less fake', 'look-check'],
+  ['make a 3D model from this picture', 'picture-model'], ['turn my picture into a 3d model', 'picture-model'], ['make a model from a picture', 'picture-model'],
   ['add a real object', 'real-thing'], ['bring in a real object', 'real-thing'],
   ['what can you do', 'what-can-i-do'], ['what tools are there', 'what-can-i-do'], ['help', 'what-can-i-do'], ['What can I do here?', 'what-can-i-do'],
 ];

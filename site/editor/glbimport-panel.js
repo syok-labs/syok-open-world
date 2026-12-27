@@ -1,7 +1,8 @@
 // Scene Builder package P5: "Import my model (GLB)". The person's own textured models in the main scene.
 // Browser layer (three.js and the DOM). The rules and every world change are in ./src/glbimport.mjs (place_model, one Undo step each);
-// the file's bytes stay in this browser (./clipstore.js), the world holds only its id and size. Nothing is uploaded. The one thing ever
-// requested is a free thing from Poly Haven (./assets-things.js): placed by the shelf or a sentence, or fetched again because its item has an origin.
+// the file's bytes stay in this browser (./clipstore.js), the world holds only its id and size. An imported file is never uploaded. A free thing from
+// Poly Haven (./assets-things.js) is requested when placed by the shelf or a sentence, or fetched again because its item has an origin. The second
+// way in, a model made from a picture (./picturemesh-box.js), sends that one picture to the person's own account after their tick and press.
 // Mounts into <div id="glbimport-panel">. A model whose file is not in this browser shows as a labelled box, never as an error.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -15,6 +16,7 @@ import { registerThings, fetchThingAgain } from './assets-things.js';
 import { looseFinder, looseChains, swayingCopy } from './sway-model.js';
 import { buildCastPlan } from './src/editor/shoot-panel.mjs';
 import { windOf } from './src/weather.mjs';
+import { createPictureMeshBox } from './picturemesh-box.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
@@ -312,6 +314,17 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     } catch (e) { return { ok: false, message: `Could not add ${name}: ${e.message}` }; }
     finally { busy = false; pickButton.disabled = false; }
   } });
+  // The second way in: a model made from a picture (./picturemesh-box.js). Its file goes the way a file from the device goes. One Undo step.
+  async function placeMade(bytes, name) {
+    if (busy) return { ok: false, message: 'Another model is being added. Try again in a moment.' };
+    busy = true; pickButton.disabled = true;
+    try {
+      const t = await take(new File([bytes], 'made.glb'), name);
+      return { ok: !!t && put(t.model, t.triangles), message: status.textContent };
+    } catch (e) { return { ok: false, message: `Could not add ${name}: ${e.message}` }; }
+    finally { busy = false; pickButton.disabled = false; }
+  }
+  status.before(createPictureMeshBox({ app, place: placeMade }));
   file.addEventListener('change', () => { const f = file.files[0]; file.value = ''; importFile(f); });
   // "Pick the file again": the same file brings every copy back; a different one takes their place, in one Undo step.
   let wanted = null;

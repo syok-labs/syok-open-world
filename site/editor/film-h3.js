@@ -6,6 +6,16 @@ import { H3_ENGINES, H3_TERRITORY_TICK, H3_TERRITORY_LICENCE, H3_TERRITORY_REFUS
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
+// A finished file (a video here, a model in ./picturemesh-box.js) from its file host or the person's own storage, by the page's one such request.
+// No cookies and no referrer go with it.
+export async function fromFileHost(url) {
+  let r;
+  try { r = await window.fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' }); }
+  catch { throw new Error('its file host could not be read from this page.'); }
+  if (!r.ok) throw new Error(`its file host answered ${r.status}.`);
+  return r;
+}
+
 export function createH3Box({ onChange }) {
   const keys = new Map(), picked = new Map(), asked = new Set();   // engine id -> true / false; engine id -> chosen quality; ids the router was asked about
   let shown = '', blocked = false;   // blocked: a "not available where you are" answer was seen on this page
@@ -66,13 +76,7 @@ export function createH3Box({ onChange }) {
       await bridge.api(put.path, put.init);
       return to.filePath;
     },
-    // The finished video's bytes, so the Library can keep it. No cookies and no referrer go with the request.
-    async download(url) {
-      let r;
-      try { r = await window.fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' }); }
-      catch { throw new Error('its file host could not be read from this page.'); }
-      if (!r.ok) throw new Error(`its file host answered ${r.status}.`);
-      return new Blob([await r.arrayBuffer()], { type: 'video/mp4' });
-    },
+    // The finished video's bytes, so the Library can keep it.
+    async download(url) { return new Blob([await (await fromFileHost(url)).arrayBuffer()], { type: 'video/mp4' }); },
   };
 }

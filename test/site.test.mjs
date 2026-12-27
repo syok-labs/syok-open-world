@@ -86,6 +86,9 @@ const SEAM_FILES = [
   // tool book begin: hover descriptions and the tool opener
   'tip.js', 'toolopen.js',
   // tool book end
+
+  // updated: "Make a model from a picture" adds one editor file (no assertion loosened)
+  'picturemesh-box.js',
 ];
 const URL_RE = /(?:https?:)?\/\/[^\s"')<>]+/g;
 const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;

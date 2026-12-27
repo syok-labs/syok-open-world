@@ -345,3 +345,7 @@ Copyright (c) 2022-2024 Jorrit Rouwe (JoltPhysics.js, https://github.com/jrouwe/
 and jolt-physics.wasm.wasm are the unmodified files of the npm package jolt-physics@1.1.2 (dist/). They are built with Emscripten, so they also contain parts of the
 Emscripten runtime (MIT or University of Illinois/NCSA) and of its C library, musl (MIT), and C++ library (Apache-2.0 with LLVM exception). Loaded only when a shot has
 something that falls or collides, from this site's own folder.
+
+"Make a model from a picture" sends one picture to the person's own Modal account, where TRELLIS.2 (Microsoft, MIT) makes the model. Nothing of it is
+in this repository. TRELLIS.2 depends on Meta's DINOv3 weights, whose licence forbids military and warfare uses and the development or use of guns or
+illegal weapons; the page says so before anything is sent.
