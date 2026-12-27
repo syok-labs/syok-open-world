@@ -57,10 +57,12 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
     // moves on. Leaving the page then cancels that load, and the line above reports it as a failed request although nothing is wrong: some runs
     // failed that way and others did not. So before the page is left (goto, reload, the end of the run) the harness waits for such loads to finish.
     // Nothing is ignored: a blob load that fails for any other reason, or is still cancelled, is reported as before.
-    const loading = new Set(), over = (r) => loading.delete(r);
-    page.on("request", r => { if (r.url().startsWith("blob:")) loading.add(r); });
+    // updated: it waits until no such load is left AND none has started or ended for half a second (one often starts right after another), for up to 30 s
+    // instead of 4 on a slow machine. The method is the one of physics.mjs.
+    const loading = new Set(); let last = 0; const over = (r) => { if (loading.delete(r)) last = Date.now(); };
+    page.on("request", r => { if (r.url().startsWith("blob:")) { loading.add(r); last = Date.now(); } });
     page.on("requestfinished", over); page.on("requestfailed", over);
-    const settle = async () => { const end = Date.now() + 4000; while (loading.size && Date.now() < end) await new Promise(r => setTimeout(r, 25)); };
+    const settle = async () => { const end = Date.now() + 30000; while ((loading.size || Date.now() - last < 500) && Date.now() < end) await new Promise(r => setTimeout(r, 25)); };
     for (const m of ["goto", "reload"]) { const leave = page[m].bind(page); page[m] = async (...a) => { await settle(); return leave(...a); }; }
     if (beforeGoto) await beforeGoto(page, srv);
     await page.goto(srv.url + pagePath, { waitUntil: "load" });
