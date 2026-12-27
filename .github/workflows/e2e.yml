@@ -405,6 +405,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node talk.mjs
+      - name: Run change line and logbook e2e (fake bridge and fake speech; what changed is said from the world, Nothing changed, the logbook under Settings, Clear asks once, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node logbook.mjs
       - name: Run first-run tour e2e (no account, no network)
         working-directory: test/e2e
         env:

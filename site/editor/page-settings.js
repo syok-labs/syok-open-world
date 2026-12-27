@@ -5,6 +5,8 @@ import { QUALITIES, QUALITY_KEY } from './src/finish.mjs';
 import { SETTINGS_GROUPS, SETTINGS_SECTIONS, sectionLabel, subRoute, usageRows, dateText } from './src/workspace.mjs';
 import { TEMPLATE_NAMES, buildTemplate } from './src/templates.mjs';
 import { ACTIVITY_KEY, parseLog } from './src/activity.mjs';
+import { LOGBOOK_KEY, KEEP_DAYS, MAX_ROWS, parseLogbook, toolNames, filterByTool } from './src/logbook.mjs';
+import { logbookWritten } from './ai-changes.js';
 import { VERSIONS_NAME, parseVersions, listVersions, restoreVersion } from './src/versions.mjs';
 import { loadFromStorage } from './src/storage.mjs';
 import { DEFAULT_TEMPLATE, SAVE_NAME } from './src/editor/app.mjs';
@@ -15,7 +17,7 @@ const note = (textContent, props = {}) => el('p', { className: 'ws-note', textCo
 const card = (...rows) => el('div', { className: 'ws-box' }, ...rows);
 const row = (title, sub, ...right) => el('div', { className: 'ws-row' }, el('div', {}, el('b', { textContent: title }), el('small', { textContent: sub })), ...(right.length ? [el('span', { className: 'ws-space' }), ...right] : []));
 export const TEMPLATE_KEY = 'settings:template';
-const NAV_ICONS = { profile: ICONS.user, security: 'M6 11h12v9H6z M8 11V8a4 4 0 018 0v3', general: ICONS.gear, members: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7z M2 20c0-4 3-6 7-6s7 2 7 6 M16 5a3 3 0 010 6 M18 14c3 .5 4 3 4 6', worlds: ICONS.folder, billing: ICONS.card, keys: ICONS.key, advanced: ICONS.sliders, usage: ICONS.chart };
+const NAV_ICONS = { profile: ICONS.user, security: 'M6 11h12v9H6z M8 11V8a4 4 0 018 0v3', general: ICONS.gear, members: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7z M2 20c0-4 3-6 7-6s7 2 7 6 M16 5a3 3 0 010 6 M18 14c3 .5 4 3 4 6', worlds: ICONS.folder, billing: ICONS.card, keys: ICONS.key, advanced: ICONS.sliders, usage: ICONS.chart, logbook: 'M6 4h12v16H6z M9 8h6 M9 12h6 M9 16h4' };
 const icon = (d) => { const w = document.createElement('span'); w.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`; return w.firstChild; };
 const square = (d) => el('span', { className: 'ws-sq' }, icon(d));
 
@@ -98,6 +100,40 @@ export function mountPage({ root, frame }) {
   };
   section('worlds', note('Worlds saved in this browser. Opening one replaces the world on screen as one step, and Undo brings it back.'), worlds, worldsStatus);
 
+  /* ---- Logbook: what the AI changed (./ai-changes.js writes it, ./src/logbook.mjs holds the rules) ---- */
+  const logTool = el('select', { id: 'logbook-tool', tip: 'Shows only the changes one tool made.' }); logTool.setAttribute('aria-label', 'Tool');
+  const logClear = el('button', { id: 'logbook-clear', type: 'button', className: 'ws-btn', textContent: 'Clear logbook', tip: 'Empties the logbook, after asking you once.' });
+  const logYes = el('button', { id: 'logbook-clear-yes', type: 'button', className: 'ws-btn primary', textContent: 'Yes, clear it', tip: 'Deletes every row of the logbook for good.' });
+  const logNo = el('button', { id: 'logbook-clear-no', type: 'button', className: 'ws-btn', textContent: 'Keep it', tip: 'Closes this question and keeps the logbook.' });
+  const logAsk = el('div', { id: 'logbook-ask', className: 'ws-row', hidden: true }, el('b', { textContent: 'Clear every row? This cannot be undone.' }), el('span', { className: 'ws-space' }), logYes, logNo);
+  logAsk.setAttribute('role', 'group'); logAsk.setAttribute('aria-label', 'Clear the logbook?');
+  const logBody = el('tbody', { id: 'logbook-rows' }), logEmpty = note('', { id: 'logbook-empty' });
+  const logTable = el('div', { className: 'ws-table' }, el('table', {}, el('thead', {}, el('tr', {}, ...['When', 'Tool', 'You said', 'What changed'].map((t) => el('th', { scope: 'col', textContent: t })))), logBody));
+  redraw.logbook = async () => {
+    const rows = parseLogbook(await frame.keep.get(LOGBOOK_KEY));
+    const names = toolNames(rows), chosen = names.includes(logTool.value) ? logTool.value : '';
+    logTool.replaceChildren(el('option', { value: '', textContent: 'All tools' }), ...names.map((n) => el('option', { value: n, textContent: n })));
+    logTool.value = chosen;
+    const shown = filterByTool(rows, chosen);
+    logBody.replaceChildren(...shown.map((r) => el('tr', {}, el('td', { textContent: dateText(r.at) }), el('td', { className: 'ws-task', textContent: r.name }), el('td', { textContent: r.sentence || '(no words)' }), el('td', { textContent: r.line }))));
+    logTable.hidden = !shown.length; logEmpty.hidden = !!shown.length;
+    logEmpty.textContent = 'Nothing yet. When the AI changes your world, it is written here.';
+    logClear.disabled = !rows.length;
+    logClear.dataset.tip = rows.length ? 'Empties the logbook, after asking you once.' : 'There is nothing in the logbook to clear.';
+    if (!rows.length) logAsk.hidden = true;
+  };
+  logTool.addEventListener('change', () => redraw.logbook());
+  logClear.addEventListener('click', () => { logAsk.hidden = false; logNo.focus(); });
+  logNo.addEventListener('click', () => { logAsk.hidden = true; logClear.focus(); });
+  logYes.addEventListener('click', async () => {
+    logAsk.hidden = true;
+    await logbookWritten();
+    await frame.keep.put(LOGBOOK_KEY, '[]');
+    redraw.logbook();
+  });
+  section('logbook', note(`Every change the AI made, newest first. Kept in this browser only: the last ${MAX_ROWS} changes, for ${KEEP_DAYS} days.`),
+    el('div', { className: 'ws-bar' }, logTool, el('span', { className: 'ws-space' }), logClear), logAsk, logTable, logEmpty);
+
   /* ---- Keys ---- */
   const keyState = el('span', { id: 'settings-key-state' });
   redraw.keys = () => { keyState.className = signed() ? 'ws-pill ok' : 'ws-pill'; keyState.textContent = signed() ? 'This browser is signed in' : 'This browser is not signed in'; };
@@ -146,6 +182,7 @@ export function mountPage({ root, frame }) {
   }
   window.addEventListener('hashchange', show);
   document.addEventListener('syok:activity', () => { if (current === 'usage') redraw.usage(); });
+  document.addEventListener('syok:logbook', () => { if (current === 'logbook') redraw.logbook(); });
   show();
   if (!current) { sections.get('profile').hidden = false; current = 'profile'; redraw.profile(); }
 }

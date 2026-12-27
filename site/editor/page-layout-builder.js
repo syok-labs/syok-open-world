@@ -13,6 +13,7 @@ import { CAST_KINDS } from './src/cast.mjs';
 import { isAnimalKind } from './src/kinds-animals.mjs';
 import { createNl } from './src/nl.mjs';
 import { createBridgeComplete } from './src/nl-bridge.mjs';
+import { reportWords, trackStore } from './ai-changes.js';
 import { createNlController } from './src/editor/ui-nl.mjs';
 import { clarify, withChoice } from './src/clarify.mjs';
 import { safeName } from './src/splatlayer.mjs';
@@ -1028,7 +1029,8 @@ export async function mountPage({ root, frame }) {
   });
 
   // ================= built-in agent: the same words-to-changes path as the Scene Builder prompt box =================
-  const nlCtl = createNlController({ nl: createNl({ store: app.nlStore(), complete: createBridgeComplete(window.SyokOpenWorldBridge) }) });
+  const chatStore = trackStore(app.nlStore());
+  const nlCtl = reportWords(createNlController({ nl: createNl({ store: chatStore, complete: createBridgeComplete(window.SyokOpenWorldBridge) }) }), { app, store: chatStore, tool: 'layout-builder' });
   const say = (who, text) => { const p = el('p', { className: `lb-msg ${who}`, textContent: text }); chatLog.append(p); chatLog.scrollTop = chatLog.scrollHeight; };
   nlCtl.subscribe((st) => {
     chatStatus.textContent = st.phase === 'working' ? st.message : '';
@@ -1039,8 +1041,9 @@ export async function mountPage({ root, frame }) {
     say('me', text);
     const r = await nlCtl.submit(text);
     if (r.ignored) return;
-    const message = nlCtl.state().message;
+    const { message, change } = nlCtl.state();
     say(r.ok ? 'agent' : 'agent bad', message);
+    if (change) say('agent change', change);
     log('Words change', r.ok ? 'Succeeded' : 'Failed', `${text.slice(0, 120)}: ${message}`);
     if (r.ok) chatInput.value = '';
     chatInput.focus();

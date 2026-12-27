@@ -41,7 +41,9 @@ agent.call('export', { format: 'glb' });                 // { ok: true, filename
 agent.describe();
 ```
 
-`describe()` also answers `tools`: the page's tool book, read only, one `{ name, tip, asks }` per tool (its name, the sentence shown on hover, and plain phrases a person might say). Nothing else from the tool book is given out, and no method opens or runs a tool. See [tool-book.md](tool-book.md).
+`describe()` also answers `tools`: the page's tool book, read only, one `{ name, tip, asks, effect }` per tool (its name, the sentence shown on hover, plain phrases a person might say, and whether it `reads`, `changes` or `removes`). Nothing else from the tool book is given out, and no method opens or runs a tool. See [tool-book.md](tool-book.md).
+
+`apply`, `undo` and `redo` also answer with `changed` and `line`, worked out from the world before and after ("Developer: Added 1 tree." or "Developer: Nothing changed."), and the change is written in the logbook under Settings. `apply` and `check` answer with `warnings`, one for each field the validator does not know (that field is ignored). A refusal has a `type`: `unknown_op`, `unknown_field`, `bad_value`, `missing_field`, `not_found` or `too_many`.
 
 Every answer is plain data: `{ ok: true, ... }` or `{ ok: false, code, error }` with `code` one of `bad_request`, `refused`, `unknown_method`, `nothing_to_do`, `export_failed`, `failed`. Nothing throws.
 

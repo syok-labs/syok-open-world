@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { TOOLS_BOOK, toolById, toolForRoute, publicTools } from '../src/toolbook.mjs';
+import { TOOLS_BOOK, toolById, toolForRoute, publicTools, EFFECTS, EFFECT_WORDS, strictestEffect } from '../src/toolbook.mjs';
 import { pickTool, openedMessage, withPicker, stem } from '../src/toolpick.mjs';
 import { ROUTES } from '../src/editor/frame.mjs';
 import { OP_NAMES } from '../src/ops.mjs';
@@ -14,7 +14,7 @@ const sentenceOk = (s) => typeof s === 'string' && s.endsWith('.') && words(s) >
 test('every entry has the full shape, a unique id and plain sentences', () => {
   const ids = new Set();
   for (const t of TOOLS_BOOK) {
-    assert.deepEqual(Object.keys(t).sort(), ['asks', 'auto', 'does', 'id', 'name', 'ops', 'spends', 'tip', 'where'], t.id);
+    assert.deepEqual(Object.keys(t).sort(), ['asks', 'auto', 'does', 'effect', 'id', 'name', 'ops', 'spends', 'tip', 'where'], t.id);   // updated: every entry now says what it can do to the world
     assert.match(t.id, /^[a-z0-9]+(-[a-z0-9]+)*$/);
     assert.ok(!ids.has(t.id), 'duplicate id ' + t.id); ids.add(t.id);
     assert.ok(t.name.length > 1, t.id);
@@ -45,6 +45,7 @@ test('every control named in the book is in the page markup or made by an editor
 // [sentence, tool id]
 const REACH = [
   ['give me a real sky', 'free-assets'], ['find a wooden table', 'free-assets'], ['make the road cobblestone', 'free-assets'], ['free assets', 'free-assets'], ['poly haven', 'free-assets'],
+  ['show me what you changed', 'logbook'], ['what did you change', 'logbook'], ['open the logbook', 'logbook'],
   ['change the look', 'look'], ['turn on shadows', 'look'], ['make it prettier', 'look'],
   ['open the scene builder', 'scene-builder'], ['go back to my world', 'scene-builder'], ['build a world', 'scene-builder'],
   ['turn photos into a 3D place', 'view-maker'], ['turn my photos into 3d', 'view-maker'], ['open the view maker', 'view-maker'],
@@ -95,6 +96,24 @@ const REACH = [
   ['add a real object', 'real-thing'], ['bring in a real object', 'real-thing'],
   ['what can you do', 'what-can-i-do'], ['what tools are there', 'what-can-i-do'], ['help', 'what-can-i-do'], ['What can I do here?', 'what-can-i-do'],
 ];
+
+test('every entry says truthfully what it can do to the world', () => {
+  for (const t of TOOLS_BOOK) {
+    assert.ok(EFFECTS.includes(t.effect), `${t.id}: effect ${t.effect}`);
+    assert.ok(EFFECT_WORDS[t.effect].word && sentenceOk(EFFECT_WORDS[t.effect].tip), t.id);
+    if (t.ops.some((op) => op.startsWith('remove_'))) assert.equal(t.effect, 'removes', `${t.id} can remove things`);
+    if (t.ops.length) assert.notEqual(t.effect, 'reads', `${t.id} runs operations`);
+  }
+  assert.equal(toolById('logbook').effect, 'reads');
+  assert.equal(toolById('what-can-i-do').effect, 'reads');
+});
+test('a tool that runs other tools takes the strictest effect of anything it can run', () => {
+  assert.equal(strictestEffect(['reads']), 'reads'); assert.equal(strictestEffect(['reads', 'changes']), 'changes');
+  assert.equal(strictestEffect(['removes', 'reads', 'changes']), 'removes'); assert.equal(strictestEffect([]), 'reads');
+  const all = strictestEffect(TOOLS_BOOK.map((t) => t.effect));
+  for (const id of ['words-box', 'talk']) assert.equal(toolById(id).effect, all, id);
+  for (const t of publicTools()) assert.ok(EFFECTS.includes(t.effect), t.name);
+});
 
 test('plain sentences reach their tool', () => {
   assert.ok(REACH.length >= 60);
@@ -150,7 +169,7 @@ test('a sentence the director already does is left to the director', async () =>
 });
 
 test('outside agents can read names, hover sentences and phrases, and nothing else', () => {
-  for (const t of publicTools()) assert.deepEqual(Object.keys(t).sort(), ['asks', 'name', 'tip']);
+  for (const t of publicTools()) assert.deepEqual(Object.keys(t).sort(), ['asks', 'effect', 'name', 'tip']);   // updated: the AI is told each tool's effect
   const api = createAgentApi({ app: { toolBook: publicTools() } });
   const d = api.call('describe');
   assert.equal(d.tools.length, TOOLS_BOOK.length);

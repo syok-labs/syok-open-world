@@ -1,6 +1,7 @@
 // The "Look check" box: what makes the world look fake, one plain sentence each, with a tick and one button that fixes what is ticked.
 // The checks and the fixes are ./src/lookcheck.mjs. Nothing changes until a press, one press is one Undo step, and nothing leaves this device.
 import { checkLook, planFixes, fixedSentence } from './src/lookcheck.mjs';
+import { reportChange, changeNote } from './ai-changes.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const REFRESH_MS = 150;
@@ -41,16 +42,20 @@ export function mountLookCheck({ app, say = () => {} }) {
   function apply(ids) {
     const plan = planFixes(app.nlStore().getWorld(), ids);
     if (!plan.ops.length) return { ok: false, message: 'There is nothing to fix.' };
+    const before = app.nlStore().getWorld();
     const r = app.applyInternal(plan.ops);   // one call is one Undo step
     if (!r.ok) return r;
-    return { ok: true, message: `${fixedSentence(plan.done)} Undo takes it all back.` };
+    const what = reportChange(app, { tool: 'look-check', before });
+    if (!what.changed) return { ok: false, message: what.line };
+    return { ok: true, message: `${fixedSentence(plan.done)} Undo takes it all back.`, change: what.line };
   }
   fix.addEventListener('click', () => {
     const r = apply(ticked());
     check();
     status.textContent = r.message; say(r);
+    changeNote(status, r.change);
   });
-  again.addEventListener('click', () => { unticked.clear(); check(); });
+  again.addEventListener('click', () => { unticked.clear(); changeNote(status); check(); });
 
   function open() {
     box.open = true;

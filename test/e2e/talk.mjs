@@ -70,12 +70,12 @@ const steps = [
     await hear(page, "add another lighthouse");
     await spokenCount(page, 2);
     await listening(page);
-    assert.deepEqual(await spoken(page), ["Done: 1 change.", "Done: 1 change."]);
+    assert.deepEqual(await spoken(page), ["Talk: Added 1 lighthouse.", "Talk: Added 1 lighthouse."]);   // updated: Talk now says what really changed, not a count of operations
     assert.equal(await page.evaluate(() => window.__calls), 2);
     assert.ok(await shapes(page) > start);
     const lines = await page.evaluate(() => window.__lines);
     assert.ok(lines.includes("Heard: “add a lighthouse”. Building…"), lines.join(" | "));
-    assert.equal(await line(page), "Listening… Last answer: Done: 1 change.");
+    assert.equal(await line(page), "Listening… Last answer: Talk: Added 1 lighthouse.");   // updated: Talk now says what really changed, not a count of operations
   } },
   { name: "'undo' by voice takes back one step, 'repeat' says it again, and neither is sent to be built", async run({ page, assert }) {
     const two = await shapes(page);
@@ -99,7 +99,7 @@ const steps = [
     await hear(page, "Left");
     await spokenCount(page, 6);
     await listening(page);
-    assert.equal((await spoken(page))[5], "Done: 1 change.");
+    assert.equal((await spoken(page))[5], "Talk: Added 1 lighthouse.");   // updated: Talk now says what really changed, not a count of operations
     assert.equal(await page.locator("#nl-clarify").isVisible(), false);
     assert.equal(await page.evaluate(() => window.__calls), 3);
   } },
@@ -184,7 +184,7 @@ const steps = [
     const before = await shapes(page);
     await page.click("#nl-talk");
     await hear(page, "add a lighthouse");
-    await page.waitForFunction(() => document.getElementById("talk-status").textContent === "Listening… Last answer: Done: 1 change.", undefined, { timeout: 30000 });
+    await page.waitForFunction(() => document.getElementById("talk-status").textContent === "Listening… Last answer: Talk: Added 1 lighthouse.", undefined, { timeout: 30000 });   // updated: Talk now says what really changed, not a count of operations
     await listening(page);
     assert.ok(await shapes(page) > before);
     await page.click("#nl-talk"); await stopped(page);

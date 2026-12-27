@@ -1,6 +1,6 @@
 // Opens a tool of the tool book when the words box or Talk asks for one, and shows the "What can I do here?" list. DOM only.
 // It goes to the page and brings the tool into view by giving a control the focus. It never clicks a button, so nothing is sent or spent.
-import { TOOLS_BOOK } from './src/toolbook.mjs';
+import { TOOLS_BOOK, EFFECT_WORDS } from './src/toolbook.mjs';
 import { HELP_ID } from './src/toolpick.mjs';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -38,14 +38,17 @@ export function createToolOpener({ frame }) {
   }
   function go(tool) {
     const { route, sub, control } = tool.where;
-    if (frame.current().route !== route) frame.navigate(route, sub);
+    // a part of a page (Settings > Logbook) is opened even when the page itself is already showing
+    if (frame.current().route !== route || (sub && frame.current().sub !== sub)) frame.navigate(route, sub);
     if (control) setTimeout(() => reveal(control), WAIT_MS);
   }
   list.replaceChildren(...TOOLS_BOOK.filter((t) => t.id !== HELP_ID).map((t) => {
     const link = el('a', { href: `#/${t.where.route}${t.where.sub ? `/${t.where.sub}` : ''}`, textContent: t.name });
     link.dataset.tip = t.tip; link.dataset.tool = t.id;
     link.addEventListener('click', (e) => { e.preventDefault(); dialog.close(); go(t); });
-    return el('li', {}, link, el('span', { textContent: `: ${t.does}` }));
+    const effect = el('small', { className: 'tool-effect', textContent: EFFECT_WORDS[t.effect].word });
+    effect.dataset.tip = EFFECT_WORDS[t.effect].tip; effect.dataset.effect = t.effect;
+    return el('li', {}, link, el('span', { textContent: `: ${t.does} ` }), effect);
   }));
 
   async function open(tool, sentence = '') {

@@ -6,6 +6,7 @@ import { createBridgeComplete } from './src/nl-bridge.mjs';
 import { loadLibrary } from './src/library.mjs';
 import { sizeText } from './src/clips.mjs';
 import { keepClip } from './clip-keeper.js';
+import { reportChange, changeNote } from './ai-changes.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
@@ -38,7 +39,7 @@ export function mountPicturePanel({ app }) {
   root.dataset.mounted = 'true';
 
   let picked = null, busy = false;   // picked: { url (the smaller copy to send), bitmap }
-  const tell = (text, ok = true) => { status.textContent = text; status.dataset.ok = String(ok); };
+  const tell = (text, ok = true) => { status.textContent = text; status.dataset.ok = String(ok); changeNote(status); };
 
   // what stands between the person and "Send", or null
   function missing() {
@@ -93,10 +94,15 @@ export function mountPicturePanel({ app }) {
   }
 
   // one batch, one Undo step
-  function apply(ops, message) {
-    const r = app.nlStore().apply(ops);
+  // ai: the AI read the picture, so what changed is said and written in the logbook (the colours button asks no AI)
+  function apply(ops, message, { ai = false } = {}) {
+    const before = app.nlStore().getWorld();
+    const r = ops.length ? app.nlStore().apply(ops) : null;
     if (r && r.ok === false) return tell(r.message ?? 'The change could not be applied.', false);
+    const what = ai ? reportChange(app, { tool: 'start-picture', before }) : null;
+    if (what && !what.changed) return tell(what.line, false);
     tell(`${message} Undo takes it all back.`);
+    if (what) changeNote(status, what.line);
     document.dispatchEvent(new CustomEvent('syok:fly-to', { detail: { x: 0, y: 0, z: 0 } }));   // look at what was built
   }
 
@@ -111,7 +117,7 @@ export function mountPicturePanel({ app }) {
       if (app.nlStore().getWorld() !== world && JSON.stringify(app.nlStore().getWorld()) !== JSON.stringify(world)) return tell('The scene changed while the picture was being read, so nothing was applied. Press Send again.', false);
       const d = readDescription(reply);
       apply(pictureOps(world, d, { replace: replace.checked }),
-        `Built from the picture: ${d.items.length} object${d.items.length === 1 ? '' : 's'} and ${d.people.length} stand-in${d.people.length === 1 ? '' : 's'}.${d.skipped ? ` ${d.skipped} thing${d.skipped === 1 ? ' was' : 's were'} left out because the editor has no such object or no room.` : ''}${d.summary ? ` ${d.summary}` : ''}`);
+        `Built from the picture: ${d.items.length} object${d.items.length === 1 ? '' : 's'} and ${d.people.length} stand-in${d.people.length === 1 ? '' : 's'}.${d.skipped ? ` ${d.skipped} thing${d.skipped === 1 ? ' was' : 's were'} left out because the editor has no such object or no room.` : ''}${d.summary ? ` ${d.summary}` : ''}`, { ai: true });
     } catch (e) {
       const text = e.code === 'not_paid' ? 'Reading a picture needs a paid Syok plan. You can still use the colours only.'
         : e.code === 'signed_out' ? 'Your Syok session ended. Sign in again, or use the colours only.' : e.message;

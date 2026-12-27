@@ -4,6 +4,7 @@
 import { initialState, step, matchChoice } from './src/talk.mjs';
 import { createVoice } from './src/voice.mjs';
 import { toolById } from './src/toolbook.mjs';
+import { aiInput } from './ai-changes.js';
 
 const RESTART_MS = 250;   // a short gap, so the browser has closed the last recognition before the next one opens
 
@@ -47,16 +48,19 @@ export function mountTalk({ app, nlCtl, clarifier, input, mic }) {
     }
     let result = null;
     words = { phase: 'idle', message: '' };
-    if (pressed) {
-      pressed.click();
-      if (words.phase === 'working') await new Promise((resolve) => { waiter = resolve; });
-    } else {
-      input.value = sentence;
-      result = await clarifier.go(sentence);
-    }
+    aiInput.talk = true;   // what the words box changes now is written down under Talk
+    try {
+      if (pressed) {
+        pressed.click();
+        if (words.phase === 'working') await new Promise((resolve) => { waiter = resolve; });
+      } else {
+        input.value = sentence;
+        result = await clarifier.go(sentence);
+      }
+    } finally { aiInput.talk = false; }
     if (result?.ignored) return { kind: 'busy' };
     if (words.opened) return { kind: 'opened', message: words.message };
-    if (words.phase === 'done') return { kind: 'done', applied: words.applied };
+    if (words.phase === 'done') return { kind: 'done', applied: words.applied, message: words.change };
     if (words.phase === 'error') return { kind: 'failed', message: words.message };
     if (asked()) return { kind: 'asked', question: $('nl-clarify-question').textContent };
     return { kind: 'left', message: words.message };

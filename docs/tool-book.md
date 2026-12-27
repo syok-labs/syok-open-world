@@ -6,12 +6,13 @@ The people who use Open World are beginners. These are the owner's rules:
 
 ## Rules for anyone (person or AI) who adds or changes a tool
 
-1. **A tool is not finished until it has an entry in `src/toolbook.mjs`.** The entry is the one place the tool is written down: `id`, `name`, `where`, `tip`, `asks`, `does`, `auto`, `ops`, `spends`. Write it in beginner words, from what the code really does.
+1. **A tool is not finished until it has an entry in `src/toolbook.mjs`.** The entry is the one place the tool is written down: `id`, `name`, `where`, `tip`, `asks`, `does`, `auto`, `ops`, `spends`, `effect`. Write it in beginner words, from what the code really does. `effect` is `reads` (changes nothing in the world), `changes` (adds or alters things) or `removes` (can delete something from the world); a tool that runs other tools takes the strictest effect of anything it can run. The AI is told it, and the help list shows it.
 2. **Every control carries `data-tip`.** One sentence, 3 to 20 words, ending with a full stop, saying what the control does. It must not only repeat the label. This includes controls made in code, hidden file boxes, disabled buttons (say why they are off) and links. Code that makes controls through a helper takes the tip as an argument of the helper. Do not use `title` for new controls.
 3. **A tool is not finished until a plain sentence reaches it through `pickTool`** (`src/toolpick.mjs`). Add `asks` phrases a beginner might say, and add those sentences to `test/toolbook.test.mjs`. An ordinary build sentence must still reach no tool.
 4. **Never expect the person to find a tool.** If something can run by itself safely and for free, make it run by itself and say so in `auto`.
 5. **Anything that can cost money or credits keeps its estimate, tick and press.** Set `spends: true`. The picker may open such a tool; it must never press its send button.
 6. **Do not grow a prompt to teach a tool.** The picker uses no model and no network.
+7. **A tool that lets the AI change the world says what really changed.** Use `reportChange` from `site/editor/ai-changes.js` with the world before and after: it gives the line to show ("Words box: Added 2 trees." or "Words box: Nothing changed.") and writes the logbook row under Settings > Logbook. Never report success from the number of operations.
 
 ## What checks these rules
 

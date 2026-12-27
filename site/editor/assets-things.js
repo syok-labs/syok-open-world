@@ -5,6 +5,7 @@ import { assetsService } from './assets-service.js';
 import { registerAssetAction, assetAction } from './assets-actions.js';
 import { fitsImport } from './src/polyhaven.mjs';
 import { parseThing, bestThing } from './src/thingwords.mjs';
+import { reportChange } from './ai-changes.js';
 
 const BIG = 10 * 1024 * 1024;
 const mb = (n) => `${Math.round(n / 1048576)} MB`;
@@ -15,7 +16,7 @@ export function registerThings({ place }) {
     say(`Getting ${entry.name} from Poly Haven…`);
     const got = await assetsService().thing(entry.id, '1k', { onStart: (n) => { if (n > BIG) say(`Downloading ${entry.name} (${mb(n)}) from Poly Haven…`); } });
     if (!got.ok) return got;
-    return place({ glb: got.glb, name: got.name, origin: got.origin });
+    return place({ glb: got.glb, name: got.name, origin: got.origin });   // with the world before and after, for the logbook
   });
 }
 
@@ -28,12 +29,12 @@ export async function fetchThingAgain(item, say) {
 
 // The words controller with real things in front of it: same interface, like withPicker (./src/toolpick.mjs).
 // A sentence that asks for a real thing places the best match; when nothing fits and the person did not say "real", it goes on unchanged.
-export function withThings(ctl) {
+export function withThings(ctl, { app }) {
   const listeners = new Set();
   let own = null, busy = false;
-  const tell = (phase, message, applied = 0) => { own = { phase, message, applied }; for (const f of listeners) f({ ...own }); };
+  const tell = (phase, message, applied = 0, change = '') => { own = { phase, message, applied, ...(change ? { change } : {}) }; for (const f of listeners) f({ ...own }); };
   const wanted = (sentence) => (assetAction('thing') && !ctl.handles?.(sentence) ? parseThing(sentence) : null);
-  async function run(sentence, ask) {
+  async function run(sentence, ask, said) {
     const on = () => { own = null; return ctl.submit(sentence); };
     busy = true;
     try {
@@ -46,8 +47,11 @@ export function withThings(ctl) {
         return { ok: false };
       }
       const r = await assetAction('thing')(entry, { say: (text) => tell('working', text) });
-      tell(r.ok ? 'done' : 'error', r.message, r.ok ? 1 : 0);
-      return { ok: r.ok, applied: r.ok ? 1 : 0 };
+      if (!r.ok) { tell('error', r.message); return { ok: false, applied: 0 }; }
+      const what = reportChange(app, { tool: 'real-thing', sentence: said, before: r.before ?? app.nlStore().getWorld(), after: r.after });
+      if (!what.changed) { tell('idle', what.line); return { ok: false, unchanged: true, applied: 0 }; }
+      tell('done', r.message, 1, what.line);
+      return { ok: true, applied: 1 };
     } finally { busy = false; }
   }
   return {
@@ -60,7 +64,7 @@ export function withThings(ctl) {
       if (busy) return Promise.resolve({ ok: false, ignored: true });
       const text = typeof sentence === 'string' ? sentence.trim() : '';
       const ask = text && ctl.state().phase !== 'working' ? wanted(text) : null;
-      if (ask) return run(text, ask);
+      if (ask) return run(text, ask, text);
       own = null;
       return ctl.submit(sentence);
     },
