@@ -1,6 +1,7 @@
 // "Match by eye" (browser layer): a video or a picture of yours laid see-through over the 3D view, so a shot can be lined up with it by looking.
 // It is only a picture on the screen: nothing is read from it, nothing is sent, it is not saved in the world and it is never in a recorded clip.
 // The file stays in this page until it is taken away or the page is closed. A video follows the preview time slider by itself.
+import { offTip } from './src/editor/shell.mjs';
 import { libraryChoices, libraryFile } from './film-library.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -31,7 +32,7 @@ export function mountOverlayPanel({ app }) {
   const video = () => (shown && shown.tagName === 'VIDEO' ? shown : null);
   const draw = () => {
     const v = video();
-    play.hidden = !v; timeRow.hidden = !v; off.disabled = !shown;
+    play.hidden = !v; timeRow.hidden = !v; offTip(off, !shown, 'Add a picture or clip above first.');
     play.textContent = v && !v.paused ? 'Pause the video' : 'Play the video';
   };
   function takeAway() {

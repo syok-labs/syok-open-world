@@ -640,7 +640,7 @@ test('the guided tour is wired in: Help button and start button in the page, edi
   assert.match(h, />Help: guided tour<\/button>/);
   assert.match(h, /id="tour-start" type="button" hidden>/, 'the first-run offer starts hidden until the script decides');
   assert.match(read('editor/editor.js'), /mountTour\(\{ adapter, say \}\)/);
-  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/editor/app.mjs', './src/tour.mjs']);
+  assert.deepEqual([...js.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]), ['./src/editor/shell.mjs', './src/editor/app.mjs', './src/tour.mjs']);   // updated: shell.mjs gives a switched-off Back its reason; still only site copies
   assert.ok(!FORBIDDEN_API.test(js) && !FORBIDDEN_API.test(steps), 'no network call');
   assert.ok(!/localStorage|sessionStorage|document\.cookie/.test(js), 'storage only through the adapter');
   assert.ok(!/\bAI\b/.test(js) && !/\bAI\b/.test(steps));

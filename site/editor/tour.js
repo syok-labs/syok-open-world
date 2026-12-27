@@ -1,6 +1,7 @@
 // Guided tour overlay (browser layer): a spotlight on one part of the page at a time, with a short explanation, Back, Next and Skip tour.
 // DOM only. The step list and rules are in ./src/tour.mjs. No network, no third-party code; whether the tour was skipped or finished is remembered
 // through the same storage adapter as the first-run checklist (key "tour"). Keyboard: Tab cycles inside the box, Left and Right arrows move, Escape skips.
+import { offTip } from './src/editor/shell.mjs';
 import { SAVE_NAME } from './src/editor/app.mjs';
 import { TOUR_KEY, TOUR_STEPS, parseTour, serializeTour, shouldOfferTour, dismissTour, finishTour, startRun, nextRun, prevRun, runView, tourKey, placeBox } from './src/tour.mjs';
 
@@ -61,7 +62,7 @@ export async function mountTour({ adapter, say }) {
     const n = targetOf(v.step);
     if (n) n.scrollIntoView({ block: 'center', inline: 'nearest' });
     title.textContent = step.title; text.textContent = step.text; count.textContent = v.label;
-    back.disabled = v.isFirst; next.textContent = v.nextLabel;
+    offTip(back, v.isFirst, 'This is the first step; press Next first.'); next.textContent = v.nextLabel;
     if (!box.contains(document.activeElement) || document.activeElement.disabled) next.focus();   // a disabled Back must not drop the keyboard out of the box
     box.dataset.step = v.step.id; box.dataset.number = String(v.number); box.dataset.total = String(v.total);
     place();
