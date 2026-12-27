@@ -423,6 +423,8 @@ html[data-door-open="true"] .route[data-sheet="true"] .view-menu,html[data-door-
   .captured-badge{left:52px;top:112px}
 }
 @media (max-width:520px){#nl-form{flex-wrap:wrap}#nl-form #nl-input{flex:1 1 100%}}
+/* a phone: Attach is a plus sign, so there is still room to type */
+@media (max-width:520px){#nl-form #nl-attach,#editor #nl-form #nl-attach{font-size:0;padding:4px 11px}#editor #nl-form #nl-attach::after{content:"+";font-size:20px;line-height:1}#editor #nl-form button{padding-left:7px;padding-right:7px}}
 /* phone with a bottom sheet open: the prompt box becomes one row under the sheet, so the sheet never covers it. The status card stays readable for screen readers. */
 @media (max-width:700px){
   #editor[data-panel="open"] #nl-form,#editor[data-inspector="open"] #nl-form,#editor[data-outline="open"] #nl-form{flex-wrap:nowrap}
