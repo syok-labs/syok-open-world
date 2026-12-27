@@ -1,6 +1,7 @@
 // Film picture (browser layer): draws one frame of the film onto a canvas. The preview and the export both use this one function, so what is seen is what is saved.
 // The one difference: guide notes (timeline.mjs) are drawn only when the preview asks for them, with a dashed outline. Anything saved leaves `guides` off.
 import { picturesAt, fitBox, wrapText } from './src/timeline.mjs';
+import { AI_LINE } from './src/aimark.mjs';
 
 function drawTitle(g, film, it, guide) {
   const size = film.height * it.size / 100, gap = size * 1.25;
@@ -18,7 +19,7 @@ function drawTitle(g, film, it, guide) {
 const GUIDE_COLOUR = '#ffd400';
 
 // pictureOf(item, time) gives { source, width, height } for a video or a picture, or null when there is nothing to show yet.
-export function drawFrame(g, film, frame, pictureOf, { guides = false } = {}) {
+export function drawFrame(g, film, frame, pictureOf, { guides = false, line = false } = {}) {
   g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, film.width, film.height);
   for (const { item, opacity, time, guide } of picturesAt(film, frame, { guides })) {
     g.globalAlpha = opacity;
@@ -28,5 +29,15 @@ export function drawFrame(g, film, frame, pictureOf, { guides = false } = {}) {
     g.drawImage(p.source, b.x, b.y, b.width, b.height);
   }
   g.globalAlpha = 1;
+  if (line) drawAiLine(g, film.width, film.height);
+}
+// "Made with AI" in the bottom right corner, when the person asked for it.
+export function drawAiLine(g, width, height) {
+  const size = Math.max(12, Math.round(height / 32)), pad = Math.round(size / 2);
+  g.save(); g.font = `600 ${size}px Inter, sans-serif`; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
+  const w = g.measureText(AI_LINE).width;
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(width - w - pad * 3, height - size - pad * 3, w + pad * 2, size + pad * 2);
+  g.fillStyle = '#fff'; g.fillText(AI_LINE, width - pad * 2, height - pad * 2);
+  g.restore();
 }
 export const loadFonts = (film) => Promise.all([...new Set(film.items.filter((i) => i.kind === 'title').map((i) => i.font))].map((f) => document.fonts.load(`600 40px ${f}`).catch(() => {})));

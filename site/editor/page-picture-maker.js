@@ -4,6 +4,9 @@
 import * as P from './src/picturemaker.mjs';
 import { loadLibrary, saveLibrary } from './src/library.mjs';
 import { keepClip } from './clip-keeper.js';
+import { markAiBytes } from './src/aimark.mjs';
+import { lineWanted, wantLine } from './ai-mark.js';
+import { drawAiLine } from './film-draw.js';
 import { putAsset, getAsset, removeClip } from './clipstore.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -45,6 +48,21 @@ async function sendable(url) {
 function blobOf(url) {
   const [head, data] = url.split(',');
   return new Blob([Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0))], { type: head.slice(5, head.indexOf(';')) });
+}
+// A made picture as it is saved: its file says AI made it (./src/aimark.mjs), and the words are written on it when the person asked for that.
+// A picture that is only a web link is left as it is: this page may not read it.
+async function marked(url) {
+  if (!P.isData(url)) return url;
+  if (lineWanted()) {
+    const img = new Image(); img.src = url; await img.decode();
+    const c = el('canvas', { width: img.naturalWidth, height: img.naturalHeight }), g = c.getContext('2d');
+    g.drawImage(img, 0, 0); drawAiLine(g, c.width, c.height);
+    url = c.toDataURL(blobOf(url).type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.92);
+  }
+  const [head, data] = url.split(','), out = markAiBytes(Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0)));
+  if (!out) return url;
+  let text = ''; for (let i = 0; i < out.length; i += 32768) text += String.fromCharCode(...out.subarray(i, i + 32768));
+  return `${head},${btoa(text)}`;
 }
 
 export function mountPage({ root, frame }) {
@@ -164,6 +182,7 @@ export function mountPage({ root, frame }) {
     img.addEventListener('error', () => { img.replaceWith(el('p', { className: 'pm-gone', textContent: 'This picture could not be loaded. Its link may have expired.' })); });
     const by = el('p', { className: 'pm-small pm-by', textContent: `Made by ${P.madeBy(row)}. ${P.lifeNote(row)}` });
     const get = el('a', { tip: 'Saves this picture to your computer.', id: `pm-download-${i}`, className: 'pm-quiet', textContent: 'Download', href: row.url, download: P.fileName(row), target: '_blank', rel: 'noopener noreferrer' });
+    const ready = marked(row.url).then((url) => { get.href = url; return url; }, () => row.url);   // the saved copy carries the mark
     const use = btn(`pm-use-${i}`, 'Use as reference', 'Makes your next pictures follow this one.', { className: 'pm-quiet', disabled: state.busy || state.refs.length >= P.MAX_REFS });
     use.addEventListener('click', async () => {
       let src = row.url;
@@ -178,7 +197,7 @@ export function mountPage({ root, frame }) {
       try {
         let r;
         if (P.isData(row.url)) {   // the picture itself is here: keep the file, so the Film step can use it
-          r = await keepClip(frame.keep, { blob: blobOf(row.url), name: P.fileName(row), type: 'reference', title: P.libraryTitle(row), note: P.libraryNote(row), tags: ['picture'] });
+          r = await keepClip(frame.keep, { blob: blobOf(await ready), name: P.fileName(row), type: 'reference', title: P.libraryTitle(row), note: P.libraryNote(row), tags: ['picture'] });
         } else {
           r = P.libraryAdd(await loadLibrary(frame.keep), row);
           await saveLibrary(frame.keep, r.library);

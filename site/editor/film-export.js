@@ -3,6 +3,7 @@
 import { exportLength, soundPlan, endOf, secondAt, tailOf } from './src/timeline.mjs';
 import { CODEC_LADDER } from './src/recorder-ui.mjs';
 import { drawFrame, loadFonts } from './film-draw.js';
+import { markAiBytes } from './src/aimark.mjs';
 import { readSounds, renderMix, RATE } from './film-sound.js';
 
 const MEDIABUNNY = '../vendor/mediabunny/mediabunny.min.mjs';
@@ -13,7 +14,7 @@ const PIECE = 10;   // seconds of sound mixed at a time
 // file(clipId) gives the kept Blob or undefined. progress(done, total) counts frames. signal stops the work (it then throws an AbortError).
 // sounds holds the sound the preview has already decoded, and gets the rest.
 // Returns { blob, frames, picture, sound, notes }: the MP4, its length in frames, the codecs used (sound null when the film is silent) and plain remarks for the person.
-export async function exportFilm({ film, file, sounds, progress = () => {}, signal }) {
+export async function exportFilm({ film, file, sounds, progress = () => {}, signal, ai = '', line = false }) {
   const total = exportLength(film), fps = film.fps, notes = [];   // guide notes are neither drawn (drawFrame below) nor counted
   if (!total) throw new Error(film.items.length ? 'The film holds only guide notes. Add a clip or a title first.' : 'The film is empty. Add a clip first.');
   const mb = await import(MEDIABUNNY);
@@ -78,13 +79,15 @@ export async function exportFilm({ film, file, sounds, progress = () => {}, sign
       if (mix && frame % (PIECE * fps) === 0) await mix.add(await renderMix(film, sounds, frame / fps, Math.min(total, frame + PIECE * fps) / fps));
       shown.clear();
       for (const it of film.items) if (it.kind === 'video' && !hidden.has(it.track) && frame >= it.start && frame < endOf(it) + tailOf(film, it)) shown.set(it.id, await read(it));
-      drawFrame(g, film, frame, (it) => { const s = it.kind === 'image' ? stills.get(it.asset) : shown.get(it.id); return s ? { source: s, width: s.width, height: s.height } : null; });
+      drawFrame(g, film, frame, (it) => { const s = it.kind === 'image' ? stills.get(it.asset) : shown.get(it.id); return s ? { source: s, width: s.width, height: s.height } : null; }, { line });
       await pictures.add(frame / fps, 1 / fps);
       for (const [id, r] of running) if (((i) => endOf(i) + tailOf(film, i))(film.items.find((i) => i.id === id)) === frame + 1) { await r.frames.return(); running.delete(id); }
       progress(frame + 1, total);
     }
     await output.finalize();
-    return { blob: new Blob([output.target.buffer], { type: 'video/mp4' }), frames: total, picture: PICTURE_NAMES[picture], sound: SOUND_NAMES[sound] ?? null, notes };
+    let bytes = new Uint8Array(output.target.buffer);
+    if (ai) bytes = markAiBytes(bytes, ai) ?? bytes;   // `ai`: the "made with AI" word for the file (./src/aimark.mjs), or none
+    return { blob: new Blob([bytes], { type: 'video/mp4' }), frames: total, picture: PICTURE_NAMES[picture], sound: SOUND_NAMES[sound] ?? null, notes };
   } catch (e) {
     if (output && output.state !== 'finalized') await output.cancel().catch(() => {});
     throw e;

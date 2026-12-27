@@ -1,5 +1,6 @@
 // Package P7 "film": speed, cross-dissolve, the street camera's length, cutting long shots, the "made with AI" mark, the spending cap,
 // the engine waiting limits and lengths, and remembering more than one paid video. Pure logic only; no network.
+import { markAiBytes, readAiMark, formatOf, xmpFor, MADE, MIXED } from '../src/aimark.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../src/timeline.mjs';
@@ -89,4 +90,33 @@ test('a long shot is cut into equal parts of 15 s or less in one step, keeping w
   assert.equal(shots.at(-1).end, before[0].end);
   assert.equal(cutLongShot(after, shots[0]).ok, false);
   store.undo(); assert.deepEqual(store.getWorld(), world);
+});
+
+// ---------- the "made with AI" mark ----------
+const bytesOf = (...parts) => Uint8Array.from(parts.flatMap((p) => typeof p === 'string' ? [...p].map((c) => c.charCodeAt(0)) : p));
+const n32 = (n) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+const PNG = bytesOf([0x89], 'PNG\r\n', [26, 10], n32(13), 'IHDR', [0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0], n32(0x907753de), n32(0), 'IEND', n32(0xae426082));
+const JPEG = bytesOf([0xff, 0xd8, 0xff, 0xe0, 0, 16], 'JFIF\0', [1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xd9]);
+const MP4 = bytesOf(n32(16), 'ftypisom', n32(0), n32(12), 'mdat', [1, 2, 3, 4]);
+const WEBP = bytesOf('RIFF', [22, 0, 0, 0], 'WEBPVP8L', [9, 0, 0, 0], [0x2f, 1, 0x40, 0, 0, 0, 0, 0, 0, 0]);
+
+test('every exported kind of file takes the IPTC mark, once, and keeps its own bytes', () => {
+  for (const [name, file] of [['png', PNG], ['jpeg', JPEG], ['mp4', MP4], ['webp', WEBP]]) {
+    assert.equal(formatOf(file), name);
+    assert.equal(readAiMark(file), '');
+    const marked = markAiBytes(file);
+    assert.equal(readAiMark(marked), MADE, name);
+    assert.ok(marked.length > file.length);
+    assert.equal(markAiBytes(marked, MIXED), marked, `${name} is not marked twice`);
+    assert.equal(readAiMark(markAiBytes(file, MIXED)), MIXED);
+  }
+  assert.deepEqual([...markAiBytes(MP4).subarray(0, MP4.length)], [...MP4], 'nothing inside an MP4 moves');
+  assert.deepEqual([...markAiBytes(PNG).subarray(0, 33)], [...PNG.subarray(0, 33)]);
+  assert.deepEqual([...markAiBytes(PNG).subarray(-12)], [...PNG.subarray(-12)]);
+  assert.match(xmpFor(), /http:\/\/cv\.iptc\.org\/newscodes\/digitalsourcetype\/trainedAlgorithmicMedia/);
+});
+
+test('a file that cannot carry the mark is left alone', () => {
+  assert.equal(markAiBytes(bytesOf('just some words, nothing else')), null);
+  assert.equal(markAiBytes(bytesOf(n32(16), 'ftypisom', n32(0), n32(999), 'mdat', [1, 2])), null, 'a cut-off video');
 });

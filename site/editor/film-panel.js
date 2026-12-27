@@ -25,6 +25,8 @@ import { libraryChoices } from './film-library.js';
 import { MODAL_ID, WAN_IDS, wanEngine } from './src/filmsend-modal.mjs';
 import { createFramesBox } from './film-frames.js';
 import { keepClip } from './clip-keeper.js';
+import { markAi } from './ai-mark.js';
+import { markAiBytes } from './src/aimark.mjs';
 import { H3_IDS, H3_MH_ID, H3_TERRITORY_REFUSED, h3Engine, h3Refused, h3IsLink } from './src/filmsend-h3.mjs';
 import { createH3Box } from './film-h3.js';
 
@@ -423,6 +425,7 @@ export function mountFilmPanel({ app, say }) {
       } else if (a.h3) blob = await h3Box.download(done.resultUrl);
       else if (isDataClip(done.resultUrl)) blob = clipBlob(done.resultUrl);
       else { await forgetJob(done.job); return; }   // a plain link: the page may not read it, so it is only shown
+      blob = await markAi(blob);   // every copy of an engine's video says in its file that AI made it
       held.set(key, blob);
       const s = shots.find((x) => x.id === done.shotId);
       let checked = null;   // the clip check says its piece first, so what happened to the video is the line that stays
@@ -518,7 +521,7 @@ export function mountFilmPanel({ app, say }) {
   let resultUrl = '', localUrl = '';
   const h3Results = new Map();   // `shot#take` -> the service that made this MiniMax H3 result
   const inLibrary = new Set();   // `shot#take` whose finished video the Library took
-  const clipBlob = (url) => { const bin = atob(url.slice(url.indexOf(',') + 1)), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return new Blob([bytes], { type: 'video/mp4' }); };
+  const clipBlob = (url) => { const bin = atob(url.slice(url.indexOf(',') + 1)), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return new Blob([markAiBytes(bytes) ?? bytes], { type: 'video/mp4' }); };
   // A result is a public link, a clip that came as data, or (depth-guided engines) bytes this page fetched: `held:shot#take`.
   const inPage = (url) => isDataClip(url) || url.startsWith('held:');
   const localAddress = () => { if (!localUrl) localUrl = URL.createObjectURL(resultUrl.startsWith('held:') ? held.get(resultUrl.slice(5)) : clipBlob(resultUrl)); return localUrl; };

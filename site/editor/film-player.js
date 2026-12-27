@@ -9,13 +9,13 @@ const SLIP = 0.12;        // seconds a playing video may be off before it is put
 // file(clipId) gives the kept Blob or undefined. onFrame(frame, playing) is called whenever the shown frame changes, onLoading(on) around getting the sound ready.
 export function createPlayer({ canvas, file, onFrame, onLoading }) {
   const g = canvas.getContext('2d');
-  let film = null, frame = 0, playing = false, ctx = null, nodes = [], startedAt = 0, startedFrame = 0, raf = 0, turn = 0;
+  let line = false, film = null, frame = 0, playing = false, ctx = null, nodes = [], startedAt = 0, startedFrame = 0, raf = 0, turn = 0;
   const addresses = new Map();        // clip id -> promise of an address on this page, or null
   const videos = new Map();           // item id -> { el, asset }
   const stills = new Map();           // clip id -> <img>
   const sounds = new Map();           // clip id -> AudioBuffer or null (no sound)
   const address = (asset) => { if (!addresses.has(asset)) addresses.set(asset, file(asset).then((b) => (b ? URL.createObjectURL(b) : null), () => null)); return addresses.get(asset); };
-  const redraw = () => { if (film) drawFrame(g, film, frame, pictureOf, { guides: true }); };
+  const redraw = () => { if (film) drawFrame(g, film, frame, pictureOf, { guides: true, line }); };
 
   function videoFor(item) {
     let v = videos.get(item.id);
@@ -90,6 +90,7 @@ export function createPlayer({ canvas, file, onFrame, onLoading }) {
   }
   return {
     play, pause, redraw,
+    setLine(on) { line = on; redraw(); },
     playing: () => playing, frame: () => frame, sounds,
     seek(to) { const was = playing; pause(); show(Math.max(0, Math.min(Math.round(to), Math.max(0, filmLength(film) - 1)))); if (was) play(); },
     // The film changed. The preview stops, because the sound that is already playing belongs to the film as it was.

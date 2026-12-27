@@ -4,6 +4,7 @@
 // (3) "Open a world": from the Templates page, from Scene Builder or from a saved world file. It is drawn by ./src/worlddraw.mjs, the code Scene Builder
 //     draws with, and is only looked at: nothing here changes the world or the editor.
 import * as THREE from 'three';
+import { markAi } from './ai-mark.js';
 import { inspectSplat, HEADER_BYTES } from './src/splatlayer.mjs';
 import { createStarts } from './viewmaker-starts.js';
 import { pictureView } from './src/scanjob.mjs';
@@ -293,8 +294,9 @@ export function mountPage({ root, frame }) {
         if (run0 !== loadRun) return;
         if (current.kind === 'world') worldStage.pipe.render(scene, camera); else renderer.render(scene, camera);
         const picture = current.kind === 'world' && current.credits.length ? credited(renderer.domElement, current.credits) : renderer.domElement;   // read at once, before the screen is refreshed
-        const blob = await new Promise((r) => picture.toBlob(r, 'image/png'));
+        let blob = await new Promise((r) => picture.toBlob(r, 'image/png'));
         if (!blob) throw new Error('the browser could not make the picture');
+        if (current.ai) blob = await markAi(blob);   // a view of a place made by AI says so in its file
         const name = viewFileName(current.name, c);
         const a = el('a', { tip: 'Saves the file.', href: URL.createObjectURL(blob), download: name });
         a.click();
@@ -516,7 +518,7 @@ export function mountPage({ root, frame }) {
       const centre = box.getCenter(new THREE.Vector3());
       if (placed.level) centre.applyQuaternion(placed.level);
       if (flipped) centre.fromArray(flipPoint(centre.toArray()));
-      current = { kind: 'splat', file, name: r.fileName, count: r.count, key, centre, radius: Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.5), level: placed.level, stand: placed.stand, up: !made ? '' : made.mode === 'picture' || made.upright ? 'keep' : 'yup' };
+      current = { kind: 'splat', file, name: r.fileName, count: r.count, key, centre, radius: Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.5), level: placed.level, stand: placed.stand, ai: made?.mode === 'picture', up: !made ? '' : made.mode === 'picture' || made.upright ? 'keep' : 'yup' };
       use(splatStage);
       camera.near = current.radius / 500; camera.far = current.radius * 100; camera.updateProjectionMatrix();
       nameOut.textContent = r.fileName; infoOut.textContent = `${r.count.toLocaleString('en-US')} points`;
