@@ -4,6 +4,8 @@
 import { CREDIT, fitsImport } from './src/polyhaven.mjs';
 import { assetsService } from './assets-service.js';
 import { assetAction } from './assets-actions.js';
+import { isReady as sketchfabReady } from './src/sketchfab.mjs';
+import { createSketchfabTab, SKETCHFAB_TAB } from './sketchfab-panel.js';
 
 const ADDRESS = 'free-assets';   // #/scene-builder/free-assets opens the shelf
 const PAUSE_MS = 450;            // a search is asked only after a pause in typing (the service allows 150 a minute)
@@ -21,7 +23,12 @@ export function mountAssetsPanel({ service = assetsService } = {}) {
   const summary = box.querySelector('summary');
   summary.textContent = CREDIT;
 
-  const tabs = KINDS.map((k) => {
+  let say = () => {};
+  // Sketchfab's tab exists only once its client ID is filled in (src/sketchfab.mjs); until then nothing of it is on the page.
+  const sketchfab = sketchfabReady() ? createSketchfabTab({ say: (text) => say(text) }) : null;
+  const kinds = sketchfab ? [...KINDS, SKETCHFAB_TAB] : KINDS;
+  if (sketchfab) summary.textContent = 'Free assets';   // not all of it is from Poly Haven then
+  const tabs = kinds.map((k) => {
     const b = el('button', { type: 'button', id: `assets-tab-${k.id}`, className: 'chip', textContent: k.label, tip: k.tip });
     b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'assets-grid');
     b.addEventListener('click', () => show(k));
@@ -33,22 +40,25 @@ export function mountAssetsPanel({ service = assetsService } = {}) {
     const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
     if (!step) return;
     e.preventDefault(); e.stopPropagation();
-    const next = (KINDS.indexOf(kind) + step + KINDS.length) % KINDS.length;
-    tabs[next].focus(); show(KINDS[next]);
+    const next = (kinds.indexOf(kind) + step + kinds.length) % kinds.length;
+    tabs[next].focus(); show(kinds[next]);
   });
   const search = el('input', { type: 'search', id: 'assets-search', autocomplete: 'off', spellcheck: false, maxLength: 80, tip: 'Type what you are looking for, such as wooden table.' });
   search.setAttribute('aria-label', 'Search free assets'); search.placeholder = 'Search';
   const status = el('p', { id: 'assets-status', className: 'note' });
   status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   const again = el('button', { type: 'button', id: 'assets-again', textContent: 'Try again', hidden: true, tip: 'Asks Poly Haven for the list once more.' });
+  const againTip = again.dataset.tip;
   const grid = el('div', { id: 'assets-grid' });
   grid.setAttribute('role', 'tabpanel');
-  box.append(tabList, search, status, again, grid);
+  box.append(tabList, ...(sketchfab ? [sketchfab.bar] : []), search, status, again, grid);
 
   let kind = KINDS[0], opened = false, busy = false, asked = 0, timer = 0;
-  const say = (text) => { status.textContent = String(text?.message ?? text ?? ''); };
+  say = (text) => { status.textContent = String(text?.message ?? text ?? ''); };
   function marks() {
-    KINDS.forEach((k, i) => { tabs[i].setAttribute('aria-selected', String(k === kind)); tabs[i].tabIndex = k === kind ? 0 : -1; });
+    kinds.forEach((k, i) => { tabs[i].setAttribute('aria-selected', String(k === kind)); tabs[i].tabIndex = k === kind ? 0 : -1; });
+    sketchfab?.show(kind === SKETCHFAB_TAB);
+    again.dataset.tip = kind === SKETCHFAB_TAB ? 'Asks Sketchfab the same search once more.' : againTip;
     grid.setAttribute('aria-labelledby', `assets-tab-${kind.id}`);
   }
 
@@ -74,6 +84,7 @@ export function mountAssetsPanel({ service = assetsService } = {}) {
     say(`Getting ${entry.name}…`);
     try {
       const r = await action(entry, { say });
+      if (k === SKETCHFAB_TAB) sketchfab.mark();   // the sign-in may just have ended
       say(r?.message ?? (r?.ok ? `${entry.name} is in your world.` : `${entry.name} could not be used.`));
     } catch { say(`${entry.name} could not be used. Try again.`); }
     finally {
@@ -100,6 +111,18 @@ export function mountAssetsPanel({ service = assetsService } = {}) {
     const mine = ++asked, k = kind, words = search.value.trim();
     again.hidden = true; grid.setAttribute('aria-busy', 'true');
     if (!busy) say(words ? 'Searching…' : `Loading ${k.many}…`);
+    if (k === SKETCHFAB_TAB) {
+      let found;
+      try { found = await sketchfab.results(words, (entry) => pick(entry, k)); }
+      catch { found = { ok: false, message: 'Sketchfab cannot be reached just now.' }; }
+      if (mine !== asked) return;
+      grid.removeAttribute('aria-busy');
+      grid.replaceChildren(...(found.nodes ?? []));
+      again.hidden = found.ok; grid.scrollTop = 0;
+      if (busy) for (const b of grid.querySelectorAll('.assets-card:not([data-big])')) b.setAttribute('aria-disabled', 'true');
+      else say(found.message);
+      return;
+    }
     let r;
     try { r = words ? await service().search(words, k.id) : await service().catalogue(k.id); }
     catch { r = { ok: false, message: 'The free assets cannot be reached just now.' }; }

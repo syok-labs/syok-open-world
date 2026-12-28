@@ -16,6 +16,8 @@ import { sampleHeight } from './src/terrain.mjs';
 import { getModelFile } from './clipstore.js';
 import { keepModel } from './clip-keeper.js';
 import { registerThings, fetchThingAgain } from './assets-things.js';
+import { registerSketchfabThings, fetchSketchfabAgain } from './sketchfab-things.js';
+import { isReady as sketchfabReady, readStamp, creditLine, modelPage, PROVIDED_LINE, SKETCHFAB } from './src/sketchfab.mjs';
 import { looseFinder, looseChains, swayingCopy } from './sway-model.js';
 import { buildCastPlan } from './src/editor/shoot-panel.mjs';
 import { windOf } from './src/weather.mjs';
@@ -26,6 +28,8 @@ const CONVERT = './model-convert.js';   // the OBJ, STL and FBX readers: loaded 
 const field = (label, input) => { const l = el('label', { textContent: label }); l.append(input); return l; };
 const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 1e4) / 1e4 || 0;
 const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+// A Sketchfab model can only be downloaded again once the client ID is filled in; until then it is a missing file like any other.
+const canFetchAgain = (it) => !!it.origin && (it.origin.from !== SKETCHFAB || sketchfabReady());
 const sizeOfItem = (it) => (it.model.bounds ?? [1, 1, 1]).map((v) => v * (it.scale ?? 1));
 const sizeWords = (s) => `${s.map(r2).join(' × ')} m (width × height × depth)`;
 
@@ -164,18 +168,19 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     return e;
   }
 
-  // A model that came from Poly Haven and is not kept here (another device, cleared storage) is downloaded again by itself.
+  // A model that came from Poly Haven or Sketchfab and is not kept here (another device, cleared storage) is downloaded again by itself.
   const why = new Map(); // hash -> why it could not be
   const keeping = { get: (k) => app.keepGet(k), put: async (k, v) => { if (!(await app.keepPut(k, v))) throw new Error('This browser did not let the page save the Library.'); } };
   async function fetchAgain(hash) {
-    const item = modelItems(world()).find((i) => i.model.hash === hash && i.origin);
+    const item = modelItems(world()).find((i) => i.model.hash === hash && canFetchAgain(i));
     if (!item) return null;
     why.delete(hash);
-    const got = await fetchThingAgain(item, (message) => tell(true, message));
+    const from = item.origin.from === SKETCHFAB;
+    const got = await (from ? fetchSketchfabAgain : fetchThingAgain)(item, (message) => tell(true, message));
     if (!got.ok) { why.set(hash, got.message); tell(false, `${item.model.name} could not be downloaded, so a plain box stands in its place. ${got.message}`); return null; }
     if (await hashOf(got.glb) !== hash) newer.set(hash, got.glb);
     else await keepModel(keeping, { blob: new Blob([got.glb]), id: modelClipId(hash), name: item.model.name }).catch(() => newer.set(hash, got.glb)); // not kept: still drawn
-    tell(true, newer.has(hash) ? `${item.model.name} is shown, as Poly Haven has it now.` : `${item.model.name} is back.`);
+    tell(true, newer.has(hash) ? `${item.model.name} is shown, as ${from ? 'Sketchfab' : 'Poly Haven'} has it now.` : `${item.model.name} is back.`);
     return got.glb;
   }
 
@@ -338,7 +343,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     try { await keepModel(keeping, { blob: new Blob([read.glb]), id: modelClipId(hash), name }); }
     catch (e) { disposeModel(model.root); tell(false, e.message); return null; }
     cache.set(hash, { state: 'ready', model, done: Promise.resolve() });
-    return { clips: model.moving?.clips.length ?? 0, model: { hash, name, size: read.glb.length, bounds: model.bounds, base: model.base }, triangles: model.triangles, notes };
+    return { origin: readStamp(read.glb), clips: model.moving?.clips.length ?? 0, model: { hash, name, size: read.glb.length, bounds: model.bounds, base: model.base }, triangles: model.triangles, notes };
   }
   const odd = (h) => (h > 20 ? ' That is very big for real life: type a height below if it is wrong.' : h < 0.05 ? ' That is very small for real life: type a height below if it is wrong.' : '');
   // A model with movements of its own starts playing its first one; the box below chooses another, or none.
@@ -354,7 +359,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
   async function importFiles(files) {
     if (busy || !files.length) return;
     busy = true; pickButton.disabled = true;
-    try { const t = await take(files); if (t) put(t.model, t.triangles, undefined, undefined, t.notes, t.clips); }
+    try { const t = await take(files); if (t) put(t.model, t.triangles, t.origin, undefined, t.notes, t.clips); }
     catch (e) { tell(false, `Could not import that model: ${e.message}`); }
     finally { busy = false; pickButton.disabled = false; }
   }
@@ -371,6 +376,22 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     } catch (e) { return { ok: false, message: `Could not add ${name}: ${e.message}` }; }
     finally { busy = false; pickButton.disabled = false; }
   } });
+  // A Sketchfab model goes the same way; its credit is kept on the item and inside the file.
+  registerSketchfabThings({ place: async ({ glb, name, origin, done }) => {
+    if (busy) return { ok: false, message: 'Another model is being added. Try again in a moment.' };
+    busy = true; pickButton.disabled = true;
+    try {
+      const t = await take([new File([glb], 'sketchfab.glb')], name);
+      if (t && put(t.model, t.triangles, origin, done, [], t.clips)) return { ok: true, message: done };
+      return { ok: false, message: status.textContent };
+    } catch (e) { return { ok: false, message: `Could not add ${name}: ${e.message}` }; }
+    finally { busy = false; pickButton.disabled = false; }
+  } });
+  // signed in just now: the boxes that were waiting for it are tried again
+  document.addEventListener('syok:sketchfab-connected', () => {
+    for (const i of modelItems(world())) if (i.origin?.from === SKETCHFAB && cache.get(i.model.hash)?.state === 'missing') cache.delete(i.model.hash);
+    redraw();
+  });
   // The second way in: a model made from a picture (./picturemesh-box.js). Its file goes the way a file from the device goes. One Undo step.
   async function placeMade(bytes, name) {
     if (busy) return { ok: false, message: 'Another model is being added. Try again in a moment.' };
@@ -392,7 +413,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     if (!t) return;
     if (t.model.hash === old) { tell(true, `Found ${t.model.name} again.`); redraw(); return; }
     const same = modelItems(world()).filter((i) => i.model.hash === old);
-    if (same.length) apply(same.map((i) => ({ id: i.id, change: true, model: t.model })), `${t.model.name} is not the same file as before. It now takes that model's place. Undo takes it back.`);
+    if (same.length) apply(same.map((i) => ({ id: i.id, change: true, model: t.model, ...(t.origin ? { origin: t.origin } : {}) })), `${t.model.name} is not the same file as before. It now takes that model's place. Undo takes it back.`);
   });
 
   // ---- drop a file on the panel or the 3D view ----
@@ -446,8 +467,11 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     if (!item) return;
     const entry = load(item.model.hash), size = sizeOfItem(item), scale = item.scale ?? 1;
     detail.append(el('p', { id: 'glbimport-info', className: 'note', textContent: `${item.model.name}: ${entry.state === 'ready' ? `${plural(entry.model.triangles, 'triangle')}, ` : ''}${sizeWords(size)}.` }));
-    if (entry.state === 'missing' && item.origin) {
-      const b = el('button', { tip: 'Downloads this thing from Poly Haven once more.', id: 'glbimport-retry', type: 'button', className: 'btn', textContent: 'Try again' });
+    const credit = item.origin?.from === SKETCHFAB ? creditLine(item.origin) : null;
+    if (credit) detail.append(el('p', { id: 'glbimport-credit', className: 'note' }, `${PROVIDED_LINE}. Credit: ${credit} `,
+      el('a', { href: modelPage(item.origin.id), target: '_blank', rel: 'noopener noreferrer', textContent: 'Open its page', tip: 'Opens the page of this model in a new tab.' })));
+    if (entry.state === 'missing' && canFetchAgain(item)) {
+      const b = el('button', { tip: item.origin.from === SKETCHFAB ? 'Downloads this model from Sketchfab once more.' : 'Downloads this thing from Poly Haven once more.', id: 'glbimport-retry', type: 'button', className: 'btn', textContent: 'Try again' });
       b.addEventListener('click', () => { cache.delete(item.model.hash); redraw(); });
       detail.append(el('p', { id: 'glbimport-missing', className: 'note', textContent: `This thing could not be downloaded, so a plain box stands in its place. ${why.get(item.model.hash) ?? ''}` }), el('div', { className: 'bar' }, b));
     } else if (entry.state === 'missing') {

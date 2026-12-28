@@ -69,6 +69,7 @@ import { startTemplate } from './src/workspace.mjs';
 import { mountSharePanel } from './share-panel.js';
 import { mountShell } from './shell.js';
 import { mountAssetsPanel } from './assets-panel.js';
+import { bindSketchfab } from './sketchfab-service.js';
 import { mountFrame } from './frame.js';
 import { mountStatus } from './status-sheet.js';
 import { mountViewTools } from './viewtools.js';
@@ -287,6 +288,7 @@ nlMic.addEventListener('click', async () => {
 // ---- viewport ----
 $('editor').hidden = false; // show before measuring the viewport
 mountShell({ app, menus: appFrame.menus }); // the tools around the 3D view: rail, steps, panel column; the panels themselves are untouched
+bindSketchfab(app); // the Sketchfab sign-in is kept through the page's own storage helper
 mountAssetsPanel(); // "Free assets": nothing is asked of Poly Haven before the shelf is opened
 const views = mountViewTools({ app, say }); // view menu, Outline, Inspector and the Export menu
 const host = $('viewport');

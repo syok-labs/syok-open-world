@@ -56,8 +56,9 @@ test('playground requests and replies', () => {
   assert.equal(parseRequest('{"params":{}}').ok, false);
   assert.match(replyText({ bytes: new Uint8Array(5) }), /\(5 bytes\)/);
 });
+import { isReady } from '../src/sketchfab.mjs';
 test('the docs list is exactly the docs folder, and the prompt holds only the allowed link', () => {
-  assert.deepEqual(DOCS.map((d) => d[0]).sort(), readdirSync(new URL('../docs/', import.meta.url)).filter((f) => f.endsWith('.md')).sort());
+  assert.deepEqual(DOCS.map((d) => d[0]).sort(), readdirSync(new URL('../docs/', import.meta.url)).filter((f) => f.endsWith('.md') && (isReady() || f !== 'sketchfab.md')).sort());   // that page is listed once its tab exists
   assert.deepEqual(AGENT_PROMPT.match(/https?:\/\/[^\s"')<>]+/g), [REPO_URL]);
   assert.ok(readFileSync(new URL('../docs/agent-api.md', import.meta.url), 'utf8').includes('SyokOpenWorldAgent'));
 });

@@ -1,5 +1,6 @@
 /* Workspace pages (Library, Activity, Settings, Developer): the pure rules. No DOM, no network, no storage of its own. */
 
+import { isReady as sketchfabReady } from './sketchfab.mjs';
 /* ---- ages and dates ---- */
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'} ago`;
@@ -82,6 +83,8 @@ export const DOCS = Object.freeze([
   ['phase7-game-export.md', 'Export for game engines'],
   ['polyhaven.md', 'Free assets from Poly Haven'],
   ['recorder.md', 'The recorder'],
+  // listed only once the Sketchfab tab exists (src/sketchfab.mjs has its client ID)
+  ...(sketchfabReady() ? [['sketchfab.md', 'Free models from Sketchfab']] : []),
   ['threshold-measurements.md', 'Measured thresholds'],
   ['trial-2.md', 'Trial 2'],
 ]);

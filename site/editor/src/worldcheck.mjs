@@ -17,6 +17,7 @@ import { depthEngine } from './filmsend-depth.mjs';
 import { modelItems } from './glbimport.mjs';
 import { saveVersion, createVersions } from './versions.mjs';
 import { textureId } from './polyhaven-refs.mjs';
+import { sketchfabCredits, PROVIDED_LINE } from './sketchfab-refs.mjs';
 import { findPlaces } from './director.mjs';
 import { namedThings, keepTargets, keepLines } from './brief.mjs';
 import { kindDef, ALIASES } from './kinds.mjs';
@@ -135,7 +136,9 @@ export function checkWorld(world, facts = {}) {
       : row('models', 'Model files', PASSED, 'Every placed model has its file in this browser.', panel('glbimport-panel')));
   }
 
-  rows.push(freeAssetRow(world));
+  const credits = sketchfabCredits(world), free = freeAssetRow(world);
+  if (!credits.length || free.verdict !== PASSED) rows.push(free);   // "uses no free assets" would be wrong beside Sketchfab models
+  if (credits.length) rows.push(row('sketchfab', 'Sketchfab credits', PASSED, `${PROVIDED_LINE}. Keep the credit with anything you share: ${credits.join('; ')}`, panel('glbimport-panel')));
 
   try {
     const fake = checkLook(world, { level: facts.level ?? null });

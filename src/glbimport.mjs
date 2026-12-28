@@ -4,10 +4,14 @@
 //   the model stands still, so worlds saved before this look as they did.
 //   hash = SHA-256 of the stored GLB (the model's id); bounds = [width, height, depth] in metres at scale 1; base = the bottom centre of the
 //   model in its own coordinates (what is put at `position`); stand = id of a cast person this model stands in for.
-//   An item may carry origin: { from: 'polyhaven', id, size } (polyhaven-refs.mjs): where the file came from, so it can be downloaded again.
+//   An item may carry origin: { from: 'polyhaven', id, size } (polyhaven-refs.mjs) or { from: 'sketchfab', id, author, licence, name }
+//   (sketchfab-refs.mjs): where the file came from, so it can be downloaded again, and for Sketchfab who must be credited.
 // The world holds only this description; the file's bytes stay in this browser (through the clip store). A world without models loads unchanged.
 import { swayError } from './sway.mjs';
-import { checkOrigin } from './polyhaven-refs.mjs';
+import { checkOrigin as checkPolyhavenOrigin } from './polyhaven-refs.mjs';
+import { SKETCHFAB, checkSketchfabOrigin } from './sketchfab-refs.mjs';
+
+const checkOrigin = (o) => (o?.from === SKETCHFAB ? checkSketchfabOrigin(o) : checkPolyhavenOrigin(o));
 
 export const MODEL_KIND = 'model';
 export const MAX_MODEL_BYTES = 50 * 1024 * 1024;
