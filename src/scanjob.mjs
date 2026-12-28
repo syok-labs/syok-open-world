@@ -1,7 +1,7 @@
 // View Maker's three starts (photos or a video, one picture, words): a 3D place made on the person's OWN Modal account. Pure: no DOM, no
 // storage, no network, no keys. This is the ONE place that knows the router's scan routes, what is sent, what each answer means, how the
 // photos are zipped and sized, which frames of a video are used and what this browser remembers. The page part is site/editor/viewmaker-starts.js.
-// One picture was run from this page on 28 Dec 2026 (29 seconds on the graphics card). Photos (with gsplat training) were NEVER RUN from here.
+// One picture was run from this page twice on 28 Dec 2026 (29 and 32 seconds on the graphics card). Photos (with gsplat training) were NEVER RUN from here.
 import { GPU_USD_PER_SECOND } from './ltx.mjs';
 import { BLUR_MIN, MIN_SHORT_SIDE } from './capturegate.mjs';
 import { zipStore } from './zip.mjs';
@@ -13,7 +13,7 @@ export const FEW_PHOTOS = 20;                          // under this, holes are 
 export const MAX_ZIP_BYTES = 90 * 1024 * 1024;         // the router takes 96 MB for the whole upload
 export const QUALITIES = Object.freeze([Object.freeze({ id: 'quick', name: 'Quick' }), Object.freeze({ id: 'full', name: 'Full' })]);
 export const PICTURE_SIDE = 2048;                      // one picture is scaled to at most this long side
-export const PICTURE_WARNING = 'Only what the picture shows is made; a little behind each object is guessed. Turn far and you will see gaps.';
+export const PICTURE_WARNING = 'Only what the picture shows is made; a little behind each object is guessed. Looking around is fine; step more than about 30 cm and you will see gaps.';
 export const SCAN_JOB_KEY = 'view-maker:scan-job';     // a paid run whose result is not kept here yet (the store adds its own prefix)
 export const MADE_KEY = 'view-maker:made';             // the places kept in this browser
 export const ASSET_PREFIX = 'vm-scan:';                // their files, in the browser's own database
@@ -86,7 +86,7 @@ export function scanForm({ mode, quality = 'quick', photos, picture } = {}, boun
 export function scanEstimate({ mode, quality = 'quick', count = 1, bytes = 0 } = {}) {
   const q = QUALITIES.find((x) => x.id === quality)?.name ?? QUALITIES[0].name;
   const what = mode === 'photos' ? `One 3D place from ${count} photos (${(bytes / 1048576).toFixed(1)} MB), ${q} quality` : 'One 3D place from one picture';
-  const time = mode === 'photos' ? 'Not measured yet: photos have not been timed, so no total can be given' : `One run on 28 Dec 2026 took about 30 seconds, which is about US$${(30 * GPU_USD_PER_SECOND.L40S).toFixed(2)}, plus the time to start the card`;
+  const time = mode === 'photos' ? 'Not measured yet: photos have not been timed, so no total can be given' : `Two runs on 28 Dec 2026 took about 30 seconds each, which is about US$${((30 + 60) * GPU_USD_PER_SECOND.L40S).toFixed(2)} with the minute the card stays on afterwards, plus the time to start it`;
   return `${what}. ${time}. Modal's L40S graphics card costs US$${GPU_USD_PER_SECOND.L40S} a second (modal.com/pricing, read 23 Dec 2026), and a run is stopped after ${RUN_CAP_MINUTES} minutes. Modal bills your own account, and its monthly free credit may cover it. This is an estimate, not a price.`;
 }
 

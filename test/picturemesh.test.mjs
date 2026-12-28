@@ -91,7 +91,7 @@ test('the estimate gives the one measured time, says High was not timed, gives t
   for (const [detail, name] of [['standard', 'Standard'], ['high', 'High']]) {
     const t = e().estimate(detail);
     assert.ok(t.startsWith(`One model at ${name} detail: `), t);
-    assert.match(t, detail === 'high' ? /High has not been timed, so no total can be given/ : /took about 90 seconds, which is about US\$0\.05, plus the time to start the card/);
+    assert.match(t, detail === 'high' ? /High has not been timed, so no total can be given/ : /took about 90 seconds, which is about US\$0\.08 with the minute the card stays on afterwards, plus the time to start it/);
     assert.ok(t.includes(`L40S graphics card costs US$${GPU_USD_PER_SECOND.L40S} a second`), t);
     assert.match(t, /bills your own account.*monthly free credit may cover it.*estimate, not a price/);
     assert.doesNotMatch(t, /total is/);

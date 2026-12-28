@@ -66,7 +66,7 @@ test('the upload: mode, quality and one file, with the form type and a length', 
 test('the estimate says nothing is measured and who pays', () => {
   const t = S.scanEstimate({ mode: 'photos', quality: 'full', count: 24, bytes: 5 * 1048576 });
   for (const re of [/24 photos \(5\.0 MB\), Full quality/, /Not measured yet/, /US\$0\.000553 a second/, /45 minutes/, /your own account/, /estimate, not a price/]) assert.match(t, re);
-  assert.match(S.scanEstimate({ mode: 'picture' }), /from one picture\. One run on 28 Dec 2026 took about 30 seconds, which is about US\$0\.02, plus the time to start the card\./);
+  assert.match(S.scanEstimate({ mode: 'picture' }), /from one picture\. Two runs on 28 Dec 2026 took about 30 seconds each, which is about US\$0\.05 with the minute the card stays on afterwards, plus the time to start it\./);
 });
 
 test('every answer: connection, start, status, save', () => {
