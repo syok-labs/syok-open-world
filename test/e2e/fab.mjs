@@ -167,6 +167,15 @@ await main([
     assert.ok(post.model.size <= MAX_MODEL_BYTES, String(post.model.size));
     assert.deepEqual(post.origin, { from: "fab", name: "Tall Post" });
   } },
+  { name: "a Fab download brought in as an own model is known by its name, and one Undo takes it away", async run({ page, assert }) {
+    await reveal(page, "#glbimport-panel");
+    await page.setInputFiles("#glbimport-file", file("old_garden_stone_wlkice0_high.glb", Buffer.from(texturedGlb({ width: 0.6, height: 0.4, depth: 0.6 }))));
+    await waitText(page, "glbimport-status", /name is that of a Fab download/);
+    const made = itemsOf(await saved(page)).at(-1);
+    assert.deepEqual(made.origin, { from: "fab", name: "Old Garden Stone" });
+    await reveal(page, "#undo"); await page.click("#undo");
+    await waitStates(page, ["ready", "ready", "ready"]);
+  } },
   { name: "a reload keeps all three", async run({ page, assert }) {
     envelope = await saved(page);
     await page.reload();

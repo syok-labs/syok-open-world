@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
 import { createWorld, validateWorld } from '../src/world.mjs';
-import { checkFabOrigin, tidyName, searchAddress, FAB_SENTENCE } from '../src/fab-refs.mjs';
+import { checkFabOrigin, looksLikeFab, tidyName, searchAddress, FAB_SENTENCE } from '../src/fab-refs.mjs';
 import { WAYS, mayLeave, leavingNote, stampFab, readFabStamp, fabModels } from '../src/leaving.mjs';
 import { openModelZip, listZip, besidePath, MAX_ZIP_ENTRIES } from '../src/modelzip.mjs';
 import { capFor, targetSize, imageRoles, replaceImages, imageBytes, renormalise, hasAlpha, shrunkText, WIDTHS } from '../src/modelshrink.mjs';
@@ -228,4 +228,10 @@ test('what each picture is for, replacing pictures, and straightening a normal m
   assert.deepEqual([...px], [128, 128, 255, 255]);
   assert.equal(hasAlpha(new Uint8ClampedArray([0, 0, 0, 255])), false);
   assert.equal(hasAlpha(new Uint8ClampedArray([0, 0, 0, 254])), true);
+});
+
+test('a file with the name Fab gives its downloads is known as one, and its scan code is not shown', () => {
+  for (const n of ['industrial_miscellaneous_military_crate_wood_old_03_wlkice0_high.glb', 'industrial_miscellaneous_military_crate_wood_old_03_wlkice0_gltf_mid.zip', 'wooden_chair_old_uknkaffaw_raw (2).glb']) assert.equal(looksLikeFab(n), true, n);
+  for (const n of ['chair.glb', 'my_chair_high.glb', 'Old_Wooden_Chair_Design_high.glb', 'old_wooden_chair_wlkice0.glb', 'old_wooden_chair_wlkice0_high.fbx', '', null]) assert.equal(looksLikeFab(n), false, String(n));
+  assert.equal(tidyName('industrial_miscellaneous_military_crate_wood_old_03_wlkice0_high.glb'), 'Industrial Miscellaneous Military Crate Wood Old 03');
 });

@@ -42,7 +42,7 @@ export function createFabTab({ say, box, active }) {
       step('Under Converted files, choose the .glb marked "high".'),
       step('Come back here and open the file with the button below, or drop it on this panel.')),
     el('div', { className: 'bar' }, open, file),
-    el('p', { id: 'fab-terms', className: 'note', textContent: `${FAB_SENTENCE} Use this button, not Import my model, so that the page knows the file is from Fab.` }));
+    el('p', { id: 'fab-terms', className: 'note', textContent: `${FAB_SENTENCE} Keep the name Fab gave the file, so that the page knows where it is from.` }));
   point();
   box.addEventListener('dragover', (e) => { if (active() && e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
   box.addEventListener('drop', (e) => {

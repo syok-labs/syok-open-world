@@ -30,7 +30,7 @@ A left-out model shows as a plain box with a sentence telling the other person t
 
 **How a model is known to be from Fab.** The world keeps `origin: { from: 'fab', name }` on the item, and the same mark is written inside the model file (`asset.extras.syokFab`), so a file taken from the Library, or a downloaded scene, is still known when it is brought in again. The mark travels with the item to whoever receives the world.
 
-**What the guard cannot know.** Only a file opened in the Fab tab (or one that already carries the mark) is marked. A Fab file brought in with "Import my model" or dropped on the 3D view is treated as the person's own. Anybody can also edit a file outside this page. The guard is there to stop mistakes, not somebody who sets out to get round it.
+**What the guard cannot know.** A file is marked when it is opened in the Fab tab, already carries the mark, or has the kind of name Fab gives its downloads (words, the scan's code, the size: `looksLikeFab`), also when it is dropped on the 3D view. A Fab file that was renamed and brought in outside the Fab tab is treated as the person's own. Anybody can also edit a file outside this page. The guard is there to stop mistakes, not somebody who sets out to get round it.
 
 A copy kept in the person's own storage is served by their own Worker at an address that needs no sign-in (`src/cloudworlds.mjs`). The page shows that address only for links, which leave Fab models out; do not hand a saved copy's address to anybody.
 

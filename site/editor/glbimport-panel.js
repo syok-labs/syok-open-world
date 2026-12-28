@@ -11,7 +11,7 @@ import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
 import { isModelItem, modelItems, modelClipId, readModel, parseGlb, countTriangles, tooBigText, MIN_SCALE, MAX_SCALE, MAX_MODEL_BYTES } from './src/glbimport.mjs';
 import { mergeModels } from './src/glbmerge.mjs';
 import { ACCEPT, LIMITS_TEXT, sortModelFiles, extOf } from './src/modelfiles.mjs';
-import { FAB, FAB_SENTENCE, tidyName, missingFabText } from './src/fab-refs.mjs';
+import { FAB, FAB_SENTENCE, LOOKS_FAB, looksLikeFab, tidyName, missingFabText } from './src/fab-refs.mjs';
 import { mayLeave, leavingNote, readFabStamp, stampFab } from './src/leaving.mjs';
 import { capFor } from './src/modelshrink.mjs';
 import { registerAssetAction } from './assets-actions.js';
@@ -339,6 +339,9 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
   const progress = (message) => { status.textContent = message; status.dataset.ok = 'true'; say({ ok: true, message }); };
   async function take(files, label, { fab = false } = {}) {
     let list = [...files], zipNotes = [], zipped = false;
+    // an own file named the way Fab names its downloads is one, whichever way it was brought in
+    const guessed = !fab && label === undefined && list.some((f) => looksLikeFab(f.name));
+    if (guessed) fab = true;
     const cap = capFor(navigator.deviceMemory);
     if (list.length === 1 && extOf(list[0].name) === 'zip') {
       progress(`Opening ${list[0].name}...`);
@@ -360,7 +363,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
       catch (e) { tell(false, e.message); return null; }
       as = 'converted.glb';
     } else bytes = new Uint8Array(await f.arrayBuffer());
-    notes = [...notes, ...zipNotes];
+    notes = [...notes, ...zipNotes, ...(guessed ? [LOOKS_FAB] : [])];
     const room = fab ? MAX_MODEL_BYTES - 4096 : MAX_MODEL_BYTES;   // the Fab mark is written into the file afterwards
     if (bytes.length > room) {
       try {
