@@ -20,7 +20,7 @@ test('the engine list: one engine today, with everything another engine would ne
     for (const k of ['id', 'name', 'note', 'key', 'where', 'notConnected']) assert.ok(typeof x[k] === 'string' && x[k], k);
     for (const k of ['estimate', 'send', 'poll', 'save', 'started', 'status', 'saved', 'refusal', 'connected', 'keyCall']) assert.equal(typeof x[k], 'function', k);
   }
-  assert.match(e().note, /one textured 3D model from one picture.*back of the object is guessed.*never run from this page.*TRELLIS\.2 \(MIT licence\)/);
+  assert.match(e().note, /one textured 3D model from one picture.*back of the object is guessed.*TRELLIS\.2 \(MIT licence\)/);
   assert.match(e().note, /Built with DINOv3\.$/);   // Meta's DINOv3 licence asks for these words where its weights are passed on; shown here to be safe
   assert.equal(M.MESH_LICENCE_LINE, 'Not for military or weapon-related uses: the licence of a model this depends on forbids them.');
   assert.match(readFileSync(new URL('../NOTICE', import.meta.url), 'utf8'), /TRELLIS\.2[\s\S]*DINOv3[\s\S]*military/);
@@ -87,13 +87,14 @@ test('saving: one call, and only an https link is accepted', () => {
   for (const a of [{}, { file: { url: 'http://x/a.glb' } }, { file: {} }]) assert.throws(() => e().saved(a), /did not give a link/);
 });
 
-test('the estimate says no time was measured, gives the L40S price a second and calls itself an estimate', () => {
+test('the estimate gives the one measured time, says High was not timed, gives the L40S price a second and calls itself an estimate', () => {
   for (const [detail, name] of [['standard', 'Standard'], ['high', 'High']]) {
     const t = e().estimate(detail);
-    assert.ok(t.startsWith(`One model at ${name} detail: no time has been measured`), t);
+    assert.ok(t.startsWith(`One model at ${name} detail: `), t);
+    assert.match(t, detail === 'high' ? /High has not been timed, so no total can be given/ : /took about 90 seconds, which is about US\$0\.05, plus the time to start the card/);
     assert.ok(t.includes(`L40S graphics card costs US$${GPU_USD_PER_SECOND.L40S} a second`), t);
     assert.match(t, /bills your own account.*monthly free credit may cover it.*estimate, not a price/);
-    assert.doesNotMatch(t, /About US\$|total is/);
+    assert.doesNotMatch(t, /total is/);
   }
 });
 

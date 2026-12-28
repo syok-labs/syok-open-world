@@ -188,7 +188,8 @@ const steps = [
   } },
   { name: "a stopped export saves nothing", async run({ page, assert }) {
     await page.evaluate(() => { document.getElementById("fe-new").click(); }); await pick(page, "Shot 1");
-    await page.evaluate(() => { document.getElementById("fe-export").click(); document.getElementById("fe-export-stop").click(); });
+    const said = await page.evaluate(() => { document.getElementById("fe-export").click(); document.getElementById("fe-export-stop").click(); return document.getElementById("fe-export-text").textContent; });
+    assert.equal(said, "Stopping...", "Stop answers at once");
     await page.waitForFunction(() => /Export stopped/.test(document.getElementById("fe-export-text").textContent));
     assert.equal(await page.isDisabled("#fe-export"), false);
   } },

@@ -193,7 +193,7 @@ const steps = [
   { name: "one picture: the warning, Stop waiting, and Check again after a reload without a second paid send", async run({ page, assert }) {
     await fast(page);
     await page.click("#vm-tile-image");
-    assert.equal(await page.locator("#vm-image-warning").innerText(), "Only what the picture shows is made. Turn far and you will see gaps.");
+    assert.equal(await page.locator("#vm-image-warning").innerText(), "Only what the picture shows is made; a little behind each object is guessed. Turn far and you will see gaps.");
     await give(page, "vm-image-file", 1);
     await page.waitForSelector("#vm-image-view:not([hidden])");
     await page.evaluate(() => { window.__hold = true; });
@@ -205,7 +205,7 @@ const steps = [
     await force(page);
     const all = await sends(page);
     assert.equal(all.length, 3);
-    assert.deepEqual(all[2].values, { mode: "picture", quality: "quick", picture: "picture.jpg image/jpeg" });
+    assert.deepEqual(all[2].values, { mode: "picture", quality: "full", picture: "picture.jpg image/jpeg" });
     await page.reload({ waitUntil: "load" }); await visit(page); await fast(page);
     await says(page, /from an earlier press is not here yet/);
     assert.equal((await sends(page)).length, 0);

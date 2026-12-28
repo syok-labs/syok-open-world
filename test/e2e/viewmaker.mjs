@@ -93,7 +93,7 @@ const steps = [
     await page.click('a[href="#/view-maker"]');
     await page.waitForSelector(`${R} #vm-start`);
     const t = await text(page, "#vm-start");
-    assert.match(t, /View Maker/); assert.match(t, /Start from/); assert.match(t, /Made on your own Modal account/); assert.match(t, /Cost not measured yet/); assert.match(t, /Right click/);
+    assert.match(t, /View Maker/); assert.match(t, /Start from/); assert.match(t, /Made on your own Modal account/); assert.match(t, /Cost shown first/); assert.match(t, /Right click/);
     assert.ok(!responses.some((r) => /vendor\/spark\//.test(r.url)));
   } },
   { name: "all three start tiles are on, and each opens its card", async run({ page, assert }) {

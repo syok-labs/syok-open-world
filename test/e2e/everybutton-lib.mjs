@@ -246,6 +246,24 @@ const shot = async (s, c) => crypto.createHash("sha1").update(await s.page.scree
 // What the control itself says about being on or chosen.
 const ownState = (s, c) => s.page.locator(`[data-eb="${c.i}"]`).evaluate((n) => ["aria-checked", "aria-pressed", "aria-selected", "aria-expanded", "open"].map((a) => n.getAttribute(a)).join() + "|" + !!n.checked + "|" + !!n.selected + "|" + !!n.parentElement?.open, null, { timeout: 2000 }).catch(() => null);
 
+const hiddenNow = (s, c) => s.page.evaluate((i) => { const n = document.querySelector(`[data-eb="${i}"]`); return !n || !n.checkVisibility(); }, c.i).catch(() => false);
+
+// A button that is there only while a short job runs (Stop): start the job and press the button in one step, so the job cannot end in between.
+// Only words that change at the button's own press count. Null when either of the two is not on the page: the first answer stands.
+async function pressAtOnce(s, starter, key) {
+  if (![starter, key].every((k) => /^#[\w-]+$/.test(k))) return null;
+  const words = await s.page.evaluate(([a, b]) => {
+    const start = document.querySelector(a), n = document.querySelector(b);
+    if (!start || !n) return null;
+    start.click();
+    if (!n.checkVisibility()) return null;
+    const read = () => document.body.innerText, before = read().split("\n");
+    n.click();
+    return read().split("\n").filter((l) => l.trim() && !before.includes(l));
+  }, [starter, key]);
+  return words && { effects: words.map((w) => `says "${w.trim().slice(0, 80)}"`), errors: [], note: words.length ? "" : "nothing happened at its press" };
+}
+
 // Presses one control and says what changed outside it.
 async function press(s, c) {
   const page = s.page;
@@ -443,7 +461,11 @@ export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpu
                 if (!target) { await s.context.close(); s = await replay(state); target = (await visible(s)).find((x) => x.key === t.key); }
               }
             }
-            const r = await press(s, target);
+            let r = await press(s, target);
+            if (r.cannot && state.path.length && await hiddenNow(s, target)) {   // it lives only while a short job runs, and the job ended before the press
+              await s.context.close(); s = await replay({ ...state, path: state.path.slice(0, -1) });
+              r = await pressAtOnce(s, state.path.at(-1), target.key) ?? r;
+            }
             if (!r.effects.length && !r.cannot && isText(target)) {
               // its own button is off here (signed out, for example): the box can only wait for it, and the button must say what is needed.
               // The jobs where that button is on prove that it reads the box.
