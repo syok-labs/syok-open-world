@@ -193,7 +193,7 @@ const steps = [
   { name: "one picture: the warning, Stop waiting, and Check again after a reload without a second paid send", async run({ page, assert }) {
     await fast(page);
     await page.click("#vm-tile-image");
-    assert.equal(await page.locator("#vm-image-warning").innerText(), "Only what the picture shows is made; a little behind each object is guessed. Turn far and you will see gaps.");
+    assert.equal(await page.locator("#vm-image-warning").innerText(), "Only what the picture shows is made; a little behind each object is guessed. Looking around is fine; step more than about 30 cm and you will see gaps.");
     await give(page, "vm-image-file", 1);
     await page.waitForSelector("#vm-image-view:not([hidden])");
     await page.evaluate(() => { window.__hold = true; });

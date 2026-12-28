@@ -46,7 +46,7 @@ export function meshForm({ picture, detail, seed } = {}, boundary = `syok-mesh-$
 
 function modalEstimate(detail) {
   const name = MESH_DETAILS.find((d) => d.id === detail)?.name ?? MESH_DETAILS[0].name;
-  const time = detail === 'high' ? 'High has not been timed, so no total can be given; Standard took about 90 seconds in one run' : `one run on 28 Dec 2026 took about 90 seconds, which is about US$${(90 * GPU_USD_PER_SECOND.L40S).toFixed(2)}, plus the time to start the card`;
+  const time = detail === 'high' ? 'High has not been timed, so no total can be given; Standard took about 90 seconds in one run' : `one run on 28 Dec 2026 took about 90 seconds, which is about US$${((90 + 60) * GPU_USD_PER_SECOND.L40S).toFixed(2)} with the minute the card stays on afterwards, plus the time to start it`;
   return `One model at ${name} detail: ${time}. Modal's L40S graphics card costs US$${GPU_USD_PER_SECOND.L40S} a second (modal.com/pricing, read 23 Dec 2026). Modal bills your own account, and its monthly free credit may cover it. This is an estimate, not a price.`;
 }
 

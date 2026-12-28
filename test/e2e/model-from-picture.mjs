@@ -99,7 +99,7 @@ const steps = [
     await page.evaluate(() => { window.__key = true; });
     await review(page);
     const t = await page.locator("#picmesh-estimate").innerText();
-    for (const re of [/took about 90 seconds, which is about US\$0\.05/, /L40S graphics card costs US\$0\.000553 a second/, /your own account.*free credit may cover it/, /estimate, not a price/]) assert.match(t, re);
+    for (const re of [/took about 90 seconds, which is about US\$0\.08/, /L40S graphics card costs US\$0\.000553 a second/, /your own account.*free credit may cover it/, /estimate, not a price/]) assert.match(t, re);
     assert.equal(await page.isChecked("#picmesh-tick"), false);
     assert.equal(await page.locator("#picmesh-make").isDisabled(), true);
     await force(page);   // even a forced press without the tick only checks again
