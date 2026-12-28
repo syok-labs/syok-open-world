@@ -5,6 +5,7 @@
 import { HOSTS } from './mapplan.mjs';
 import { areaBounds } from './elevation.mjs';
 import { bboxCentre, bboxSizeMetres, makeProjection } from './geo.mjs';
+import { TERRAIN_KIND } from './terrain.mjs';
 
 export const AERIAL_HOST = HOSTS.aerial_pdok;
 export const AERIAL_LAYER = 'Actueel_orthoHR';        // the newest nationwide year, 8 cm
@@ -14,8 +15,11 @@ export const MAX_AERIAL_TILE_BYTES = 256 * 1024;      // measured 22 to 30 KB
 export const AERIAL_IN_FLIGHT = 2;
 export const MAX_AERIAL_ZOOM = 21;                    // the finest level the HR layer has
 export const BLANK_TILE_BYTES = 4096;                 // outside the Netherlands the service answers a small all-white tile
+export const BORDER_MARGIN_METRES = 300;              // a tile this close to the outline, or beyond it, may hold white "no photo" pixels
 export const AERIAL_CREDIT = 'Aerial photo: Beeldmateriaal.nl, served by PDOK. Licence CC BY 4.0 (creativecommons.org/licenses/by/4.0). Tiles joined and laid over the ground height.';
 export const AERIAL_NAME = 'PDOK Luchtfoto Actueel Ortho (Beeldmateriaal) aerial photo';
+// for a GLB or Godot file, which carries the credit of the world but not the photo itself
+export const AERIAL_EXPORT_CREDIT = `${AERIAL_CREDIT} The photo itself is not inside this file.`;
 
 // The land border of the Netherlands as [longitude, latitude] corners: Kadaster, "bestuurlijke gebieden", landgebied (CC BY 4.0),
 // simplified to 572 corners (about 200 m), read 28 Dec 2026. Only the outer ring is kept.
@@ -35,6 +39,44 @@ export const photoKey = (place) => `${place.lat},${place.lon},${place.sideMetres
 // True when the ground of this world should carry the photo: a Dutch place that was not switched off.
 export const photoWanted = (world) => isDutchPlace(world?.place) && world.aerialPhoto !== false;
 export const photoCredit = (world) => (photoWanted(world) ? AERIAL_CREDIT : null);
+
+// ---- white "no photo" pixels along the border ----
+// The service fills what it has no photo of with pure white. A tile wholly outside is all white; a tile on the edge of the pictures is part
+// photo, part white, with a sharp line between. Only tiles near or beyond the border are cleaned, so a white roof inland is never touched.
+export function tileNearBorder(z, x, y) {
+  const n = 2 ** z, lon = (col) => (col / n) * 360 - 180, lat = (row) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * row) / n))) * 180) / Math.PI;
+  const north = lat(y), dLat = BORDER_MARGIN_METRES / 111320, dLon = dLat / Math.cos((north * Math.PI) / 180);
+  const lats = [north + dLat, lat(y + 0.5), lat(y + 1) - dLat], lons = [lon(x) - dLon, lon(x + 0.5), lon(x + 1) + dLon];
+  return lats.some((a) => lons.some((o) => !inNetherlands(a, o)));
+}
+
+const WHITE = 250, EXACT_SHARE = 0.8, LEAST_PIXELS = 64, FRINGE = 2, PALE = 225;
+// data: the RGBA bytes of one tile, `size` pixels each way. Each patch of white that reaches the tile's edge, is large enough and is mostly
+// pure white becomes see-through, with the pale pixels JPEG leaves along its line. Returns how many pixels were made see-through.
+export function clearNoData(data, size = 256) {
+  const low = (i) => Math.min(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]);
+  const seen = new Uint8Array(size * size), around = (i) => [i % size ? i - 1 : -1, i % size < size - 1 ? i + 1 : -1, i - size, i + size < size * size ? i + size : -1];
+  let cleared = 0, line = [];
+  for (let start = 0; start < size * size; start++) {
+    const x = start % size, y = (start - x) / size;
+    if ((x && y && x < size - 1 && y < size - 1) || seen[start] || low(start) < WHITE) continue;
+    const patch = [start]; seen[start] = 1;
+    let exact = 0;
+    for (let k = 0; k < patch.length; k++) {
+      if (low(patch[k]) === 255) exact++;
+      for (const j of around(patch[k])) if (j >= 0 && !seen[j] && low(j) >= WHITE) { seen[j] = 1; patch.push(j); }
+    }
+    if (patch.length < LEAST_PIXELS || exact < patch.length * EXACT_SHARE) continue;
+    for (const i of patch) { data[i * 4 + 3] = 0; line.push(i); }
+    cleared += patch.length;
+  }
+  for (let step = 0; step < FRINGE; step++) {
+    const next = [];
+    for (const i of line) for (const j of around(i)) if (j >= 0 && data[j * 4 + 3] && low(j) >= PALE) { data[j * 4 + 3] = 0; next.push(j); cleared++; }
+    line = next;
+  }
+  return cleared;
+}
 
 // Web Mercator (EPSG:3857) tile coordinates as fractions: x grows east, y grows south.
 export function tileAt(lat, lon, z) {
@@ -85,3 +127,6 @@ export function keepPhoto(key, photo) {
   while (held.size > 2) held.delete(held.keys().next().value);
 }
 export const heldPhoto = (key) => held.get(key) ?? null;
+// True when the photo is really in this world now: wanted, downloaded, and there is loaded ground height for it to lie on.
+export const photoShown = (world) => photoWanted(world) && !!heldPhoto(photoKey(world.place))
+  && !!world.layers?.ground?.items?.some((x) => x.kind === TERRAIN_KIND && (x.label ?? world.layers.ground.label) === 'map_data');

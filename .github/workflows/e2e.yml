@@ -1141,6 +1141,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node deadcontrols.mjs
+      - name: Run System status e2e (the Last save row is neutral for an unchanged new world, needs attention after a change, works after Save; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node status.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

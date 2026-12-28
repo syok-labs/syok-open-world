@@ -33,7 +33,8 @@ export const MAX_RETAKES = 20;
 // Numbers come from PLAN.md ("Free ways to finish a shot", researched 10 December 2026); the plan itself says nothing was run, so no
 // draft count is measured. Phase 4 closes only when an estimate has been compared with a real charge.
 const U = (value, source) => ({ value, unverified: true, source });
-const NOT_BUILT = 'The call to the engine is not built in this version.';
+// Two old entries have no way to send. They stay so an old saved shot or take still has a name, and that name says what to pick instead.
+const CANNOT_SEND = Object.freeze(['This older choice cannot send anything.', 'Pick MiniMax H3 or Wan 2.2 under Engine.']);
 // The data layer's fallback for a shot with no engine named. It was never built, so the Film panel does not offer it first: it gives new shots the first
 // engine that can send (firstSendable in ./engines.mjs: MiniMax H3 on the person's own Modal).
 export const DEFAULT_ENGINE = 'wan21-vace-modal';
@@ -41,7 +42,7 @@ export const PROMPT_LIMIT = 800;            // the Alibaba routes' limit (filmse
 export const ENGINES = Object.freeze({
   'wan21-vace-modal': Object.freeze({
     id: 'wan21-vace-modal',
-    name: 'Open Wan 2.1 VACE on your own Modal account (not built yet)',
+    name: 'Wan 2.1 VACE on Modal (cannot send: pick MiniMax H3 or Wan 2.2)',
     route: 'open-model-own-modal',
     isDefault: true,
     draftSize: { ...DRAFT_SIZE, unverified: true, source: 'PLAN.md: engine makes a draft at 960 by 544' },
@@ -50,20 +51,20 @@ export const ENGINES = Object.freeze({
     freeAllowance: U('US$30 of Modal credit every month', 'PLAN.md, Free ways to finish a shot, route 1'),
     draftsPerFreeMonth: U({ low: 160, high: 390, clipSeconds: 5, usd: 30 }, 'PLAN.md estimate, not measured'),
     usdPerClipSecond: U({ low: 30 / 390 / 5, high: 30 / 160 / 5 }, 'derived from the plan\'s 160 to 390 drafts for US$30'),
-    needs: ['Your own Modal account (it may ask for a payment card)', 'The Wan 2.1 VACE room on Modal, which is new work and not built yet'],
-    missing: [NOT_BUILT, 'The Wan 2.1 VACE room on your Modal account is not built yet.', 'Your Modal account is not connected.'],
+    needs: ['Another engine: MiniMax H3 or Wan 2.2'],
+    missing: CANNOT_SEND,
   }),
   'hosted-own-key': Object.freeze({
     id: 'hosted-own-key',
-    name: 'A hosted video service on your own key (not built yet)',
+    name: 'A hosted video service (cannot send: pick MiniMax H3 or Wan 2.2)',
     route: 'hosted-own-key',
     isDefault: false,
     draftSize: { ...DRAFT_SIZE, unverified: true, source: 'PLAN.md: 960 by 544, or the lowest size a hosted service offers' },
     maxClipSeconds: U(null, 'depends on the service; none chosen'),
     freeAllowance: U(null, 'PLAN.md found no hosted service with a renewing free allowance that accepts a whitebox clip'),
     usdPerClipSecond: U(null, 'no service chosen, so no price is known'),
-    needs: ['A key of your own for the service you pick'],
-    missing: [NOT_BUILT, 'No hosted service is chosen yet, so its limits and price are unknown.', 'No key is connected.'],
+    needs: ['Another engine: MiniMax H3 or Wan 2.2'],
+    missing: CANNOT_SEND,
   }),
   'alibaba-wan21-vace-plus': Object.freeze({
     id: 'alibaba-wan21-vace-plus',
@@ -76,7 +77,7 @@ export const ENGINES = Object.freeze({
     usdPerClipSecond: U({ low: 0.10, high: 0.10 }, 'PLAN.md: US$0.10 a second after the free part (International, 720P)'),
     freeSeconds: U(50, 'PLAN.md'),
     needs: ['Your own Alibaba Model Studio key', 'Alibaba\'s "Free quota only" switch on, so nothing is charged after the free part'],
-    missing: [NOT_BUILT, 'The repainting call for wan2.1-vace-plus is not built yet.', 'No Alibaba key is connected.'],
+    missing: ['Make draft sends nothing: press Make it real.', 'A link to your clip and your tick are needed before anything is sent.'],
   }),
   [MODAL_ID]: MODAL_ENGINE,
   ...Object.fromEntries(WAN_ENGINES.map((w) => [w.id, Object.freeze({

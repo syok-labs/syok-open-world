@@ -11,6 +11,10 @@ export const MAX_FBX_UNPACKED = 400 * 1024 * 1024;        // what the packed lis
 export const MAX_CURVE_ORDER = 16;                        // how smooth a drawn curve in an FBX may say it is (real files: 2 to 5)
 export const MAX_KEY_JUMP = 100 * 360;                    // how far an animation value may move from one key to the next (100 full turns)
 export const MAX_KEY_TRAVEL = 100000 * 360;               // and all the keys of a file together
+export const MAX_KEYS = 1000000;                            // animation values in one file
+// The pinned reader searches a list from the start for every one of its keys, so its work grows with the square of a list's length.
+// This adds up those squares: one list of 100,000 keys, or 100 lists of 10,000. About 1 second on a 2-core computer; 200,000 took 3.
+export const MAX_KEY_WORK = 100000 ** 2;
 export const PICTURE_SIDE = 2048;                         // larger pictures are made this small
 export const ACCEPT = [...PLAIN_EXT, ...CONVERT_EXT, ...SIDE_EXT].map((e) => `.${e}`).join(',');
 export const LIMITS_TEXT = 'You can bring in a GLB, glTF, OBJ, STL or FBX model, or a .zip holding one, up to 50 MB with its pictures and up to 1,000,000 triangles. '
@@ -74,11 +78,13 @@ const orderTooHigh = (value) => parseInt(value, 10) > MAX_CURVE_ORDER;
 const KEY_LISTS = ['KeyTime', 'KeyValueFloat'];
 const WILD = 'That FBX file has an animation that jumps or spins far more than a real one can, so it was not opened.';
 function checkKeys(name, values, total) {
-  let last = null;
+  let last = null, held = 0;
   for (const value of values) {
     if (name === 'KeyTime') {
       if (!Number.isFinite(value) || (last !== null && value < last)) throw new Error('cut');
     } else {
+      total.work += 2 * held++ + 1;                            // the squares, one step at a time
+      if (++total.keys > MAX_KEYS || total.work > MAX_KEY_WORK) throw new Error('long');
       if (Number.isNaN(value)) continue;                       // the reader passes these over
       const jump = last === null ? 0 : Math.abs(value - last);
       total.travel += jump;
@@ -90,7 +96,7 @@ function checkKeys(name, values, total) {
 // The key lists of a text FBX. Only the plain layout is accepted (one "a:" line, carried on across commas, then the closing bracket),
 // so that what is added up here is what the reader puts together.
 function checkTextKeys(text) {
-  const total = { travel: 0 };
+  const total = { travel: 0, keys: 0, work: 0 };
   let block = null;
   for (const line of text.split(/[\r\n]+/)) {
     if (/^\s*;/.test(line) || /^\s*$/.test(line)) continue;
@@ -114,7 +120,8 @@ function checkTextKeys(text) {
   }
   if (block) throw new Error('cut');
 }
-const fbxRefusal = (e) => no(e.message === 'wild' ? WILD : DAMAGED);
+const TOO_LONG = 'That FBX file has an animation too long to read without freezing the page. Export a shorter clip or fewer keys.';
+const fbxRefusal = (e) => no(e.message === 'wild' ? WILD : e.message === 'long' ? TOO_LONG : DAMAGED);
 
 // A text FBX: its reader takes a property from a line that starts with tabs and then its name.
 function checkTextFbx(bytes) {
@@ -150,7 +157,7 @@ export function checkFbx(bytes, { inflate } = {}) {
   const w = wide ? 8 : 4, spots = [];
   // Where the reader stops looking for more records: the closing part of the file.
   const atFooter = (at) => (bytes.length % 16 === 0 ? ((at + 176) & ~0xf) >= bytes.length : at + 176 >= bytes.length);
-  const total = { travel: 0 };
+  const total = { travel: 0, keys: 0, work: 0 };
   let unpacked = 0, nodes = 0;
   // the numbers of one list, as the reader would get them
   const numbers = (type, p) => {

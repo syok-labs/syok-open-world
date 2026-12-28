@@ -3,7 +3,7 @@
 // elsewhere there is no control; in the Netherlands the notice comes before the download; the tiles are asked within the limits; the credit;
 // off and Undo; only the setting is saved; a world shown with no press asks nothing; a failure keeps the ordinary ground.
 import fs from "node:fs"; import { fileURLToPath } from "node:url"; import path from "node:path";
-import { main } from "./page.mjs";
+import { main, reveal } from "./page.mjs";
 import { terrariumPng, encodeTile } from "../helpers/mvt-encode.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -17,7 +17,7 @@ const vector = Buffer.from(encodeTile({ layers: [
   { name: "building", features: [{ type: "polygon", props: { render_height: 6 }, geometry: [[[1000, 1000], [1100, 1000], [1100, 1100], [1000, 1100]]] }] },
   { name: "transportation", features: [{ type: "line", props: { class: "minor" }, geometry: [[[0, 2048], [4096, 2048]]] }] }] }));
 
-const mode = { pdok: "ok" };
+const mode = { pdok: "ok", half: null };
 const log = [], unexpected = [];
 let active = 0, maxActive = 0, magenta = null;
 const photos = () => log.filter((r) => r.host === PDOK);
@@ -36,7 +36,7 @@ async function beforeGoto(page, srv) {
     active++; maxActive = Math.max(maxActive, active);
     try {
       await sleep(15);
-      await route.fulfill(mode.pdok === "500" ? { status: 500, headers: CORS, contentType: "text/plain", body: "boom" } : { status: 200, headers: CORS, contentType: "image/jpeg", body: magenta });
+      await route.fulfill(mode.pdok === "500" ? { status: 500, headers: CORS, contentType: "text/plain", body: "boom" } : { status: 200, headers: CORS, contentType: "image/jpeg", body: mode.half ?? magenta });
     } finally { active--; }
   });
 }
@@ -151,6 +151,44 @@ const steps = [
     await page.locator("#aerial-row").scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(here, "out", "aerial-phone.png") });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "no sideways scrolling");
+    assert.deepEqual(unexpected, []);
+  } },
+  { name: "a place on the border: the white half of its tiles is not drawn, and the downloads and Credits.txt carry the credit", async run({ page, assert }) {
+    await page.setViewportSize({ width: 1280, height: 640 });
+    await page.reload(); await ready(page);
+    mode.half = Buffer.from((await page.evaluate(() => { const c = Object.assign(document.createElement("canvas"), { width: 256, height: 256 }), g = c.getContext("2d"); g.fillStyle = "#e010e0"; g.fillRect(0, 0, 256, 256); g.fillStyle = "#ffffff"; g.fillRect(128, 0, 128, 256); return c.toDataURL("image/jpeg", 0.95); })).split(",")[1], "base64");
+    await typePlace(page, "50.7712", "6.0180");
+    await press(page);
+    await said(page, /^The aerial photo is on the ground/);
+    assert.match(await page.textContent("#aerial-status"), /Credits\.txt.*GLB and Godot downloads carry the credit, not the photo/);
+    const world = await savedWorld(page);
+    const seen = await page.evaluate(async (place) => {
+      const G = await import(new URL("editor/src/groundphoto.mjs", location.href).href);
+      const c = G.heldPhoto(G.photoKey(place)).image, d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let white = 0, clear = 0, photo = 0;
+      for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) clear++; else if (Math.min(d[i], d[i + 1], d[i + 2]) >= 250) white++; else photo++; }
+      return { white, clear, photo };
+    }, world.place);
+    assert.equal(seen.white, 0, "no opaque white is left: " + JSON.stringify(seen));
+    assert.ok(seen.clear > 10000 && seen.photo > 10000, JSON.stringify(seen));
+    for (const button of ["#export", "#export-godot"]) {
+      const [download] = await Promise.all([page.waitForEvent("download"), page.click(button)]);
+      const glb = fs.readFileSync(await download.path());
+      const asset = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString("utf8")).asset;
+      assert.match(asset.copyright, /Beeldmateriaal\.nl.*CC BY 4\.0.*The photo itself is not inside this file/, button);
+      assert.ok(asset.extras.credits.some((c) => /Beeldmateriaal/.test(c)), button);
+    }
+    const files = [], keep = (d) => files.push(d);
+    page.on("download", keep);
+    await reveal(page, "#starter-shoot"); await page.click("#starter-shoot");
+    await reveal(page, "#record"); await page.click("#record");
+    await page.waitForFunction(() => /Credits\.txt was saved too/.test(document.getElementById("record-status").textContent), null, { timeout: 400000 });
+    for (let i = 0; i < 100 && !files.some((d) => d.suggestedFilename() === "Credits.txt"); i++) await sleep(100);   // the browser reports a download a moment after the page asks for it
+    page.off("download", keep);
+    assert.match(await page.textContent("#record-status"), /Aerial photo: Beeldmateriaal\.nl/);
+    const credits = files.find((d) => d.suggestedFilename() === "Credits.txt");
+    assert.ok(credits, files.map((d) => d.suggestedFilename()).join());
+    assert.match(fs.readFileSync(await credits.path(), "utf8"), /^Aerial photo: Beeldmateriaal\.nl, served by PDOK\. Licence CC BY 4\.0.*\n$/);
     assert.deepEqual(unexpected, []);
   } },
 ];

@@ -63,7 +63,18 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
     // updated: the same holds for the page's own pictures from this site (the Templates cards load many small ones as they come into view)
     page.on("request", r => { if (r.url().startsWith("blob:") || (r.resourceType() === "image" && r.url().startsWith(srv.url))) { loading.add(r); last = Date.now(); } });
     page.on("requestfinished", over); page.on("requestfailed", over);
-    const settle = async () => { const end = Date.now() + 30000; while ((loading.size || Date.now() - last < 500) && Date.now() < end) await new Promise(r => setTimeout(r, 25)); };
+    /* updated: a load can also start AFTER half a quiet second, when the page is still storing a clip it recorded (it reads the file, then its
+       thumbnail, one clip after another). Leaving then cancelled that load ("request failed: blob:... ERR_ABORTED"). The page says while it is
+       storing (<html data-keeping>, site/editor/clip-keeper.js), and the half second is counted from when it is done. */
+    const keeping = () => page.evaluate(() => !!document.documentElement?.dataset.keeping).catch(() => false);
+    const settle = async () => {
+      const end = Date.now() + 30000;
+      while (Date.now() < end) {
+        if (await keeping()) last = Date.now();
+        else if (!loading.size && Date.now() - last >= 500) break;
+        await new Promise(r => setTimeout(r, 25));
+      }
+    };
     for (const m of ["goto", "reload"]) { const leave = page[m].bind(page); page[m] = async (...a) => { await settle(); return leave(...a); }; }
     if (beforeGoto) await beforeGoto(page, srv);
     await page.goto(srv.url + pagePath, { waitUntil: "load" });

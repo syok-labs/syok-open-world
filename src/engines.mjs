@@ -8,7 +8,7 @@ import { ENGINE_IDS, DEFAULT_ENGINE, OPTIONAL_ENGINES, engineInfo, setEngine, PR
 import { sendProblems, buildSendRequest, sendEstimate, confirmSummary, buildStartCall, buildPollCall, parseStart, parsePoll, checkResultVideo, shotEngineFor, maxSecondsFor, minSecondsFor, resolutionsFor, SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30, MAX_CLIP_BYTES, SEND_RULE } from './filmsend.mjs';
 import { DEPTH_ENGINES, depthClipProblem, lookProblem, depthPromptProblem, depthEstimate, depthStartCall, depthBody, depthEstimateCall, quoteText, parseDepthStart, depthJobCall, parseDepthJob, offerProblem, DEPTH_PROMPT_MAX, DEPTH_DONE, DEPTH_POLL_FOR_MS, MAX_SEND_BYTES } from './filmsend-depth.mjs';
 import { H3_ENGINES, H3_FAL_ID, H3_MODAL_ID, H3_MODAL_DONE, H3_MODAL_POLL_FOR_MS, H3_SAVE_DAYS, h3ModalStart, parseH3ModalStart, h3ModalPoll, parseH3ModalStatus, h3ModalRefusal, h3ModalStopped, H3_MAX_SECONDS, H3_PROMPT_MAX, H3_POLL_FOR_MS, h3Problems, h3Estimate, buildH3Request, falStart, falPoll, parseFal, parseFalStart, falFinalError, mhStart, parseMhStart, mhPoll, parseMhPoll, h3ResultProblem } from './filmsend-h3.mjs';
-import { MODAL_ID, DEPTH_GUIDED_ID, DEPTH_GUIDED_LABEL, DEPTH_GUIDED_WHY, MODAL_MAX_SECONDS, MODAL_PROMPT_MAX, MODAL_RESOLUTIONS, MODAL_SIZES, GPU_RATE, modalProblems, modalEstimate, buildModalRequest, buildModalStart, parseModalStart, buildModalPoll, parseModalPoll, modalFinalError, durationFor, WAN_ID, WAN_ENGINES, wanProblems, wanEstimate, buildWanRequest, buildWanStart } from './filmsend-modal.mjs';
+import { MODAL_ID, MODAL_MAX_SECONDS, MODAL_PROMPT_MAX, MODAL_RESOLUTIONS, MODAL_SIZES, GPU_RATE, modalProblems, modalEstimate, buildModalRequest, buildModalStart, parseModalStart, buildModalPoll, parseModalPoll, modalFinalError, durationFor, WAN_ID, WAN_ENGINES, wanProblems, wanEstimate, buildWanRequest, buildWanStart } from './filmsend-modal.mjs';
 
 const verdict = (reasons) => ({ ok: reasons.length === 0, reasons });
 const signIn = (ctx) => (ctx.signedIn === false ? ['Sign in to Syok AI first.'] : []);
@@ -166,17 +166,6 @@ function h3(e) {
     ],
   });
 }
-// Kept so an old saved choice still has a name and a reason. It is not in the Engine list and cannot be built or sent.
-const depthGuided = Object.freeze({
-  id: DEPTH_GUIDED_ID, engine: null, route: null, label: DEPTH_GUIDED_LABEL, provider: 'Modal', built: false, disabledReason: DEPTH_GUIDED_WHY,
-  needs: { account: 'Syok AI sign-in', key: 'modal' },
-  limits: { minSeconds: 0, maxSeconds: 0, sizes: [], accepts: { clip: true, depth: true, firstFrame: true, lastFrame: false, pictures: 0 } },
-  resultKinds: [],
-  canSend: () => verdict([DEPTH_GUIDED_WHY]),
-  estimate: () => null,
-  buildRequest: () => { throw new Error(DEPTH_GUIDED_WHY); },
-});
-
 export const ADAPTERS = Object.freeze([
   modal,
   ...WAN_ENGINES.map(wan),
@@ -185,7 +174,6 @@ export const ADAPTERS = Object.freeze([
   alibaba(SEND_ENGINE_WAN30, 'Alibaba wan3.0-video (successor test entry)', { clip: true, depth: false, firstFrame: false, lastFrame: false, pictures: 1 }),
   ...DEPTH_ENGINES.map(depth),
   ...H3_ENGINES.map(h3),
-  depthGuided,
 ]);
 export const adapterById = (id) => ADAPTERS.find((a) => a.id === id) ?? null;
 // The adapter for a shot engine (and, for Alibaba, the chosen send route). null = that engine has no way to send.

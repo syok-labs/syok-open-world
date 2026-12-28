@@ -26,3 +26,12 @@ test('what was not asked is never called working', () => {
   assert.equal(engineRow({ keys: { providers: [] }, effects: { services: [] }, fal: { connected: false } }).state, 'problem');
   assert.match(statusSummary(statusRows({ ...good, signedIn: false })), /4 working, 1 needs attention, 2 not checked\./);
 });
+
+test('a new world with nothing changed and nothing saved is neutral; a changed one still needs attention', () => {
+  const fresh = statusRows({ ...good, save: null, fresh: true }), changed = statusRows({ ...good, save: null, fresh: false });
+  assert.equal(by(fresh).save.state, 'none'); assert.match(by(fresh).save.text, /new world with no changes/);
+  assert.equal(statusSummary(fresh), '6 working, 0 need attention, 0 not checked.');
+  assert.equal(by(changed).save.state, 'problem');
+  assert.equal(statusSummary(changed), '6 working, 1 needs attention, 0 not checked.');
+  assert.equal(by(statusRows({ ...good, save: 'unreadable', fresh: true })).save.state, 'problem', 'a damaged save is still a fault');
+});

@@ -2,7 +2,7 @@
 // which tiles, the limits, the credit) are in ./src/groundphoto.mjs; every tile is asked through mapload.js (GET only, no cookies, no referrer,
 // size limit, time limit, the connection switch). Nothing is asked before the person has pressed something on the page. Only the setting is saved.
 import { getBytes } from './mapload.js';
-import { planAerial, inNetherlands, isDutchPlace, photoKey, keepPhoto, heldPhoto, MAX_AERIAL_BYTES, AERIAL_IN_FLIGHT, BLANK_TILE_BYTES, AERIAL_CREDIT } from './src/groundphoto.mjs';
+import { planAerial, inNetherlands, isDutchPlace, photoKey, keepPhoto, heldPhoto, clearNoData, tileNearBorder, MAX_AERIAL_BYTES, AERIAL_IN_FLIGHT, BLANK_TILE_BYTES, AERIAL_CREDIT } from './src/groundphoto.mjs';
 import { TERRAIN_KIND } from './src/terrain.mjs';
 
 export const AERIAL_DEADLINE_MS = 60000;   // for the whole photo
@@ -23,9 +23,12 @@ async function downloadPhoto(place, wanted) {
       if (bmp.width !== 256 || bmp.height !== 256) throw new Error('a photo tile has the wrong size');
       ctx.drawImage(bmp, col * 256, row * 256);
     } finally { bmp.close(); }
-    // outside the Netherlands a tile is all white: it is cleared again, so the ordinary ground shows there
-    if (bytes.length < BLANK_TILE_BYTES && ctx.getImageData(col * 256, row * 256, 256, 256).data.every((v) => v >= 250)) ctx.clearRect(col * 256, row * 256, 256, 256);
-    else drawn++;
+    // where the service has no photo it sends white: those pixels are made see-through, so the painted ground shows there
+    if (bytes.length < BLANK_TILE_BYTES || tileNearBorder(plan.zoom, plan.x0 + col, plan.y0 + row)) {
+      const tile = ctx.getImageData(col * 256, row * 256, 256, 256), cleared = clearNoData(tile.data);
+      if (cleared) ctx.putImageData(tile, col * 256, row * 256);
+      if (cleared < 256 * 256) drawn++;
+    } else drawn++;
   };
   await Promise.all(Array.from({ length: AERIAL_IN_FLIGHT }, async () => {
     while (!failure && next < plan.tiles.length && wanted()) {
@@ -80,7 +83,7 @@ export function mountAerial({ app }) {
     else if (!hasGround(w)) text = 'There is no loaded ground height to put the aerial photo on.';
     else {
       const key = photoKey(w.place);
-      if (heldPhoto(key)) text = `The aerial photo is on the ground. ${AERIAL_CREDIT} Recordings and pictures show it, so keep that credit with them. GLB and Godot downloads do not include it.`;
+      if (heldPhoto(key)) text = `The aerial photo is on the ground. ${AERIAL_CREDIT} Recordings and pictures show it, so keep that credit with them; Record saves it in Credits.txt. GLB and Godot downloads carry the credit, not the photo.`;
       else if (loading.has(key)) text = 'Downloading the aerial photo from PDOK...';
       else if (failed.has(key)) { text = failed.get(key); offer = 'Try the aerial photo again'; }
       // a world that was opened before anything was pressed (a link, a restored page) asks nothing by itself
