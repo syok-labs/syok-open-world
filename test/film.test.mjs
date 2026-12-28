@@ -118,13 +118,14 @@ test('job package: names, size, engine, prompt; never sent; Send is off and says
   assert.deepEqual(p.files, { whiteboxClip: 'Whitebox clip.mp4', depthPass: 'Depth pass.mp4', cameraPath: 'Camera path.json', lookPicture: null });
   assert.deepEqual(p.size, { width: 960, height: 544 }); assert.deepEqual(p.enlargedLater, { width: 1920, height: 1088 });
   assert.equal(p.engine, DEFAULT_ENGINE); assert.equal(p.sent, false); assert.equal(p.send.enabled, false);
-  assert.ok(p.send.missing.some((m) => /not built/.test(m)));
+  assert.ok(p.send.missing.some((m) => /cannot send/.test(m)) && p.send.missing.some((m) => /Pick MiniMax H3 or Wan 2\.2/.test(m)));   // updated: was "not built"; it now says what to pick
   assert.match(p.prompt, /Wide/); assert.match(p.prompt, /4 seconds/);
   assert.deepEqual(p.range, { start: 0, end: 4, seconds: 4 });
   assert.equal(p.estimate.label, ESTIMATE_LABEL);
   assert.ok(p.warnings.some((w) => /No look picture/.test(w)));
   const q = buildJobPackage(setPrompt(shot({ engine: 'alibaba-wan21-vace-plus', lookPicture: 'look.png' }), 'Rain on a street'));
   assert.equal(q.prompt, 'Rain on a street'); assert.deepEqual(q.size, { width: 1280, height: 720 }); assert.equal(q.files.lookPicture, 'look.png');
-  assert.ok(q.send.missing.some((m) => /repainting call/.test(m)));
+  assert.ok(q.send.missing.some((m) => /press Make it real/.test(m)));   // updated: was "the repainting call is not built", which stopped being true
+  assert.doesNotMatch(q.send.missing.join(' '), /not built/);
   assert.ok(buildJobPackage(createShot({ id: 'l', cameraId: 'c', start: 0, end: 8, engine: 'alibaba-wan21-vace-plus' })).warnings.some((w) => /5 seconds or less/.test(w)));
 });

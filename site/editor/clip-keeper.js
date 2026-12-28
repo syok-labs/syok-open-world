@@ -5,9 +5,19 @@ import { titleFrom, libraryTypeFor } from './src/clips.mjs';
 import { putClip, putModel, removeClip } from './clipstore.js';
 
 let queue = Promise.resolve();
+// While a file is being stored, <html data-keeping="n"> says so: the file is still being read from a blob: address, so the page is not done
+// with it (the browser tests wait for this before they leave the page).
+let keeping = 0;
+function run(work) {
+  const root = document.documentElement;
+  root.dataset.keeping = String(++keeping);
+  const job = queue.then(work);
+  queue = job.catch(() => {}).then(() => { if (--keeping) root.dataset.keeping = String(keeping); else delete root.dataset.keeping; });
+  return job;
+}
 // what: { blob, name, type? (Library kind), title?, note?, tags? }. Resolves with { id, clip } (the record id and the clip record); throws an Error ready to show.
 export function keepClip(adapter, what) {
-  const job = queue.then(async () => {
+  return run(async () => {
     const clip = await putClip(what.blob, what.name);
     try {
       const r = addItem(await loadLibrary(adapter), {
@@ -19,12 +29,10 @@ export function keepClip(adapter, what) {
       return { id: r.id, clip };
     } catch (e) { await removeClip(clip.id).catch(() => {}); throw e; }   // no record, so no hidden file taking up room
   });
-  queue = job.catch(() => {});
-  return job;
 }
 // An imported 3D model: its bytes under `id` (from its hash) and one Library record of kind "model". The same file again is kept once.
 export function keepModel(adapter, { blob, id, name }) {
-  const job = queue.then(async () => {
+  return run(async () => {
     const lib = await loadLibrary(adapter), known = lib.items.some((i) => i.clip === id);
     const clip = await putModel(blob, { id, name });
     if (!known) {
@@ -35,6 +43,4 @@ export function keepModel(adapter, { blob, id, name }) {
     document.dispatchEvent(new CustomEvent('syok:library'));
     return clip;
   });
-  queue = job.catch(() => {});
-  return job;
 }

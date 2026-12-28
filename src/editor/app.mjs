@@ -15,6 +15,7 @@ import { modelsAsBoxes } from '../glbmerge.mjs';
 import { levelFile, levelManifest } from '../levelexport.mjs';
 import { godotLevel } from '../godotexport.mjs';
 import { collectCredits } from '../geo.mjs';
+import { photoShown, AERIAL_EXPORT_CREDIT } from '../groundphoto.mjs';
 import { GNM_CREDIT } from '../face.mjs';
 import { DEFAULT_SKY } from '../sky.mjs';
 import { findSplatItem } from '../splatlayer.mjs';
@@ -45,6 +46,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
   };
   let store = open(buildTemplate(template));
   const startText = JSON.stringify(store.getWorld());   // the world this page began with, to tell whether there is anything to lose
+  let newText = startText;   // the newest world made here (the starting one, or one from a template), for System status
   let currentTemplate = template;
   const selection = createSelection();
   const listeners = new Set();
@@ -66,13 +68,14 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     applyInternal(ops) { try { store.apply(ops, { internal: true }); return { ok: true }; } catch (e) { return fail(e); } },
     template: () => currentTemplate,
     isStartingWorld: () => JSON.stringify(store.getWorld()) === startText,
+    isUnchangedNewWorld: () => JSON.stringify(store.getWorld()) === newText,
     worldName: () => store.getWorld().name,
     setWalking(w) { walking = w; },
     takeRouteNote: () => walking?.takeNote() ?? '',
     amendRoutes(ops) { if (link) store.apply(ops); else store.base.amend(ops); },
     getScene: () => buildScene(store.getWorld(), selection.get()),
     newFromTemplate(id) {
-      replaceWorld(buildTemplate(id)); currentTemplate = id;
+      replaceWorld(buildTemplate(id)); currentTemplate = id; newText = JSON.stringify(store.getWorld());
       return { ok: true, message: `Started from the "${store.getWorld().name}" template.` };
     },
     // Opens a world that did not come from a save (for example a share link). It is checked first; a bad one changes nothing.
@@ -299,7 +302,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
         // fallen things are written where they come to rest, and every camera goes in with its move
         const world = store.getWorld(), rests = restPoses(world), cameras = cameraMoves(world);
         const parts = partsAtRest(sceneToGlbParts(scene, wrapped), rests);
-        const credits = [...collectCredits(store.getWorld()), ...(heads ? [GNM_CREDIT] : [])];
+        const credits = [...collectCredits(store.getWorld()), ...(photoShown(world) ? [AERIAL_EXPORT_CREDIT] : []), ...(heads ? [GNM_CREDIT] : [])];
         let bytes, extra = '', filename = `${fileSlug(scene.name)}.glb`;
         if (godot) {
           // Opt-in Godot names (src/godotexport.mjs): -col on solid shapes, a -navmesh mesh, the level manifest in the scene extras. The default export below is unchanged.

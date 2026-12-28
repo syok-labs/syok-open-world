@@ -2,7 +2,7 @@
 // A row says "Working" only for something that was checked and answered. What could not be checked says "Not checked" and why.
 import { providerLabel } from './picturemaker.mjs';
 
-export const STATES = Object.freeze({ ok: 'Working', problem: 'Needs attention', unknown: 'Not checked' });
+export const STATES = Object.freeze({ ok: 'Working', problem: 'Needs attention', unknown: 'Not checked', none: 'Nothing to save yet' });
 const row = (id, label, state, text) => ({ id, label, state, text });
 const NAMES = { openai: 'OpenAI', anthropic: 'Anthropic', xai: 'xAI', openrouter: 'OpenRouter', groq: 'Groq' };
 const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(0, Math.round(n / 1e6))} MB`);
@@ -29,9 +29,10 @@ export function engineRow(answers) {
 }
 
 // facts: { signedIn, switchOff, answer: {ok, message}|null, engines: {keys,effects,fal}|null, storage: {lasting, usage, quota}, webgl: bool,
-//          save: {savedAt, same} | null | 'unreadable' }
+//          save: {savedAt, same} | null | 'unreadable', fresh: bool }
+// fresh: the world on screen is a new one that nobody has changed, so having no save is no fault (state 'none' is not counted).
 export function statusRows(facts) {
-  const { signedIn, switchOff, answer, engines, storage = {}, webgl, save } = facts;
+  const { signedIn, switchOff, answer, engines, storage = {}, webgl, save, fresh = false } = facts;
   const why = switchOff ? 'the connection to Syok is switched off' : !signedIn ? 'you are not signed in' : '';
   const rows = [
     signedIn ? row('signin', 'Sign-in', 'ok', 'This browser holds a Syok sign-in.') : row('signin', 'Sign-in', 'problem', 'Not signed in. Building by hand works; words, voice and film sending need a sign-in.'),
@@ -47,7 +48,8 @@ export function statusRows(facts) {
         : row('storage', 'Browser storage', 'unknown', 'This browser does not say how much room is left.'),
     webgl ? row('webgl', '3D drawing', 'ok', 'This browser can draw 3D.') : row('webgl', '3D drawing', 'problem', 'This browser cannot draw 3D (WebGL is off or missing).'),
     save === 'unreadable' ? row('save', 'Last save', 'problem', 'The saved world in this browser cannot be read.')
-      : !save ? row('save', 'Last save', 'problem', 'Nothing is saved in this browser yet. Press Save to keep your world.')
+      : !save ? fresh ? row('save', 'Last save', 'none', 'This is a new world with no changes. Press Save once you have made some.')
+        : row('save', 'Last save', 'problem', 'Nothing is saved in this browser yet. Press Save to keep your world.')
         : row('save', 'Last save', save.same ? 'ok' : 'problem', `Saved ${save.savedAt}. ${save.same ? 'The world on screen is the saved one.' : 'The world on screen has changes that are not saved.'}`),
   ];
   return rows;

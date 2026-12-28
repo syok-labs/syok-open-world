@@ -268,4 +268,6 @@ Limits in the page: at most 64 tiles and 8 MB for one place, 256 KB a tile, 2 at
 
 "Is this place in the Netherlands?" uses the land border from Kadaster, "bestuurlijke gebieden", collection `landgebied` (https://api.pdok.nl/kadaster/brk-bestuurlijke-gebieden/ogc/v1/collections/landgebied, licence CC BY 4.0), outer rings simplified to 572 corners (about 200 m).
 
-Not included: the photo is not written into GLB, Godot or level exports. Along the border a tile that is partly outside keeps its white part.
+White parts along the border: a tile partly outside the pictures comes back part photo, part pure white (seen on real tiles near Antwerp and Aachen, 29 Dec 2026). For tiles within 300 m of the border or beyond it, white patches that reach the tile's edge and are mostly pure white are made see-through, so the painted ground shows (`clearNoData` in `src/groundphoto.mjs`). Inland tiles are not touched.
+
+The credit travels with what leaves the page, only while the photo is on the ground: Record saves it in `Credits.txt` beside the clips and inside the frames zip (the video itself carries no burnt-in text), and GLB and Godot downloads hold it in `asset.copyright` and `asset.extras.credits`. The photo itself is not written into GLB, Godot or level exports.

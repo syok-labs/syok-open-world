@@ -51,7 +51,7 @@ export function mountStatus({ app }) {
     }
     let estimate = {};
     try { estimate = (await navigator.storage?.estimate?.()) ?? {}; } catch { estimate = {}; }
-    const rows = statusRows({ signedIn, switchOff, answer, engines, storage: { lasting: app.lasting(), usage: estimate.usage, quota: estimate.quota }, webgl: webgl(), save: await lastSave() });
+    const rows = statusRows({ signedIn, switchOff, answer, engines, storage: { lasting: app.lasting(), usage: estimate.usage, quota: estimate.quota }, webgl: webgl(), save: await lastSave(), fresh: app.isUnchangedNewWorld() });
     if (mine !== run) return;
     signIn.hidden = signedIn || !bridge?.signInUrl;
     if (!signIn.hidden) signIn.href = bridge.signInUrl(location.pathname + location.hash);

@@ -232,6 +232,8 @@ const steps = [
     await reveal(page, "#starter-shoot"); await page.click("#starter-shoot");
     await reveal(page, "#record"); await page.click("#record");
     await page.waitForFunction(() => /Credits\.txt was saved too/.test(document.getElementById("record-status").textContent), null, { timeout: 400000 });
+    // the page says "saved" as soon as it has asked for the download; the browser reports the download to the test a moment later
+    for (let i = 0; i < 100 && !files.some((d) => d.suggestedFilename() === "Credits.txt"); i++) await page.waitForTimeout(100);
     page.off("download", keep);
     assert.ok((await text(page, "record-status")).includes(LINE));
     const credits = files.find((d) => d.suggestedFilename() === "Credits.txt");

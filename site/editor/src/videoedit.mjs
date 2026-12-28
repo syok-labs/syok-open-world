@@ -10,7 +10,7 @@ export const SEND_ENGINE_VIDEOEDIT = 'videoedit';
 export const SEND_ENGINE_WAN30 = 'wan30';
 export const SEND_ENGINES = Object.freeze([SEND_ENGINE_VACE, SEND_ENGINE_VIDEOEDIT, SEND_ENGINE_WAN30]);
 export const DEFAULT_SEND_ENGINE = SEND_ENGINE_VACE;
-export const SEND_ENGINE_NAMES = Object.freeze({ vace: 'wan2.1-vace-plus (depth control, up to 5 s)', videoedit: 'wan2.7-videoedit (no control picker, 2 to 10 s)', wan30: 'wan3.0-video (successor test entry, never run, 2 to 15 s)' });
+export const SEND_ENGINE_NAMES = Object.freeze({ vace: 'wan2.1-vace-plus (depth control, up to 5 s)', videoedit: 'wan2.7-videoedit (no control picker, 2 to 10 s)', wan30: 'wan3.0-video (newer, never tried for real, clips of 2 to 15 s)' });
 
 export const VIDEOEDIT = Object.freeze({
   model: 'wan2.7-videoedit',

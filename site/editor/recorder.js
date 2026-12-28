@@ -4,11 +4,14 @@
 import * as THREE from 'three';
 import { shootFromWorld, shotFrames, starterShootOps, frameStates, frameSize, cameraPathFile, depthRangeFor, codecMessage, frameFileName, zipStore, CLIP_NAME, DEPTH_NAME, PATH_NAME, CODEC_LADDER } from './src/recorder-ui.mjs';
 import { creditsFileText, sketchfabCredits } from './src/sketchfab-refs.mjs';
+import { photoShown, AERIAL_CREDIT } from './src/groundphoto.mjs';
 
 const $ = (id) => document.getElementById(id);
-// A video or picture cannot hold a credit, so a world with Sketchfab models gets a file beside it, and the line says so.
+// A video or picture cannot hold a credit, so a world with Sketchfab models or the aerial photo gets a file beside it, and the line says so.
 const CREDITS_NAME = 'Credits.txt';
-const creditWords = (world) => { const lines = sketchfabCredits(world); return lines.length ? ` Keep this credit with it: ${lines.join('; ')}` : ''; };
+const photoCredits = (world) => (photoShown(world) ? [AERIAL_CREDIT] : []);
+const creditWords = (world) => { const lines = [...sketchfabCredits(world), ...photoCredits(world)]; return lines.length ? ` Keep this credit with it: ${lines.join('; ')}` : ''; };
+const creditsText = (world) => creditsFileText(world) + photoCredits(world).map((line) => `${line}\n`).join('');
 const nextTurn = () => new Promise((r) => setTimeout(r, 0));
 const MEDIABUNNY = '../vendor/mediabunny/mediabunny.min.mjs';
 const loadWriter = async () => await import(MEDIABUNNY);
@@ -173,7 +176,7 @@ export function mountRecorder({ app, scene }) {
       document.dispatchEvent(new CustomEvent('syok-depth-ready', { detail: { blob: new Blob([depthClip], { type: 'video/mp4' }), name: DEPTH_NAME } }));   // the Library keeps it
       const cp = cameraPathFile(shoot);
       await nextTurn(); download(PATH_NAME, cp.text, 'application/json');
-      const credits = creditsFileText(app.nlStore().getWorld());
+      const credits = creditsText(app.nlStore().getWorld());
       if (credits) { await nextTurn(); download(CREDITS_NAME, credits, 'text/plain'); }
       document.documentElement.dataset.recorded = JSON.stringify({ codec, frames: states.length, fps: shoot.fps, width: size.width, height: size.height, clipBytes: clip.length, depthBytes: depthClip.length, depthNear: depth.near, depthFar: depth.far });
       say(`${codecMessage(codec)} Saved "${CLIP_NAME}", "${DEPTH_NAME}" (near is white, 8-bit, ${Math.round(depth.near * 100) / 100} to ${Math.round(depth.far * 100) / 100} m) and "${PATH_NAME}".${depth.warning ? ' ' + depth.warning : ''}${credits ? ` ${CREDITS_NAME} was saved too.${creditWords(app.nlStore().getWorld())}` : ''}`);
@@ -204,7 +207,7 @@ export function mountRecorder({ app, scene }) {
         }
       } finally { drawer.done(); }
       files.push({ name: PATH_NAME, data: new TextEncoder().encode(cameraPathFile(shoot).text) });
-      const credits = creditsFileText(app.nlStore().getWorld());
+      const credits = creditsText(app.nlStore().getWorld());
       if (credits) files.push({ name: CREDITS_NAME, data: new TextEncoder().encode(credits) });
       const zip = zipStore(files);
       download('Whitebox frames.zip', zip, 'application/zip');

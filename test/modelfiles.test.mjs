@@ -2,7 +2,7 @@ import test from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { unzlibSync } from '../site/vendor/three/addons/libs/fflate.module.js';
 import assert from 'node:assert/strict';
-import { sortModelFiles, checkStl, checkFbx, resolveSide, unitScale, MAX_FBX_UNPACKED, LIMITS_TEXT } from '../src/modelfiles.mjs';
+import { sortModelFiles, checkStl, checkFbx, resolveSide, unitScale, MAX_FBX_UNPACKED, MAX_KEYS, MAX_KEY_WORK, LIMITS_TEXT } from '../src/modelfiles.mjs';
 import { MAX_MODEL_BYTES, MAX_TRIANGLES } from '../src/glbimport.mjs';
 import { stl, fbx, movingGlb } from './helpers/model-files.mjs';
 import { validateModelItem, checkPlaceModel, applyPlaceModel, parseGlb, readModel } from '../src/glbimport.mjs';
@@ -182,4 +182,18 @@ test('FBX: binary key lists, packed or not, are held to the same limit', () => {
     assert.equal(checkFbx(file('Vertices', keys('d', [0, 1e12], encoding)), { inflate }).ok, true, 'other lists may hold anything');
   }
   assert.equal(checkFbx(file('KeyValueFloat', keys('f', [0, 360], 1))).ok, false, 'a packed list that cannot be looked at is not let through');
+});
+
+test('an FBX file whose animation lists would freeze the page is refused in plain words', () => {
+  const text = new TextDecoder().decode(fbx());
+  const values = (n) => (m, space) => `KeyValueFloat: *${n} {${space}a: ${'0,'.repeat(n - 1)}0`;
+  const one = /KeyValueFloat: \*2 \{(\s*)a: [^\n]*/, every = new RegExp(one.source, 'g');
+  const file = (pattern, n) => new TextEncoder().encode(text.replace(pattern, values(n)));
+  // one long list: the two still curves of the test file add 4 each to the squares
+  const longest = Math.floor(Math.sqrt(MAX_KEY_WORK - 8));
+  assert.equal(checkFbx(file(one, longest)).ok, true);
+  assert.match(checkFbx(file(one, longest + 1)).message, /too long to read without freezing.*Export a shorter clip/);
+  // the same number of keys spread over three lists is far less work and opens
+  assert.equal(checkFbx(file(every, 50000)).ok, true);
+  assert.match(checkFbx(file(every, MAX_KEYS)).message, /too long/);
 });

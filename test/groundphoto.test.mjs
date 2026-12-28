@@ -112,3 +112,43 @@ test('at most two pictures are kept', () => {
   assert.equal(G.heldPhoto('a'), null);
   assert.deepEqual(G.heldPhoto('c'), { k: 'c' });
 });
+
+// ---- the white "no photo" pixels along the border, and where the credit goes ----
+const tile = (paint) => {
+  const d = new Uint8ClampedArray(256 * 256 * 4);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) d.set([...paint(x, y), 255], (y * 256 + x) * 4);
+  return d;
+};
+const alpha = (d, x, y) => d[(y * 256 + x) * 4 + 3];
+
+test('a part-white tile: the pure white side and its pale JPEG edge become see-through, the photo side stays', () => {
+  const d = tile((x) => (x < 100 ? [90, 120, 70] : x === 100 ? [232, 236, 230] : [255, 255, 255]));
+  assert.equal(G.clearNoData(d), 256 * 156);
+  assert.equal(alpha(d, 99, 10), 255);
+  assert.equal(alpha(d, 100, 10), 0);
+  assert.equal(alpha(d, 255, 255), 0);
+});
+
+test('white that is not "no photo" is kept: a roof inside the tile, a small patch on the edge, and a pale field that is not pure white', () => {
+  for (const paint of [
+    (x, y) => (x > 60 && x < 120 && y > 60 && y < 120 ? [255, 255, 255] : [90, 120, 70]),
+    (x, y) => (x < 7 && y < 7 ? [255, 255, 255] : [90, 120, 70]),
+    (x) => (x > 128 ? [251, 252, 251] : [90, 120, 70]),
+  ]) assert.equal(G.clearNoData(tile(paint)), 0);
+});
+
+test('only tiles near or beyond the Dutch border are cleaned', () => {
+  const at = (lat, lon) => { const t = G.tileAt(lat, lon, 18); return G.tileNearBorder(18, Math.floor(t.x), Math.floor(t.y)); };
+  assert.equal(at(DAM.lat, DAM.lon), false);
+  assert.equal(at(50.7712, 6.0180), true);    // Vaals, on the border
+  assert.equal(at(51.2194, 4.4025), true);    // Antwerp, outside
+});
+
+test('the credit goes into downloads only while the photo is really on the ground of that world', () => {
+  const w = dutchWorld();
+  assert.equal(G.photoShown(w), false, 'not downloaded in this visit');
+  G.keepPhoto(G.photoKey(w.place), { canvas: null });
+  assert.equal(G.photoShown(w), true);
+  assert.equal(G.photoShown({ ...w, aerialPhoto: false }), false, 'switched off');
+  assert.equal(G.photoShown({ ...w, layers: { ...w.layers, ground: { ...w.layers.ground, items: [] } } }), false, 'no map ground');
+});
