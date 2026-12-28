@@ -11,7 +11,8 @@ anywhere. It needs WebGPU: a current Chrome or Edge on a computer.
 - **Quality**: Quick (about 60 passes) or Fine (about 300). **Size**: Automatic, 960, 1280 or 1920 wide, in the view's own shape
   (never taller than 2160). Automatic is 960, or 1280 for a large view on a computer that reports 8 GB or more.
 - **Stop** keeps what is on screen. **Close** ends the work and frees the memory. The 3D view rests while the picture is made.
-- Map credits (and the Dutch aerial photo's credit) are written along the bottom of the picture, as View Maker's pictures have them.
+- Credits (maps, Sketchfab models, the Dutch aerial photo) are written along the bottom of the picture; a long one goes onto
+  more lines.
 
 ## How it works
 
@@ -45,8 +46,15 @@ Also different from the page:
 A world is refused with a sentence when its shapes take more triangles than the graphics chip's largest store can hold (at most
 1,500,000 kept once for each shape, 600,000 on a computer reporting 4 GB or less), or when it shows more than 6,000,000 triangles
 counting every copy. These limits are worked out from the size of the stored data; they have **not** been tried on a real chip.
-The largest picture proven on a real chip is 176,000 triangles at 900 wide (Intel UHD 620, 63 passes in 52 seconds, the prototype
-this is built from).
+
+## Proven by hand
+
+On 28 December 2026, this button on an Intel UHD 620 (the owner's laptop), world village_square:
+
+- by day, 60 passes in 59 seconds: the picture is right;
+- by night, 60 passes in 43 seconds: the picture is right.
+
+The prototype this is built from also drew 176,000 triangles at 900 wide on the same chip (63 passes, 52 seconds).
 
 ## What is tested, and what only by hand
 
@@ -58,6 +66,6 @@ A test machine has no graphics chip, and path tracing crashes headless Chrome's 
   compared with the page's own view (lower three fifths, within 20 of 255 for the whole and 24 for patches), and the panel's states
   are checked.
 
-Proven only by hand, and still to be done for this code: the path tracer itself on a real graphics chip (the bundle's build, the
-materials and sky going into it, the time estimate, Stop during the work, and a lost or stuck chip). To try it, open the page in
-Chrome or Edge, load City park and press Export → Photo picture.
+Only a person with a real graphics chip can check the path tracer itself. Besides the two runs above, not yet tried there: Fine
+quality, the larger sizes, a sky photo, rain and snow, the triangle limits, the time estimate's accuracy, Stop during the work, and
+a lost or stuck chip. To try it, open the page in Chrome or Edge, load a world and press Export → Photo picture.

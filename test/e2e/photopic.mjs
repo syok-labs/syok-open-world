@@ -193,6 +193,19 @@ const steps = [
     await reach(page, "done");
     await press(page, "photo-close");
   } },
+  { name: "Close and reopen in the same turn: the late 'close' event does not wipe the new picture", async run({ page, assert, url }) {
+    await open(page, url, crowd, "&photo-test=1&again=4");
+    await standIn(page);
+    await press(page, "photo-picture");
+    await reach(page, "done");
+    await page.evaluate(() => { document.getElementById("photo-close").click(); document.getElementById("photo-picture").click(); });
+    await reach(page, "done");
+    await page.waitForTimeout(500);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("photo-dialog").open, document.getElementById("photo-dialog").dataset.state, document.getElementById("photo-canvas").hidden, document.getElementById("photo-canvas").width]), [true, "done", false, 960]);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.getElementById("photo-dialog").dataset.state === "closed");
+    assert.equal(await page.evaluate(() => document.getElementById("photo-canvas").hidden), true);
+  } },
   { name: "without WebGPU the button still answers, with what to do", async run({ page, assert, url }) {
     await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "gpu", { get: () => undefined }));
     await open(page, url, park, "&again=3");

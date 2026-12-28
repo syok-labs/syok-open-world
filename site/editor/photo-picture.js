@@ -3,7 +3,7 @@
 // about 1.5 MB) is fetched from this site only when the button is pressed. Nothing is sent anywhere.
 //   mountPhotoPicture({ app, adapter, say, log, world, view, grab, pause }) -> { open() }
 //     view(): { width, aspect } of the 3D view; grab(fn): runs fn(page) inside one drawing of the view; pause(on): the page's own drawing.
-import { QUALITY, WIDTHS, NO_WEBGPU, NO_START, STALLED, LOST, GROUND_PHOTO_NOTE, pictureSize, autoWidth, secondsLeft, passLine, tooBig, leftOutLine } from './src/photopic.mjs';
+import { QUALITY, WIDTHS, NO_WEBGPU, NO_START, STALLED, LOST, GROUND_PHOTO_NOTE, pictureSize, wrapLine, autoWidth, secondsLeft, passLine, tooBig, leftOutLine } from './src/photopic.mjs';
 import { fallsFrom, amountOf } from './src/weather.mjs';
 import { collectCredits } from './src/geo.mjs';
 import { AERIAL_CREDIT } from './src/groundphoto.mjs';
@@ -121,8 +121,10 @@ export function mountPhotoPicture({ app, adapter, say, log, world, view, grab, p
     const g = picture.getContext('2d');
     g.drawImage(source, 0, 0, picture.width, picture.height);
     g.font = '16px system-ui, sans-serif'; g.textBaseline = 'middle';
-    credits.forEach((text, i) => {
-      const y = picture.height - 14 - (credits.length - 1 - i) * 24, wide = Math.min(g.measureText(text).width, picture.width - 24);
+    // a long credit (a model's name, author, licence and page) goes onto more lines, never squeezed: it has to be readable
+    const lines = credits.flatMap((credit) => wrapLine(credit, (line) => g.measureText(line).width <= picture.width - 24));
+    lines.forEach((text, i) => {
+      const y = picture.height - 14 - (lines.length - 1 - i) * 24, wide = Math.min(g.measureText(text).width, picture.width - 24);
       g.fillStyle = 'rgba(255, 255, 255, 0.8)'; g.fillRect(8, y - 11, wide + 8, 22);
       g.fillStyle = '#141413'; g.fillText(text, 12, y, picture.width - 24);
     });
@@ -242,12 +244,21 @@ export function mountPhotoPicture({ app, adapter, say, log, world, view, grab, p
       status.textContent = 'Kept in your Library.';
     } catch (e) { offTip(keep, false); status.textContent = `Not kept: ${e.message}`; }
   });
-  close.addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => { run++; free(); passes = 0; picture.hidden = true; picture.width = picture.height = 1; dialog.dataset.state = 'closed'; });
-  window.addEventListener('hashchange', () => { if (dialog.open) dialog.close(); });
+  // Everything that ends with the dialog, done at once. The dialog's own 'close' event comes later, possibly after it has been
+  // opened again, so it is only for the ways of closing that do not come through here (the Escape key).
+  let ended = true;
+  function shut() {
+    ended = true;
+    run++; free(); passes = 0; picture.hidden = true; picture.width = picture.height = 1; dialog.dataset.state = 'closed';
+    if (dialog.open) dialog.close();
+  }
+  close.addEventListener('click', shut);
+  dialog.addEventListener('close', () => { if (!dialog.open && !ended) shut(); });
+  window.addEventListener('hashchange', () => { if (dialog.open) shut(); });
 
   function open() {
     if (dialog.open) return;
+    ended = false;
     dialog.showModal();
     make();
   }

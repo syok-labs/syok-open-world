@@ -24,6 +24,21 @@ export function pictureSize(aspect, width) {
   return height <= MAX_HEIGHT ? { width: even(width), height: even(height) } : { width: even(MAX_HEIGHT * a), height: MAX_HEIGHT };
 }
 
+// One long line cut into lines that fit (fits(text) says so), at spaces where there are any and never dropping a character.
+export function wrapLine(text, fits) {
+  const lines = [];
+  let line = '';
+  for (const word of String(text).split(' ').filter(Boolean)) {
+    const joined = line ? `${line} ${word}` : word;
+    if (fits(joined)) { line = joined; continue; }
+    if (line) lines.push(line);
+    line = '';
+    for (const c of word) { if (line && !fits(line + c)) { lines.push(line); line = ''; } line += c; }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
 // The size picked by itself: 1280 only for a large view on a computer with plenty of memory, else 960.
 export const autoWidth = ({ viewWidth = 0, memory = 0 } = {}) => (viewWidth >= 1280 && memory >= 8 ? 1280 : 960);
 

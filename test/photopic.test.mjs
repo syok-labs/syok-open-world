@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from '../site/vendor/three/three.module.js';
 import * as P from '../src/photopic.mjs';
+import { collectCredits } from '../src/geo.mjs';
+import { creditLine } from '../src/sketchfab-refs.mjs';
 
 const near = (a, b, by = 1e-5) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
 
@@ -143,4 +145,16 @@ test('a posed skeleton and a morph target are copied as three.js itself places t
 test('mirrored copies swap two corners of each triangle', () => {
   assert.deepEqual(P.flipWinding([0, 1, 2, 3, 4, 5], 1), [0, 2, 1, 3, 5, 4]);
   assert.deepEqual(P.flipWinding([1, 1, 2, 2, 3, 3], 2), [1, 1, 3, 3, 2, 2]);
+});
+
+test('a Sketchfab model\'s credit is among the lines a photo picture draws, whole, over as many lines as it needs', () => {
+  const origin = { from: 'sketchfab', id: '0123456789abcdef0123456789abcdef', author: 'A. Maker', licence: 'by', name: 'Old lantern' };
+  const world = { layers: { build: { items: [{ id: 'model-1', kind: 'model', origin }] } } };
+  assert.deepEqual(collectCredits(world), [creditLine(origin)]);
+  const panel = readFileSync(new URL('../site/editor/photo-picture.js', import.meta.url), 'utf8');
+  assert.match(panel, /credits = \[\.\.\.collectCredits\(world\(\)\)/);
+  const lines = P.wrapLine(creditLine(origin), (t) => t.length <= 30);
+  assert.ok(lines.length > 1 && lines.every((l) => l.length <= 30));
+  assert.equal(lines.join('').replaceAll(' ', ''), creditLine(origin).replaceAll(' ', ''));
+  assert.deepEqual(P.wrapLine('short', () => true), ['short']);
 });
