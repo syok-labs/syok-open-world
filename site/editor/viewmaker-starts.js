@@ -213,7 +213,7 @@ export function createStarts({ frame, open, showStart, log }) {
     back.addEventListener('click', () => showStart());
     return el('div', { className: 'vm-card vm-startcard', id: `vm-${id}-card`, hidden: true }, el('h2', { textContent: title }), el('p', { className: 'vm-sub', textContent: sub }), ...kids, el('div', { className: 'vm-row' }, back));
   };
-  const sentNote = () => el('p', { className: 'vm-why', textContent: 'Nothing is sent until the second press. Then it goes through Syok to your own Modal account. This was never run from this page.' });
+  const sentNote = (extra = '') => el('p', { className: 'vm-why', textContent: 'Nothing is sent until the second press. Then it goes through Syok to your own Modal account.' + extra });
 
   // ----- photos or one video -----
   const files = el('input', { id: 'vm-photos', type: 'file', multiple: true, accept: 'image/jpeg,image/png,image/webp,video/*', tip: 'Choose photos of one place, or one video.' });
@@ -223,7 +223,7 @@ export function createStarts({ frame, open, showStart, log }) {
   const gate = el('ul', { id: 'vm-gate', className: 'vm-gate' }); gate.setAttribute('aria-label', 'Photo check');
   const photosCard = card('photos', 'Photos of a place',
     `Pick ${S.MIN_PHOTOS} to ${S.MAX_PHOTOS} photos of one place, or one video of a slow walk through it. ${S.FEW_PHOTOS} or more overlapping photos is safer. They are checked and made smaller on this device.`,
-    el('div', { className: 'vm-row' }, files), el('div', { className: 'vm-row' }, el('label', {}, 'Quality ', quality)), progress, gate, sentNote());
+    el('div', { className: 'vm-row' }, files), el('div', { className: 'vm-row' }, el('label', {}, 'Quality ', quality)), progress, gate, sentNote(' Photos were never run from this page yet.'));
   let photos = [], photoRun = 0;   // [{ name, width, height, blur, blob? (a video frame), file? }]
   const photosReady = () => photos.length > 0 && !S.photoNotes(photos).some((n) => n.level === 'stop');
 
@@ -315,7 +315,7 @@ export function createStarts({ frame, open, showStart, log }) {
   const show = (img, blob) => { if (img.src) URL.revokeObjectURL(img.src); img.hidden = !blob; if (blob) img.src = URL.createObjectURL(blob); else img.removeAttribute('src'); };
   const pictureSource = (get) => ({
     ready: () => !!get(),
-    async prepare() { const p = get(); return { name: p.name, request: { mode: 'picture', quality: 'quick', picture: p.blob }, estimate: { mode: 'picture' } }; },
+    async prepare() { const p = get(); return { name: p.name, request: { mode: 'picture', quality: 'full', picture: p.blob }, estimate: { mode: 'picture' } }; },
   });
 
   const imageFile = el('input', { id: 'vm-image-file', type: 'file', accept: 'image/jpeg,image/png,image/webp', tip: 'Choose one clear picture of a place.' });

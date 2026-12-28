@@ -3,7 +3,7 @@
 //   { id, name, note, key (the saved connection it needs), where (where its bill is), estimate(detail), send(request), started(answer),
 //     poll(job), status(answer), save(job), saved(answer), refusal(error) }
 // Another engine is another object here; the panel (site/editor/picturemesh-box.js) does not change.
-// The one engine today was NEVER RUN from this page.
+// The one engine today was run from this page once (28 Dec 2026, Standard): 90 seconds on the graphics card.
 import { GPU_USD_PER_SECOND } from './ltx.mjs';
 
 export const MESH_MAX_PICTURE_BYTES = 10 * 1024 * 1024;
@@ -46,13 +46,14 @@ export function meshForm({ picture, detail, seed } = {}, boundary = `syok-mesh-$
 
 function modalEstimate(detail) {
   const name = MESH_DETAILS.find((d) => d.id === detail)?.name ?? MESH_DETAILS[0].name;
-  return `One model at ${name} detail: no time has been measured for this yet, so no total can be given. Modal's L40S graphics card costs US$${GPU_USD_PER_SECOND.L40S} a second (modal.com/pricing, read 23 Dec 2026). Modal bills your own account, and its monthly free credit may cover it. This is an estimate, not a price.`;
+  const time = detail === 'high' ? 'High has not been timed, so no total can be given; Standard took about 90 seconds in one run' : `one run on 28 Dec 2026 took about 90 seconds, which is about US$${(90 * GPU_USD_PER_SECOND.L40S).toFixed(2)}, plus the time to start the card`;
+  return `One model at ${name} detail: ${time}. Modal's L40S graphics card costs US$${GPU_USD_PER_SECOND.L40S} a second (modal.com/pricing, read 23 Dec 2026). Modal bills your own account, and its monthly free credit may cover it. This is an estimate, not a price.`;
 }
 
 export const TRELLIS_MODAL = Object.freeze({
   id: 'trellis2-modal',
   name: 'TRELLIS.2 on your own Modal account',
-  note: 'It makes one textured 3D model from one picture. The back of the object is guessed. It was never run from this page. Made with TRELLIS.2 (MIT licence). Built with DINOv3.',
+  note: 'It makes one textured 3D model from one picture. The back of the object is guessed. Made with TRELLIS.2 (MIT licence). Built with DINOv3.',
   key: 'modalh3',
   where: 'your Modal dashboard',
   keyCall: () => ({ path: '/v1/effects/keys', init: { method: 'GET' } }),

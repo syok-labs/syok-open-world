@@ -76,7 +76,7 @@ const steps = [
     await open(page);
     assert.equal(await page.locator("#picmesh-licence").isVisible(), true);
     assert.equal(await page.locator("#picmesh-licence").innerText(), "Not for military or weapon-related uses: the licence of a model this depends on forbids them.");
-    assert.match(await page.locator("#picmesh-note").innerText(), /back of the object is guessed.*never run from this page.*TRELLIS\.2 \(MIT licence\)/);
+    assert.match(await page.locator("#picmesh-note").innerText(), /back of the object is guessed.*TRELLIS\.2 \(MIT licence\)/);
     assert.match(await page.locator("#picmesh-note").innerText(), /Built with DINOv3\./);
     const tips = await page.$$eval("#picmesh-box :is(summary, input, select, button, a)", (all) => all.map((n) => [n.id || n.tagName, n.dataset.tip ?? "", (n.textContent || "").trim()]));
     assert.equal(tips.length, 10);
@@ -99,7 +99,7 @@ const steps = [
     await page.evaluate(() => { window.__key = true; });
     await review(page);
     const t = await page.locator("#picmesh-estimate").innerText();
-    for (const re of [/no time has been measured/, /L40S graphics card costs US\$0\.000553 a second/, /your own account.*free credit may cover it/, /estimate, not a price/]) assert.match(t, re);
+    for (const re of [/took about 90 seconds, which is about US\$0\.05/, /L40S graphics card costs US\$0\.000553 a second/, /your own account.*free credit may cover it/, /estimate, not a price/]) assert.match(t, re);
     assert.equal(await page.isChecked("#picmesh-tick"), false);
     assert.equal(await page.locator("#picmesh-make").isDisabled(), true);
     await force(page);   // even a forced press without the tick only checks again

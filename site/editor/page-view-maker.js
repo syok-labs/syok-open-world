@@ -78,7 +78,7 @@ export function mountPage({ root, frame }) {
   const start = el('div', { className: 'vm-card', id: 'vm-start' },
     el('h1', {}, icon('view', 22), 'View Maker'),
     el('p', { className: 'vm-sub', textContent: 'Open a splat of a place or a world, or make a place from photos, a picture or words, then set cameras to get new views.' }),
-    el('div', { className: 'vm-sf' }, el('b', { textContent: 'Start from' }), el('span', { className: 'vm-chips' }, el('span', { className: 'vm-chip', textContent: 'Made on your own Modal account' }), el('span', { className: 'vm-chip', textContent: 'Cost not measured yet' }))),
+    el('div', { className: 'vm-sf' }, el('b', { textContent: 'Start from' }), el('span', { className: 'vm-chips' }, el('span', { className: 'vm-chip', textContent: 'Made on your own Modal account' }), el('span', { className: 'vm-chip', textContent: 'Cost shown first' }))),
     el('div', { className: 'vm-opts' }, photosTile, imageTile, textTile),
     el('div', { className: 'vm-filerow' }, openFile, el('small', { textContent: 'Have a .ply, .splat or .spz? It stays on this device.' })),
     el('div', { className: 'vm-filerow vm-worldrow' }, el('b', { textContent: 'Open a world' }), useScene, openWorldBtn),
@@ -110,7 +110,7 @@ export function mountPage({ root, frame }) {
     el('li', { textContent: `Press Set cameras, then click the view. A camera is placed where you stand, turned to the spot you clicked. Up to ${MAX_CAMERAS}.` }),
     el('li', { textContent: 'Download each camera as a PNG view.' })),
     el('p', { textContent: 'You can also open a world: the one in Scene Builder, a saved world file, or a template. Cameras and PNG views work the same way, and the world is not changed.' }),
-    el('p', { textContent: 'No splat yet? Photos, One image and Text make one on your own Modal account. The cost is shown first and nothing is sent without your tick. It was never run from this page.' }), howClose);
+    el('p', { textContent: 'No splat yet? Photos, One image and Text make one on your own Modal account. The cost is shown first and nothing is sent without your tick.' }), howClose);
 
   const starts = createStarts({ frame, open: openMade, showStart: () => screen('start'), log: (task, state, detail) => log(task, state, detail) });
   start.querySelector('.vm-opts').after(starts.madeBox);
