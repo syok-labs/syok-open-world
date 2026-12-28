@@ -50,11 +50,12 @@ export function mountStoragePanel({ app, say }) {
   // A big upload shows its size and the room left first, and goes on the second press of the same button for the same size.
   let asked = '';
   /** Sends this world (as it is now) to the given folder. -> the kept file, or null after saying why not. */
-  async function send({ folder, press = 'save', quiet = false, say: speak = tell } = {}) {
+  async function send({ folder, press = 'save', quiet = false, say: speak = tell, team = false } = {}) {
     if (!(await ready())) return null;
     try {
       const world = app.nlStore().getWorld();
-      const made = await bundleOf(world), u = await cloud.usage(bridge());
+      // only the person's own saved copies keep every file; anything else is a link somebody else opens
+      const made = await bundleOf(world, folder === cloud.SAVES ? 'storage' : 'link', { team }), u = await cloud.usage(bridge());
       await showRoom(u);
       const why = cloud.tooBig(made.bytes.length, u, sizeWords);
       if (why) { speak(false, why); return null; }
@@ -69,7 +70,7 @@ export function mountStoragePanel({ app, say }) {
       const file = folder === cloud.LINKS ? await cloud.upload(bridge(), { folder, name: cloud.fileName(world.name), bytes: made.bytes }) : await cloud.saveCopy(bridge(), { name: world.name, bytes: made.bytes });
       showRoom(await cloud.usage(bridge())).catch(() => {});
       if (!rows.hidden && rows.childElementCount) refresh().catch(() => {});
-      return { file, words: made.words, missing: made.missing, size: made.bytes.length };
+      return { file, words: made.words, missing: made.missing, note: made.note, size: made.bytes.length };
     } catch (e) { speak(false, `${e.message} Nothing was lost: the world is still here.`); return null; }
   }
   save.addEventListener('click', async () => {
@@ -122,8 +123,8 @@ export function mountStoragePanel({ app, say }) {
     },
     send,
     /** A link to a copy of this world kept in the person's own storage. -> the address, or null after saying why. */
-    async link(speak) {
-      const r = await send({ folder: cloud.LINKS, press: 'link', say: speak });
+    async link(speak, { team = false } = {}) {
+      const r = await send({ folder: cloud.LINKS, press: 'link', say: speak, team });
       if (!r) return null;
       const fragment = cloud.linkFragment(bridge().workerName(), r.file.id);
       if (!fragment) { speak(false, 'The link could not be made for this address.'); return null; }

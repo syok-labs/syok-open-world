@@ -1454,3 +1454,25 @@ jobs:
         with:
           name: e2e-photo-picture
           path: test/e2e/out/photopic*
+  e2e-fab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run Fab tab e2e (a made .glb, a made .zip and a made .glb over 50 MB, friends and links get no Fab file unless ticked, zero requests to fab.com by the page; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node fab.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-fab
+          path: test/e2e/out/fab*.png

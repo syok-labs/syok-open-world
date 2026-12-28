@@ -8,9 +8,15 @@ import { shapedGround, standY } from './src/walkgrid.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
-import { isModelItem, modelItems, modelClipId, readModel, parseGlb, countTriangles, tooBigText, MIN_SCALE, MAX_SCALE } from './src/glbimport.mjs';
+import { isModelItem, modelItems, modelClipId, readModel, parseGlb, countTriangles, tooBigText, MIN_SCALE, MAX_SCALE, MAX_MODEL_BYTES } from './src/glbimport.mjs';
 import { mergeModels } from './src/glbmerge.mjs';
-import { ACCEPT, LIMITS_TEXT, sortModelFiles } from './src/modelfiles.mjs';
+import { ACCEPT, LIMITS_TEXT, sortModelFiles, extOf } from './src/modelfiles.mjs';
+import { FAB, FAB_SENTENCE, tidyName, missingFabText } from './src/fab-refs.mjs';
+import { mayLeave, leavingNote, readFabStamp, stampFab } from './src/leaving.mjs';
+import { capFor } from './src/modelshrink.mjs';
+import { registerAssetAction } from './assets-actions.js';
+import { openModelZip } from './src/modelzip.mjs';
+import { shrinkModel } from './model-shrink.js';
 import { sceneToGlb } from './src/glb.mjs';
 import { sampleHeight } from './src/terrain.mjs';
 import { getModelFile } from './clipstore.js';
@@ -29,7 +35,8 @@ const field = (label, input) => { const l = el('label', { textContent: label });
 const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 1e4) / 1e4 || 0;
 const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
 // A Sketchfab model can only be downloaded again once the client ID is filled in; until then it is a missing file like any other.
-const canFetchAgain = (it) => !!it.origin && (it.origin.from !== SKETCHFAB || sketchfabReady());
+// A Fab model is never fetched: the person opens the file they downloaded.
+const canFetchAgain = (it) => !!it.origin && it.origin.from !== FAB && (it.origin.from !== SKETCHFAB || sketchfabReady());
 const sizeOfItem = (it) => (it.model.bounds ?? [1, 1, 1]).map((v) => v * (it.scale ?? 1));
 const sizeWords = (s) => `${s.map(r2).join(' × ')} m (width × height × depth)`;
 
@@ -46,19 +53,22 @@ export async function withModels(app, result) {
   try {
     const list = [], drop = [], ground = shapedGround(world);
     let kept = 0, missing = 0;
+    const fabs = [];   // Fab models that go into this file: it is the person's own download, so they stay in, with one sentence
     for (const it of items) {
       const person = it.stand && world.layers.cast.items.find((c) => c.id === it.stand);
       const place = { name: `build/${it.id}`, clip: it.clip ?? null, position: person ? [person.position[0], standY(ground, person.position), person.position[2]] : it.position, rotationY: person ? person.heading ?? 0 : it.rotationY ?? 0, scale: it.scale ?? 1 };
       if (person) drop.push(`cast/${person.id}#`);
       const glb = await bytesOf(it.model.hash).catch(() => undefined);
-      if (glb) { list.push({ ...place, key: it.model.hash, glb, base: it.model.base }); kept++; continue; }
+      const way = glb && mayLeave('download', { world, hash: it.model.hash, bytes: glb });
+      if (way?.send) { if (way.fab) fabs.push(way.name); list.push({ ...place, key: it.model.hash, glb, base: it.model.base }); kept++; continue; }
       const [w, h, d] = (it.model.bounds ?? [1, 1, 1]).map((v) => Math.max(v, 0.01));
       list.push({ ...place, name: `${place.name} (file not in this browser)`, key: `missing:${it.id}`, glb: sceneToGlb({ parts: [{ id: `${it.id}-box`, kind: 'box', size: [w, h, d], position: [0, h / 2, 0], color: '#b0aea4' }] }) });
       missing++;
     }
-    const bytes = mergeModels(result.bytes, list, drop);
+    const merged = mergeModels(result.bytes, list, drop);
+    const bytes = fabs.length ? stampFab(merged, fabs[0]) : merged;   // brought in again, this file is still known to hold Fab models
     const words = `${kept ? ` ${plural(kept, 'imported model')} with ${kept === 1 ? 'its' : 'their'} own textures.` : ''}${missing ? ` ${plural(missing, 'model')} not in this browser: exported as a plain box.` : ''}`;
-    return { ...result, bytes, message: `${result.message.replace(/\(\d+ bytes\)/, `(${bytes.length} bytes)`)}${words}` };
+    return { ...result, bytes, message: `${result.message.replace(/\(\d+ bytes\)/, `(${bytes.length} bytes)`)}${words}${leavingNote('download', { kept: fabs })}` };
   } catch (e) { return { ok: false, message: `Could not put the imported models in the file: ${e.message}` }; }
 }
 
@@ -141,7 +151,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
 
   // ---- panel ----
-  const file = el('input', { tip: 'Choose a model file, with its pictures if it has any.', id: 'glbimport-file', type: 'file', multiple: true, accept: `${ACCEPT},model/gltf-binary,model/gltf+json`, hidden: true });
+  const file = el('input', { tip: 'Choose a model file, with its pictures if it has any.', id: 'glbimport-file', type: 'file', multiple: true, accept: `${ACCEPT},.zip,model/gltf-binary,model/gltf+json`, hidden: true });
   const again = el('input', { tip: 'Choose the same model file once more.', id: 'glbimport-again-file', type: 'file', multiple: true, accept: file.accept, hidden: true });
   const pickButton = el('button', { tip: 'Brings your own 3D model into the scene.', id: 'glbimport-add', type: 'button', className: 'btn', textContent: 'Import my model' });
   const list = el('ul', { id: 'glbimport-list', className: 'shoot-list' }); list.setAttribute('aria-label', 'Imported models in this world');
@@ -163,6 +173,8 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     e.done = (async () => {
       try { const glb = await bytesOf(hash) ?? await fetchAgain(hash); e.model = glb ? await prepare(glb) : null; } catch { e.model = null; }
       e.state = e.model ? 'ready' : 'missing';
+      const fabItem = !e.model && cache.get(hash) === e && modelItems(world()).find((i) => i.model.hash === hash && i.origin?.from === FAB);
+      if (fabItem) tell(false, missingFabText(fabItem.model.name));
       if (cache.get(hash) === e) { redraw(); document.dispatchEvent(new CustomEvent('syok:sway-parts')); }
     })();
     return e;
@@ -321,29 +333,55 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     return [clamp(x), clamp(y), clamp(z)];
   }
   // Reads, checks, shows that it can be drawn, then keeps it. Returns { model, triangles } for the world, or null after saying why not.
-  // files: one model file, and for an OBJ or FBX the material file and pictures picked with it. An OBJ, STL or FBX is turned into a GLB first.
-  async function take(files, label) {
-    const sorted = sortModelFiles(files);
+  // files: one model file, and for an OBJ or FBX the material file and pictures picked with it, or one .zip holding them (./src/modelzip.mjs).
+  // An OBJ, STL or FBX is turned into a GLB first, and a model over the size kept has its pictures made smaller (./model-shrink.js).
+  // fab: the file was opened as a download from Fab: it is marked so, inside the file and on the item, and its name is tidied.
+  const progress = (message) => { status.textContent = message; status.dataset.ok = 'true'; say({ ok: true, message }); };
+  async function take(files, label, { fab = false } = {}) {
+    let list = [...files], zipNotes = [], zipped = false;
+    const cap = capFor(navigator.deviceMemory);
+    if (list.length === 1 && extOf(list[0].name) === 'zip') {
+      progress(`Opening ${list[0].name}...`);
+      if (fab) label ??= list[0].name;   // a Fab download is named by the zip: the names inside it need not say what it is
+      try { ({ files: list, notes: zipNotes } = await openModelZip(list[0], { cap })); zipped = true; }
+      catch (e) { tell(false, e.plain ? e.message : 'That zip file could not be opened.'); return null; }
+    }
+    const sorted = sortModelFiles(list, zipped ? cap : undefined);
     if (!sorted.ok) { tell(false, sorted.message); return null; }
     const f = sorted.main;
     label ??= f.name;
-    const big = tooBigText(f.size); if (big) { tell(false, big); return null; }
-    tell(true, `Reading ${label}...`);
-    let bytes, notes = [], name = label.slice(0, 120), as = f.name;
+    // a .glb or .gltf can be made smaller, and so can what a zip holds once converted; a loose OBJ, STL or FBX keeps the plain limit
+    const limit = zipped || !sorted.convert ? cap : MAX_MODEL_BYTES;
+    if (f.size > limit) { tell(false, limit > MAX_MODEL_BYTES ? `${tooBigText(f.size, limit)} Choose the mid or low version if there is one.` : tooBigText(f.size)); return null; }
+    progress(`Reading ${label}...`);
+    let bytes, notes = [], as = f.name;
     if (sorted.convert) {
       try { const { toGlb } = await import(CONVERT); ({ bytes, notes } = await toGlb(f, sorted.sides)); }
       catch (e) { tell(false, e.message); return null; }
       as = 'converted.glb';
     } else bytes = new Uint8Array(await f.arrayBuffer());
+    notes = [...notes, ...zipNotes];
+    const room = fab ? MAX_MODEL_BYTES - 4096 : MAX_MODEL_BYTES;   // the Fab mark is written into the file afterwards
+    if (bytes.length > room) {
+      try {
+        const made = await shrinkModel(bytes, as, { limit: room, progress });
+        bytes = made.bytes; as = 'smaller.glb';
+        if (made.note) notes.push(made.note);
+      } catch (e) { tell(false, e.message); return null; }
+    }
     const read = readModel(bytes, as);
     if (!read.ok) { tell(false, read.message); return null; }
+    // where it came from: the mark inside the file (a Sketchfab credit, or Fab), or the person opened it as a Fab download
+    let glb = read.glb, origin = readStamp(glb) ?? readFabStamp(glb);
+    if (!origin && fab) { origin = { from: FAB, name: tidyName(label) }; glb = stampFab(glb, origin.name); }
+    const name = origin?.from === FAB ? origin.name : label.slice(0, 120);
     let model;
-    try { model = await prepare(read.glb); } catch { tell(false, `That model could not be drawn, so it was not imported. Export ${label} again as a .glb file.`); return null; }
-    const hash = await hashOf(read.glb);
-    try { await keepModel(keeping, { blob: new Blob([read.glb]), id: modelClipId(hash), name }); }
+    try { model = await prepare(glb); } catch { tell(false, `That model could not be drawn, so it was not imported. Export ${label} again as a .glb file.`); return null; }
+    const hash = await hashOf(glb);
+    try { await keepModel(keeping, { blob: new Blob([glb]), id: modelClipId(hash), name }); }
     catch (e) { disposeModel(model.root); tell(false, e.message); return null; }
     cache.set(hash, { state: 'ready', model, done: Promise.resolve() });
-    return { origin: readStamp(read.glb), clips: model.moving?.clips.length ?? 0, model: { hash, name, size: read.glb.length, bounds: model.bounds, base: model.base }, triangles: model.triangles, notes };
+    return { origin, clips: model.moving?.clips.length ?? 0, model: { hash, name, size: glb.length, bounds: model.bounds, base: model.base }, triangles: model.triangles, notes };
   }
   const odd = (h) => (h > 20 ? ' That is very big for real life: type a height below if it is wrong.' : h < 0.05 ? ' That is very small for real life: type a height below if it is wrong.' : '');
   // A model with movements of its own starts playing its first one; the box below chooses another, or none.
@@ -363,6 +401,24 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     catch (e) { tell(false, `Could not import that model: ${e.message}`); }
     finally { busy = false; pickButton.disabled = false; }
   }
+  // The Fab tab's file (./fab-panel.js): the way an own model goes, marked as from Fab. A Fab model that is waiting for its file gets it
+  // back instead of a second copy being placed.
+  registerAssetAction(FAB, async ({ files }) => {
+    if (busy) return { ok: false, message: 'Another model is being added. Try again in a moment.' };
+    busy = true; pickButton.disabled = true;
+    try {
+      const waiting = modelItems(world()).filter((i) => i.origin?.from === FAB && cache.get(i.model.hash)?.state === 'missing');
+      const t = await take(files, undefined, { fab: true });
+      if (!t) return { ok: false, message: status.textContent };
+      if (waiting.some((i) => i.model.hash === t.model.hash)) { tell(true, `Found ${t.model.name} again.`); redraw(); return { ok: true, message: status.textContent }; }
+      const same = waiting.filter((i) => i.origin.name === t.origin?.name);
+      const ok = same.length
+        ? apply(same.map((i) => ({ id: i.id, change: true, model: t.model, origin: t.origin })), [`${t.model.name} is back.`, ...t.notes].join(' '))
+        : put(t.model, t.triangles, t.origin, undefined, t.notes, t.clips);
+      return { ok, message: status.textContent };
+    } catch (e) { return { ok: false, message: `Could not import that model: ${e.message}` }; }
+    finally { busy = false; pickButton.disabled = false; }
+  });
   // A thing from Poly Haven goes the way a file from the device goes, and keeps where it came from. One Undo step.
   registerThings({ items: () => modelItems(world()), place: async ({ glb, name, origin }) => {
     if (busy) return { ok: false, message: 'Another model is being added. Try again in a moment.' };
@@ -409,7 +465,8 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
   again.addEventListener('change', async () => {
     const files = [...again.files], old = wanted; again.value = '';
     if (!files.length || !old) return;
-    const t = await take(files).catch((e) => { tell(false, e.message); return null; });
+    const fab = modelItems(world()).some((i) => i.model.hash === old && i.origin?.from === FAB);
+    const t = await take(files, undefined, { fab }).catch((e) => { tell(false, e.message); return null; });
     if (!t) return;
     if (t.model.hash === old) { tell(true, `Found ${t.model.name} again.`); redraw(); return; }
     const same = modelItems(world()).filter((i) => i.model.hash === old);
@@ -470,6 +527,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     const credit = item.origin?.from === SKETCHFAB ? creditLine(item.origin) : null;
     if (credit) detail.append(el('p', { id: 'glbimport-credit', className: 'note' }, `${PROVIDED_LINE}. Credit: ${credit} `,
       el('a', { href: modelPage(item.origin.id), target: '_blank', rel: 'noopener noreferrer', textContent: 'Open its page', tip: 'Opens the page of this model in a new tab.' })));
+    if (item.origin?.from === FAB) detail.append(el('p', { id: 'glbimport-fab', className: 'note', textContent: `From Fab. ${FAB_SENTENCE}` }));
     if (entry.state === 'missing' && canFetchAgain(item)) {
       const b = el('button', { tip: item.origin.from === SKETCHFAB ? 'Downloads this model from Sketchfab once more.' : 'Downloads this thing from Poly Haven once more.', id: 'glbimport-retry', type: 'button', className: 'btn', textContent: 'Try again' });
       b.addEventListener('click', () => { cache.delete(item.model.hash); redraw(); });
@@ -477,7 +535,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     } else if (entry.state === 'missing') {
       const b = el('button', { tip: 'Lets you choose the missing model file.', id: 'glbimport-again', type: 'button', className: 'btn', textContent: 'Pick the file again' });
       b.addEventListener('click', () => { wanted = item.model.hash; again.click(); });
-      detail.append(el('p', { id: 'glbimport-missing', className: 'note', textContent: 'This model\'s file is not in this browser, so a plain box stands in its place.' }), el('div', { className: 'bar' }, b));
+      detail.append(el('p', { id: 'glbimport-missing', className: 'note', textContent: item.origin?.from === FAB ? missingFabText(item.model.name) : 'This model\'s file is not in this browser, so a plain box stands in its place.' }), el('div', { className: 'bar' }, b));
     }
     const number = (id, value, change, tip) => { const n = el('input', { id, tip, type: 'number', step: 'any', value, size: 7 }); n.addEventListener('change', () => { const v = Number(n.value); if (n.value === '' || !Number.isFinite(v)) { tell(false, 'Type a number.'); drawDetail(); } else change(v); }); return n; };
     const rescale = (s, words) => {

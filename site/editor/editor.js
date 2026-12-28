@@ -165,9 +165,9 @@ $('save-file').addEventListener('click', async () => {
   const world = app.nlStore().getWorld();
   if (needsBundle(world)) {
     try {
-      const r = await bundleOf(world), name = `${worldFileName(app.worldName())}.world.zip`;
+      const r = await bundleOf(world, 'download'), name = `${worldFileName(app.worldName())}.world.zip`;
       download(r.bytes, name);
-      say({ ok: true, message: `Downloaded ${name} (${sizeWords(r.bytes.length)})${r.words ? ` with ${r.words}` : ''}. Open it again with "Open a world file".${missingWords(r.missing)}` });
+      say({ ok: true, message: `Downloaded ${name} (${sizeWords(r.bytes.length)})${r.words ? ` with ${r.words}` : ''}. Open it again with "Open a world file".${missingWords(r.missing)}${r.note}` });
       appFrame.api.log({ task: 'Download world file', status: 'Succeeded', detail: name });
     } catch (e) { say({ ok: false, message: `Could not make the file: ${e.message}` }); }
     return;

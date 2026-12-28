@@ -4,6 +4,8 @@
 import { needsBundle, sizeWords, wantedFiles, carriedWords } from './src/worldbundle.mjs';
 import { bundleOf, download, missingWords } from './bundle-actions.js';
 import { worldFileName } from './src/viewmaker.mjs';
+import { fabModels } from './src/leaving.mjs';
+import { FAB_SENTENCE, TEAM_LABEL } from './src/fab-refs.mjs';
 import { worldToFragment, fragmentToWorld, hasShare, noticeFor, hasCaptured, hasMapData, sketchfabNotice, MAP_NOTICE, MAX_FRAGMENT_CHARS } from './src/share.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -29,26 +31,31 @@ export function mountSharePanel({ app, say, storage }) {
   const carry = el('button', { tip: 'Uploads everything to your storage and links it.', id: 'share-carry', type: 'button', textContent: 'Make a link that carries everything', hidden: true });
   const asFile = el('button', { tip: 'Downloads one file with everything in it.', id: 'share-file', type: 'button', textContent: 'Download it as a file', hidden: true });
   const carryNote = el('p', { id: 'share-carry-note', className: 'note', hidden: true, textContent: 'Anyone who has that link can download everything in it, and the link shows your Worker address. Delete the file in My Syok storage below to end it.' });
-  make.parentElement.after(el('div', { className: 'bar' }, carry, asFile), carryNote);
-  const offerAll = (on) => { carry.hidden = !on || !storage; asFile.hidden = !on; carryNote.hidden = !on || !storage; };
+  // Fab models stay out of a link unless the person says the people who open it work on the project with them. Asked anew for every link.
+  const team = el('input', { tip: 'Tick only if everyone who opens it works with you.', id: 'share-team', type: 'checkbox' });
+  const teamBox = el('div', { id: 'share-team-box', hidden: true }, el('label', { className: 'check' }, team, ` ${TEAM_LABEL}`),
+    el('p', { className: 'note', textContent: `${FAB_SENTENCE} Without this tick a link leaves your Fab models out, and they see a plain box.` }));
+  make.parentElement.after(el('div', { className: 'bar' }, carry, asFile), teamBox, carryNote);
+  const offerAll = (on) => { carry.hidden = !on || !storage; asFile.hidden = !on; carryNote.hidden = !on || !storage; teamBox.hidden = !on || !storage || !fabModels(app.nlStore().getWorld()).size; team.checked = false; };
   app.subscribe(() => { offerAll(false); });
   carry.addEventListener('click', async () => {
     carry.disabled = true;
-    const r = await storage.link(tell);
+    const r = await storage.link(tell, { team: team.checked });
     if (r) {
       out.value = r.url; copy.disabled = false;
       // this link does carry the files, so the warnings that the short link leaves them out would be wrong now; the map credit stays
       const w = app.nlStore().getWorld(), kept = [hasMapData(w) ? MAP_NOTICE : null, sketchfabNotice(w)].filter(Boolean).join('. ');
       noticeText.textContent = kept || MAP_NOTICE; notice.hidden = !kept;
-      tell(true, `Link ready: it carries the world${r.words ? ` and ${r.words}` : ''} (${sizeWords(r.size)}, kept in your storage).${missingWords(r.missing)}`);
+      tell(true, `Link ready: it carries the world${r.words ? ` and ${r.words}` : ''} (${sizeWords(r.size)}, kept in your storage).${missingWords(r.missing)}${r.note}`);
+      team.checked = false;
     }
     carry.disabled = false;
   });
   asFile.addEventListener('click', async () => {
     try {
-      const world = app.nlStore().getWorld(), r = await bundleOf(world), name = `${worldFileName(world.name)}.world.zip`;
+      const world = app.nlStore().getWorld(), r = await bundleOf(world, 'download'), name = `${worldFileName(world.name)}.world.zip`;
       download(r.bytes, name);
-      tell(true, `Downloaded ${name} (${sizeWords(r.bytes.length)})${r.words ? ` with ${r.words}` : ''}. Send it any way you like; "Open a world file" opens it.${missingWords(r.missing)}`);
+      tell(true, `Downloaded ${name} (${sizeWords(r.bytes.length)})${r.words ? ` with ${r.words}` : ''}. Send it any way you like; "Open a world file" opens it.${missingWords(r.missing)}${r.note}`);
     } catch (e) { tell(false, e.message); }
   });
 

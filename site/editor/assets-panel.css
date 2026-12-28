@@ -18,3 +18,7 @@
 #assets-grid .sketchfab-card{display:flex;flex-direction:column;gap:2px;min-width:0}
 #assets-grid .sketchfab-card .assets-card{flex:1;content-visibility:visible}
 #assets-grid .sketchfab-link{font-size:12px;padding:0 4px}
+#fab-words{font:inherit;font-size:16px;width:100%;box-sizing:border-box;color:var(--fg);background:var(--surface);border:1px solid var(--line-2);border-radius:9px;padding:6px 11px;margin:4px 0 8px}
+#fab-bar .note{margin:6px 0}
+#fab-steps{padding-left:20px}
+#assets-search[hidden],#assets-grid[hidden]{display:none}

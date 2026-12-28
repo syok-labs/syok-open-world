@@ -6,6 +6,7 @@ import { assetsService } from './assets-service.js';
 import { assetAction } from './assets-actions.js';
 import { isReady as sketchfabReady } from './src/sketchfab.mjs';
 import { createSketchfabTab, SKETCHFAB_TAB } from './sketchfab-panel.js';
+import { createFabTab, FAB_TAB } from './fab-panel.js';
 
 const ADDRESS = 'free-assets';   // #/scene-builder/free-assets opens the shelf
 const PAUSE_MS = 450;            // a search is asked only after a pause in typing (the service allows 150 a minute)
@@ -26,8 +27,9 @@ export function mountAssetsPanel({ service = assetsService } = {}) {
   let say = () => {};
   // Sketchfab's tab exists only once its client ID is filled in (src/sketchfab.mjs); until then nothing of it is on the page.
   const sketchfab = sketchfabReady() ? createSketchfabTab({ say: (text) => say(text) }) : null;
-  const kinds = sketchfab ? [...KINDS, SKETCHFAB_TAB] : KINDS;
-  if (sketchfab) summary.textContent = 'Free assets';   // not all of it is from Poly Haven then
+  // The Fab tab is always there: it asks nobody anything, so no connection switch or sign-in holds it back (./fab-panel.js).
+  const fab = createFabTab({ say: (text) => say(text), box, active: () => kind === FAB_TAB });
+  const kinds = sketchfab ? [...KINDS, FAB_TAB, SKETCHFAB_TAB] : [...KINDS, FAB_TAB];
   const tabs = kinds.map((k) => {
     const b = el('button', { type: 'button', id: `assets-tab-${k.id}`, className: 'chip', textContent: k.label, tip: k.tip });
     b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'assets-grid');
@@ -51,13 +53,16 @@ export function mountAssetsPanel({ service = assetsService } = {}) {
   const againTip = again.dataset.tip;
   const grid = el('div', { id: 'assets-grid' });
   grid.setAttribute('role', 'tabpanel');
-  box.append(tabList, ...(sketchfab ? [sketchfab.bar] : []), search, status, again, grid);
+  box.append(tabList, ...(sketchfab ? [sketchfab.bar] : []), fab.bar, search, status, again, grid);
 
   let kind = KINDS[0], opened = false, busy = false, asked = 0, timer = 0;
   say = (text) => { status.textContent = String(text?.message ?? text ?? ''); };
   function marks() {
     kinds.forEach((k, i) => { tabs[i].setAttribute('aria-selected', String(k === kind)); tabs[i].tabIndex = k === kind ? 0 : -1; });
     sketchfab?.show(kind === SKETCHFAB_TAB);
+    fab.show(kind === FAB_TAB);
+    summary.textContent = sketchfab || kind === FAB_TAB ? 'Free assets' : CREDIT;   // not all of it is from Poly Haven
+    search.hidden = grid.hidden = kind === FAB_TAB;   // the Fab tab has its own words box and nothing to list
     again.dataset.tip = kind === SKETCHFAB_TAB ? 'Asks Sketchfab the same search once more.' : againTip;
     grid.setAttribute('aria-labelledby', `assets-tab-${kind.id}`);
   }
@@ -109,7 +114,9 @@ export function mountAssetsPanel({ service = assetsService } = {}) {
   async function fill() {
     clearTimeout(timer);
     const mine = ++asked, k = kind, words = search.value.trim();
-    again.hidden = true; grid.setAttribute('aria-busy', 'true');
+    again.hidden = true;
+    if (k === FAB_TAB) { grid.removeAttribute('aria-busy'); grid.replaceChildren(); if (!busy) say(''); return; }
+    grid.setAttribute('aria-busy', 'true');
     if (!busy) say(words ? 'Searching…' : `Loading ${k.many}…`);
     if (k === SKETCHFAB_TAB) {
       let found;
@@ -159,7 +166,8 @@ export function mountAssetsPanel({ service = assetsService } = {}) {
   setTimeout(() => byAddress(route, sub), 0);
   // the words box asked for something on the shelf ("find a wooden table"): the right tab, the words in the box, and the search
   document.addEventListener('syok:assets-search', (e) => {
-    const next = KINDS.find((k) => k.id === e.detail?.kind) ?? KINDS[0];
+    const next = [...KINDS, FAB_TAB].find((k) => k.id === e.detail?.kind) ?? KINDS[0];
+    if (next === FAB_TAB) fab.fill(e.detail?.words);
     box.open = true; opened = true; kind = next; marks();
     search.value = String(e.detail?.words ?? '').slice(0, 80);
     grid.replaceChildren(); fill();

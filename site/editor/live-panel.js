@@ -8,6 +8,8 @@ import { createChatBox } from './live-chat.js';
 import { createFileSharing } from './live-files.js';
 import { FILE_LIMIT, TOTAL_LIMIT } from './src/livefiles.mjs';
 import { sizeWords } from './src/worldbundle.mjs';
+import { fabModels } from './src/leaving.mjs';
+import { FAB_SENTENCE, TEAM_LABEL } from './src/fab-refs.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const CODE_RE = /^#live=([A-Z0-9]{6,16})&at=([a-z0-9-]+\.[a-z0-9-]+)$/;
@@ -36,6 +38,12 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
     el('p', { className: 'note', textContent: 'Friends open your link and build in this world with you. You stay in charge: you can make anyone view only or remove them. Sending film or sound, the words box and your account stay yours alone. Undo takes back only your own changes.' }),
     el('p', { className: 'note', textContent: `Friends also receive this world's imported models and captured scan, up to ${sizeWords(TOTAL_LIMIT)} together and ${sizeWords(FILE_LIMIT)} each. Anything bigger shows as a box. You can talk in the Chat box over the view.` }),
     start, signIn, ownerBox, people, status));
+  // Fab models are not sent to friends unless the owner says these friends work on the project with them (./src/leaving.mjs).
+  const team = el('input', { tip: 'Tick only if your friends here work with you.', id: 'live-team', type: 'checkbox' });
+  const teamBox = el('div', { id: 'live-team-box', hidden: true }, el('label', { className: 'check' }, team, ` ${TEAM_LABEL}`),
+    el('p', { className: 'note', textContent: `${FAB_SENTENCE} Without this tick your friends see a plain box for each Fab model.` }));
+  start.before(teamBox);
+  const teamShow = () => { teamBox.hidden = mode === 'guest' || mode === 'joining' || !fabModels(app.nlStore().getWorld()).size; };
 
   // a floating line over the view while someone is connected, and the name tags
   const chip = el('div', { id: 'live-chip', className: 'live-chip', hidden: true });
@@ -46,7 +54,8 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
   host.append(tags, chip);
   const chat = createChatBox({ host, chip, send: (t) => link?.say?.(t) });
   // the owner's imported models and captured scan go to each friend, up to the stated sizes (./live-files.js)
-  const files = createFileSharing({ app, send: (m, to) => room?.send(to ? { m, to } : { m }), ask: (hashes) => link?.need?.(hashes), note: (ok, t) => tell(ok, t), owner: () => mode === 'owner' });
+  const files = createFileSharing({ app, send: (m, to) => room?.send(to ? { m, to } : { m }), ask: (hashes) => link?.need?.(hashes), note: (ok, t) => tell(ok, t), owner: () => mode === 'owner', team: () => team.checked });
+  team.addEventListener('change', () => { files.holdBack(); files.changed(); });
 
   function lock(on) {
     for (const id of OWNER_ONLY_PANELS) { const n = document.getElementById(id); if (n) n.inert = on; }
@@ -58,6 +67,7 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
     ownerBox.hidden = mode !== 'owner';
     reopen.hidden = !removed;
     root.dataset.state = mode;
+    teamShow();
     const rows = [];
     if (mode === 'owner') for (const p of link.people()) {
       const view = el('button', { type: 'button', className: 'live-view', tip: p.canEdit ? `Stops ${p.name} from changing the world.` : `Allows ${p.name} to change the world.`, textContent: p.canEdit ? 'Make view only' : 'Let them build' });
@@ -80,7 +90,7 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
 
   function finish(message, { copyOf = false } = {}) {
     const was = mode;
-    room?.close(); room = null; mode = 'idle'; removed = false; out.value = '';
+    room?.close(); room = null; mode = 'idle'; removed = false; out.value = ''; team.checked = false;
     tags.replaceChildren(); files.stop(); chat.clear();
     if (was === 'owner') link.end();   // stays installed, so your own Undo keeps working until you open another world
     if (was === 'guest') {
@@ -201,7 +211,7 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
     share();
   });
   app.subscribe(share);
-  app.subscribe(() => files.changed());
+  app.subscribe(() => { teamShow(); files.changed(); });
   const v = new THREE.Vector3();
   function place(node, p) {
     v.set(p[0], p[1], p[2]).project(camera);
