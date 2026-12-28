@@ -3,7 +3,7 @@
 // the person's own device (./glbimport-panel.js), so the limits, the storage, Undo and the drawing are the same ones.
 import { assetsService } from './assets-service.js';
 import { registerAssetAction, assetAction } from './assets-actions.js';
-import { fitsImport } from './src/polyhaven.mjs';
+import { fitsImport, thingSize } from './src/polyhaven.mjs';
 import { parseThing, bestThing } from './src/thingwords.mjs';
 import { reportChange, aiInput, STOPPED } from './ai-changes.js';
 
@@ -11,10 +11,10 @@ const BIG = 10 * 1024 * 1024;
 const mb = (n) => `${Math.round(n / 1048576)} MB`;
 
 // place({ glb, name, origin }) -> { ok, message }: keeps the file and puts it in front of the camera (one Undo step).
-export function registerThings({ place }) {
+export function registerThings({ place, items = () => [] }) {
   registerAssetAction('thing', async (entry, { say = () => {} } = {}) => {
     say(`Getting ${entry.name} from Poly Haven…`);
-    const got = await assetsService().thing(entry.id, '1k', { onStart: (n) => { if (n > BIG) say(`Downloading ${entry.name} (${mb(n)}) from Poly Haven…`); } });
+    const got = await assetsService().thing(entry.id, thingSize(navigator.deviceMemory, items()), { onStart: (n) => { if (n > BIG) say(`Downloading ${entry.name} (${mb(n)}) from Poly Haven…`); } });
     if (!got.ok) return got;
     return place({ glb: got.glb, name: got.name, origin: got.origin });   // with the world before and after, for the logbook
   });

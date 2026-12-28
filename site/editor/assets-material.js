@@ -3,6 +3,7 @@
 import { assetsService } from './assets-service.js';
 import { registerAssetAction } from './assets-actions.js';
 import { setMaterialLoader, onPictures, forgetFailed } from './src/assetsurfaces.mjs';
+import { materialSize } from './src/polyhaven.mjs';
 import { CHOICES, opsForThing, opsForChoice } from './src/assettargets.mjs';
 
 const BIG = 10 * 1024 * 1024;
@@ -11,7 +12,7 @@ const MISSING = 'A material could not be downloaded, so that surface shows its p
 const bitmap = (bytes, type, colour) => createImageBitmap(new Blob([bytes], { type }), { imageOrientation: 'flipY', colorSpaceConversion: colour ? 'default' : 'none' });
 
 setMaterialLoader(async (id) => {
-  const service = assetsService(), got = await service.material(id, '1k');
+  const service = assetsService(), got = await service.material(id, materialSize(navigator.deviceMemory));
   if (!got.ok) return { ok: false, message: got.code === 'connections_off' ? got.message : MISSING };
   const list = await service.catalogue('material');   // for the material's true size; without it, 2 m a side
   const [colour, normal, arm] = await Promise.all([got.colour, got.normal, got.arm].map((b, i) => (b ? bitmap(b, got.mimeType, i === 0) : null)));
@@ -46,7 +47,7 @@ export function mountAssetMaterials({ app, say, lookLevel = () => null }) {
     let plan = planned();
     if (!plan.ok) return plan;
     tell(`Getting ${entry.name}...`);
-    const got = await assetsService().material(entry.id, '1k', { onStart: (bytes) => { if (bytes > BIG) tell(`Downloading ${entry.name}, ${Math.round(bytes / 1048576)} MB...`); } });
+    const got = await assetsService().material(entry.id, materialSize(navigator.deviceMemory), { onStart: (bytes) => { if (bytes > BIG) tell(`Downloading ${entry.name}, ${Math.round(bytes / 1048576)} MB...`); } });
     if (!got.ok) return got;
     // worked out again from the world as it is now: it may have changed during the download
     plan = planned();

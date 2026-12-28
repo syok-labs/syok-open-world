@@ -20,7 +20,7 @@ Anything new that asks Poly Haven must go through `assetsService()`, and anythin
 - **Pictures.** Thumbnails, logos and example renders are not CC0. Show a thumbnail straight from `entry.thumb`; never copy one into this repository.
 - **Code.** Copy no code from Poly Haven's repositories (AGPL/GPL).
 - **Load a model through the include map.** A `.gltf` names its parts by relative paths that do not exist next to it. The real address of each part is in the file list's `include` map. Use `thing()`, never a loader pointed at the `.gltf` address.
-- **Sizes** are chosen for the person: materials and things `1k`; skies `2k`, or `4k` when Picture quality is High. Pass `onStart` and show the size first when it is over 10 MB.
+- **Sizes** are chosen for the person: materials and things `2k` (`1k` on a device with 4 GB of memory or less, for a thing too large at `2k`, and once a world holds 12 different sharp things); skies `2k`, or `4k` when Picture quality is High. Pass `onStart` and show the size first when it is over 10 MB.
 
 ## `src/polyhaven.mjs`
 Pure: no page, storage or network of its own.
@@ -63,8 +63,8 @@ Every method answers `{ ok: true, ... }` or `{ ok: false, message }` with a mess
 | `catalogue(type)` | `{ entries }` |
 | `search(words, type, limit?)` | `{ entries }` in the service's order; no words gives the whole list. The service allows 150 searches a minute, so wait for a pause in typing. |
 | `sky(id, size = '2k', { onStart }?)` | `{ id, size, bytes, totalBytes }`: the `.hdr` file. |
-| `material(id, size = '1k', { onStart }?)` | `{ id, size, colour, normal, arm, mimeType, totalBytes }`: jpg bytes; `normal` and `arm` may be null. |
-| `thing(id, size = '1k', { onStart }?)` | `{ glb, name, triangles, totalBytes, origin }`: ready for the model import, `origin` for the saved item. |
+| `material(id, size = '2k', { onStart }?)` | `{ id, size, colour, normal, arm, mimeType, totalBytes }`: jpg bytes; `normal` and `arm` may be null. |
+| `thing(id, size = '2k', { onStart }?)` | `{ glb, name, triangles, totalBytes, origin }`: ready for the model import, `origin` for the saved item. |
 
 `onStart(bytes)` is called once before a download, with the number of bytes still to fetch; it is not called when everything is kept. `totalBytes` is the size of the whole asset.
 

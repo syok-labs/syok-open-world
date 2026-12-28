@@ -65,6 +65,17 @@ export function shapeCatalogue(type, json) {
 // Can this thing be imported (src/glbimport.mjs limits)? The list gives triangles only; the byte size is known once its files are read.
 export const fitsImport = (entry) => !!entry && !(entry.triangles > MAX_TRIANGLES) && !(entry.totalBytes > MAX_MODEL_BYTES);
 
+// ---- how sharp ----
+// 2K pictures for things and materials (Lau, 28 Dec 2026). 1K where they would cost too much: a device with little memory (4 GB or less, as far as
+// the browser tells), or a world that already holds MANY_SHARP different things with 2K pictures (about 65 MB of graphics memory each).
+export const SHARP = '2k', LIGHT = '1k', MANY_SHARP = 12;
+export const materialSize = (memoryGB) => (memoryGB <= 4 ? LIGHT : SHARP);
+export function thingSize(memoryGB, items = []) {
+  if (materialSize(memoryGB) === LIGHT) return LIGHT;
+  const sharp = new Set(items.filter((i) => i?.origin && i.origin.size !== LIGHT).map((i) => i.origin.id));
+  return sharp.size >= MANY_SHARP ? LIGHT : SHARP;
+}
+
 // ---- which files of an asset ----
 const goodFile = (f) => isObject(f) && allowedUrl(f.url) && typeof f.md5 === 'string' && /^[0-9a-f]{32}$/i.test(f.md5) && Number.isFinite(f.size) && f.size >= 0;
 const bare = (f) => ({ url: f.url, md5: f.md5.toLowerCase(), size: f.size });
@@ -84,7 +95,7 @@ export function pickSkyFile(files, size = '2k') {
   const { url, md5: sum } = bare(got.file);   // here `size` is the size's name; the bytes are totalBytes
   return { ok: true, size: got.size, url, md5: sum, totalBytes: got.file.size };
 }
-export function pickMaterialFiles(files, size = '1k') {
+export function pickMaterialFiles(files, size = SHARP) {
   const colour = pickSize(files?.Diffuse, size, 'jpg');
   if (!colour) return no('Poly Haven has no colour picture for this material that the page can use.');
   const map = (name) => { const got = pickSize(files[name], colour.size, 'jpg'); return got ? bare(got.file) : null; };
@@ -92,7 +103,7 @@ export function pickMaterialFiles(files, size = '1k') {
   out.totalBytes = [out.colour, out.normal, out.arm].reduce((n, f) => n + (f?.size ?? 0), 0);
   return out;
 }
-export function pickThingFiles(files, size = '1k') {
+export function pickThingFiles(files, size = SHARP) {
   const got = pickSize(files?.gltf, size, 'gltf');
   if (!got) return no('Poly Haven has no model file for this thing that the page can use.');
   const include = Object.entries(isObject(got.file.include) ? got.file.include : {});
@@ -270,14 +281,15 @@ export function createPolyhaven({ fetch: get, keepGet = async () => null, keepPu
       const f = must(pickSkyFile(files, size)), [bytes] = await filesOf([{ url: f.url, md5: f.md5, size: f.totalBytes }], onStart);
       return { id, size: f.size, bytes, totalBytes: f.totalBytes };
     })),
-    material: (id, size = '1k', { onStart } = {}) => safely(() => withFiles(id, async (files) => {
+    material: (id, size = SHARP, { onStart } = {}) => safely(() => withFiles(id, async (files) => {
       const f = must(pickMaterialFiles(files, size)), maps = [f.colour, f.normal, f.arm];
       const got = await filesOf(maps.filter(Boolean), onStart);
       const [colour, normal, arm] = maps.map((m) => (m ? got.shift() : null));
       return { id, size: f.size, colour, normal, arm, mimeType: 'image/jpeg', totalBytes: f.totalBytes };
     })),
-    thing: (id, size = '1k', { onStart } = {}) => safely(() => withFiles(id, async (files) => {
-      const f = must(pickThingFiles(files, size));
+    thing: (id, size = SHARP, { onStart } = {}) => safely(() => withFiles(id, async (files) => {
+      let f = must(pickThingFiles(files, size));
+      if (tooBigText(f.totalBytes)) f = must(pickThingFiles(files, LIGHT));   // too large with sharp pictures: the lighter ones
       const big = tooBigText(f.totalBytes);
       if (big) throw new Plain(big);
       const [text, ...rest] = await filesOf([f.gltf, ...f.parts], onStart);
