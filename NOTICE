@@ -365,3 +365,7 @@ Dutch aerial photo on the ground (shown only for places in the Netherlands, fetc
 Beeldmateriaal.nl, served by PDOK (service.pdok.nl), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 The outline of the Netherlands in src/groundphoto.mjs is a simplified copy of Kadaster "bestuurlijke gebieden" (landgebied), served by PDOK, CC BY 4.0;
 changed: cut down to 572 corners. See docs/phase3-map-loading.md, section (f).
+
+three-gpu-pathtracer 0.0.31 and three-mesh-bvh 0.10.1 by Garrett Johnson, MIT, with three 0.188.0 by the three.js authors, MIT
+(site/vendor/pathtracer/LICENSE). site/vendor/pathtracer/pathtracer.min.mjs is our minified build of those three npm packages
+(scripts/build-pathtracer.mjs); the page loads it only when Photo picture is pressed.
