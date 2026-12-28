@@ -45,6 +45,7 @@ test('every control named in the book is in the page markup or made by an editor
 // [sentence, tool id]
 const REACH = [
   ['export a model with far copies', 'export'],
+  ['make a photo of this', 'photo-picture'], ['take a photo picture', 'photo-picture'], ['make a photo picture', 'photo-picture'], ['make this look like a photograph', 'photo-picture'], ['photograph my world', 'photo-picture'],
   ['make a reference sheet', 'reference-sheet'], ['make a character sheet', 'reference-sheet'], ['prop reference sheet', 'reference-sheet'],
   ['give me a real sky', 'free-assets'], ['find a wooden table', 'free-assets'], ['make the road cobblestone', 'free-assets'], ['free assets', 'free-assets'], ['poly haven', 'free-assets'],
   ['save my world to my storage', 'my-storage'], ['keep my world in the cloud', 'my-storage'], ['open a world from my storage', 'my-storage'], ['back up my world', 'my-storage'],

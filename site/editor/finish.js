@@ -73,7 +73,7 @@ export function createFinish(THREE, renderer, { ownsRatio = true } = {}) {
   }
 
   // ---- the chain of passes, made on first use and again when the level or the list changes ----
-  let chain = null, look = null;
+  let chain = null, look = null, grabbing = null;   // grabbing: what pipe.grab asked to run inside the next drawing
   function drop() {
     if (!chain) return;
     for (const m of chain.made) m.pass.dispose?.();
@@ -120,6 +120,7 @@ export function createFinish(THREE, renderer, { ownsRatio = true } = {}) {
       renderer.toneMappingExposure = dressed.exposure;
       renderer.setRenderTarget(c.target);
       renderer.render(scene, camera);
+      if (grabbing) { const fn = grabbing; grabbing = null; fn({ THREE, scene, camera, renderer }); }   // fn catches its own errors (grab)
       const env = { style, level, time: info.time ?? 0, recording: !!info.recording, shot: info.shot ?? null, width: c.width, height: c.height, sunDir: dressed.sunDir, sunColour: dressed.sunColour, depthTexture: c.target.depthTexture };
       for (const m of c.made) m.update?.(scene, camera, env);
       // the same buffers in the same roles every frame, whatever the number of passes did last time
@@ -211,6 +212,25 @@ export function createFinish(THREE, renderer, { ownsRatio = true } = {}) {
       // a captured splat draws its own screen colours: it is shown as it is
       if (level === 'plain' || scene.userData.splatShown?.()) { renderer.render(scene, camera); return; }
       draw(scene, camera, info);
+    },
+    // Runs fn({ THREE, scene, camera, renderer }) once, inside one drawing with the Look: while the sky, the ground, the lamps and
+    // the sun are as they are drawn. At level 'plain' that one drawing is made at 'good' and the level is put back. The drawing is
+    // finished and undone as always; an error of fn is thrown afterwards. Returns what fn returned.
+    grab(scene, camera, fn, info = {}) {
+      const was = level, h = host(), marked = h?.dataset.finishGround;
+      let result, failed = null, ran = false;
+      if (was === 'plain') level = 'good';
+      grabbing = (page) => { ran = true; try { result = fn(page); } catch (error) { failed = { error }; } };
+      try { draw(scene, camera, info); } finally {
+        grabbing = null; level = was;
+        if (was === 'plain') {   // the buffers made for this one drawing go, and the page says what it said before
+          drop();
+          if (h) { if (marked === undefined) delete h.dataset.finishGround; else h.dataset.finishGround = marked; }
+        }
+      }
+      if (failed) throw failed.error;
+      if (!ran) throw new Error('the view was not drawn');
+      return result;
     },
     dispose() { drop(); look?.dispose(); look = null; },
   };

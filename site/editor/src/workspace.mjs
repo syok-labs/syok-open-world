@@ -69,6 +69,7 @@ export const DOCS = Object.freeze([
   ['agent-memory.md', 'Notes the editor keeps for agents'],
   ['blockout-port-sizing.md', 'Sizing the blockout port'],
   ['browser-support.md', 'Which browsers are tested'],
+  ['photo-picture.md', 'Photo picture: the path-traced picture of the view, what it leaves out and what is tested'],
   ['cities-data.md', 'Where the city list comes from'],
   ['director-stage-comparison.md', 'Director stage comparison'],
   ['entry-gate.md', 'The entry screen'],

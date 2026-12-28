@@ -42,6 +42,7 @@ import { mountAgentPanel } from './agent-panel.js';
 import { createWorldDraw } from './src/worlddraw.mjs';
 import { mountSway } from './sway-view.js';
 import { createFinish, registerPass } from './finish.js';
+import { mountPhotoPicture } from './photo-picture.js';
 import { finishOf, envFor, createFrameWatch } from './src/finish.mjs';
 import { createProgramKeeper } from './src/programkeep.mjs';
 import { registerRich, resetRich } from './src/richdraw.mjs';
@@ -249,7 +250,13 @@ const wordsCtl = physics.wordsController(reportWords(createNlController({
 const directorCtl = mountDirectorPanel({ app, say, nlCtl: wordsCtl, walking });
 // seam P2 end
 // a sentence that clearly asks for another tool opens it (./src/toolpick.mjs); every other sentence goes on as before
-const opener = createToolOpener({ frame: appFrame.api, special: { 'system-status': () => systemStatus.open(), 'view-replay': () => openReplay() } });
+let photo = null;   // Photo picture (Export menu): needs the 3D view, so it is made with it
+const opener = createToolOpener({ frame: appFrame.api, special: { 'system-status': () => systemStatus.open(), 'view-replay': () => openReplay(), 'photo-picture': () => openPhoto() } });
+function openPhoto() {
+  if (!photo) { say({ ok: false, message: 'Photo picture needs the 3D view, which cannot start in this browser.' }); return; }
+  if (document.documentElement.dataset.route !== 'scene-builder') appFrame.api.navigate('scene-builder');
+  setTimeout(() => photo.open(), 100);   // after the page is showing, so the view has its size
+}
 // View replay lives in the Layout Builder's scene menu: go there, wait for the plan to be drawn, and press it
 function openReplay(tries = 60) {
   if (document.documentElement.dataset.route !== 'layout-builder') appFrame.api.navigate('layout-builder');
@@ -431,6 +438,30 @@ if (!renderer) {
       return () => { recordingLevel = null; if (differs) redraw(); };
     },
   };
+  // Photo picture (./photo-picture.js): one drawing of the view with the Look, read while the sky, ground and lamps are in it. At level
+  // 'plain' the world is put together at 'good' for that drawing and put back; a selected item is not painted as selected in it.
+  async function grabForPhoto(fn) {
+    await picturesSettled();
+    if (app.needsHeads()) await faces.ensure();
+    if (scene.userData.recording) throw new Error('a recording is running');
+    const chosen = app.selectedItem(), plain = finishNow().level === 'plain';
+    if (chosen) app.clearSelection();
+    try {
+      if (plain) { recordingLevel = 'good'; redraw(); }
+      const time = stillMotion() ? 0 : performance.now() / 1000;
+      tickLook(time);
+      return pipe.grab(scene, camera, fn, { time });
+    } finally {
+      if (plain) { recordingLevel = null; redraw(); }
+      if (chosen) app.select(chosen.layer, chosen.id);
+      invalidate();
+    }
+  }
+  photo = mountPhotoPicture({
+    app, adapter, say, log: (entry) => appFrame.api.log(entry), world: () => app.nlStore().getWorld(),
+    view: () => ({ width: renderer.domElement.width, aspect: camera.aspect }),
+    grab: grabForPhoto, pause: (on) => { scene.userData.photographing = on; invalidate(); },
+  });
   // for test/e2e/finish.mjs only: lets the test register a stand-in drawer and surface in this page
   if (new URLSearchParams(location.search).get('finish-test') === '1') {
     window.SyokOpenWorldFinishTest = {
@@ -534,7 +565,7 @@ if (!renderer) {
   // and does not judge frames that carry editing work. Returns true when this frame must be left undrawn.
   const watch = createFrameWatch({ sample: (ms, now) => pipe.pace(ms, now), idle: (ms, now) => pipe.paceIdle(ms, now) });
   const keepPace = (now) => {
-    const { level, hold } = watch.begin(now, built, !scene.userData.recording && !document.hidden);
+    const { level, hold } = watch.begin(now, built, !scene.userData.recording && !scene.userData.photographing && !document.hidden);
     if (level) {
       const was = finishNow().level, step = `${was}>${level}`;
       redraw();
@@ -551,6 +582,7 @@ if (!renderer) {
     views?.step(now);
     controls.update(); // fires "change" while the camera is still moving
     if (scene.userData.recording) { invalidate(); return; }
+    if (scene.userData.photographing) { invalidate(); return; }   // the graphics chip is busy with the photo picture
     if (hold) return; // this frame is left undrawn so the next one tells the browser's own pace
     if (pipe.probing(now)) invalidate(); // the Look was switched off as too slow: a short burst of plain frames now and then shows whether to try it again
     if (!stale && !scene.userData.previewPlaying?.() && !scene.userData.splatShown?.() && now - drawnAt < (weatherView.animating() || effectsView.animating() || moving || scene.userData.modelsMoving?.() ? 33 : 500)) return;
@@ -567,7 +599,7 @@ if (!renderer) {
       warmedFor = built;
       clearTimeout(warming);
       warming = setTimeout(() => {
-        if (scene.userData.recording || finishNow().level === 'plain') return;
+        if (scene.userData.recording || scene.userData.photographing || finishNow().level === 'plain') return;
         if (pipe.warmKey(scene) !== warmedKey) { pipe.warm(scene, camera); warmedKey = pipe.warmKey(scene); host.dataset.warms = String((Number(host.dataset.warms) || 0) + 1); }
         host.dataset.warmed = String(built);
       }, 900);

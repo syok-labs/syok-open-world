@@ -19,6 +19,8 @@
     { "name": "recast", "kind": "library", "licence": "Zlib", "version": "0.44.0", "note": "Recast and Detour by Mikko Mononen, compiled into the WebAssembly of recast-navigation-js (the version shown is that package's)" },
     { "name": "jolt-physics", "kind": "library", "licence": "MIT", "version": "1.1.2", "note": "Jolt Physics compiled to WebAssembly (single thread), vendored unchanged in site/vendor/jolt (policy/vendor.json); loaded only when something has to fall or collide" },
     {"name": "fflate", "kind": "library", "licence": "MIT", "version": "0.8.4", "note": "the unzipping library the FBX reader uses, the copy that ships inside three 0.188.0 (site/vendor/three/addons/libs); loaded only when an FBX file is brought in"},
-    { "name": "meshoptimizer", "kind": "library", "licence": "MIT", "version": "1.3.0", "note": "Only the mesh simplifier (meshopt_simplifier.js), vendored unchanged in site/vendor/meshoptimizer (policy/vendor.json); loaded only when a model with far copies is asked for" }
+    { "name": "meshoptimizer", "kind": "library", "licence": "MIT", "version": "1.3.0", "note": "Only the mesh simplifier (meshopt_simplifier.js), vendored unchanged in site/vendor/meshoptimizer (policy/vendor.json); loaded only when a model with far copies is asked for" },
+    { "name": "three-gpu-pathtracer", "kind": "library", "licence": "MIT", "version": "0.0.31", "note": "path tracer by Garrett Johnson, built into site/vendor/pathtracer (policy/vendor.json) with three and three-mesh-bvh; loaded only when Photo picture is pressed" },
+    { "name": "three-mesh-bvh", "kind": "library", "licence": "MIT", "version": "0.10.1", "note": "ray search tree by Garrett Johnson, built into site/vendor/pathtracer" }
   ]
 }

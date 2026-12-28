@@ -125,6 +125,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'drawarea.mjs',
   // later P7: film (imported by the browser layer only)
   'longshot.mjs', 'aimark.mjs', 'spendcap.mjs',
+  // Photo picture: the sums behind the path-traced picture of the view
+  'photopic.mjs',
 ];
 const root = new URL('../', import.meta.url);
 

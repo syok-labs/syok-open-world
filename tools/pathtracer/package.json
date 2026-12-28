@@ -1,0 +1,12 @@
+{
+  "name": "syok-pathtracer-build",
+  "private": true,
+  "type": "module",
+  "note": "Only for building site/vendor/pathtracer/. Nothing here is served or run by the page or its tests.",
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.188.0",
+    "three-gpu-pathtracer": "0.0.31",
+    "three-mesh-bvh": "0.10.1"
+  }
+}
