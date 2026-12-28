@@ -51,7 +51,10 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
     const problem = (msg) => { const k = expectedRe.findIndex((re, i) => expectedHere[i] && re.test(msg)); if (k >= 0) seen.add(k); else failures.push(msg); };
     page.on("console", m => { if (m.type() === "error") problem(`console error: ${m.text()}`); });
     page.on("pageerror", e => failures.push(`page error: ${e.message}`));
-    page.on("requestfailed", r => problem(`request failed: ${r.url()} (${r.failure()?.errorText})`));
+    // a cut-off blob: load has been seen now and then on busy machines without its cause being found: say what it was, when, and during which step
+    const began = Date.now(); let during = "opening the page";
+    const about = (r) => (r.url().startsWith("blob:") ? ` [${r.resourceType()}, ${((Date.now() - began) / 1000).toFixed(1)} s in, during: ${during}]` : "");
+    page.on("requestfailed", r => problem(`request failed: ${r.url()} (${r.failure()?.errorText})${about(r)}`));
     page.on("response", r => { responses.push({ url: r.url(), status: r.status() }); if (r.status() >= 400) problem(`HTTP ${r.status()}: ${r.url()}`); });
     // A picture or clip the page made itself (a blob: address, such as the thumbnail of a clip just recorded) can still be loading when a test
     // moves on. Leaving the page then cancels that load, and the line above reports it as a failed request although nothing is wrong: some runs
@@ -79,10 +82,12 @@ export async function runPage(steps = [], { path: pagePath = "", screenshot = "p
     if (beforeGoto) await beforeGoto(page, srv);
     await page.goto(srv.url + pagePath, { waitUntil: "load" });
     for (const s of steps) {
+      during = s.name;
       try { await s.run({ page, url: srv.url, assert, responses, root: srv.root }); console.log(`ok   ${s.name}`); }
       catch (e) { failures.push(`step "${s.name}": ${e.message}`); console.log(`FAIL ${s.name}`); }
     }
     expectedRe.forEach((re, k) => { if (expectedNeeded[k] && !seen.has(k)) failures.push(`expected problem never appeared: ${re}`); });
+    during = "the last picture and closing";
     await page.screenshot({ path: path.join(OUT, screenshot), fullPage: true });
     await settle();
   } catch (e) { failures.push(`harness: ${e.message}`); }
