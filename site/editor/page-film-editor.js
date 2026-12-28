@@ -54,7 +54,7 @@ export function mountPage({ root, frame }) {
   bar.querySelector('#fe-zoom-out').setAttribute('aria-label', 'Show more time'); bar.querySelector('#fe-zoom-in').setAttribute('aria-label', 'Show less time');
 
   const progress = attrs(el('progress', { id: 'fe-progress', max: 1, value: 0 }), { 'aria-label': 'Export progress' }), exportText = el('span', { id: 'fe-export-text' });
-  const stopBtn = btn('fe-export-stop', 'Stop', 'Stops making the video file.', () => exporting?.abort());
+  const stopBtn = btn('fe-export-stop', 'Stop', 'Stops making the video file.', () => { if (!exporting) return; exportText.textContent = 'Stopping...'; exporting.abort(); });
   const keepBtn = btn('fe-export-keep', 'Keep a copy in the Library', 'Saves the finished film with your other files.', keepResult), saveBtn = btn('fe-export-save', 'Save again', 'Downloads the finished film once more.', () => saveResult());
   const exportBox = el('div', { id: 'fe-export-box', className: 'fe-row fe-box', hidden: true }, progress, exportText, stopBtn, saveBtn, keepBtn);
 
