@@ -6,7 +6,7 @@ import { createStore } from '../src/editor/store.mjs';
 import { createWorld } from '../src/world.mjs';
 import { starterShootOps, shootFromWorld, frameStates, shotFrames } from '../src/recorder-ui.mjs';
 import * as P from '../src/editor/shoot-panel.mjs';
-import { createShot, transition, setEngine, buildJobPackage, ENGINE_IDS, DEFAULT_ENGINE, ENGINES, PROMPT_LIMIT, shotsFromWorld } from '../src/film.mjs';
+import { createShot, transition, setEngine, buildJobPackage, ENGINE_IDS, DEFAULT_ENGINE, ENGINES, PROMPT_LIMIT, shotsFromWorld, engineInfo } from '../src/film.mjs';
 import * as S from '../src/filmsend.mjs';
 import * as M from '../src/filmsend-modal.mjs';
 import * as D from '../src/filmsend-depth.mjs';
@@ -18,7 +18,7 @@ const MP4 = 'data:video/mp4;base64,' + Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x7
 const shot = (o = {}, engine = M.MODAL_ID) => transition(createShot({ id: 's1', cameraId: 'c1', cameraName: 'Wide', start: 0, end: 3, engine, ...o }), 'make_draft');
 const ready = () => ({ shot: shot(), startPicture: JPG, endPicture: PNG, signedIn: true });
 
-test('registry: every adapter has the same shape, ids are unique, and only the depth-guided entry is not built', () => {
+test('registry: every adapter has the same shape, ids are unique, and every entry is built', () => {
   assert.equal(new Set(ADAPTERS.map((a) => a.id)).size, ADAPTERS.length);
   for (const a of ADAPTERS) {
     for (const k of ['id', 'label', 'needs', 'limits', 'resultKinds', 'canSend', 'estimate', 'buildRequest']) assert.ok(a[k] !== undefined, `${a.id}.${k}`);
@@ -26,25 +26,25 @@ test('registry: every adapter has the same shape, ids are unique, and only the d
     assert.ok('clip' in a.limits.accepts && 'depth' in a.limits.accepts && 'firstFrame' in a.limits.accepts && 'lastFrame' in a.limits.accepts && 'pictures' in a.limits.accepts, a.id);
     if (a.built) for (const k of ['start', 'parseStart', 'pollCall', 'parseStatus', 'finalError', 'confirmLines']) assert.equal(typeof a[k], 'function', `${a.id}.${k}`);
   }
-  assert.deepEqual(ADAPTERS.filter((a) => !a.built).map((a) => a.id), [M.DEPTH_GUIDED_ID]);
+  assert.deepEqual(ADAPTERS.filter((a) => !a.built).map((a) => a.id), []);   // updated: the never offered depth-guided Modal entry is gone
   assert.equal(adapterById('nope'), null);
-});
-test('registry: the depth-guided entry is not offered, and cannot build or send', () => {   // updated: was "is disabled, last in the list": an engine that cannot send is left out of the list
-  const d = adapterById(M.DEPTH_GUIDED_ID), list = engineOptions(ENGINE_IDS);
-  assert.equal(list.some((o) => o.id === M.DEPTH_GUIDED_ID), false);
-  assert.equal(d.canSend({ signedIn: true }).ok, false);
-  assert.match(d.canSend({}).reasons[0], /^Not built/);
-  assert.throws(() => d.buildRequest(shot(), {}), /Not built/);
-  assert.equal(adapterFor(M.DEPTH_GUIDED_ID), null);
 });
 test('registry: a new shot gets an engine that can send, and the list puts it first and offers no engine that cannot', () => {
   assert.equal(canEverSend(DEFAULT_ENGINE), false);                  // the data layer's old default has no way to send
   assert.equal(firstSendable(ENGINE_IDS), 'h3-modal');   // updated: a new shot gets MiniMax H3 on the person's own Modal
   const list = engineOptions(ENGINE_IDS);
   assert.equal(list[0].id, 'h3-modal');   // updated: the new default is listed first
-  for (const o of list) { assert.ok(canEverSend(o.id), o.id); assert.doesNotMatch(o.label, /not built/); }   // updated: was "says which cannot"
+  for (const o of list) { assert.ok(canEverSend(o.id), o.id); assert.doesNotMatch(o.label, /not built|cannot send/); }   // updated: was "says which cannot"
   assert.deepEqual(list.map((o) => canEverSend(o.id)), Array(10).fill(true)); // updated: the three that cannot send are no longer listed; the two Wan 2.2 engines can send; before that the Modal app MiniMax H3 engine and the two hosted ones
   assert.equal(shotsFromWorld(worldWithShoot().getWorld(), [], firstSendable())[0].engine, 'h3-modal');   // updated: the new default
+});
+test('an engine that cannot send names what to pick instead, wherever an old shot or take still shows it', () => {
+  for (const id of ['wan21-vace-modal', 'hosted-own-key']) {
+    assert.equal(canEverSend(id), false);
+    assert.match(engineInfo(id).name, /cannot send: pick MiniMax H3 or Wan 2\.2/);
+    assert.match(engineInfo(id).missing.join(' '), /cannot send anything\. Pick MiniMax H3 or Wan 2\.2 under Engine\./);
+  }
+  for (const e of Object.values(ENGINES)) assert.doesNotMatch([e.name, ...e.needs, ...e.missing].join(' '), /not built/i, e.id);
 });
 test('registry: the Alibaba routes map to their adapters and build the same requests as before', () => {
   setSuccessorRuntime('on');                                        // the wan3.0 route is off until Settings > Advanced turns it on

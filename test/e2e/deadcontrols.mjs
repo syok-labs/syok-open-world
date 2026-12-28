@@ -80,11 +80,16 @@ const steps = [
     await page.click("#film-make-draft");   // a draft makes the shot worth keeping in this browser
     const KEY = "syok-open-world:film-shots";
     await page.waitForFunction((k) => !!localStorage.getItem(k), KEY);
-    await page.evaluate((k) => { const v = JSON.parse(localStorage.getItem(k)); for (const r of v.shots) r.engine = "wan21-vace-modal"; localStorage.setItem(k, JSON.stringify(v)); }, KEY);
+    // the take history is rewritten too, as an old saved shot would hold it
+    await page.evaluate((k) => { const v = JSON.parse(localStorage.getItem(k)); for (const r of v.shots) r.engine = "wan21-vace-modal"; for (const rows of Object.values(v.log ?? {})) for (const t of rows) t.engine = "wan21-vace-modal"; localStorage.setItem(k, JSON.stringify(v)); }, KEY);
     await page.reload();
     await page.click("#starter-shoot");
     await page.waitForFunction(() => /named a video engine that cannot send, so it now uses /.test(document.getElementById("film-status").textContent));
     assert.equal(await page.inputValue("#film-engine"), "h3-modal");
+    // the old take still names its engine, and says what to pick instead
+    const takes = await page.textContent("#film-takes");
+    assert.match(takes, /Take 1: Wan 2\.1 VACE on Modal \(cannot send: pick MiniMax H3 or Wan 2\.2\)/);
+    assert.doesNotMatch(takes, /not built/i);
     await shot(page, "engines");
   } },
   { name: "Film sound offers the temp music and no music engine that cannot be used", async run({ page, assert }) {

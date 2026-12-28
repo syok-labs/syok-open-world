@@ -9,9 +9,6 @@
 import { GPU_USD_PER_SECOND } from './ltx.mjs';
 
 export const MODAL_ID = 'modal-ltx-frames';
-export const DEPTH_GUIDED_ID = 'modal-ltx-depth';
-export const DEPTH_GUIDED_LABEL = 'Modal depth-guided (not built)';
-export const DEPTH_GUIDED_WHY = 'Not built on Modal: that needs a new depth-guided room in your Modal app. Nothing can be sent with it. The fal.ai and WaveSpeed engines are depth-guided.';
 export const GEN_RUN_PATH = '/v1/gen/run';
 export const GEN_JOB_PATH = '/v1/gen/job';
 export const MODAL_MODEL = 'ltx-i2v';
