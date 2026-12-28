@@ -131,10 +131,13 @@ function service() {
   const sky = json('files_studio_small_09.json');
   for (const [size, v] of Object.entries(sky.hdri)) standIn(v.hdr, bytes(`sky ${size}`));
   const mat = json('files_aerial_asphalt_01.json');
-  for (const name of ['Diffuse', 'nor_gl', 'arm']) standIn(mat[name]['1k'].jpg, bytes(`map ${name}`));
-  const chair = json('files_ArmChair_01.json'), gltf = JSON.parse(fixture('ArmChair_01_1k.gltf')), top = chair.gltf['1k'].gltf;
-  pages.set(top.url, new Uint8Array(fixture('ArmChair_01_1k.gltf')));
-  for (const [path, f] of Object.entries(top.include)) standIn(f, path.endsWith('.bin') ? new Uint8Array(gltf.buffers[0].byteLength) : new Uint8Array([0xff, 0xd8, path.length]));
+  for (const size of ['1k', '2k']) for (const name of ['Diffuse', 'nor_gl', 'arm']) standIn(mat[name][size].jpg, bytes(`map ${name}${size === '1k' ? ' small' : ''}`));
+  const chair = json('files_ArmChair_01.json'), text = fixture('ArmChair_01_1k.gltf').toString(), gltf = JSON.parse(text);
+  for (const size of ['1k', '2k']) {   // the 2K file differs from the recorded 1K one in the names of its pictures only
+    const top = chair.gltf[size].gltf;
+    standIn(top, new Uint8Array(Buffer.from(text.replaceAll('_1k.', `_${size}.`))));
+    for (const [path, f] of Object.entries(top.include)) standIn(f, path.endsWith('.bin') ? new Uint8Array(gltf.buffers[0].byteLength) : new Uint8Array([0xff, 0xd8, path.length]));
+  }
   const api = (p, v) => pages.set(`https://api.polyhaven.com${p}`, bytes(JSON.stringify(v)));
   api('/files/studio_small_09', sky); api('/files/aerial_asphalt_01', mat); api('/files/ArmChair_01', chair);
   for (const t of ['hdris', 'textures', 'models']) api(`/assets?t=${t}`, json(`assets_${t}.json`));
@@ -156,10 +159,10 @@ test('a sky, a material and a thing arrive checked, are kept, and are not downlo
   assert.ok(sky.ok, sky.message); assert.equal(sky.size, '2k'); assert.deepEqual(sky.bytes, bytes('sky 2k')); assert.deepEqual(told, [6]);
   assert.ok(s.store.has(`ph-${nodeMd5(bytes('sky 2k'))}`), 'kept under its md5');
   const m = await ph.material('aerial_asphalt_01');
-  assert.ok(m.ok, m.message); assert.equal(m.size, '1k'); assert.deepEqual([m.colour, m.normal, m.arm], [bytes('map Diffuse'), bytes('map nor_gl'), bytes('map arm')]);
+  assert.ok(m.ok, m.message); assert.equal(m.size, '2k'); assert.deepEqual([m.colour, m.normal, m.arm], [bytes('map Diffuse'), bytes('map nor_gl'), bytes('map arm')]);
   const t = await ph.thing('ArmChair_01');
   assert.ok(t.ok, t.message); assert.equal(t.triangles, 5626); assert.equal(t.name, 'ArmChair 01', 'from the id until the list is kept');
-  assert.deepEqual(t.origin, { from: 'polyhaven', id: 'ArmChair_01', size: '1k' });
+  assert.deepEqual(t.origin, { from: 'polyhaven', id: 'ArmChair_01', size: '2k' });
   assert.ok(readModel(t.glb, 'a.glb').ok);
   await ph.catalogue('thing');
   assert.equal((await ph.thing('ArmChair_01')).name, 'Arm Chair 01');
@@ -221,10 +224,24 @@ test('a keep store that fails does not stop the asset, and a too big thing is re
   const broken = s.make({ keepGet: async () => { throw new Error('no'); }, keepPut: async () => { throw new Error('full'); } });
   assert.ok((await broken.material('aerial_asphalt_01')).ok);
   const big = json('files_ArmChair_01.json');
-  big.gltf['1k'].gltf.include['ArmChair_01.bin'].size = MAX_MODEL_BYTES;
+  for (const size of ['1k', '2k']) big.gltf[size].gltf.include['ArmChair_01.bin'].size = MAX_MODEL_BYTES;
   s.api('/files/huge', big);
   const before = s.asked.length, r = await s.make().thing('huge');
   assert.match(r.message, /too large/); assert.equal(s.asked.length, before + 1);
+  // too large only with its sharp pictures: the lighter ones are taken, and the item remembers which
+  s.chair.gltf['2k'].gltf.include['ArmChair_01.bin'].size = MAX_MODEL_BYTES;
+  s.api('/files/heavy', s.chair);
+  const light = await s.make().thing('heavy');
+  assert.ok(light.ok, light.message); assert.equal(light.origin.size, '1k');
+});
+
+test('2K pictures are the default; a small device, or a world with many sharp things, gets 1K', () => {
+  const placed = (n, size = '2k') => Array.from({ length: n }, (_, i) => ({ origin: { from: 'polyhaven', id: `t${i}`, size } }));
+  for (const gb of [undefined, 8, 16]) { assert.equal(P.thingSize(gb), '2k'); assert.equal(P.materialSize(gb), '2k'); }
+  for (const gb of [0.5, 2, 4]) { assert.equal(P.thingSize(gb), '1k'); assert.equal(P.materialSize(gb), '1k'); }
+  assert.equal(P.thingSize(16, placed(P.MANY_SHARP - 1)), '2k'); assert.equal(P.thingSize(16, placed(P.MANY_SHARP)), '1k');
+  assert.equal(P.thingSize(16, placed(40, '1k')), '2k', 'light ones do not count');
+  assert.equal(P.thingSize(16, [...Array(40)].flatMap(() => placed(1))), '2k', 'copies share their pictures'); assert.equal(P.thingSize(16, [{}, { model: {} }]), '2k', 'own models do not count');
 });
 
 test('a kept file list that no longer matches the files is asked for once more', async () => {

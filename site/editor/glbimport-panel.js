@@ -359,7 +359,7 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     finally { busy = false; pickButton.disabled = false; }
   }
   // A thing from Poly Haven goes the way a file from the device goes, and keeps where it came from. One Undo step.
-  registerThings({ place: async ({ glb, name, origin }) => {
+  registerThings({ items: () => modelItems(world()), place: async ({ glb, name, origin }) => {
     if (busy) return { ok: false, message: 'Another model is being added. Try again in a moment.' };
     busy = true; pickButton.disabled = true;
     try {
