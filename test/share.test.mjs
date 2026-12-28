@@ -109,7 +109,7 @@ test('bad links: missing prefix, no number, newer format, bad characters, not a 
 test('the module is pure: no network, storage, DOM or Node-only imports', () => {
   const src = readFileSync(new URL('../src/share.mjs', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '');
   for (const bad of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', 'localStorage', 'document.', 'window.', 'location', 'node:', 'require(', 'CompressionStream', 'http://', 'https://']) assert.ok(!src.includes(bad), bad);
-  assert.deepEqual([...src.matchAll(/^import .* from '([^']+)'/gm)].map((m) => m[1]), ['./world.mjs', './sketchfab-refs.mjs']);
+  assert.deepEqual([...src.matchAll(/^import .* from '([^']+)'/gm)].map((m) => m[1]), ['./world.mjs', './sketchfab-refs.mjs', './fab-refs.mjs' /* updated: the sentence for Fab models in a link */]);
 });
 
 test('applyOperations still validates what comes back (a restored world can be edited)', () => {

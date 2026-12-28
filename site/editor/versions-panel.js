@@ -61,9 +61,9 @@ export function mountVersionsPanel({ app, say }) {
       const id = b.dataset.id;
       if (b.dataset.act === 'compare') { const d = diffWorlds(restoreVersion(store, id), world()); diff.textContent = `Since ${id}: ${d.summary}`; diff.dataset.summary = d.summary; return; }
       if (b.dataset.act === 'file') {
-        const w = restoreVersion(store, id), made = await bundleOf(w), file = `${worldFileName(w.name)}-${id}.world.zip`;
+        const w = restoreVersion(store, id), made = await bundleOf(w, 'download'), file = `${worldFileName(w.name)}-${id}.world.zip`;
         download(made.bytes, file);
-        tell(true, `Downloaded ${file}${made.words ? ` with ${made.words}` : ''}.${missingWords(made.missing)}`); return;
+        tell(true, `Downloaded ${file}${made.words ? ` with ${made.words}` : ''}.${missingWords(made.missing)}${made.note}`); return;
       }
       if (b.dataset.act === 'restore') { const w = restoreVersion(store, id), r = app.restoreWorld(w); logRow(app, { task: 'Version restored', status: r.ok ? 'Succeeded' : 'Failed', detail: r.ok ? id : r.message, route: 'activity' }); const cap = (w.layers.ground?.items ?? []).find((x) => x && x.kind === 'splat'); tell(r.ok, r.ok ? `Restored ${id}. Your earlier world is one Undo away.${cap ? ` It has a captured place, but the splat file is not in a version: pick "${cap.fileName}" again to draw it.` : ''}` : r.message); return; }
       await write(deleteVersion(store, id)); render(); tell(true, `Deleted ${id}.`);

@@ -72,7 +72,7 @@ export const SHARP = '2k', LIGHT = '1k', MANY_SHARP = 12;
 export const materialSize = (memoryGB) => (memoryGB <= 4 ? LIGHT : SHARP);
 export function thingSize(memoryGB, items = []) {
   if (materialSize(memoryGB) === LIGHT) return LIGHT;
-  const sharp = new Set(items.filter((i) => i?.origin && i.origin.from !== 'sketchfab' && i.origin.size !== LIGHT).map((i) => i.origin.id));
+  const sharp = new Set(items.filter((i) => i?.origin && i.origin.from !== 'sketchfab' && i.origin.from !== 'fab' && i.origin.size !== LIGHT).map((i) => i.origin.id));
   return sharp.size >= MANY_SHARP ? LIGHT : SHARP;
 }
 

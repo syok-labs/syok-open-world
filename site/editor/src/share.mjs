@@ -5,6 +5,7 @@
 // Limits: the packed text is at most 100 KB (102400 characters); the unpacked world at most 8 MB (a guard against "zip bombs").
 import { validateWorld } from './world.mjs';
 import { sketchfabCredits, PROVIDED_LINE } from './sketchfab-refs.mjs';
+import { FAB, FAB_SENTENCE } from './fab-refs.mjs';
 
 export const PREFIX = '#world=';
 export const FORMAT_NUMBER = 1;
@@ -31,12 +32,16 @@ export const CAPTURED_NOTICE = 'This world has a captured place: the link carrie
 export const hasCaptured = (world) => (world?.layers?.ground?.items ?? []).some((it) => it && it.kind === 'splat');
 // Imported models (src/glbimport.mjs): a link carries each model's id, name, size and place, never the file. Without the file the person sees a labelled box.
 export const MODEL_NOTICE = 'This world has imported 3D models: the link carries their names, ids and places only, NOT the model files. Whoever opens the link sees a labelled box until they pick the same file';
-// A model with an origin is downloaded again by whoever opens the link, so it asks for no file.
-export const hasModels = (world) => (world?.layers?.build?.items ?? []).some((it) => it && it.kind === 'model' && !!it.model && !it.origin);
+// A model with an origin is downloaded again by whoever opens the link, so it asks for no file. A Fab model is never fetched, so it does.
+export const hasModels = (world) => (world?.layers?.build?.items ?? []).some((it) => it && it.kind === 'model' && !!it.model && (!it.origin || it.origin.from === FAB));
+const fabNotice = (world) => {
+  const names = (world?.layers?.build?.items ?? []).filter((it) => it?.kind === 'model' && it.origin?.from === FAB && it.model).map((it) => it.model.name);
+  return names.length ? `Fab models in this world: ${[...new Set(names)].join(', ')}. ${FAB_SENTENCE.replace(/\.$/, '')}` : null;
+};
 // Models from Sketchfab: their credit goes in the link. The file does not, so whoever opens it downloads them with their own sign-in.
 export const sketchfabNotice = (world) => { const lines = sketchfabCredits(world); return lines.length ? `${PROVIDED_LINE}: ${lines.join('; ')}` : null; };
 // The one notice text for a world (map reminder, captured note, models note), or null when none applies. Map-only worlds get exactly MAP_NOTICE, as before.
-export const noticeFor = (world) => [hasMapData(world) ? MAP_NOTICE : null, hasCaptured(world) ? CAPTURED_NOTICE : null, hasModels(world) ? MODEL_NOTICE : null, sketchfabNotice(world)].filter(Boolean).join('. ') || null;
+export const noticeFor = (world) => [hasMapData(world) ? MAP_NOTICE : null, hasCaptured(world) ? CAPTURED_NOTICE : null, hasModels(world) ? MODEL_NOTICE : null, fabNotice(world), sketchfabNotice(world)].filter(Boolean).join('. ') || null;
 
 export class ShareError extends Error { constructor(code, message) { super(message); this.name = 'ShareError'; this.code = code; } }
 

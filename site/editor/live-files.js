@@ -4,20 +4,25 @@
 import { planFiles, piecesOf, createReceiver, PIECE_EVERY_MS } from './src/livefiles.mjs';
 import { sha256Bytes, wantedFiles } from './src/worldbundle.mjs';
 import { readModel, modelClipId } from './src/glbimport.mjs';
+import { mayLeave, leavingNote, fabModels } from './src/leaving.mjs';
 import { getModelFile } from './clipstore.js';
 import { keepModelFile, scanFile, showScan } from './bundle-actions.js';
 
-export function createFileSharing({ app, send, ask, note, owner }) {
+export function createFileSharing({ app, send, ask, note, owner, team = () => false }) {
   const scanHashes = new WeakMap();           // the scan's File -> its hash, worked out once
   const queue = [];                            // { to, piece }
   let timer = null, offered = '', scan = null; // scan: the scan a friend already holds from this session
 
   // ---- the owner ----
-  async function have() {
+  async function have(kept = [], left = []) {
     const world = app.nlStore().getWorld(), want = wantedFiles(world), out = [];
     for (const m of want.models) {
       const blob = await getModelFile(modelClipId(m.hash)).catch(() => undefined);
-      if (blob) out.push({ hash: m.hash, kind: 'model', name: m.name.slice(0, 200), size: blob.size, blob });
+      if (!blob) continue;
+      const may = mayLeave('room', { world, hash: m.hash, bytes: new Uint8Array(await blob.arrayBuffer()), team: team() });
+      if (!may.send) { left.push(m.name); continue; }
+      if (may.fab) kept.push(m.name);
+      out.push({ hash: m.hash, kind: 'model', name: m.name.slice(0, 200), size: blob.size, blob });
     }
     const f = want.scan && scanFile(world);
     if (f) {
@@ -26,10 +31,11 @@ export function createFileSharing({ app, send, ask, note, owner }) {
     }
     return out;
   }
-  const signature = () => { const w = wantedFiles(app.nlStore().getWorld()); return JSON.stringify([w.models.map((m) => m.hash), w.scan && scanFile(app.nlStore().getWorld())?.name]); };
+  const signature = () => { const world = app.nlStore().getWorld(), w = wantedFiles(world); return JSON.stringify([w.models.map((m) => m.hash), w.scan && scanFile(world)?.name, team(), [...fabModels(world).keys()]]); };
   async function offer(to) {
-    const files = await have(), { send: list, left } = planFiles(files);
+    const kept = [], held = [], files = await have(kept, held), { send: list, left } = planFiles(files);
     offered = signature();
+    if (kept.length || held.length) note(true, leavingNote('room', { kept, left: held }).trim());
     if (!list.length && !left.length) return;
     send({ k: 'files', files: list.map(({ blob: _b, ...f }) => f), left: left.slice(0, 64) }, to);
     if (left.length) note(false, `Too big to send to friends, so they see a box: ${left.join(', ')}.`);
@@ -88,6 +94,11 @@ export function createFileSharing({ app, send, ask, note, owner }) {
     receive: (m) => { chain = chain.then(() => take(m)).catch((e) => note(false, `A file from the owner could not be kept: ${e.message}`)); },
     /** The world changed: if it now needs other files, say so to everyone. */
     changed() { if (owner() && signature() !== offered) this.offer(undefined); },
+    /** The tick was taken back: Fab models still waiting to be sent are not sent. */
+    holdBack() {
+      const world = app.nlStore().getWorld(), fabs = fabModels(world);
+      if (!team()) for (let i = queue.length - 1; i >= 0; i--) if (fabs.has(queue[i].piece.hash)) queue.splice(i, 1);
+    },
     stop() { clearTimeout(timer); timer = null; queue.length = 0; offered = ''; scan = null; receiver = createReceiver(sha256Bytes); expected = 0; delete document.documentElement.dataset.liveFiles; },
   };
 }

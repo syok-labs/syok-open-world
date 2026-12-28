@@ -111,6 +111,7 @@ const REACH = [
   ['check the look', 'look-check'], ['what looks fake', 'look-check'], ['why does it look fake', 'look-check'], ['fix what looks fake', 'look-check'], ['make it less fake', 'look-check'],
   ['make a 3D model from this picture', 'picture-model'], ['turn my picture into a 3d model', 'picture-model'], ['make a model from a picture', 'picture-model'],
   ['add a real object', 'real-thing'], ['bring in a real object', 'real-thing'],
+  ['open the fab tab', 'fab'], ['find a megascans rock', 'fab'],   // updated: the Fab tab
   ['what can you do', 'what-can-i-do'], ['what tools are there', 'what-can-i-do'], ['help', 'what-can-i-do'], ['What can I do here?', 'what-can-i-do'],
   ['walk the camera down a street', 'street-camera'],
   ['save the captured place', 'save-scan'], ['export my scan as ply', 'save-scan'],

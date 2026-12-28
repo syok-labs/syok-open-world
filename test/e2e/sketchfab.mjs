@@ -109,7 +109,7 @@ const steps = [
     await mounted(plain);
     await shelf(plain);
     await plain.waitForSelector("#assets-tab-sky", { state: "attached" });
-    assert.equal(await plain.locator("#assets-box [role=tab]").count(), 3);
+    assert.equal(await plain.locator("#assets-box [role=tab]").count(), 4);   // updated: Skies, Materials, Things and Fab
     assert.equal(await plain.locator("#assets-tab-sketchfab, #sketchfab-bar, #sketchfab-connect").count(), 0);
     const seen = await plain.evaluate(() => {
       const body = document.body.cloneNode(true);
@@ -120,7 +120,7 @@ const steps = [
     assert.deepEqual(asked, []);
     await context.close();
   } },
-  { name: "with a client ID the fourth tab searches both licences and shows name, author and licence", async run({ page, assert }) {
+  { name: "with a client ID the Sketchfab tab searches both licences and shows name, author and licence", async run({ page, assert }) {
     await mounted(page);
     assert.deepEqual(asked, [], "nothing before the tab is used");
     await search(page, "chair");

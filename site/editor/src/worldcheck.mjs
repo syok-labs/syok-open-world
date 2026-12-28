@@ -18,6 +18,8 @@ import { modelItems } from './glbimport.mjs';
 import { saveVersion, createVersions } from './versions.mjs';
 import { textureId } from './polyhaven-refs.mjs';
 import { sketchfabCredits, PROVIDED_LINE } from './sketchfab-refs.mjs';
+import { fabModels } from './leaving.mjs';
+import { FAB_SENTENCE } from './fab-refs.mjs';
 import { findPlaces } from './director.mjs';
 import { namedThings, keepTargets, keepLines } from './brief.mjs';
 import { kindDef, ALIASES } from './kinds.mjs';
@@ -137,7 +139,9 @@ export function checkWorld(world, facts = {}) {
   }
 
   const credits = sketchfabCredits(world), free = freeAssetRow(world);
-  if (!credits.length || free.verdict !== PASSED) rows.push(free);   // "uses no free assets" would be wrong beside Sketchfab models
+  const fabs = [...new Set(fabModels(world).values())];
+  if (!(credits.length || fabs.length) || free.verdict !== PASSED) rows.push(free);   // "uses no free assets" would be wrong beside Sketchfab or Fab models
+  if (fabs.length) rows.push(row('fab', 'Fab models', PASSED, `From Fab: ${fabs.join(', ')}. ${FAB_SENTENCE}`, panel('glbimport-panel')));
   if (credits.length) rows.push(row('sketchfab', 'Sketchfab credits', PASSED, `${PROVIDED_LINE}. Keep the credit with anything you share: ${credits.join('; ')}`, panel('glbimport-panel')));
 
   try {

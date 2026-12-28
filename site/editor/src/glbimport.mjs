@@ -6,12 +6,15 @@
 //   model in its own coordinates (what is put at `position`); stand = id of a cast person this model stands in for.
 //   An item may carry origin: { from: 'polyhaven', id, size } (polyhaven-refs.mjs) or { from: 'sketchfab', id, author, licence, name }
 //   (sketchfab-refs.mjs): where the file came from, so it can be downloaded again, and for Sketchfab who must be credited.
+//   Or { from: 'fab', name } (fab-refs.mjs): a file the person downloaded from Fab. It is never fetched, and ./leaving.mjs keeps it from
+//   being passed on.
 // The world holds only this description; the file's bytes stay in this browser (through the clip store). A world without models loads unchanged.
 import { swayError } from './sway.mjs';
 import { checkOrigin as checkPolyhavenOrigin } from './polyhaven-refs.mjs';
 import { SKETCHFAB, checkSketchfabOrigin } from './sketchfab-refs.mjs';
+import { FAB, checkFabOrigin } from './fab-refs.mjs';
 
-const checkOrigin = (o) => (o?.from === SKETCHFAB ? checkSketchfabOrigin(o) : checkPolyhavenOrigin(o));
+const checkOrigin = (o) => (o?.from === SKETCHFAB ? checkSketchfabOrigin(o) : o?.from === FAB ? checkFabOrigin(o) : checkPolyhavenOrigin(o));
 
 export const MODEL_KIND = 'model';
 export const MAX_MODEL_BYTES = 50 * 1024 * 1024;
@@ -118,7 +121,12 @@ const MAGIC = 0x46546c67, JSON_CHUNK = 0x4e4f534a, BIN_CHUNK = 0x004e4942;
 const COMPRESSED = ['KHR_draco_mesh_compression', 'KHR_texture_basisu', 'EXT_meshopt_compression', 'KHR_meshopt_compression'];
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const mb = (n) => `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB`;
-export const tooBigText = (size) => (size > MAX_MODEL_BYTES ? `That model is too large (${mb(size)}; the limit is ${mb(MAX_MODEL_BYTES)}).` : null);
+export const tooBigText = (size, limit = MAX_MODEL_BYTES) => (size > limit ? `That model is too large (${mb(size)}; the limit is ${mb(limit)}).` : null);
+export const detailText = (triangles) => `That model is too detailed (${triangles.toLocaleString('en-US')} triangles; the limit is ${MAX_TRIANGLES.toLocaleString('en-US')}). Make it simpler first, then import it. Choose the mid or low version if there is one.`;
+export const compressedText = (json) => {
+  const need = (json.extensionsRequired ?? []).filter((e) => COMPRESSED.includes(e));
+  return need.length ? `That model is compressed (${need.join(', ')}). This page cannot unpack it: export it without compression.` : null;
+};
 
 // { json, bin } of a GLB; throws a plain message.
 export function parseGlb(bytes) {
@@ -161,7 +169,7 @@ function dataBytes(uri) {
 }
 
 // Puts text-packed (data:) buffers and pictures into one binary block, so what is kept is always a plain self-contained GLB.
-function selfContained(json, bin) {
+export function selfContained(json, bin) {
   const buffers = json.buffers ?? [], images = json.images ?? [];
   if (![...buffers, ...images].some((x) => typeof x?.uri === 'string')) return null;
   const parts = [], bases = []; let offset = 0;
@@ -220,8 +228,7 @@ export function readModel(bytes, name = 'model.glb') {
     const packed = selfContained(json, bin);
     if (packed) ({ json, bin } = packed);
     if (packed || !glb) glb = writeGlb(json, bin);
-    const need = (json.extensionsRequired ?? []).filter((e) => COMPRESSED.includes(e));
-    if (need.length) return fail(`That model is compressed (${need.join(', ')}). This page cannot unpack it: export it without compression.`);
+    const packedText = compressedText(json); if (packedText) return fail(packedText);
     if ((json.buffers ?? []).length > 1 || (json.buffers?.[0]?.byteLength ?? 0) > bin.length) return fail('That model file is damaged: part of its data is missing.');
     const length = json.buffers?.[0]?.byteLength ?? 0;
     for (const v of json.bufferViews ?? []) if (!((v.byteOffset ?? 0) + v.byteLength <= length)) return fail('That model file is damaged: part of its data is missing.');
@@ -232,7 +239,7 @@ export function readModel(bytes, name = 'model.glb') {
     const big2 = tooBigText(glb.length); if (big2) return fail(big2);
     const triangles = countTriangles(json);
     if (!triangles) return fail('That model has nothing to show (no triangles).');
-    if (triangles > MAX_TRIANGLES) return fail(`That model is too detailed (${triangles.toLocaleString('en-US')} triangles; the limit is ${MAX_TRIANGLES.toLocaleString('en-US')}). Make it simpler first, then import it.`);
+    if (triangles > MAX_TRIANGLES) return fail(detailText(triangles));
     return { ok: true, glb, triangles };
   } catch (e) { return fail(e instanceof RangeError || e instanceof TypeError ? 'That model file is damaged.' : e.message); }
 }

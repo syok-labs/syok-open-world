@@ -71,7 +71,7 @@ const steps = [
     assert.equal(await status(page), "");
   } },
   { name: "three tabs show the recorded entries in groups, with pictures from Poly Haven's picture server", async run({ page, assert }) {
-    assert.deepEqual(await page.$$eval('#assets-box [role="tab"]', (n) => n.map((b) => b.textContent)), ["Skies", "Materials", "Things"]);
+    assert.deepEqual(await page.$$eval('#assets-box [role="tab"]', (n) => n.map((b) => b.textContent)), ["Skies", "Materials", "Things", "Fab"]);   // updated: the Fab tab is always there (test/e2e/fab.mjs)
     assert.deepEqual((await names(page)).sort(), Object.values(lists.hdris).map((a) => a.name).sort());
     assert.ok(await page.locator("#assets-grid h3").count() >= 1, "grouped");
     const pictures = await page.$$eval("#assets-grid img", (n) => n.map((i) => [i.loading, new URL(i.src).host]));

@@ -10,6 +10,7 @@ import { ACCEPT, mediaType, kindOf, checkClipFile, titleFrom, fileNameFor, lengt
 import { listClips, listModels, getClipFile, removeClip } from './clipstore.js';
 import { modelItems, modelClipId } from './src/glbimport.mjs';
 import { keepClip } from './clip-keeper.js';
+import { readFabStamp, leavingNote } from './src/leaving.mjs';
 import { FILM_KEY } from './src/timeline.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -109,6 +110,9 @@ export function mountLibraryPanel({ app, say, adapter }) {
     const blob = await fileOf(r.clip), url = URL.createObjectURL(blob);
     const a = el('a', { tip: 'Saves the file.', href: url, download: blob.type === 'model/gltf-binary' ? `${fileNameFor(r.title, '')}.glb` : fileNameFor(r.title, blob.type) }); document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 20000);
+    // a model file saved to the person's own computer: a Fab one gets its sentence
+    const fab = blob.type === 'model/gltf-binary' && readFabStamp(new Uint8Array(await blob.arrayBuffer()));
+    if (fab) tell(true, `Downloaded ${fab.name}.${leavingNote('download', { kept: [fab.name] })}`);
   }
 
   function render() {

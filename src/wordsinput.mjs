@@ -14,6 +14,8 @@ const JOINS = new Set('by near next beside behind in on at around along to with 
 export function assetQuery(sentence) {
   if (typeof sentence !== 'string' || sentence.length > MAX_CHARS) return null;
   const s = sentence.toLowerCase().replace(/[.!?,]+(?=\s|$)/g, '').replace(/\s+/g, ' ').trim();
+  const fab = fabQuery(s);
+  if (fab) return fab;
   const shelf = FROM_SHELF.exec(s), m = shelf ? null : FIND.exec(s);
   if (!shelf && !m) return null;
   let words = (shelf ? shelf[1] : m[1]).split(' ');
@@ -30,7 +32,31 @@ export function assetQuery(sentence) {
   }
   return { kind, words: words.filter((w) => !/^(?:free|real|a|an)$/.test(w)).join(' ') };
 }
+// "bring a chair from fab", "find a megascans rock" -> { kind: 'fab', words }. Fab, Megascans or Quixel must be named as a place to get
+// things from, so "make it look fab" is left alone.
+const ASK = '(?:(?:please|can you|could you|would you|now) )*(?:find|search for|look for|browse for|bring|get|add|import|show)(?: me| in)?';
+const SHOP = '(?:quixel megascans|megascans|megascan|quixel|fab)';
+const FAB_FORMS = [
+  new RegExp(`^${ASK} (.+?) (?:from|on|in) (?:the )?${SHOP}(?: tab| shelf)?(?: please)?$`),
+  new RegExp(`^${ASK} (?:(?:a|an|some|any) )?(?:free )?(?:quixel megascans|megascans|megascan|quixel)(?: (.+?))?(?: please)?$`),
+  new RegExp(`^(?:(?:please|can you|could you) )*(?:search|browse) ${SHOP} for (.+?)(?: please)?$`),
+  new RegExp(`^(?:(?:please|can you|could you) )*(?:open|show|go to) (?:the )?${SHOP}(?: tab)?(?: please)?$`),
+];
+function fabQuery(s) {
+  for (const form of FAB_FORMS) {
+    const m = form.exec(s);
+    if (!m) continue;
+    let words = (m[1] ?? '').split(' ').filter(Boolean);
+    while (words.length && /^(?:a|an|some|any|another|free|the)$/.test(words[0])) words = words.slice(1);
+    words = words.filter((w) => !/^(?:scans?|models?|things?|objects?|assets?)$/.test(w));
+    if (words.length > 5 || !words.every((w) => /^[a-z0-9]+(?:-[a-z0-9]+)?$/.test(w))) return null;
+    return { kind: 'fab', words: words.join(' ') };
+  }
+  return null;
+}
+
 export function assetQueryNote({ kind, words }) {
+  if (kind === 'fab') return words ? `The Fab tab is ready to search for “${words}”: press Search Fab in a new tab.` : 'Showing the Fab tab.';
   const what = kind === 'sky' ? 'sky photos' : kind === 'material' ? 'materials' : 'things';
   return words ? `Searching ${what} for “${words}”.` : `Showing the ${what}.`;
 }

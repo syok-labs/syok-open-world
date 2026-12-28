@@ -78,7 +78,8 @@ export function withPicker(ctl, { route, open }) {
   let own = null;   // the last message the picker itself gave, until the words controller says something newer
   const picked = (sentence) => {
     const text = typeof sentence === 'string' ? sentence.trim() : '';
-    if (text && assetQuery(text)) return { tool: toolById('free-assets'), score: 100 };   // "find a wooden chair": the free shelf, searched
+    const asset = text ? assetQuery(text) : null;
+    if (asset) return { tool: toolById(asset.kind === 'fab' ? 'fab' : 'free-assets'), score: 100 };   // "find a wooden chair": the free shelf, searched
     if (!text || ctl.handles?.(text)) return null;   // a request the director already does is left to the director
     return pickTool(text, { route: route() });
   };

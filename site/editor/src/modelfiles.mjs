@@ -17,8 +17,8 @@ export const MAX_KEYS = 1000000;                            // animation values 
 export const MAX_KEY_WORK = 100000 ** 2;
 export const PICTURE_SIDE = 2048;                         // larger pictures are made this small
 export const ACCEPT = [...PLAIN_EXT, ...CONVERT_EXT, ...SIDE_EXT].map((e) => `.${e}`).join(',');
-export const LIMITS_TEXT = 'You can bring in a GLB, glTF, OBJ, STL or FBX model, up to 50 MB with its pictures and up to 1,000,000 triangles. '
-  + 'For an OBJ, pick the .obj, its .mtl and its pictures together. TGA, TIFF and PSD pictures cannot be read.';
+export const LIMITS_TEXT = 'You can bring in a GLB, glTF, OBJ, STL or FBX model, or a .zip holding one, up to 50 MB with its pictures and up to 1,000,000 triangles. '
+  + 'A larger .glb or .gltf has its pictures made smaller first. For an OBJ, pick the .obj, its .mtl and its pictures together. TGA, TIFF and PSD pictures cannot be read.';
 
 export const extOf = (name) => /\.([a-z0-9]+)$/i.exec(String(name ?? ''))?.[1].toLowerCase() ?? '';
 export const baseName = (path) => String(path ?? '').split(/[?#]/)[0].split(/[\\/]/).pop();
@@ -27,7 +27,7 @@ const fmt = (n) => n.toLocaleString('en-US');
 const no = (message) => ({ ok: false, message });
 
 // files: [{ name, size }]. Sorts what was picked or dropped into the one model and the files that go with it.
-export function sortModelFiles(files) {
+export function sortModelFiles(files, max = MAX_MODEL_BYTES) {
   const list = [...(files ?? [])];
   if (!list.length) return no('No file was chosen.');
   if (list.length > MAX_FILES) return no(`That is too many files at once (the limit is ${MAX_FILES}).`);
@@ -36,7 +36,7 @@ export function sortModelFiles(files) {
   if (models.length > 1) return no('Pick one model at a time: these files hold more than one model.');
   const main = models[0], sides = list.filter((f) => f !== main && SIDE_EXT.includes(extOf(f.name))), left = list.filter((f) => f !== main && !sides.includes(f));
   const total = [main, ...sides].reduce((n, f) => n + (f.size || 0), 0);
-  if (sides.length && total > MAX_MODEL_BYTES) return no(`Those files are too large together (${mb(total)}; the limit is ${mb(MAX_MODEL_BYTES)}).`);
+  if (sides.length && total > max) return no(`Those files are too large together (${mb(total)}; the limit is ${mb(max)}).`);
   return { ok: true, main, sides, left: left.map((f) => f.name), convert: CONVERT_EXT.includes(extOf(main.name)) };
 }
 

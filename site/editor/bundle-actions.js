@@ -4,6 +4,8 @@
 import { buildBundle, readBundle, wantedFiles, scanItem, sizeWords, carriedWords } from './src/worldbundle.mjs';
 import { splatKeyOf } from './src/splatlayer.mjs';
 import { modelClipId } from './src/glbimport.mjs';
+import { mayLeave, leavingNote, fabModels } from './src/leaving.mjs';
+import { missingFabText } from './src/fab-refs.mjs';
 import { getModelFile } from './clipstore.js';
 import { keepModel } from './clip-keeper.js';
 
@@ -15,24 +17,29 @@ export function scanFile(world) {
   const item = scanItem(world), root = panel(), f = root?.splatFile;
   return item && f && f.name === item.fileName && root.splatKey === splatKeyOf(item) ? f : null;
 }
-export async function gather(world) {
-  const want = wantedFiles(world), models = [], missing = [];
+/** way: where the file is going (./src/leaving.mjs WAYS): it decides which model files may go. team: the person's tick for a link. */
+export async function gather(world, way, { team = false } = {}) {
+  const want = wantedFiles(world), models = [], missing = [], kept = [], left = [];
   for (const m of want.models) {
     const blob = await getModelFile(modelClipId(m.hash)).catch(() => undefined);
-    if (blob) models.push({ name: m.name, bytes: new Uint8Array(await blob.arrayBuffer()) }); else missing.push(m.name);
+    if (!blob) { missing.push(m.name); continue; }
+    const bytes = new Uint8Array(await blob.arrayBuffer()), may = mayLeave(way, { world, hash: m.hash, bytes, team });
+    if (!may.send) { left.push(m.name); continue; }
+    if (may.fab) kept.push(m.name);
+    models.push({ name: m.name, bytes });
   }
   let scan = null;
   if (want.scan) {
     const f = scanFile(world);
     if (f) scan = { ...want.scan, bytes: new Uint8Array(await f.arrayBuffer()) }; else missing.push(want.scan.name);
   }
-  return { models, scan, missing };
+  return { models, scan, missing, note: leavingNote(way, { kept, left }) };
 }
 export const missingWords = (missing) => (missing.length ? ` Not in it, because this browser does not hold ${missing.length === 1 ? 'the file' : 'these files'} now: ${missing.join(', ')}.` : '');
-/** -> { bytes, words, missing } */
-export async function bundleOf(world) {
-  const got = await gather(world);
-  return { bytes: await buildBundle(world, got), words: carriedWords(got.models.length, got.scan), missing: got.missing };
+/** -> { bytes, words, missing, note } : note = what to add to the line shown, about models that may not be passed on. */
+export async function bundleOf(world, way, options) {
+  const got = await gather(world, way, options);
+  return { bytes: await buildBundle(world, got), words: carriedWords(got.models.length, got.scan), missing: got.missing, note: got.note };
 }
 export function download(bytes, name, type = 'application/zip') {
   const url = URL.createObjectURL(new Blob([bytes], { type }));
@@ -80,5 +87,9 @@ export async function openBundle(app, bytes, { remix = false } = {}) {
   let scanWords = '';
   if (got.scan) scanWords = (await showScan(app, got.scan)) ? '' : ' The captured scan could not be drawn here.';
   const carried = carriedWords(got.models.length, got.scan);
-  return { ok: true, message: `${done.message}${carried ? ` It came with ${carried}.` : ''}${scanWords}${missingWords(got.missing)}` };
+  // a Fab model whose file did not come and is not here already gets its own sentence, not "this browser does not hold"
+  const fabs = fabModels(got.world), lacking = [];
+  for (const [hash, name] of fabs) if (!got.models.some((m) => m.hash === hash) && !(await getModelFile(modelClipId(hash)).catch(() => undefined))) lacking.push(name);
+  const gone = got.missing.filter((n) => ![...fabs.values()].includes(n));
+  return { ok: true, message: `${done.message}${carried ? ` It came with ${carried}.` : ''}${scanWords}${missingWords(gone)}${lacking.map((n) => ` ${missingFabText(n)}`).join('')}` };
 }

@@ -48,6 +48,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
 
   // seam P5 begin
   'glbimport.mjs',
+  // Fab: what may leave this browser, zips and too-large models
+  'fab-refs.mjs', 'leaving.mjs', 'modelzip.mjs', 'modelshrink.mjs', 'bibleref.mjs',
   // a model made from one picture, on the person's own account
   'picturemesh.mjs',
   // View Maker's three starts: a 3D place made on the person's own account

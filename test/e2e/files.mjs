@@ -29,7 +29,7 @@ export const modelSteps = [
     page.on("request", (r) => { if (!/^(http:\/\/127\.0\.0\.1|http:\/\/localhost|blob:|data:)/.test(r.url())) outside.push(r.url()); });
     await page.waitForSelector("#glbimport-panel[data-mounted=true]", { state: "attached" });
     await reveal(page, "#glbimport-add");
-    assert.match(await page.locator("#glbimport-limits").innerText(), /GLB, glTF, OBJ, STL or FBX model, up to 50 MB/);
+    assert.match(await page.locator("#glbimport-limits").innerText(), /GLB, glTF, OBJ, STL or FBX model, or a \.zip holding one, up to 50 MB/);
     const o = objFiles();
     await page.setInputFiles("#glbimport-file", [file("checks.png", o.png), file("crate.obj", o.obj), file("crate.mtl", o.mtl)]);
     await waitStatus(page, /Placed crate\.obj/);

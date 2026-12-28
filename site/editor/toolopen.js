@@ -62,8 +62,10 @@ export function createToolOpener({ frame, special = {} }) {
       try { await frame.keep.put(PREFILL, sentence); } catch { /* storage blocked: the page just opens empty */ }
     }
     // "find a wooden table": the shelf is opened and asked for it, on the right tab
-    const query = tool.id === 'free-assets' ? assetQuery(sentence) : null;
-    if (query) document.dispatchEvent(new CustomEvent('syok:assets-search', { detail: query }));
+    // "find a megascans rock": the Fab tab of the same shelf, its words filled in (nothing is asked of Fab until the person presses its button)
+    const query = tool.id === 'free-assets' || tool.id === 'fab' ? assetQuery(sentence) : null;
+    const shown = tool.id === 'fab' && query?.kind !== 'fab' ? { kind: 'fab', words: '' } : query;
+    if (shown) document.dispatchEvent(new CustomEvent('syok:assets-search', { detail: shown }));
     go(tool);
     return query ? assetQueryNote(query) : undefined;
   }

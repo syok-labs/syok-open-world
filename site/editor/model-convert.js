@@ -9,7 +9,7 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { unzlibSync } from 'three/addons/libs/fflate.module.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { extOf, checkStl, checkFbx, resolveSide, unitScale, PICTURE_SIDE } from './src/modelfiles.mjs';
-import { MAX_TRIANGLES } from './src/glbimport.mjs';
+import { detailText, MAX_TRIANGLES } from './src/glbimport.mjs';
 
 const NOTHING = 'data:image/png;base64,';   // an empty picture: it fails to load, so the surface keeps its plain colour
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', bmp: 'image/bmp', gif: 'image/gif' };
@@ -112,7 +112,7 @@ export async function toGlb(main, sides) {
     await settled();
     const triangles = tidy(root);
     if (!triangles) throw new Error('That model has nothing to show (no triangles).');
-    if (triangles > MAX_TRIANGLES) throw new Error(`That model is too detailed (${triangles.toLocaleString('en-US')} triangles; the limit is ${MAX_TRIANGLES.toLocaleString('en-US')}). Make it simpler first, then import it.`);
+    if (triangles > MAX_TRIANGLES) throw new Error(detailText(triangles));
     root.updateMatrixWorld(true);
     const size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
     const unit = unitScale(ext, Math.max(size.x, size.y, size.z), fbxUnit);
