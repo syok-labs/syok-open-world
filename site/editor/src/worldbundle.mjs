@@ -2,10 +2,12 @@
 //   manifest.json  { format:'syok-open-world-bundle', version:1, files:[{ path, kind:'model'|'scan', name, size, sha256 }], missing:[names] }
 //   world.json     the world text, exactly as Save writes it
 //   models/<sha256>.glb, scan/<sha256>.<ply|splat|spz>
+//   credits.txt, only when the world has Sketchfab models: who to credit, for a person who opens the zip by hand (this page does not read it)
 // A file that came from somebody else is not trusted: only the paths named in the manifest are read, each one is checked against its size and
 // hash, and the world is checked like any other world.
 import { zipStore } from './zip.mjs';
 import { saveWorld, loadWorld } from './world.mjs';
+import { creditsFileText } from './sketchfab-refs.mjs';
 import { modelItems, MAX_MODEL_BYTES, readModel } from './glbimport.mjs';
 import { MAX_BYTES as MAX_SCAN_BYTES, SPLAT_KIND, FORMATS } from './splatlayer.mjs';
 
@@ -44,7 +46,9 @@ export async function buildBundle(world, { models = [], scan = null, missing = [
   for (const m of models) await add('model', m.name, m.bytes, 'models', 'glb');
   if (scan) await add('scan', scan.name, scan.bytes, 'scan', scan.format);
   const manifest = { format: BUNDLE_FORMAT, version: BUNDLE_VERSION, files, missing };
-  return zipStore([{ name: 'manifest.json', data: enc.encode(JSON.stringify(manifest)) }, { name: 'world.json', data: enc.encode(text) }, ...entries]);
+  const credits = creditsFileText(world);
+  return zipStore([{ name: 'manifest.json', data: enc.encode(JSON.stringify(manifest)) }, { name: 'world.json', data: enc.encode(text) }, ...entries,
+    ...(credits ? [{ name: 'credits.txt', data: enc.encode(credits) }] : [])]);
 }
 
 // The list of files at the end of a zip. Only "stored" (0) and "deflate" (8) entries, no ZIP64, no encryption.
@@ -55,7 +59,7 @@ function directory(bytes) {
   if (end < 0) throw new Error(BAD);
   const count = view.getUint16(end + 10, true);
   let at = view.getUint32(end + 16, true);
-  if (count > MAX_BUNDLE_FILES + 2) throw new Error(BAD);
+  if (count > MAX_BUNDLE_FILES + 3) throw new Error(BAD);
   const out = new Map();
   for (let n = 0; n < count; n++) {
     if (at + 46 > bytes.length || view.getUint32(at, true) !== 0x02014b50) throw new Error(BAD);

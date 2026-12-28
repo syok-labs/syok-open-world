@@ -111,6 +111,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'templates/indoor.mjs',
   // Free assets from Poly Haven (the service code; the saved names are in polyhaven-refs.mjs)
   'polyhaven.mjs',
+  // Free models from Sketchfab (the saved names and credit lines are in sketchfab-refs.mjs)
+  'sketchfab.mjs',
   // sentences that ask for a real thing from Poly Haven
   'thingwords.mjs',
   // "Walk the camera down a street" (pulls in streetroute.mjs)

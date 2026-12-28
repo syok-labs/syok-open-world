@@ -4,6 +4,7 @@
 //   "1." is the format number. DEFLATE is RFC 1951 (the same compression as zip and gzip); we write fixed-Huffman blocks and read all three block kinds.
 // Limits: the packed text is at most 100 KB (102400 characters); the unpacked world at most 8 MB (a guard against "zip bombs").
 import { validateWorld } from './world.mjs';
+import { sketchfabCredits, PROVIDED_LINE } from './sketchfab-refs.mjs';
 
 export const PREFIX = '#world=';
 export const FORMAT_NUMBER = 1;
@@ -32,8 +33,10 @@ export const hasCaptured = (world) => (world?.layers?.ground?.items ?? []).some(
 export const MODEL_NOTICE = 'This world has imported 3D models: the link carries their names, ids and places only, NOT the model files. Whoever opens the link sees a labelled box until they pick the same file';
 // A model with an origin is downloaded again by whoever opens the link, so it asks for no file.
 export const hasModels = (world) => (world?.layers?.build?.items ?? []).some((it) => it && it.kind === 'model' && !!it.model && !it.origin);
+// Models from Sketchfab: their credit goes in the link. The file does not, so whoever opens it downloads them with their own sign-in.
+export const sketchfabNotice = (world) => { const lines = sketchfabCredits(world); return lines.length ? `${PROVIDED_LINE}: ${lines.join('; ')}` : null; };
 // The one notice text for a world (map reminder, captured note, models note), or null when none applies. Map-only worlds get exactly MAP_NOTICE, as before.
-export const noticeFor = (world) => [hasMapData(world) ? MAP_NOTICE : null, hasCaptured(world) ? CAPTURED_NOTICE : null, hasModels(world) ? MODEL_NOTICE : null].filter(Boolean).join('. ') || null;
+export const noticeFor = (world) => [hasMapData(world) ? MAP_NOTICE : null, hasCaptured(world) ? CAPTURED_NOTICE : null, hasModels(world) ? MODEL_NOTICE : null, sketchfabNotice(world)].filter(Boolean).join('. ') || null;
 
 export class ShareError extends Error { constructor(code, message) { super(message); this.name = 'ShareError'; this.code = code; } }
 

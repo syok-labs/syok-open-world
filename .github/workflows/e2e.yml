@@ -335,7 +335,7 @@ jobs:
         with:
           name: e2e-programs-screenshots
           path: test/e2e/out/*.png
-  # Free materials on surfaces (site/editor/assets-material.js): a job of its own, with a stand-in for Poly Haven.
+  # Free materials on surfaces (site/editor/assets-material.js) and free models from Sketchfab (sketchfab-*.js): a job with stand-ins for both.
   e2e-assets-d:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -353,6 +353,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node assets-d.mjs
+      - name: Run Sketchfab e2e (hidden while the client ID is empty; search, stand-in sign-in, pick, credit in check, saved world and exports, no token in them, Disconnect, switch off; stand-in service, software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node sketchfab.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

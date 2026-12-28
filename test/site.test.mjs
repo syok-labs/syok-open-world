@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { closure, ENTRY, TARGET } from '../scripts/build-site.mjs';
 import { HOSTS } from '../src/mapplan.mjs';
 import { CONNECT_HOSTS as ASSET_HOSTS } from '../src/polyhaven.mjs';
+import { CONNECT_HOSTS as SKETCHFAB_HOSTS } from '../src/sketchfab.mjs';
 import { THUMB_IDS } from '../src/templatethumbs.mjs';
 const dir = new URL('../site/', import.meta.url);
 const repo = new URL('../', import.meta.url);
@@ -88,6 +89,9 @@ const SEAM_FILES = [
   // the free assets from Poly Haven: the shelf, things, and materials on surfaces
   'assets-service.js', 'assets-actions.js', 'assets-panel.js', 'assets-panel.css', 'assets-things.js', 'assets-material.js',
 
+  // updated: free models from Sketchfab (hidden until its client ID is filled in) add three editor files (no assertion loosened)
+  'sketchfab-service.js', 'sketchfab-panel.js', 'sketchfab-things.js',
+
   // tool book begin: hover descriptions and the tool opener
   'tip.js', 'toolopen.js',
   // tool book end
@@ -109,7 +113,7 @@ const CSP_META = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/;
 /* updated: the clip library adds clip-keeper.js, clipstore.js and media-probe.js, and the Film Editor adds its page and film-draw, film-sound, film-player and film-export.js, to the exact site/editor listing (no assertion loosened). */
 test('site files exist and nothing unexpected ships', () => {
   for (const f of files) assert.ok(existsSync(new URL(f, dir)), f);
-  assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor'].sort());
+  assert.deepEqual(readdirSync(dir).sort(), [...files, 'data', 'editor', 'vendor', 'sketchfab-signin.html', 'sketchfab-signin.js' /* updated: where Sketchfab sends a person back */].sort());
   // updated: the Atlas-frame build adds frame.js, viewtools.js and one page-<route>.js/.css pair per route.
   // updated: the film package adds ai-mark.js (the "made with AI" mark), overlay-panel.js (match a shot by eye) and spend-gate.js (monthly limit).
   assert.deepEqual(readdirSync(new URL('editor/', dir)).sort(), ['effects-sound.js', 'effects-thumbs.js', 'frame.js', 'viewtools.js', 'ai-mark.js', 'overlay-panel.js', 'spend-gate.js', 'clip-keeper.js', 'clipstore.js', 'media-probe.js', 'film-draw.js', 'film-sound.js', 'film-player.js', 'film-export.js', ...['view-maker', 'layout-builder', 'picture-maker', 'lighting', 'mesh-maker', 'splat-viewer', 'film-editor', 'library', 'templates', 'activity', 'connectors', 'settings', 'developer'].flatMap((r) => [`page-${r}.js`, `page-${r}.css`]), 'agent-panel.js', 'keepclear.js', 'area-panel.js', 'audio-length.js', 'bible-panel.js', 'brief-offer.js', 'worldcheck-panel.js', 'captured-panel.js', 'cities-box.js', 'clarify-panel.js', 'clip-reader.js', 'docread.js', 'edit-export.js', 'editor.js', 'entrygate.js', 'faces.js', 'film-depth.js', 'film-frames.js', 'film-h3.js', 'film-library.js', 'film-panel.js', 'front-door.js', 'guide.js', 'sky-photo.js', 'interiors-panel.js', 'library-panel.js', 'log-row.js', 'mapload.js', 'ocr.js', 'panels.js', 'recorder.js', 'settings-panel.js', 'share-panel.js', 'shell.js', 'shoot-panel.js', 'sound-panel.js', 'splat-stage.js', 'src', 'tour.js', 'versions-panel.js', 'ai-changes.js', 'relief-view.js' /* updated: the Relief view setting */, 'draw-area.js' /* updated */, 'street-camera.js' /* updated */, 'place-panel.js' /* updated */, 'viewmaker-starts.js' /* updated: View Maker's three starts */, 'model-convert.js' /* updated: OBJ, STL and FBX turned into GLB */, 'charsheet-panel.js' /* updated: reference sheets */, 'film-sheets.js' /* updated: reference sheets */, 'words-attach.js' /* updated */, 'kept-download.js' /* updated */, 'aerial.js' /* updated: the Dutch aerial photo on the ground */, ...SEAM_FILES, ...(THUMB_IDS.length ? ['template-thumbs'] : [])].sort()); // updated: film-h3.js is the MiniMax H3 box; brief-offer.js and worldcheck-panel.js are the brief and Check my world; updated: ai-changes.js says what the AI changed and writes the logbook
@@ -217,6 +221,7 @@ test('the editor code makes no network calls of its own', () => {
     // updated: src/polyhaven.mjs takes the request function as an argument named fetch, so it says the word; 'the free-asset service code...' below holds it to more.
     if (f === 'editor/src/polyhaven.mjs') continue;
     if (f === 'editor/assets-service.js') continue; // updated: hands window.fetch to that service; held to more below
+    if (f === 'editor/sketchfab-service.js') continue; // updated: hands window.fetch to the Sketchfab service; held to more below
     assert.ok(!/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|import\s*\(/.test(text), f);
   }
 });
@@ -432,6 +437,7 @@ test('mapload.js is the only file that fetches map data, and it follows the fetc
     if (f === 'editor/mapload.js' || f === 'bridge.js' || f === 'editor/recorder.js' || f === 'editor/film-export.js') continue; // bridge.js calls the router; recorder.js and film-export.js have their own exact tests
     if (f === 'editor/src/polyhaven.mjs') continue; // updated: has its own exact test just below
     if (f === 'editor/assets-service.js') continue; // updated: has its own exact test just below
+    if (f === 'editor/sketchfab-service.js') continue; // updated: has its own exact test just below
     if (f === 'editor/kept-download.js') continue; // updated: downloads a world kept in a person's storage; its own exact test is just below
     if (f === 'editor/film-h3.js') continue; // updated: downloads a finished MiniMax H3 video; its own exact test is in test/filmh3.test.mjs
     // faces.js has one pinned same-origin dynamic import of the head model (checked by its own tests); it still may not use any network API
@@ -480,6 +486,20 @@ test('the free-asset service is made in one file, which only hands window.fetch 
   assert.ok(t.includes('const blocked = () => assetsBlocked(savedStorage());'));
   assert.ok(!/XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|import\s*\(|https?:/.test(t));
 });
+test('the Sketchfab service is made in one file, which only hands window.fetch to it; its pure part and the sign-in page ask nothing', () => {
+  const t = read('editor/sketchfab-service.js').replace(/^\/\/.*$/gm, '');
+  assert.equal((t.match(/\bfetch\b/g) || []).length, 1, 'the one handed-in function');
+  assert.ok(t.includes("get: (url, init) => (sketchfabBlocked() ? Promise.reject(new Error('off')) : window.fetch(url, init)),"));
+  assert.ok(t.includes('const gated = (method) => async (...args) => refused() ??'));
+  assert.ok(t.includes('search: gated(real.search), model: gated(real.model)'), 'every method that asks is stopped by the connection switch');
+  assert.ok(!/XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|import\s*\(|https?:|localStorage\.(get|set)/.test(t));
+  const pure = read('editor/src/sketchfab.mjs').replace(/^\s*\/\/.*$/gm, '');
+  assert.ok(!/\bfetch\b|XMLHttpRequest|WebSocket|sendBeacon|window|document|localStorage|indexedDB|import\s*\(|globalThis|console\./.test(pure), 'no network, page or storage of its own');
+  assert.equal((pure.match(/Authorization/g) || []).length, 1, 'the token is put in one place');
+  for (const f of ['sketchfab-signin.js', 'editor/sketchfab-panel.js', 'editor/sketchfab-things.js']) assert.ok(!FORBIDDEN_API.test(read(f)), f);
+  assert.ok(!/localStorage|sessionStorage|document\.cookie|console\./.test(read('sketchfab-signin.js')), 'the sign-in page keeps nothing');
+  assert.ok(read('sketchfab-signin.html').includes("default-src 'none'; script-src 'self'"));
+});
 test('the page carries a connect-src policy that names exactly the hosts of HOSTS, the free-asset hosts, the router, workers.dev and itself', () => {
   const m = CSP_META.exec(read('index.html'));
   assert.ok(m, 'CSP meta tag present');
@@ -490,7 +510,7 @@ test('the page carries a connect-src policy that names exactly the hosts of HOST
   assert.equal(name, 'connect-src');
   // updated: the live link (phone as camera, building with friends) needs the wss: form of the same workers.dev rule; https: does not cover it in Chrome
   // updated: the free assets from Poly Haven add the two hosts their bytes are read from (src/polyhaven.mjs)
-  assert.deepEqual([...sources].sort(), ["'self'", ROUTER, WORKERS, WORKERS_WS, ...[...Object.values(HOSTS), ...ASSET_HOSTS, ...H3_CLIP_HOSTS].map((h) => 'https://' + h)].sort());
+  assert.deepEqual([...sources].sort(), ["'self'", ROUTER, WORKERS, WORKERS_WS, ...[...Object.values(HOSTS), ...ASSET_HOSTS, ...H3_CLIP_HOSTS, ...SKETCHFAB_HOSTS].map((h) => 'https://' + h)].sort());
   assert.ok(read('index.html').indexOf('Content-Security-Policy') < read('index.html').indexOf('<script'), 'policy comes before any script');
   // updated: a finished MiniMax H3 video is read from the file host of fal.ai or Magic Hour (the H3_CLIP_HOSTS above, src/filmsend-h3.mjs)
   assert.equal(new Set(sources).size, sources.length, 'no duplicate source');

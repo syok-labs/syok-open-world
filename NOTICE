@@ -311,6 +311,11 @@ while the person uses the page, and the app shows the credit "Free assets from P
 Poly Haven endorses this project. No Poly Haven code, pictures, models or logo are in this repository (the tests hold a few trimmed,
 recorded answers of the service: names, sizes and addresses).
 
+Sketchfab (https://sketchfab.com). Models a person picks on the Sketchfab tab of Free assets are made by their authors and shared under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/) or CC0 1.0. They are read from Sketchfab's public service with the person's own sign-in; the page says
+"Models are provided by Sketchfab", shows each model's author, licence and link, and keeps the credit with the model. This does not mean Sketchfab
+endorses this project. No Sketchfab code, pictures, models or logo are in this repository. The tab is hidden until a client ID is filled in (docs/sketchfab.md).
+
 Inter 5.3.2 (packaging) by The Inter Project Authors (https://github.com/rsms/inter), SIL Open Font License 1.1 (site/vendor/fonts/LICENSE-INTER). The latin 400, 500 and 600 woff2 files of
 the npm package @fontsource/inter@5.3.2, unchanged, served from this site's own folder. The interface text of the page.
 

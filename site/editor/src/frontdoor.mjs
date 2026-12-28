@@ -5,6 +5,7 @@
 // Rule for every sentence below: a fact that was checked, said plainly. A limit goes next to the thing it limits. No promise about the future.
 import { HOSTS } from './mapplan.mjs';
 import { TEMPLATE_NAMES } from './templates.mjs';
+import { isReady as sketchfabReady, HOSTS as SKETCHFAB_HOSTS } from './sketchfab.mjs';
 
 export const DOOR_KEY = 'door'; // stored by the page as "syok-open-world:door" through the same localStorage adapter as the project and the tour
 export const DOOR_VERSION = 1;
@@ -75,6 +76,8 @@ export const PRIVACY = Object.freeze([
   Object.freeze({ id: 'map', text: `Load this area, Show the map, the Dutch aerial photo tick box or button, and Search by place name ask map hosts when pressed, with no cookies or referrer: ${MAP_HOSTS.join(', ')}. Nothing is requested before the press.`, evidence: ['src/mapplan.mjs', 'site/editor/mapload.js'] }),
   Object.freeze({ id: 'place', text: 'Find a place by name sends the words you typed to Photon by komoot (photon.komoot.io), only when you press Search or Enter. Up to 100 answers are kept in this browser for 30 days, so the same search is not sent again.', evidence: ['src/placesearch.mjs', 'site/editor/place-box.js'] }),
   Object.freeze({ id: 'assets', text: 'Free assets: Poly Haven (api.polyhaven.com, dl.polyhaven.org, cdn.polyhaven.com) is asked only when you open the shelf, ask for an asset or open a world using one. It gets your search words, the asset name and this page\'s address. No account or key.', evidence: ['src/polyhaven.mjs', 'site/editor/assets-service.js'] }),
+  // only once the Sketchfab tab exists (src/sketchfab.mjs has its client ID)
+  ...(sketchfabReady() ? [Object.freeze({ id: 'sketchfab', text: `Sketchfab (${SKETCHFAB_HOSTS.api}, and its file and picture hosts) is asked only when you search its tab, connect, pick a model or open a world using one. It gets your search words and, once you connect, your sign-in. The sign-in is kept in this browser and sent to ${SKETCHFAB_HOSTS.api} only.`, evidence: ['src/sketchfab.mjs', 'site/editor/sketchfab-service.js'] })] : []),
   Object.freeze({ id: 'video', text: 'A finished MiniMax H3 video is downloaded from the file host of fal.ai (fal.media) or of magichour.ai with a plain GET request that carries no cookies and no referrer, after you sent the job yourself.', evidence: ['src/filmsend-h3.mjs', 'site/editor/film-h3.js'] }),
   Object.freeze({ id: 'model', text: 'Make a model from a picture sends the picture you chose through Syok to your own Modal account, only after you tick the estimate and press. The finished model is downloaded from your own storage with a plain GET request that carries no cookies and no referrer.', evidence: ['src/picturemesh.mjs', 'site/editor/picturemesh-box.js'] }),
   Object.freeze({ id: 'syok', text: 'Words, voice, clip upload, film sending and Make sound go to Syok\'s server only when you press the button for them, and only with a signed-in account. The sentence you type, or the spoken line you ask to be made, is sent there (and, if you choose the Fish free route, on to Fish Audio with your own key).', evidence: ['src/nl-bridge.mjs', 'src/soundgen.mjs', 'site/bridge.js'] }),

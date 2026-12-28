@@ -14,3 +14,7 @@
 #assets-grid .assets-card[aria-disabled="true"]{cursor:default}
 #assets-box[data-busy] #assets-grid .assets-card:not([data-big]){opacity:.6;cursor:progress}
 #assets-grid .assets-card small{color:var(--muted);font-size:12px}
+#sketchfab-bar .note{margin:0 0 6px}
+#assets-grid .sketchfab-card{display:flex;flex-direction:column;gap:2px;min-width:0}
+#assets-grid .sketchfab-card .assets-card{flex:1;content-visibility:visible}
+#assets-grid .sketchfab-link{font-size:12px;padding:0 4px}
