@@ -57,13 +57,13 @@ test('every helper left out of the jobs still exists, is imported by another e2e
 });
 
 test('a state left out of one every-button job is pressed by another one, in the same world and sign-in', () => {
-  const jobs = fs.readdirSync(new URL('./e2e/', import.meta.url)).filter((f) => /^everybutton(-\d+)?\.mjs$/.test(f)).map((f) => {
-    const s = fs.readFileSync(new URL(`./e2e/${f}`, import.meta.url), 'utf8'), get = (re) => s.match(re)?.[1] ?? null;
+  const jobs = readdirSync(new URL('./e2e/', import.meta.url)).filter((f) => /^everybutton(-\d+)?\.mjs$/.test(f)).map((f) => {
+    const s = readFileSync(new URL(`./e2e/${f}`, import.meta.url), 'utf8'), get = (re) => s.match(re)?.[1] ?? null;
     return { f, groups: get(/groups: (\[[^\]]*\])/), except: get(/except: "([^"]+)"/), only: get(/only: "([^"]+)"/), combos: get(/combos: (\[.*?\])/) };
   });
   const left = jobs.filter((j) => j.except);
   assert.equal(left.length, 2);
   for (const j of left) assert.ok(jobs.some((o) => o.only === j.except && o.groups === j.groups && o.combos === j.combos), `${j.f} leaves out "${j.except}" and no other job presses it`);
-  const lib = fs.readFileSync(new URL('./e2e/everybutton-lib.mjs', import.meta.url), 'utf8');
+  const lib = readFileSync(new URL('./e2e/everybutton-lib.mjs', import.meta.url), 'utf8');
   for (const j of jobs) if (j.only) assert.ok(lib.includes(`at("${j.only}"`), `${j.f}: there is no state called "${j.only}"`);
 });
