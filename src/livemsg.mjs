@@ -76,6 +76,7 @@ export const TO_GUEST = table({
   toobig: [{}],
   chat: [{ id: peer, name: str(48), text: said }],
   files: [{ files: (v) => list(v) && v.length <= 64 && v.every(fileInfo), left: (v) => list(v) && v.length <= 64 && v.every(str(200)) }],
+  big: [{ files: (v) => list(v) && v.length <= 64 && v.every((f) => plain(f) && /^[rob][a-f0-9]{32}$/.test(f.id) && fileInfo((({ id: _i, ...rest }) => rest)(f))) }],   // kept in the owner's own storage
   part: [{ hash, i: count, n: count, data: str(100000) }],
 });
 export const FROM_PHONE = table({

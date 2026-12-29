@@ -295,7 +295,7 @@ export function createGuestLink({ base, send, changed = () => {}, note = () => {
       if (bad === 'unknown') return false;
       if (bad) { giveUp(bad); return false; }
       if (m.k === 'chat') { onChat({ ...m, name: m.name.slice(0, 24), text: line(m.text) }); return true; }
-      if (m.k === 'files' || m.k === 'part') { onFiles(m); return true; }
+      if (m.k === 'files' || m.k === 'part' || m.k === 'big') { onFiles(m); return true; }
       try {
         if (m.k === 'welcome') { waiting = false; if (!take(m.world)) return false; seq = m.seq; canEdit = m.you.canEdit; me = m.you; failed = 0; }
         else if (m.k === 'world') { waiting = false; if (!take(m.world)) return false; seq = m.seq; failed = 0; }

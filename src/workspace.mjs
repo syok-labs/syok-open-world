@@ -83,6 +83,7 @@ export const DOCS = Object.freeze([
   ['phase6-captured-places.md', 'Captured places'],
   ['phase7-game-export.md', 'Export for game engines'],
   ['polyhaven.md', 'Free assets from Poly Haven'],
+  ['file-sizes.md', 'How big a file can be'],
   ['fab.md', 'Free Megascans scans from Fab'],
   ['recorder.md', 'The recorder'],
   // listed only once the Sketchfab tab exists (src/sketchfab.mjs has its client ID)
