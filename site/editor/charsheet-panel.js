@@ -132,7 +132,7 @@ function createBox({ app, say }) {
   }
   function blocked() {
     if (!bridge()) return 'The Syok connection is not available on this page. You can still add your own picture.';
-    if (!signedIn()) return 'Making the picture needs your Syok account. You can still add your own picture.';
+    if (!signedIn()) return 'You are not signed in to Syok AI, which making the picture needs. You can still add your own picture.';
     if (engine.value === 'free' && free !== 'ok') return free === 'checking' ? 'Checking that your account can make free pictures...' : 'The free picture maker is not available on your account. Choose another engine, or add your own picture.';
     return '';
   }

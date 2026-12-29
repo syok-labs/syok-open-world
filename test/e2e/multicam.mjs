@@ -66,6 +66,7 @@ document.addEventListener("syok-depth-ready", (e) => { window.__depth = e.detail
 
 const cuts = (page) => page.evaluate(() => JSON.parse(document.getElementById("multicam-view").dataset.cuts).map((c) => [c.camera, c.start, c.end]));
 const tiles = (page) => page.evaluate(() => [...document.querySelectorAll("#multicam-grid canvas")].map((c) => window.__middle(c).colour));
+const reach = (page) => page.evaluate(() => [...document.getElementById("editor").children].filter((n) => !n.inert).map((n) => n.id));   // what the keyboard can get to
 const drawn = (page) => page.evaluate(() => Number(document.getElementById("multicam-view").dataset.draws || 0));
 async function redrawn(page) { const n = await drawn(page); await page.waitForFunction((k) => Number(document.getElementById("multicam-view").dataset.draws) > k + 1, n); }
 async function seek(page, t) {
@@ -108,6 +109,8 @@ const steps = [
     assert.equal(await drawn(page), 0, "nothing is drawn for the tiles while the view is closed");
     await page.click("#multicam-open");
     await redrawn(page);
+    // the view lies over the whole editor: nothing under it can be reached with the keyboard while it is open
+    assert.deepEqual(await reach(page), ["multicam-view"]);
     assert.equal(await page.locator("#multicam-grid .mc-tile").count(), 3);
     assert.deepEqual(await page.locator("#multicam-grid .mc-name").allTextContents(), ["Wide", "Close Ana", "Close Cal"]);
     assert.deepEqual(await page.locator("#multicam-grid .mc-lens").allTextContents(), ["35 mm", "35 mm", "35 mm"]);
@@ -130,6 +133,12 @@ const steps = [
     await seek(page, 4.5);
     assert.equal(await page.getAttribute("#multicam-view", "data-live"), "right");
     await page.click("#multicam-close");
+    assert.ok((await reach(page)).length > 5, "the editor can be used again");
+    // New world: the start card must not open behind the view
+    await page.click("#multicam-open");
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent("syok:show-start")));
+    assert.equal(await page.locator("#multicam-view").isVisible(), false, "the view closes for the start card");
+    await page.evaluate(() => document.getElementById("door-skip").click());
     assert.deepEqual(await worldCuts(page), TRACK);
     await page.evaluate(() => { window.__areas = []; });
     await page.waitForFunction(() => window.__areas.some(([w]) => w > 320), null, { timeout: 30000 });   // the main view draws full size again
