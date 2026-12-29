@@ -1239,6 +1239,28 @@ jobs:
         with:
           name: e2e-keepshare-screenshots
           path: test/e2e/out/*.png
+  e2e-bigfiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run big files e2e (a 30 MB scan kept block by block with a failing block, opened again, given to a friend through stand-in storage; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node bigfiles.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-bigfiles-screenshots
+          path: test/e2e/out/*.png
   e2e-effects-weather:
     runs-on: ubuntu-latest
     timeout-minutes: 20

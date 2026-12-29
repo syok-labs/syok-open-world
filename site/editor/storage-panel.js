@@ -67,7 +67,8 @@ export function mountStoragePanel({ app, say }) {
       }
       asked = '';
       speak(true, `Sending ${sizeWords(made.bytes.length)} to your storage...`);
-      const file = folder === cloud.LINKS ? await cloud.upload(bridge(), { folder, name: cloud.fileName(world.name), bytes: made.bytes }) : await cloud.saveCopy(bridge(), { name: world.name, bytes: made.bytes });
+      const how = { blocks: u.blocks, progress: (sent, all) => sent && speak(true, `Sending to your storage: ${sizeWords(sent)} of ${sizeWords(all)}. Keep this page open.`) };
+      const file = folder === cloud.LINKS ? await cloud.upload(bridge(), { ...how, folder, name: cloud.fileName(world.name), bytes: made.bytes }) : await cloud.saveCopy(bridge(), { ...how, name: world.name, bytes: made.bytes });
       showRoom(await cloud.usage(bridge())).catch(() => {});
       if (!rows.hidden && rows.childElementCount) refresh().catch(() => {});
       return { file, words: made.words, missing: made.missing, note: made.note, size: made.bytes.length };
@@ -85,7 +86,7 @@ export function mountStoragePanel({ app, say }) {
     rows.replaceChildren();
     if (!files.length) rows.append(el('li', { className: 'note', textContent: 'Nothing is kept there yet.' }));
     for (const f of files) {
-      const what = `${f.name} (${f.link ? 'link' : 'saved'}, ${sizeWords(f.size)}, ${f.createdAt ? new Date(f.createdAt).toISOString().slice(0, 16).replace('T', ' ') : ''})`;
+      const what = `${f.name} (${f.friends ? 'for friends' : f.link ? 'link' : 'saved'}, ${sizeWords(f.size)}, ${f.createdAt ? new Date(f.createdAt).toISOString().slice(0, 16).replace('T', ' ') : ''})`;
       const open = el('button', { type: 'button', className: 'cloud-open', tip: 'Opens this copy in the editor.', textContent: 'Open' });
       const del = el('button', { type: 'button', className: 'cloud-delete', tip: f.link ? 'Deletes this file, which ends its link.' : 'Deletes this copy from your storage.', textContent: 'Delete' });
       // two presses, because the world on screen goes away and Undo does not bring it back
@@ -93,7 +94,7 @@ export function mountStoragePanel({ app, say }) {
         if (open.dataset.sure !== '1') { open.dataset.sure = '1'; open.textContent = 'Press again to replace the world on screen'; return; }
         delete open.dataset.sure; open.textContent = 'Open';
         open.disabled = true;
-        try { tell(true, 'Downloading...'); const r = await openBundle(app, await downloadKept(f.url, MAX_BUNDLE_BYTES)); tell(r.ok, r.ok ? `${r.message} Undo does not bring the old world back.` : r.message); }
+        try { tell(true, 'Downloading...'); const r = await openBundle(app, await downloadKept(f.url, MAX_BUNDLE_BYTES, (got, all) => tell(true, `Downloading: ${sizeWords(got)} of ${sizeWords(all)}.`))); tell(r.ok, r.ok ? `${r.message} Undo does not bring the old world back.` : r.message); }
         catch (e) { tell(false, e.message); }
         open.disabled = false;
       });
@@ -103,7 +104,7 @@ export function mountStoragePanel({ app, say }) {
         try { await cloud.remove(bridge(), f.id); await refresh(); showRoom(await cloud.usage(bridge())); tell(true, f.link ? 'Deleted. Its link stops working within an hour.' : 'Deleted from your storage.'); }
         catch (e) { tell(false, e.message); }
       });
-      const li = el('li', { className: 'bar' }, el('span', { textContent: what }), open, del); li.dataset.id = f.id;
+      const li = el('li', { className: 'bar' }, el('span', { textContent: what }), ...(f.friends ? [] : [open]), del); li.dataset.id = f.id;
       rows.append(li);
     }
   }
@@ -151,7 +152,7 @@ export function mountStorageLinks({ app, say }) {
       go.disabled = no.disabled = true;
       say({ ok: true, message: 'Downloading the shared world...' });
       let r;
-      try { r = await openBundle(app, await downloadKept(url, MAX_BUNDLE_BYTES), { remix: true }); } catch (e) { r = { ok: false, message: e.message }; }
+      try { r = await openBundle(app, await downloadKept(url, MAX_BUNDLE_BYTES, (got, all) => say({ ok: true, message: `Downloading the shared world: ${sizeWords(got)} of ${sizeWords(all)}.` })), { remix: true }); } catch (e) { r = { ok: false, message: e.message }; }
       card.remove();
       document.documentElement.dataset.fromLink = String(r.ok);
       say(r);

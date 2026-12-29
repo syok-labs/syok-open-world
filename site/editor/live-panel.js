@@ -6,7 +6,7 @@ import { createOwnerLink, createGuestLink, VIEW_ONLY } from './src/livelink.mjs'
 import { checkRoom } from './src/livemsg.mjs';
 import { createChatBox } from './live-chat.js';
 import { createFileSharing } from './live-files.js';
-import { FILE_LIMIT, TOTAL_LIMIT } from './src/livefiles.mjs';
+import { FILE_LIMIT, TOTAL_LIMIT, BIG_LIMIT } from './src/livefiles.mjs';
 import { sizeWords } from './src/worldbundle.mjs';
 import { fabModels } from './src/leaving.mjs';
 import { FAB_SENTENCE, TEAM_LABEL } from './src/fab-refs.mjs';
@@ -22,21 +22,23 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
   const root = document.getElementById('live-panel');
   if (!root) return;
   const bridge = () => window.SyokOpenWorldBridge;
-  let room = null, link = null, mode = 'idle', invite = '', removed = false;
+  let room = null, link = null, mode = 'idle', invite = '', removed = false, ownerAt = null;
 
   const status = el('p', { id: 'live-status', className: 'note', role: 'status' });
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
   const start = el('button', { tip: 'Makes a link so friends can build with you.', id: 'live-invite', type: 'button', textContent: 'Invite to build' });
   const out = el('input', { tip: 'The link to send to your friend.', id: 'live-link', type: 'text', readOnly: true, size: 40 }); out.setAttribute('aria-label', 'Invite link');
   const copy = el('button', { tip: 'Copies the invite link so you can send it.', id: 'live-copy', type: 'button', textContent: 'Copy link' });
+  const bigSend = el('button', { tip: 'Sends the files too big for the live room.', id: 'live-big-send', type: 'button', hidden: true });
+  const bigGet = el('button', { tip: 'Downloads the large models and scan of this world.', id: 'live-big-get', type: 'button', hidden: true });
   const stop = el('button', { tip: 'Ends the shared session for everyone.', id: 'live-stop', type: 'button', textContent: 'Stop sharing' });
   const reopen = el('button', { tip: 'Lets more people use the link again.', id: 'live-open', type: 'button', textContent: 'Let new people in' });
   const people = el('ul', { id: 'live-people', className: 'live-people' });
   const signIn = el('a', { tip: 'Sign in first so friends can join you.', id: 'live-signin', textContent: 'Sign in to invite friends', hidden: true });
-  const ownerBox = el('div', { id: 'live-owner-box' }, el('div', { className: 'bar' }, out, copy), el('div', { className: 'bar' }, reopen, stop));
+  const ownerBox = el('div', { id: 'live-owner-box' }, el('div', { className: 'bar' }, out, copy), el('div', { className: 'bar' }, bigSend, reopen, stop));
   root.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Build with friends, live' }),
     el('p', { className: 'note', textContent: 'Friends open your link and build in this world with you. You stay in charge: you can make anyone view only or remove them. Sending film or sound, the words box and your account stay yours alone. Undo takes back only your own changes.' }),
-    el('p', { className: 'note', textContent: `Friends also receive this world's imported models and captured scan, up to ${sizeWords(TOTAL_LIMIT)} together and ${sizeWords(FILE_LIMIT)} each. Anything bigger shows as a box. You can talk in the Chat box over the view.` }),
+    el('p', { className: 'note', textContent: `Friends also receive this world's imported models and captured scan, up to ${sizeWords(TOTAL_LIMIT)} together and ${sizeWords(FILE_LIMIT)} each. Bigger ones (up to ${sizeWords(BIG_LIMIT)}) go through your own storage after one more press. You can talk in the Chat box over the view.` }),
     start, signIn, ownerBox, people, status));
   // Fab models are not sent to friends unless the owner says these friends work on the project with them (./src/leaving.mjs).
   const team = el('input', { tip: 'Tick only if your friends here work with you.', id: 'live-team', type: 'checkbox' });
@@ -49,12 +51,14 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
   const chip = el('div', { id: 'live-chip', className: 'live-chip', hidden: true });
   const chipText = el('span', { id: 'live-chip-text' });
   const leaveButton = el('button', { tip: 'Leaves the shared world.', id: 'live-leave', type: 'button', textContent: 'Leave' });
-  chip.append(chipText, leaveButton);
+  chip.append(chipText, bigGet, leaveButton);
   const tags = el('div', { id: 'live-tags', className: 'live-tags' });
   host.append(tags, chip);
   const chat = createChatBox({ host, chip, send: (t) => link?.say?.(t) });
   // the owner's imported models and captured scan go to each friend, up to the stated sizes (./live-files.js)
-  const files = createFileSharing({ app, send: (m, to) => room?.send(to ? { m, to } : { m }), ask: (hashes) => link?.need?.(hashes), note: (ok, t) => tell(ok, t), owner: () => mode === 'owner', team: () => team.checked });
+  const files = createFileSharing({ app, send: (m, to) => room?.send(to ? { m, to } : { m }), ask: (hashes) => link?.need?.(hashes), note: (ok, t) => tell(ok, t), owner: () => mode === 'owner', team: () => team.checked,
+    bridge, from: () => ownerAt, big: (b) => { const n = mode === 'owner' ? bigSend : bigGet; for (const x of [bigSend, bigGet]) x.hidden = x !== n || !b; if (b) { n.textContent = b.text; n.disabled = b.busy; } } });
+  for (const n of [bigSend, bigGet]) n.addEventListener('click', () => files.pressBig());
   team.addEventListener('change', () => { files.holdBack(); files.changed(); });
 
   function lock(on) {
@@ -147,6 +151,7 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
     catch { return ''; }
   };
   function join(code, at, name) {
+    ownerAt = at;
     const glink = createGuestLink({ base: () => app.liveBase(), send: (m) => room?.send({ m }), changed, note: (t) => tell(t !== VIEW_ONLY, t),
       leave: () => { finish(''); tell(true, "You opened another world, so you left the friend's world."); },
       bail: (reason) => finish(reason, { copyOf: inside }),
@@ -182,7 +187,7 @@ export function mountLivePanel({ app, say, camera, renderer, host }) {
     const card = el('div', { id: 'live-card', className: 'live-card', role: 'dialog' },
       el('h2', { textContent: "Join a friend's world?" }),
       el('p', { textContent: 'Your changes show for them, and theirs for you. Opening it replaces what is on your screen now, so save your own world first if you want to keep it. Your account and keys are not shared.' }),
-      el('p', { textContent: `Up to ${sizeWords(TOTAL_LIMIT)} of the world's 3D models and scan is copied into this browser.` }),
+      el('p', { textContent: `Up to ${sizeWords(TOTAL_LIMIT)} of the world's 3D models and scan is copied into this browser. Bigger files only if you ask for them.` }),
       el('label', { htmlFor: 'live-name', textContent: 'Your name' }), name, el('div', { className: 'bar' }, go, no));
     card.setAttribute('aria-label', "Join a friend's world");
     go.addEventListener('click', () => { card.remove(); join(m[1], m[2], name.value.trim() || 'Friend'); });

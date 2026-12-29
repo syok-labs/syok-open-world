@@ -8,7 +8,7 @@ import { zipStore } from '../src/zip.mjs';
 import { makeSplatItem, setCapturedOp } from '../src/splatlayer.mjs';
 import { buildBundle, readBundle, sha256Bytes, needsBundle, isZip, wantedFiles, BUNDLE_FORMAT, BUNDLE_VERSION } from '../src/worldbundle.mjs';
 import * as cloud from '../src/cloudworlds.mjs';
-import { planFiles, piecesOf, createReceiver, FILE_LIMIT, TOTAL_LIMIT, SESSION_LIMIT, PIECE_BYTES } from '../src/livefiles.mjs';
+import { planFiles, piecesOf, createReceiver, FILE_LIMIT, TOTAL_LIMIT, SESSION_LIMIT, PIECE_BYTES, BIG_LIMIT, withinBig } from '../src/livefiles.mjs';
 import { createOwnerLink, createGuestLink, CHAT_BURST } from '../src/livelink.mjs';
 import { createStore } from '../src/editor/store.mjs';
 
@@ -104,6 +104,78 @@ test('too big for one file or for the room left is said before anything is sent'
   assert.match(cloud.tooBig(100, { maxFile: 50, left: 1000 }, words), /one file/);
   assert.match(cloud.tooBig(100, { maxFile: 500, left: 40 }, words), /40 B left/);
   assert.equal(cloud.tooBig(100, { maxFile: 500, left: 1000 }, words), '');
+});
+// ---- big files, block by block ----
+// The person's storage as the router answers (its own tests hold the server's side): blocks of `partBytes`, joined at the end. fail(call, n) may break a call.
+function blockBridge({ partBytes = 1000, fail = () => null } = {}) {
+  const ups = new Map(), files = [], calls = [];
+  let n = 0;
+  const answer = (status, body) => ({ ok: status < 400, status, json: async () => body });
+  return {
+    ups, files, calls,
+    async apiRaw(path, opts) {
+      const call = `${opts.method} ${path.split('?')[0]}`;
+      calls.push(call);
+      const broken = fail(call, calls.filter((c) => c === call).length);
+      if (broken === 'drop') throw new TypeError('Failed to fetch');
+      if (broken) return answer(broken, { message: `no (${broken})` });
+      const q = new URL('https://x' + path).searchParams, [, id, what] = /parts\/([^/]+)\/?(.*)$/.exec(path.split('?')[0]) ?? [];
+      if (!id) { const u = { id: 'r' + String(++n).padStart(32, '0'), size: Number(q.get('size')), folder: q.get('folder'), name: q.get('name'), got: new Map() }; ups.set(u.id, u); return answer(201, { upload: { id: u.id, partBytes, parts: Math.ceil(u.size / partBytes), done: [] } }); }
+      const u = ups.get(id);
+      if (!u) return answer(404, { message: 'gone' });
+      if (opts.method === 'GET') return answer(200, { upload: { id, partBytes, parts: Math.ceil(u.size / partBytes), done: [...u.got.keys()] } });
+      if (opts.method === 'DELETE') { ups.delete(id); return answer(200, { ok: true }); }
+      if (what === 'done') { const all = new Uint8Array(await new Blob([...u.got.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1])).arrayBuffer()); ups.delete(id); files.push({ ...u, bytes: all }); return answer(201, { file: { id, name: u.name } }); }
+      u.got.set(Number(what), opts.body); return answer(200, { ok: true });
+    },
+  };
+}
+const BIG = new Uint8Array(4321).map((_, i) => (i * 7) % 251), now = async () => {};
+test('a big file goes block by block and arrives byte for byte, with progress; a small one still goes in one request', async () => {
+  const b = blockBridge(), seen = [];
+  const file = await cloud.sendBlocks(b, { folder: cloud.SAVES, name: 'Harbour.world.zip', bytes: BIG, pause: now, progress: (s, a) => seen.push([s, a]) });
+  assert.equal(file.id, b.files[0].id);
+  assert.deepEqual([...b.files[0].bytes], [...BIG]);
+  assert.deepEqual([b.files[0].folder, b.files[0].name], [cloud.SAVES, 'Harbour.world.zip']);
+  assert.deepEqual([seen[0], seen.at(-1), seen.length], [[0, 4321], [4321, 4321], 6]);
+  const small = fakeBridge(); await cloud.saveCopy(small, { name: 'x', bytes: BIG, blocks: true });
+  assert.match(small.calls[0], /^PUT \/v1\/store\/files/);
+});
+test('a dropped connection or a busy answer costs one block, not the file', async () => {
+  const b = blockBridge({ fail: (call, n) => (/\/2$/.test(call) && n < 3 ? 'drop' : /\/(4|done)$/.test(call) && n === 1 ? 503 : null) });
+  await cloud.sendBlocks(b, { folder: 'f', name: 'n', bytes: BIG, pause: now });
+  assert.deepEqual([...b.files[0].bytes], [...BIG]);
+  assert.equal(b.calls.filter((c) => /\/[135]$/.test(c)).length, 3, 'blocks that arrived are not sent again');
+});
+test('after a break the same press goes on from there; another file clears the unfinished one away', async () => {
+  let down = true;
+  const b = blockBridge({ fail: (call) => (down && /\/[45]$/.test(call) ? 'drop' : null) });
+  await assert.rejects(cloud.sendBlocks(b, { folder: 'f', name: 'n', bytes: BIG, pause: now }), /go on from there/);
+  assert.equal(b.files.length, 0);
+  down = false;
+  const before = b.calls.length;
+  await cloud.sendBlocks(b, { folder: 'f', name: 'n', bytes: BIG, pause: now });
+  assert.deepEqual([...b.files[0].bytes], [...BIG]);
+  assert.ok(!b.calls.slice(before).some((c) => /\/[123]$/.test(c) || c.startsWith('POST /v1/store/parts') && !/done$/.test(c)), 'nothing is started or sent twice');
+  down = true; await assert.rejects(cloud.sendBlocks(b, { folder: 'f', name: 'n2', bytes: BIG, pause: now }));
+  down = false; await cloud.sendBlocks(b, { folder: 'f', name: 'n3', bytes: BIG, pause: now });
+  assert.equal(b.ups.size, 0);
+});
+test('a real no is said at once in the storage\'s own words and is not tried again', async () => {
+  const b = blockBridge({ fail: (call) => (call === 'POST /v1/store/parts' ? 403 : null) });
+  await assert.rejects(cloud.sendBlocks(b, { folder: 'f', name: 'n', bytes: BIG, pause: now }), /no \(403\)/);
+  assert.equal(b.calls.length, 1);
+});
+test('the most one file can be is what the storage says; an older storage keeps its 90 MB', async () => {
+  const say = (o) => cloud.usage({ api: async () => ({ usedBytes: 0, quotaBytes: 1e10, maxFileBytes: 90, ...o }) });
+  assert.deepEqual([(await say({ partsMaxBytes: 1024 })).maxFile, (await say({ partsMaxBytes: 1024 })).blocks], [1024, true]);
+  assert.deepEqual([(await say({})).maxFile, (await say({})).blocks], [90, false]);
+});
+test('files too big for the live room are named for the other way, within what a friend takes', () => {
+  const f = (hash, size) => ({ hash, kind: 'model', name: hash, size });
+  const p = planFiles([f('a', 5), f('b', FILE_LIMIT + 1), f('c', 0)]);
+  assert.deepEqual([p.send.map((x) => x.hash), p.big.map((x) => x.hash), p.left], [['a'], ['b'], ['c', 'b']]);
+  assert.deepEqual(withinBig([f('a', BIG_LIMIT), f('b', 1), f('c', 0)]).map((x) => x.hash), ['a']);
 });
 test('a link names only a stored file on a two-label workers.dev address', () => {
   const id = 'r' + 'a'.repeat(32);

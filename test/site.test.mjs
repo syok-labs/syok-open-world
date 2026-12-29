@@ -469,11 +469,12 @@ test('mapload.js is the only file that fetches map data, and it follows the fetc
   assert.match(t, /FETCH_TIMEOUT_MS/); assert.match(t, /MAX_IN_FLIGHT = 4;/);
   for (const s of [...t.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])) assert.ok(s.startsWith('./src/'), s);
 });
-test('kept-download.js makes one plain GET, to a kept world on a workers.dev address only', () => {
+test('kept-download.js makes one plain GET (the rest of the file, by Range, after a break: updated), to a kept world on a workers.dev address only', () => {
   const t = read('editor/kept-download.js').replace(/^\/\/.*$/gm, '');
   assert.equal((t.match(/\bfetch\s*\(/g) || []).length, 1, 'exactly one fetch call');
   assert.ok(!/XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|import\s*\(|Authorization|localStorage/.test(t));
-  assert.match(t, /window\.fetch\(url, \{ method: 'GET', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' \}\)/);
+  assert.ok(t.includes("window.fetch(url, { method: 'GET', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', ...(size ? { headers: { Range: `bytes=${size}-` } } : {}) })"), 'nothing goes with it but where to go on from');
+  assert.equal((t.match(/headers:/g) || []).length, 1);
   assert.ok(t.includes('workers\\.dev\\/m\\/[rob][a-f0-9]{32}\\.zip$/.test(url)) throw'), 'the address is checked before it is asked');
 });
 test('the free-asset service code makes no request of its own: it only uses the function handed in, and asks only allowed addresses', () => {

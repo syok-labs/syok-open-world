@@ -3,23 +3,30 @@
 export const FILE_LIMIT = 10 * 1024 * 1024;   // one file
 export const TOTAL_LIMIT = 20 * 1024 * 1024;  // all files together, for one friend
 export const SESSION_LIMIT = 60 * 1024 * 1024; // everything a friend's page takes in one session: the owner may swap models while building
+export const BIG_LIMIT = 800 * 1024 * 1024;   // the bigger files a friend's page takes from the owner's own storage, all together
 export const PIECE_BYTES = 72000;             // 96,000 characters as text: under the room's 140,000 character message limit
 export const PIECE_EVERY_MS = 120;            // about 600 KB a second, well under the room's message rate
 
-/** files: [{ hash, kind:'model'|'scan', name, size }] -> { send, left } within the two limits, smallest first. */
+/** files: [{ hash, kind:'model'|'scan', name, size }] -> { send, left, big } within the two limits, smallest first. left: the names of big. */
 export function planFiles(files) {
-  const send = [], left = [];
+  const send = [], left = [], big = [];
   let total = 0;
   for (const f of [...files].sort((a, b) => a.size - b.size)) {
-    if (f.size > 0 && f.size <= FILE_LIMIT && total + f.size <= TOTAL_LIMIT) { send.push(f); total += f.size; } else left.push(f.name);
+    if (f.size > 0 && f.size <= FILE_LIMIT && total + f.size <= TOTAL_LIMIT) { send.push(f); total += f.size; } else { left.push(f.name); if (f.size > 0) big.push(f); }
   }
-  return { send, left };
+  return { send, left, big };
 }
 const toBase64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
 export function piecesOf(hash, bytes) {
   const n = Math.ceil(bytes.length / PIECE_BYTES), out = [];
   for (let i = 0; i < n; i++) out.push({ k: 'part', hash, i, n, data: toBase64(bytes.subarray(i * PIECE_BYTES, (i + 1) * PIECE_BYTES)) });
   return out;
+}
+
+/** Which of the big files a friend's page takes: those within the limit, in the order given. */
+export function withinBig(files) {
+  let total = 0;
+  return files.filter((f) => f.size > 0 && total + f.size <= BIG_LIMIT && (total += f.size));
 }
 
 /** The friend's side. expect(list) names what may come; take(piece) -> null | { file, bytes } when one is complete and right. */
