@@ -64,6 +64,9 @@ test('a state left out of one every-button job is pressed by another one, in the
   const left = jobs.filter((j) => j.except);
   assert.equal(left.length, 2);
   for (const j of left) assert.ok(jobs.some((o) => o.only === j.except && o.groups === j.groups && o.combos === j.combos), `${j.f} leaves out "${j.except}" and no other job presses it`);
+  // the movements box left out there is in the card the two own jobs press
+  for (const j of left) assert.ok(readFileSync(new URL(`./e2e/${j.f}`, import.meta.url), 'utf8').includes('without: "#act-box"'));
+  for (const j of jobs.filter((x) => x.only)) assert.ok(readFileSync(new URL(`./e2e/${j.f}`, import.meta.url), 'utf8').includes('within: "#shoot-panel"'), `${j.f} must press the whole card`);
   const lib = readFileSync(new URL('./e2e/everybutton-lib.mjs', import.meta.url), 'utf8');
   for (const j of jobs) if (j.only) assert.ok(lib.includes(`at("${j.only}"`), `${j.f}: there is no state called "${j.only}"`);
 });
