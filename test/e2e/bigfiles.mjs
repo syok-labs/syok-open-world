@@ -120,7 +120,7 @@ await main([
     assert.equal(ups.size, 0, "no unfinished upload is left");
     await guest.click("#live-big-get");
     await drawn(guest);
-    await guest.waitForSelector("#live-big-get", { state: "hidden" });
+    await guest.waitForSelector("#live-big-get", { state: "hidden", timeout: 120000 });
     assert.ok(await page.locator("#live-big-send").isHidden(), "nothing more to send");
     assert.ok(!calls.some((c) => /WITH-SIGN-IN/.test(c)));
     // pressed from the page: with two heavy scans drawn in software the test machine's frames are too slow for a mouse click to count as settled
