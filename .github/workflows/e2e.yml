@@ -192,6 +192,17 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: node glbimport.mjs
       # seam P5 end
+      - name: Run posable imported person e2e (skeleton made or the file's own used, elbows and knees within 1 cm, bend test, chair and car refused, 100,000 triangles without a freeze; software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node person-model.mjs
+
+      - name: Run Own 3D person e2e (a cast person drawn as an imported model, software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node person-own.mjs
 
       # seam P9b begin
       - name: Run Live link e2e (two pages and a stand-in room, software GL, no network)
@@ -1503,3 +1514,31 @@ jobs:
         with:
           name: e2e-fab
           path: test/e2e/out/fab*.png
+  # People who move: ready movements, a recording that matches the view, and the offline case. A job of its own: the others are near their time limit.
+  e2e-people:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run People e2e (sit down, talk, walk; the same picture twice; recording equals view; offline keeps the older walk; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node people-act.mjs
+      - name: Run "What should this person do?" e2e (sentence to ready movements, list, a new movement with a fake router - refused, broken, too long, reload; 390 px; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node act-panel.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-people-screenshots
+          path: test/e2e/out/*.png

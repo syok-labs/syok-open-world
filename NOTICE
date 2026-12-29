@@ -355,6 +355,9 @@ something that falls or collides, from this site's own folder.
 in this repository. TRELLIS.2 depends on Meta's DINOv3 weights, whose licence forbids military and warfare uses and the development or use of guns or
 illegal weapons; the page says so before anything is sent.
 
+"Describe a new movement" sends the person's words (and, if chosen, the shape of a walking path) to their own Modal account, where NVIDIA's Kimodo model
+makes a body movement. Nothing of it is in this repository.
+
 three.js 0.188.0 readers and writer for model files (MIT, three.js authors, site/vendor/three/LICENSE): OBJLoader, MTLLoader, STLLoader, FBXLoader,
 GLTFExporter, NURBSCurve and NURBSUtils, unchanged, under site/vendor/three/addons/. They are loaded only when a person brings in an OBJ, STL or FBX file.
 fflate 0.8.4 by Arjun Barrett, MIT (site/vendor/three/addons/libs/LICENSE-FFLATE), the copy inside three.js, unchanged; used by FBXLoader to unzip.
@@ -369,3 +372,19 @@ changed: cut down to 572 corners. See docs/phase3-map-loading.md, section (f).
 three-gpu-pathtracer 0.0.31 and three-mesh-bvh 0.10.1 by Garrett Johnson, MIT, with three 0.188.0 by the three.js authors, MIT
 (site/vendor/pathtracer/LICENSE). site/vendor/pathtracer/pathtracer.min.mjs is our minified build of those three npm packages
 (scripts/build-pathtracer.mjs); the page loads it only when Photo picture is pressed.
+
+Ready movements for people: site/editor/movements/ holds 78 movements made from the Universal Animation Library and Universal Animation Library 2
+(the free Standard versions) by Quaternius (quaternius.com), CC0 1.0 Universal (public domain dedication; site/editor/movements/LICENSE is the
+licence file that comes with the packs). The data files, index.json and that licence are copied unchanged from Syok 3D Studio (app/motions).
+src/skeleton.mjs and src/movements.mjs carry the joint list, the reading of those files, the fitting to a figure and the floor and foot correction
+ported from Syok 3D Studio (app/mesh3d-rig.js and app/mesh3d-motion.js), MIT, the same organisation.
+
+Syok 3D Studio "Auto-rig and pose" (app/mesh3d-rig.js of syok-labs/syok-3d-studio), MIT licence, Copyright (c) 2026 syok-labs.
+src/personrig.mjs (and its copy under site/editor/src/) is a changed port of it: it makes a skeleton for an imported character. The MIT licence text:
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

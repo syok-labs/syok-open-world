@@ -8,7 +8,7 @@ import { ageText, tabFor, inTab, isPicture, LIBRARY_TABS, SORT_LABELS } from './
 import { logRow } from './log-row.js';
 import { ACCEPT, mediaType, kindOf, checkClipFile, titleFrom, fileNameFor, lengthText, sizeText } from './src/clips.mjs';
 import { listClips, listModels, getClipFile, removeClip } from './clipstore.js';
-import { modelItems, modelClipId } from './src/glbimport.mjs';
+import { usedModels, modelClipId } from './src/glbimport.mjs';
 import { busyWhile, keepClip } from './clip-keeper.js';
 import { readFabStamp, leavingNote } from './src/leaving.mjs';
 import { FILM_KEY } from './src/timeline.mjs';
@@ -206,7 +206,7 @@ export function mountLibraryPanel({ app, say, adapter }) {
         if (files.has(clip) && armed !== id) { // a real file goes for good, so it takes a second press
           armed = id; render(); document.getElementById(b.id)?.focus(); 
           const inFilm = String((await adapter.get(FILM_KEY)) ?? '').includes(clip);
-          const inWorld = modelItems(app.nlStore().getWorld()).some((i) => modelClipId(i.model.hash) === clip);
+          const inWorld = usedModels(app.nlStore().getWorld()).some((i) => modelClipId(i.model.hash) === clip);
           tell(true, `${inFilm ? 'This file is used in your film, which will miss it. ' : ''}${inWorld ? 'This model is in your world, which will show a plain box until you pick the file again. ' : ''}This deletes the file from this browser for good. Press again to delete.`); return;
         }
         armed = null; await change(removeItem(lib, id), `Deleted ${id}.`);

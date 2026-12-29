@@ -268,6 +268,8 @@ html[data-sidebar="collapsed"] #menu-more{left:100px}
 .guide ol{margin:8px 0;padding-left:1.4rem}
 .guide li[data-done="true"]{color:var(--muted);text-decoration:line-through}
 .shoot-list{list-style:none;margin:0 0 8px;padding:0}.shoot-list li{margin:0 0 6px}.shoot-list button[aria-pressed="true"]{border-color:var(--accent);outline:1px solid var(--accent)}.shoot-list button[data-act="select"]{text-align:left}
+/* What should this person do? (editor/act-panel.js) */
+#act-box .act-row{display:flex;gap:6px;align-items:center;margin:0 0 6px;flex-wrap:wrap}#act-box .act-row input[type="text"]{flex:1 1 9rem;min-width:0}#act-box .act-at{width:4.6rem}#act-box li.act-row{flex-wrap:nowrap}#act-box li.act-row span{flex:1 1 0;min-width:0}#act-box li.act-row .act-at{width:3.9rem;flex:0 0 auto}#act-box .act-find{display:flex;gap:6px;align-items:center;white-space:nowrap}#act-box .act-find input{flex:1 1 0;min-width:0;width:0}#act-box input[type="search"]{max-width:100%}#act-box [hidden]{display:none}#act-box details{margin:6px 0}#act-box summary{cursor:pointer}#act-box .bar{margin:4px 0}
 .city-box{position:relative;margin:14px 0 10px}
 .place-box input{flex:1 1 12em;min-width:0}.place-box ul{list-style:none;margin:6px 0;padding:0}.place-box li{margin:0 0 4px}.place-box li button{width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;height:auto}
 .city-box input{width:100%}

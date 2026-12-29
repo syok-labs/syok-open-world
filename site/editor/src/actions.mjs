@@ -6,6 +6,7 @@
 import { rigPose } from './camrig.mjs';
 import { isAnimalKind } from './kinds-animals.mjs';
 import { buildCastPlan, poseAt } from './editor/shoot-panel.mjs';
+import { BY_ID, findMovement } from './movements.mjs';
 import { bodyInFrame, SUBJECT_HEIGHT } from './shotcheck.mjs';
 import { estimateSpeechSeconds, MAX_DURATION } from './soundplan.mjs';
 
@@ -89,6 +90,18 @@ export function movedTimes(a, start, max = MAX_DURATION) {
   return { start: s, end: r2(s + len) };
 }
 
+// ---------- what a person does with their body (acts.mjs) ----------
+// The act_person operation that adds one movement at `at` seconds (replacing what started at that very time). `what` is an id or plain words.
+export function actPersonOp(world, id, what, at, speed) {
+  const found = String(what).startsWith('my:') ? String(what) : findMovement(what)?.id;
+  if (!found) throw new Error(`there is no movement "${String(what).slice(0, 40)}"`);
+  const when = r2(at), had = world.layers.cast.items.find((m) => m.id === id)?.acts ?? [];
+  return { op: 'act_person', id, acts: [...had.filter((a) => a.at !== when), { do: found, at: when, ...(speed === undefined ? {} : { speed }) }].sort((a, b) => a.at - b.at) };
+}
+const moveName = (world, id) => (id.startsWith('my:') ? world.moves?.[id.slice(3)]?.name : BY_ID.get(id)?.name) ?? id;
+// The names of the movements a person makes during a shot.
+const actsDuring = (world, m, shot) => (m.acts ?? []).filter((a, i) => a.at < shot.end && (m.acts[i + 1]?.at ?? Infinity) > shot.start).map((a) => moveName(world, a.do));
+
 // ---------- spoken lines: the Sound panel's items, the one source of truth ----------
 const SOUND_FIELDS = ['id', 'kind', 'cast', 'text', 't', 'voice', 'mood', 'start', 'end', 'what'];
 const soundItems = (world) => world.layers.events.items.filter((i) => typeof i.kind === 'string' && i.kind.startsWith('sound_'));
@@ -169,6 +182,7 @@ export function castPieces(world, shot) {
     if (m.kind === 'person' || role || mine.length) who.push(about ? `${nameOf(m)} (${about}).` : `${nameOf(m)}.`);
   }
   const names = new Map(seen.map(({ member }) => [member.id, nameOf(member)]));
+  for (const { member: m } of seen) { const moves = actsDuring(world, m, shot); if (moves.length) did.push(ended(`${nameOf(m)} moves: ${moves.join(', then ')}`)); }
   for (const a of actions) if (names.has(a.cast)) did.push(ended(`${names.get(a.cast)}: ${oneLine(a.text)}`));
   for (const c of lines) if (names.has(c.cast)) said.push(`${names.get(c.cast)} says "${oneLine(c.text)}".`);
   return [...who, ...did, ...said];

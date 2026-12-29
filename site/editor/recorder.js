@@ -25,11 +25,12 @@ function download(name, bytes, type) {
 }
 
 // Depth material: grey = 1 - clamp((z - near) / (far - near)), z = distance along the viewing axis, near is white (8-bit on the canvas).
-function depthMaterial(near, far) {
+export function depthMaterial(near, far) {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide, toneMapped: false, uniforms: { uNear: { value: near }, uFar: { value: far } },
     // USE_INSTANCING is defined by three.js for instanced meshes (the crowd): without instanceMatrix every person would be drawn at the origin.
-    vertexShader: 'varying float vZ; void main() { vec4 p = vec4(position, 1.0);\n#ifdef USE_INSTANCING\np = instanceMatrix * p;\n#endif\nvec4 mv = modelViewMatrix * p; vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
+    // the morph and skinning parts move a posed person's own 3D model, as the colour pass does
+    vertexShader: '#include <common>\n#include <morphtarget_pars_vertex>\n#include <skinning_pars_vertex>\nvarying float vZ; void main() {\n#include <begin_vertex>\n#include <morphtarget_vertex>\n#include <skinbase_vertex>\n#include <skinning_vertex>\nvec4 p = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\np = instanceMatrix * p;\n#endif\nvec4 mv = modelViewMatrix * p; vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
     fragmentShader: 'uniform float uNear; uniform float uFar; varying float vZ; void main() { float d = clamp((vZ - uNear) / (uFar - uNear), 0.0, 1.0); gl_FragColor = vec4(vec3(1.0 - d), 1.0); }'
   });
 }

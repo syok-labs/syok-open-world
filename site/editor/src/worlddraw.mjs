@@ -8,7 +8,9 @@ import { isPanelItem, poseAt } from './editor/shoot-panel.mjs';
 import { terrainMesh, paintedMesh, MATERIAL_COLOURS } from './terrain.mjs';
 import { heldPhoto, photoUV } from './groundphoto.mjs';
 import { buildKind } from './kinds.mjs';
-import { figureParts, figureScale, limbPivots, strideOf, castLooks, LIMBS } from './look.mjs';
+import { figureParts, figureScale, strideOf, castLooks } from './look.mjs';
+import { jointedParts, restOf, wrapPoints, wrapIndex, JOINT, JOINTS, PARENT } from './skeleton.mjs';
+import { bodyAt } from './acts.mjs';
 import { animatePose, poseAngles, phaseOf } from './animate.mjs';
 import { BODY_HEIGHT, NECK_Y, HEAD_CENTRE, DEFAULT_SKIN } from './face.mjs';
 import { createSway, animalChains, personChains, scaleChains, phaseOf as windPhase, angleOf, SWAY_DEFAULT } from './sway.mjs';
@@ -368,9 +370,9 @@ export function createWorldDraw(THREE) {
     return g;
   }
   // Loose parts (sway.mjs): each segment's meshes go into a group that turns about its joint. At rest the groups do nothing at all.
-  function hang(object, meshes, chains) {
+  function hang(object, meshes, chains, from = [0, 0, 0]) {
     return chains.map((c) => {
-      let parent = object, at = [0, 0, 0];
+      let parent = object, at = from;
       return c.segments.map((s) => {
         const g = new THREE.Group(); g.position.set(s.pivot[0] - at[0], s.pivot[1] - at[1], s.pivot[2] - at[2]); parent.add(g);
         for (const i of s.parts) { const m = meshes[i]; m.position.set(m.position.x - s.pivot[0], m.position.y - s.pivot[1], m.position.z - s.pivot[2]); g.add(m); }
@@ -379,23 +381,108 @@ export function createWorldDraw(THREE) {
       });
     });
   }
-  // A person: the parts of look.mjs (the same ones Export GLB writes), arms and legs on pivots so they can swing.
-  function person(e, faces, own) {
-    const object = new THREE.Group(), pivots = limbPivots(e.look), realHead = !!(e.face && faces), mats = new Map();
-    const rig = { stride: strideOf(e.look) };
-    for (const l of LIMBS) { rig[l] = new THREE.Group(); rig[l].position.set(...pivots[l]); object.add(rig[l]); }
-    const list = figureParts(e.look, { realHead }), meshes = [];
-    for (const p of list) {
-      if (!mats.has(p.colour)) mats.set(p.colour, own(lambert(p.colour)));
-      const m = new THREE.Mesh(PART_GEO[p.shape], mats.get(p.colour)), at = p.limb === 'body' ? [0, 0, 0] : pivots[p.limb];
-      m.scale.set(...p.size); m.position.set(p.offset[0] - at[0], p.offset[1] - at[1], p.offset[2] - at[2]); m.rotation.z = p.tilt * deg;
-      (rig[p.limb] ?? object).add(m); meshes.push(m);
+  // ---- people ----
+  // A figure's parts hang from its joints (skeleton.mjs), so it can bend; in the rest pose it is the figure of look.mjs, the one Export GLB writes.
+  const JOINT_GEO = new THREE.SphereGeometry(0.5, 10, 6);   // the round joints are small and mostly inside their neighbours
+  const geoOf = (p) => (p.small ? JOINT_GEO : PART_GEO[p.shape]);
+  const restPlaces = (look) => restOf(look).joints.map((j) => j.pos);
+  const local = new THREE.Matrix4(), lq = new THREE.Quaternion(), zAxis = new THREE.Vector3(0, 0, 1);
+  const localMatrix = (p, rest) => local.compose(new THREE.Vector3(p.offset[0] - rest[0], p.offset[1] - rest[1], p.offset[2] - rest[2]), lq.setFromAxisAngle(zAxis, p.tilt * deg), new THREE.Vector3(...p.size));
+  // All the parts of one colour on one joint are one mesh, so a jointed figure draws no more pieces than the stiff one did.
+  const merged = new Map();
+  function mergedGeometry(parts, rest) {
+    const key = JSON.stringify([rest, parts.map((p) => [p.shape, p.small, p.size, p.offset, p.tilt])]);
+    let g = merged.get(key);
+    if (g) return g;
+    const position = [], normal = [], uv = [], index = [];
+    for (const p of parts) {
+      const one = geoOf(p).clone().applyMatrix4(localMatrix(p, rest)), from = position.length / 3;
+      for (const v of one.getAttribute('position').array) position.push(v);
+      for (const v of one.getAttribute('normal').array) normal.push(v);
+      for (const v of one.getAttribute('uv').array) uv.push(v);
+      for (const i of one.getIndex().array) index.push(i + from);
+      one.dispose();
     }
-    const chains = personChains(list);
-    if (chains.length) rig.loose = { chains, groups: hang(object, meshes, chains) };
-    if (realHead) object.add(headGroup(e.face, faces, own));
+    g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(index); g.computeBoundingSphere();
+    merged.set(key, g);
+    while (merged.size > 1500) { const k = merged.keys().next().value; merged.get(k).dispose(); merged.delete(k); }
+    return g;
+  }
+  // The part of a skirt or sarong below the hips: one geometry whose points are moved with the legs (skeleton.mjs wrapPoints).
+  function wrapGeometry(points, index) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((points.length / 3) * 2), 2));
+    g.setIndex(index); g.computeVertexNormals(); g.computeBoundingSphere();
+    return g;
+  }
+  function moveWrap(g, points, from = 0) { g.getAttribute('position').array.set(points, from); }
+  function wrapMoved(g) { g.getAttribute('position').needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); }
+  // The long hair, scarf, skirt and sarong that sway (sway.mjs): where each turns, worked out from the figure's own parts.
+  function personLoose(list, look, realHead) {
+    const whole = personChains(figureParts(look, { realHead })), below = personChains(list.filter((p) => p.shape === 'wrap'));
+    return whole.map((c) => {
+      const index = list.findIndex((p) => p.part === c.name && (p.shape === 'wrap' || c.type !== 'skirt'));
+      // a skirt's point stays on the hips, so what swings turns about the hips; a sarong keeps the turning point it had
+      const from = c.name === 'skirt' ? below[0] : c;
+      return { ...from, segments: from.segments.map((s) => ({ ...s, parts: [index] })) };
+    });
+  }
+  function person(e, faces, own) {
+    const object = new THREE.Group(), realHead = !!(e.face && faces), mats = new Map();
+    const list = jointedParts(e.look, { realHead }), rest = restPlaces(e.look), stand = rest.map(() => STRAIGHT);
+    const material = (colour) => { if (!mats.has(colour)) mats.set(colour, own(lambert(colour))); return mats.get(colour); };
+    const joints = rest.map((at, j) => {
+      const g = new THREE.Group(), up = PARENT[j];
+      g.position.set(at[0] - (up < 0 ? 0 : rest[up][0]), at[1] - (up < 0 ? 0 : rest[up][1]), at[2] - (up < 0 ? 0 : rest[up][2]));
+      return g;
+    });
+    joints.forEach((g, j) => (PARENT[j] < 0 ? object : joints[PARENT[j]]).add(g));
+    const rig = { stride: strideOf(e.look), look: e.look, joints, rest, wrap: null };
+    const chains = personLoose(list, e.look, realHead), loose = new Set(chains.flatMap((c) => c.segments.flatMap((s) => s.parts)));
+    const meshes = [], together = new Map();
+    list.forEach((p, i) => {
+      if (p.shape === 'wrap') {
+        const m = meshes[i] = new THREE.Mesh(own(wrapGeometry(wrapPoints(p, e.look, stand, rest[0]), wrapIndex(p))), material(p.colour));
+        m.material = own(lambert(p.colour)); m.material.side = THREE.DoubleSide;   // one can see up into it when the wearer sits
+        object.add(m); rig.wrap = { part: p, mesh: m, key: '' };
+        return;
+      }
+      if (loose.has(i)) {
+        const m = meshes[i] = new THREE.Mesh(PART_GEO[p.shape], material(p.colour));
+        m.scale.set(...p.size); m.position.set(...p.offset); m.rotation.z = p.tilt * deg;
+        return;
+      }
+      const key = `${p.joint}|${p.colour}`;
+      if (!together.has(key)) together.set(key, []);
+      together.get(key).push(p);
+    });
+    for (const parts of together.values()) {
+      const { joint, colour } = parts[0];
+      joints[joint].add(new THREE.Mesh(mergedGeometry(parts, rest[joint]), material(colour)));
+    }
+    if (chains.length) {
+      // a skirt or sarong hangs from the figure itself (its points are already where the legs are), the rest from its joint
+      rig.loose = { chains, groups: chains.map((c) => { const p = list[c.segments[0].parts[0]]; return p.shape === 'wrap' ? hang(object, meshes, [c])[0] : hang(joints[p.joint], meshes, [c], rest[p.joint])[0]; }) };
+    }
+    if (realHead) {
+      const head = headGroup(e.face, faces, own), at = rest[JOINT.head];
+      head.position.set(head.position.x - at[0], head.position.y - at[1], head.position.z - at[2]); joints[JOINT.head].add(head);
+    }
     object.scale.setScalar(e.scale * figureScale(e.look));
     return { object, rig };
+  }
+  // How every joint is turned and where the hips are. From a movement (acts.mjs bodyAt) when its data is there; otherwise the older walk and
+  // idle of animate.mjs, which swings only the legs and arms.
+  const STRAIGHT = [0, 0, 0, 1];
+  const aboutX = (a) => [Math.sin(a / 2), 0, 0, Math.cos(a / 2)];
+  function figurePose(body, a, stride, rest) {
+    if (body) return { turn: body.rot, hips: body.root };
+    const turn = rest.map(() => STRAIGHT);
+    // the figure's right is -x
+    turn[JOINT.hip_R] = aboutX(-a.legL * stride); turn[JOINT.hip_L] = aboutX(-a.legR * stride); turn[JOINT.shoulder_R] = aboutX(-a.armL); turn[JOINT.shoulder_L] = aboutX(-a.armR);
+    return { turn, hips: rest[0] };
   }
   // A cast member that is one object kind (not a person, vehicle or crowd): the parts of its kind, the same ones the scene and Export GLB use.
   function figure(e, own) {
@@ -441,10 +528,21 @@ export function createWorldDraw(THREE) {
     return Object.fromEntries(Object.entries(a).map(([k, v]) => [k, Math.round((v * 1800) / Math.PI) / 10]));
   }
   // One entry of buildCastPlan -> { object, rig }. own(material) lets the caller dispose it later.
-  function castObject(e, { own, faces = null, selected = false }) {
+  // models (site/editor/person-cast.js): the imported 3D models of people who are drawn as one. Without it, or until it is ready, the figure.
+  function castObject(e, { own, faces = null, selected = false, models = null }) {
     const made = memberObject(e, { own, faces, selected });
+    const got = e.kind === 'person' && e.model ? models?.get(e) : null;
+    if (got?.state === 'ready') wear(e, made, got);
     made.object.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
     return made;
+  }
+  // The person's own model inside the figure's group. The figure stays, hidden while the model is shown (it is drawn when no movement is loaded).
+  function wear(e, made, { person: model, figure }) {
+    const stand = [...made.object.children];
+    model.object.scale.setScalar(1 / figureScale(e.look));   // the group is scaled for the figure; the model is already its real height
+    model.object.traverse((o) => { o.visible = o.userData.shown ?? o.visible; });
+    made.object.add(model.object);
+    made.rig.own = { model, stand, entry: { ...e, own: figure } };
   }
   function memberObject(e, { own, faces, selected }) {
     if (e.kind === 'vehicle') { const object = vehicle(selected ? CAST_COLOURS.selected : CAST_COLOURS.vehicle, own); object.scale.setScalar(e.scale); return { object, rig: null }; }
@@ -452,36 +550,59 @@ export function createWorldDraw(THREE) {
     if (e.kind !== 'crowd') return figure(e, own);
     return crowdObject(e, own, selected);
   }
-  // A crowd: everyone is a figure like a cast person (look.mjs), drawn together: one instanced mesh for each shape, coloured piece by piece.
+  // A crowd: everyone is a figure like a cast person, drawn together: one instanced mesh for each shape, coloured piece by piece.
   function crowdObject(e, own, selected) {
     const object = new THREE.Group(), shapes = new Map(), colour = new THREE.Color();
     object.userData.people = e.people.length;
     const looks = crowdLooks(e.id, e.people.length);
-    looks.forEach((look, person) => {
-      const pivots = limbPivots(look);
-      for (const p of figureParts(look)) {
-        const at = p.limb === 'body' ? [0, 0, 0] : pivots[p.limb];
-        const local = new THREE.Matrix4().compose(new THREE.Vector3(p.offset[0] - at[0], p.offset[1] - at[1], p.offset[2] - at[2]),
-          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), p.tilt * deg), new THREE.Vector3(...p.size));
-        if (!shapes.has(p.shape)) shapes.set(p.shape, []);
-        shapes.get(p.shape).push({ person, limb: p.limb, local, colour: p.colour });
+    const people = looks.map((look, person) => {
+      const rest = restPlaces(look), id = `${e.id}:${person}`;
+      let wrap = null;
+      for (const p of jointedParts(look)) {
+        if (p.shape === 'wrap') { wrap = p; continue; }
+        const geometry = geoOf(p), m = localMatrix(p, rest[p.joint]).clone();
+        if (!shapes.has(geometry)) shapes.set(geometry, []);
+        shapes.get(geometry).push({ person, joint: p.joint, local: m, colour: p.colour });
       }
+      // one entry for standing and one for walking; each walker is a different way into their stride
+      const speed = e.route?.speed ?? 1.2, start = -(phaseOf(id) * 1.4) / speed;
+      return { look, rest, wrap, stands: { id, kind: 'person', look, scale: e.scale, route: null }, walks: { id, kind: 'person', look, scale: e.scale, route: { points: [[0, 0], [0, 1e5]], speed, start } }, places: rest.map(() => new THREE.Matrix4()) };
     });
     const material = own(lambert(selected ? CAST_COLOURS.selected : 0xffffff)), meshes = [];
-    for (const [shape, list] of shapes) {
-      const mesh = new THREE.InstancedMesh(PART_GEO[shape], material, list.length);
+    for (const [geometry, list] of shapes) {
+      const mesh = new THREE.InstancedMesh(geometry, material, list.length);
       mesh.frustumCulled = false; // instances move; the bounding sphere is not kept up to date
       if (!selected) list.forEach((q, i) => mesh.setColorAt(i, colour.set(q.colour)));
       object.add(mesh); meshes.push({ mesh, list });
     }
-    return { object, rig: { crowd: { looks, meshes, pivots: looks.map(limbPivots) } } };
+    // every skirt and sarong of the crowd in one geometry, a colour for each point: one more drawing for them all
+    const points = [], index = [], tint = [], stand = JOINTS.map(() => STRAIGHT);
+    for (const who of people) {
+      if (!who.wrap) continue;
+      const from = points.length / 3, own2 = wrapPoints(who.wrap, who.look, stand, who.rest[0]);
+      who.wrapAt = points.length;
+      for (const i of wrapIndex(who.wrap)) index.push(i + from);
+      for (const v of own2) points.push(v);
+      colour.set(who.wrap.colour);
+      for (let i = 0; i < own2.length; i += 3) tint.push(colour.r, colour.g, colour.b);
+    }
+    let wraps = null;
+    if (points.length) {
+      const g = own(wrapGeometry(points, index));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
+      const cloth = own(lambert(selected ? CAST_COLOURS.selected : 0xffffff)); cloth.vertexColors = !selected; cloth.side = THREE.DoubleSide;
+      wraps = new THREE.InstancedMesh(g, cloth, 1); wraps.setMatrixAt(0, new THREE.Matrix4());   // one copy: a crowd is drawn as instanced meshes only
+      wraps.frustumCulled = false; object.add(wraps);
+    }
+    return { object, rig: { crowd: { people, meshes, wraps } } };
   }
-  const limbM = new THREE.Matrix4(), partM = new THREE.Matrix4(), turnX = new THREE.Quaternion(), right = new THREE.Vector3(1, 0, 0), one = new THREE.Vector3(1, 1, 1), lp = new THREE.Vector3();
+  const jointM = new THREE.Matrix4(), partM = new THREE.Matrix4(), jq = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), lp = new THREE.Vector3(), head = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3();
   // Where the whole member is at time t: what its loose parts hang from.
   const rootOf = (e) => (t) => {
     const p = poseAt(e, t);
-    return { position: [p.position[0], p.position[1] + animatePose(e, t).bob * e.scale, p.position[2]], heading: p.heading };
+    const bob = e.kind === 'person' && bodyAt(e, t) ? 0 : animatePose(e, t).bob * e.scale;
+    return { position: [p.position[0], p.position[1] + bob, p.position[2]], heading: p.heading };
   };
   // The plan entry is made again after every change to the world, so the worked-out sway goes with it.
   const sways = new WeakMap();
@@ -489,50 +610,76 @@ export function createWorldDraw(THREE) {
   function swing(e, rig, time) {
     const { chains, groups } = rig.loose;
     let made = sways.get(e);
-    if (!made || made.chains !== chains) {
+    const moves = e.kind === 'person' && !!bodyAt(e, 0);   // the movement data arrived: work the sway out again
+    if (!made || made.chains !== chains || made.moves !== moves) {
       const k = e.scale * (e.kind === 'person' ? figureScale(e.look) : 1);
-      made = { chains, sway: createSway(rootOf(e), scaleChains(chains, k), { sway: e.sway ?? SWAY_DEFAULT, wind: e.wind ?? 0, phase: windPhase(e.id) }) };
+      made = { chains, moves, sway: createSway(rootOf(e), scaleChains(chains, k), { sway: e.sway ?? SWAY_DEFAULT, wind: e.wind ?? 0, phase: windPhase(e.id) }) };
       sways.set(e, made);
     }
     const turns = made.sway?.at(time), out = {};
     chains.forEach((c, i) => { out[c.name] = groups[i].map((g, j) => { g.quaternion.fromArray(turns ? turns[i][j] : [0, 0, 0, 1]); return turns ? Math.round((angleOf(turns[i][j]) * 1800) / Math.PI) / 10 : 0; }); });
     return out;
   }
-  // Places one member at `time`. Returns { position, anim, sway } (anim only for a person; sway only for a figure with loose parts).
+  // Places one member at `time`. Returns { position, anim, sway, head } (anim only for a person; sway only for a figure with loose parts; head,
+  // where a person's head is, only while a movement poses them).
   function poseCast(e, object, rig, time) {
     const p = poseAt(e, time);
     if (e.kind === 'crowd') {
       const lead = animatePose(e, time); // procedural walk or idle (animate.mjs): same time, same pose, also while recording
       // e.walk (./crowdwalk.mjs, set by the page once the walking map is there): everyone's own place at this time. Without it the crowd moves as one block.
-      const each = e.walk?.(time) ?? null, mid = [0, p.position[1], 0], { looks, meshes, pivots } = rig.crowd;
-      const bodies = e.people.map((c, i) => {
-        const own = each?.[i], look = looks[i];
-        const a = poseAngles({ moving: own ? own.moving : lead.moving, speed: e.route?.speed, t: time, phase: phaseOf(`${e.id}:${i}`) });
+      const each = e.walk?.(time) ?? null, mid = [0, p.position[1], 0], { people, meshes, wraps } = rig.crowd;
+      e.people.forEach((c, i) => {
+        const own = each?.[i], who = people[i], { look, rest, places } = who;
+        const moving = own ? own.moving : lead.moving;
+        const body = bodyAt(moving ? who.walks : who.stands, time);
+        const a = body ? null : poseAngles({ moving, speed: e.route?.speed, t: time, phase: phaseOf(`${e.id}:${i}`) });
         const x = own ? own.x : p.position[0] + c.dx, z = own ? own.z : p.position[2] + c.dz, k = e.scale * figureScale(look);
-        q.setFromAxisAngle(up, (own ? own.heading : c.heading) * deg); pos.set(x, (e.ground ? e.ground(x, z) : p.position[1]) + a.bob * e.scale, z); sc.setScalar(k);
+        q.setFromAxisAngle(up, (own ? own.heading : c.heading) * deg); pos.set(x, (e.ground ? e.ground(x, z) : p.position[1]) + (a ? a.bob * e.scale : 0), z); sc.setScalar(k);
         mid[0] += x / e.people.length; mid[2] += z / e.people.length;
-        const stride = strideOf(look), swing = { legL: -a.legL * stride, legR: -a.legR * stride, armL: -a.armL, armR: -a.armR };
-        return { matrix: m4.compose(pos, q, sc).clone(), swing };
+        const bent = figurePose(body, a, strideOf(look), rest);
+        m4.compose(pos, q, sc);
+        for (let j = 0; j < rest.length; j++) {
+          const above = PARENT[j];
+          if (above < 0) lp.fromArray(bent.hips); else lp.set(rest[j][0] - rest[above][0], rest[j][1] - rest[above][1], rest[j][2] - rest[above][2]);
+          places[j].multiplyMatrices(above < 0 ? m4 : places[above], jointM.compose(lp, jq.fromArray(bent.turn[j]), one));
+        }
+        if (who.wrap) {
+          const own2 = wrapPoints(who.wrap, look, bent.turn, bent.hips);
+          for (let k = 0; k < own2.length; k += 3) { lp.fromArray(own2, k).applyMatrix4(m4); lp.toArray(own2, k); }
+          moveWrap(wraps.geometry, own2, who.wrapAt);
+        }
       });
+      if (wraps) wrapMoved(wraps.geometry);
       for (const { mesh, list } of meshes) {
-        list.forEach((part, k) => {
-          const body = bodies[part.person];
-          if (part.limb === 'body') partM.multiplyMatrices(body.matrix, part.local);
-          else {
-            limbM.compose(lp.set(...pivots[part.person][part.limb]), turnX.setFromAxisAngle(right, body.swing[part.limb]), one);
-            partM.multiplyMatrices(body.matrix, limbM).multiply(part.local);
-          }
-          mesh.setMatrixAt(k, partM);
-        });
+        list.forEach((part, k) => mesh.setMatrixAt(k, partM.multiplyMatrices(people[part.person].places[part.joint], part.local)));
         mesh.instanceMatrix.needsUpdate = true;
       }
       return { position: each ? mid : p.position, anim: null };
     }
     if (e.kind === 'person') {
-      const a = animatePose(e, time); // procedural walk or idle (animate.mjs); legs and arms swing
-      object.rotation.order = 'YXZ'; object.position.set(p.position[0], p.position[1] + a.bob * e.scale, p.position[2]); object.rotation.set(a.lean, p.heading * deg, a.sway);
-      rig.legL.rotation.x = -a.legL * rig.stride; rig.legR.rotation.x = -a.legR * rig.stride; rig.armL.rotation.x = -a.armL; rig.armR.rotation.x = -a.armR;
-      return { position: p.position, anim: a, ...(rig.loose ? { sway: swing(e, rig, time) } : {}) };
+      const own = rig.own, worn = own ? bodyAt(own.entry, time) : null;   // their own 3D model, its feet fitted to the floor
+      if (own) { own.model.object.visible = !!worn; for (const part of own.stand) part.visible = !worn; }
+      if (worn) {
+        object.rotation.order = 'YXZ'; object.position.set(...p.position); object.rotation.set(0, p.heading * deg, 0);
+        own.model.pose(worn);
+        object.updateMatrixWorld(true);
+        const at = own.model.joint('head', head)?.toArray();
+        const feet = ['ankle_L', 'ankle_R'].map((n) => own.model.joint(n, pos)?.y ?? null);
+        return { position: p.position, anim: animatePose(e, time), feet, ...(at ? { head: at } : {}) };
+      }
+      // a movement (acts.mjs) when its data is there, else the procedural walk or idle of animate.mjs
+      const a = animatePose(e, time), body = bodyAt(e, time), bent = figurePose(body, a, rig.stride, rig.rest);
+      object.rotation.order = 'YXZ'; object.position.set(p.position[0], p.position[1] + (body ? 0 : a.bob * e.scale), p.position[2]);
+      object.rotation.set(body ? 0 : a.lean, p.heading * deg, body ? 0 : a.sway);
+      rig.joints.forEach((g, j) => g.quaternion.fromArray(bent.turn[j]));
+      rig.joints[0].position.fromArray(bent.hips);
+      if (rig.wrap) {   // made again only when the legs or hips have moved
+        const key = [0, JOINT.hip_L, JOINT.knee_L, JOINT.hip_R, JOINT.knee_R].map((j) => bent.turn[j].join()).join() + bent.hips.join();
+        if (key !== rig.wrap.key) { rig.wrap.key = key; moveWrap(rig.wrap.mesh.geometry, wrapPoints(rig.wrap.part, rig.look, bent.turn, bent.hips)); wrapMoved(rig.wrap.mesh.geometry); }
+      }
+      let at = null;
+      if (body) { object.updateMatrixWorld(true); at = head.setFromMatrixPosition(rig.joints[JOINT.head].matrixWorld).toArray(); }
+      return { position: p.position, anim: a, ...(at ? { head: at } : {}), ...(rig.loose ? { sway: swing(e, rig, time) } : {}) };
     }
     const bob = e.kind === 'vehicle' ? 0 : animatePose(e, time).bob * e.scale; // an animal walks its path with a small bob; its legs swing too (gait.mjs)
     object.position.set(p.position[0], p.position[1] + bob, p.position[2]); object.rotation.set(0, p.heading * deg, 0);

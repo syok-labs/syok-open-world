@@ -14,6 +14,9 @@ import { createWorldDraw, CAST_COLOURS } from './src/worlddraw.mjs';
 import { checkShots, summarise } from './src/shotcheck.mjs';
 import { places } from './src/director.mjs';
 import { walkWarnings } from './src/navmesh.mjs';
+import { createPersonStore } from './person-cast.js';
+import { personPickBox } from './person-pick.js';
+import { createActPanel } from './act-panel.js';
 import { addFacePersonOps, BODY_HEIGHT, NECK_Y, HEAD_CENTRE } from './src/face.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -37,6 +40,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   // ---- state ----
   let selected = null;            // { type: 'cast' | 'camera', id }
   let plan = [], routeMode = false, t = 0, playing = false, last = 0;
+  const acting = createActPanel({ app, tell, time: () => t });   // "What should this person do?"
 
   // ---- panel DOM ----
   const crowdCount = el('input', { tip: 'Set how many people the next crowd has.', id: 'shoot-crowd-count', type: 'number', min: 1, max: MAX_CROWD, step: 1, value: 10 });
@@ -69,6 +73,10 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
 
   // ---- 3D: cast ----
   const draw = createWorldDraw(THREE); // the same drawing code View Maker uses
+  // people drawn as the user's own 3D models: the view is made again when one has loaded (not while recording, which waits first)
+  const models = createPersonStore(() => { if (!scene.userData.recording) refresh(); });
+  scene.userData.peopleReady = async () => { await models.ready(plan); if (plan.some((e) => e.model)) { drawCast(); placeCast(t); } };
+  document.addEventListener('syok:library', () => { if (models.retry() && !scene.userData.recording) refresh(); });
   const castGroup = new THREE.Group(), helperGroup = new THREE.Group();
   helperGroup.userData.helper = true;
   scene.add(castGroup, helperGroup);
@@ -98,11 +106,12 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     for (const o of objs.values()) castGroup.remove(o.object);
     while (disposables.length) disposables.pop().dispose();
     objs = new Map(); labelGroup.clear();
+    models.keep(plan);
     if (faces?.state() === 'idle' && plan.some((e) => e.face)) faces.ensure(); // heads are boxes until the model has loaded
     for (const e of plan) {
       const sel = selected?.type === 'cast' && selected.id === e.id;
       // a person keeps their colours while being dressed, with a ring on the ground; a vehicle or crowd turns the selected colour
-      const { object, rig } = draw.castObject(e, { own, faces, selected: sel });
+      const { object, rig } = draw.castObject(e, { own, faces, selected: sel, models });
       let name = null;
       if (e.kind === 'person' || e.height) { // people, and anything else in the cast that states its height (animals)
         name = nameLabel(e.name || e.id); labelGroup.add(name);
@@ -125,18 +134,25 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
     }
     noteLabels();
   }
+  let heads = {};   // where the head of each person posed by a movement is, in metres, so a test can see what they are doing
   function placeCast(time) {
     let posed = false;
-    const swung = {}, stepped = {};
+    heads = {};
+    const swung = {}, stepped = {}, worn = {};
     for (const { entry: e, object, rig, name } of objs.values()) {
-      const { position, anim, sway, gait } = draw.poseCast(e, object, rig, time);
+      const { position, anim, sway, gait, head, feet } = draw.poseCast(e, object, rig, time);
+      if (e.model) worn[e.id] = { state: models.get(e).state, ...(feet ? { feet: feet.map((v) => Math.round(v * 1000) / 1000) } : {}) };
       if (gait) stepped[e.id] = gait;
+      if (head) heads[e.id] = head.map((v) => Math.round(v * 1000) / 1000);
       if (sway) swung[e.id] = sway;
       if (e.walk) root.dataset.crowd = JSON.stringify({ id: e.id, t: time, people: e.walk(time).map((c) => [Math.round(c.x * 100) / 100, Math.round(c.z * 100) / 100]) });
       if (!name) continue;
       if (e.kind === 'person' && !posed) { posed = true; root.dataset.pose = JSON.stringify({ id: e.id, t: time, ...anim }); } // first person only: lets a test read the pose
-      name.position.set(position[0], position[1] + (e.kind === 'person' ? (FIGURE_HEIGHT + 0.32) * object.scale.y : (e.height + 0.25) * e.scale), position[2]);
+      if (head) name.position.set(head[0], head[1] + 0.52 * object.scale.y, head[2]);   // sitting or lying down, the name stays over the head
+      else name.position.set(position[0], position[1] + (e.kind === 'person' ? (FIGURE_HEIGHT + 0.32) * object.scale.y : (e.height + 0.25) * e.scale), position[2]);
     }
+    root.dataset.acting = JSON.stringify({ t: time, items: heads });
+    root.dataset.own = JSON.stringify({ t: time, items: worn });   // people drawn as their own 3D model: loaded or not, and where the ankles are
     root.dataset.gait = JSON.stringify({ t: time, items: stepped });   // the same for animals' legs, wings and tails
     root.dataset.sway = JSON.stringify({ t: time, items: swung });   // lets a test read how far the loose parts have turned, in degrees
   }
@@ -182,10 +198,11 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   const recorded = { calls: 0, times: new Set(), first: null, last: null };
   function showTime(time) { timeText.textContent = `${time.toFixed(2)} s`; scrub.value = String(time); }
   function applyPreview() { placeCast(t); placeCameras(t); scene.userData.poseMotion?.(t); showTime(t); }
+  const actFrames = {};
   const swayFrames = {};   // the loose parts at each whole quarter second a recording drew, so a test can compare them with the preview
   scene.userData.setCastTime = (time) => { // recorder: cast at the frame's time
     placeCast(time);
-    if (Number.isInteger(time * 4) && time <= 10) { swayFrames[time] = JSON.parse(root.dataset.sway).items; root.dataset.swayRender = JSON.stringify(swayFrames); }
+    if (Number.isInteger(time * 4) && time <= 10) { swayFrames[time] = JSON.parse(root.dataset.sway).items; root.dataset.swayRender = JSON.stringify(swayFrames); actFrames[time] = heads; root.dataset.actingRender = JSON.stringify(actFrames); }
     scene.userData.poseMotion?.(time);
     recorded.calls++; recorded.times.add(time);
     const m = plan[0]; if (m) { const p = poseAt(m, time).position; recorded.first ??= { id: m.id, position: p }; recorded.last = { id: m.id, position: p }; }
@@ -248,7 +265,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
       const info = el('p', { id: 'shoot-route-info', className: 'note', textContent: n === 0 ? `${label(m)} has no route. It stands still.` : n === 1 ? `${label(m)} has 1 waypoint. Add a second one and it ${m.kind === 'vehicle' ? 'drives' : 'walks'}.` : `${label(m)}${r.start ? ` waits until ${r.start} s, then` : ''} ${m.kind === 'vehicle' ? 'drives' : 'walks'} ${n} waypoints at ${r.speed} m/s, then stops at the last one.` });
       detail.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: `Route of ${label(m)}` }),
         el('div', { className: 'bar' }, field(speed.label, speed.input), field(wait.label, wait.input), draw), el('div', { className: 'bar' }, field(x.label, x.input), field(z.label, z.input), addWp, undoWp, clear), info));
-      if (m.kind === 'person') detail.append(lookBox(m));
+      if (m.kind === 'person') detail.append(acting.box(m, plan.find((e) => e.id === m.id)), lookBox(m), personPickBox({ app, member: m, models, entry: plan.find((e) => e.id === m.id), tell }));
     } else {
       const c = cameraList(w).find((x) => x.id === selected.id); if (!c) return;
       const set = btn('shoot-keyframe', 'Set keyframe from current view', 'Saves where you are looking as this camera position.');

@@ -77,7 +77,7 @@ test('the mark is written inside the file, which stays a good model', () => {
 test('the parts of the page that read model files are these, and each one that passes them on asks the guard', () => {
   const dir = new URL('../site/editor/', import.meta.url);
   const readers = readdirSync(dir).filter((f) => f.endsWith('.js') && /\b(getModelFile|listModels)\b/.test(readFileSync(new URL(f, dir), 'utf8'))).sort();
-  assert.deepEqual(readers, ['bundle-actions.js', 'clipstore.js', 'glbimport-panel.js', 'library-panel.js', 'live-files.js', 'worldcheck-panel.js']);
+  assert.deepEqual(readers, ['bundle-actions.js', 'clipstore.js', 'glbimport-panel.js', 'library-panel.js', 'live-files.js', 'person-model.js' /* updated: the posable person only draws the kept model, it sends nothing */, 'person-pick.js' /* updated: chooses a kept model for a person; reads it, sends nothing */, 'worldcheck-panel.js']);
   for (const f of ['bundle-actions.js', 'glbimport-panel.js', 'library-panel.js', 'live-files.js']) assert.match(readFileSync(new URL(f, dir), 'utf8'), /from '\.\/src\/leaving\.mjs'/, f);
   // everybody who makes a world file says where it is going
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.js'))) for (const m of readFileSync(new URL(f, dir), 'utf8').matchAll(/(?<!function )\bbundleOf\(([^)]*)\)/g)) assert.match(m[1], /,/, `${f}: bundleOf(${m[1]})`);

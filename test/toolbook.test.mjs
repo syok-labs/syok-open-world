@@ -44,6 +44,7 @@ test('every control named in the book is in the page markup or made by an editor
 
 // [sentence, tool id]
 const REACH = [
+  ['describe a new movement', 'person-make-move'], ['make a new movement with AI', 'person-make-move'],
   ['export a model with far copies', 'export'],
   ['make a photo of this', 'photo-picture'], ['take a photo picture', 'photo-picture'], ['make a photo picture', 'photo-picture'], ['make this look like a photograph', 'photo-picture'], ['photograph my world', 'photo-picture'],
   ['make a reference sheet', 'reference-sheet'], ['make a character sheet', 'reference-sheet'], ['prop reference sheet', 'reference-sheet'],
@@ -119,6 +120,8 @@ const REACH = [
   ['system status', 'system-status'], ['is everything working', 'system-status'],
   ['how do i duplicate something', 'duplicate'], ['copy an object', 'duplicate'],
   ['lay a video over the view', 'match-by-eye'], ['match a shot by eye', 'match-by-eye'], ['speed up my clip', 'film-editor'], ['cross dissolve two clips', 'film-editor'], ['set a spending limit', 'spending-cap'],
+  ['make my person sit', 'person-act'], ['person movements', 'person-act'],
+  ['use my own 3d person', 'person-own-model'], ['back to the simple figure', 'person-own-model'],
 ];
 
 test('every entry says truthfully what it can do to the world', () => {

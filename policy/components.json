@@ -21,6 +21,9 @@
     {"name": "fflate", "kind": "library", "licence": "MIT", "version": "0.8.4", "note": "the unzipping library the FBX reader uses, the copy that ships inside three 0.188.0 (site/vendor/three/addons/libs); loaded only when an FBX file is brought in"},
     { "name": "meshoptimizer", "kind": "library", "licence": "MIT", "version": "1.3.0", "note": "Only the mesh simplifier (meshopt_simplifier.js), vendored unchanged in site/vendor/meshoptimizer (policy/vendor.json); loaded only when a model with far copies is asked for" },
     { "name": "three-gpu-pathtracer", "kind": "library", "licence": "MIT", "version": "0.0.31", "note": "path tracer by Garrett Johnson, built into site/vendor/pathtracer (policy/vendor.json) with three and three-mesh-bvh; loaded only when Photo picture is pressed" },
-    { "name": "three-mesh-bvh", "kind": "library", "licence": "MIT", "version": "0.10.1", "note": "ray search tree by Garrett Johnson, built into site/vendor/pathtracer" }
+    { "name": "three-mesh-bvh", "kind": "library", "licence": "MIT", "version": "0.10.1", "note": "ray search tree by Garrett Johnson, built into site/vendor/pathtracer" },
+    { "name": "universal-animation-library", "kind": "data", "licence": "CC0-1.0", "version": "1 and 2 Standard", "note": "78 movements by Quaternius as site/editor/movements (copied unchanged from Syok 3D Studio; SHA-256 pinned in test/movements.test.mjs); fetched only when a world has people" },
+    { "name": "syok-3d-studio-motion", "kind": "library", "licence": "MIT", "note": "joint list, reading and fitting of the movements, ported into src/skeleton.mjs and src/movements.mjs" },
+    { "name": "syok-3d-studio-rig", "kind": "library", "licence": "MIT", "note": "Auto-rig of Syok 3D Studio (same organisation), ported and changed in src/personrig.mjs; loaded only when an imported person is posed; credit in NOTICE" }
   ]
 }

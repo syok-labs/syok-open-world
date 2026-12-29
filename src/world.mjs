@@ -14,6 +14,7 @@ import { checkMotion } from './motion.mjs';
 import { checkEffectItems } from './effects.mjs';
 import { checkDigItems } from './dig.mjs';
 import { validateFinish } from './finish.mjs';
+import { validateMoves, validateActs } from './acts.mjs';
 import { textureId } from './polyhaven-refs.mjs';
 import { checkPlace } from './place.mjs';
 // cast.mjs, shoot.mjs and geo.mjs import from this file too; they only use LAYERS/LABELS inside functions, so the cycle is safe.
@@ -59,6 +60,12 @@ export function validateWorld(w) {
   errors.push(...checkMapCredits(w).filter((e) => !errors.includes(e)));
   if (w.sky !== undefined) { const se = checkSky(w.sky); if (se) errors.push(se); }
   if (w.bible !== undefined) { const be = checkBible(w.bible); if (be) errors.push(be); }   // optional: files without a Bible load unchanged
+  // optional: the world's own movements, and every "my:" act must find its movement there
+  if (w.moves !== undefined) { const me = validateMoves(w.moves); if (me) errors.push(me); }
+  for (const it of Array.isArray(w.layers.cast?.items) ? w.layers.cast.items : []) {
+    if (it?.kind !== 'person' || !Array.isArray(it.acts) || validateActs(it.acts)) continue;   // a bad list is already reported
+    const ae = validateActs(it.acts, w.moves ?? {}); if (ae) errors.push(`cast item "${it.id}": ${ae}`);
+  }
   if (w.finish !== undefined) { const fe = validateFinish(w.finish); if (fe) errors.push(fe); }   // optional: files without a Look load unchanged
   if (w.place !== undefined) { const pe = checkPlace(w.place); if (pe) errors.push(pe); }   // optional: files without a place record load unchanged
   if (w.aerialPhoto !== undefined && w.aerialPhoto !== false) errors.push('aerialPhoto may only be false (the Dutch aerial photo switched off)');

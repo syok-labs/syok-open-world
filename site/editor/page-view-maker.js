@@ -21,6 +21,8 @@ import { heldPhoto, AERIAL_CREDIT } from './src/groundphoto.mjs';
 import './assets-material.js';
 import { onPictures } from './src/assetsurfaces.mjs';
 import { createFaces } from './faces.js';
+import { ensureMovements } from './movements.js';
+import { createPersonStore } from './person-cast.js';
 import { createFinish } from './finish.js';
 import { finishOf, envFor } from './src/finish.mjs';
 import { mountEffectsView } from './effects-view.js';
@@ -371,7 +373,7 @@ export function mountPage({ root, frame }) {
     if (extras) group.add(extras);
     const own = (m) => { owned.push(m); return m; };
     for (const e of plan) {
-      const { object, rig } = draw.castObject(e, { own, faces: worldStage.faces });
+      const { object, rig } = draw.castObject(e, { own, faces: worldStage.faces, models: worldStage.models });
       draw.poseCast(e, object, rig, 0);
       group.add(object);
     }
@@ -392,6 +394,10 @@ export function mountPage({ root, frame }) {
       const key = fileKey(`world:${name}`, textHash(text));
       const mine = ++loadRun;
       await writing;
+      await ensureMovements(world);   // people are drawn mid-movement, as in Scene Builder
+      worldStage.models ??= createPersonStore();
+      worldStage.models.keep(plan);
+      await worldStage.models.ready(plan);   // and as their own 3D models
       const kept = await readStore();
       if (mine !== loadRun) return false;
       const group = buildWorld(world, desc, plan);

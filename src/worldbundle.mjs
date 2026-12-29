@@ -8,7 +8,7 @@
 import { zipStore } from './zip.mjs';
 import { saveWorld, loadWorld } from './world.mjs';
 import { creditsFileText } from './sketchfab-refs.mjs';
-import { modelItems, MAX_MODEL_BYTES, readModel } from './glbimport.mjs';
+import { usedModels, MAX_MODEL_BYTES, readModel } from './glbimport.mjs';
 import { MAX_BYTES as MAX_SCAN_BYTES, SPLAT_KIND, FORMATS } from './splatlayer.mjs';
 
 export const BUNDLE_FORMAT = 'syok-open-world-bundle';
@@ -22,7 +22,7 @@ export const scanItem = (world) => (world?.layers?.ground?.items ?? []).find((it
 /** The files a world needs beside its text. */
 export function wantedFiles(world) {
   const models = new Map();
-  for (const it of modelItems(world)) if (!models.has(it.model.hash)) models.set(it.model.hash, { hash: it.model.hash, name: it.model.name });
+  for (const it of usedModels(world)) if (!models.has(it.model.hash)) models.set(it.model.hash, { hash: it.model.hash, name: it.model.name });
   const scan = scanItem(world);
   return { models: [...models.values()], scan: scan ? { name: scan.fileName, format: scan.format } : null };
 }

@@ -8,6 +8,8 @@ import { checkSkyPicture } from './polyhaven-refs.mjs';
 import { makeCastMember } from './cast.mjs';
 import { FACE_DEFAULTS, FACE_FIELDS, makeFace, validateFace } from './face.mjs';
 import { LOOK_FIELDS, validateLook } from './look.mjs';
+import { validateActs, validateMoves, MAX_MOVES } from './acts.mjs';
+import { findMovement } from './movements.mjs';
 import { checkKeptSheet } from './charsheet.mjs';
 import { createCamera, addKeyframe, MAX_DURATION, MAX_FPS } from './shoot.mjs';
 import { createTerrain, applyBrush, checkBrush, validateTerrain, TERRAIN_ID, TERRAIN_KIND } from './terrain.mjs';
@@ -25,7 +27,7 @@ import { textureId } from './polyhaven-refs.mjs';
 import { ACTION_ROW, checkSetActions, applySetActions } from './actions.mjs';
 import { checkSetRig, applySetRig } from './camrig.mjs';
 import { checkSetTake, applySetTake } from './phonepose.mjs';
-import { checkPlaceModel, applyPlaceModel } from './glbimport.mjs';
+import { usedModels, checkPlaceModel, applyPlaceModel } from './glbimport.mjs';
 import { checkSetLoose, applySetLoose, checkSetMotion, applySetMotion } from './motion.mjs';
 import { checkSetSway, applySetSway } from './sway.mjs';
 import { checkAddEffect, checkSetEffect, checkRemoveEffect, applyAddEffect, applySetEffect, applyRemoveEffect } from './effects.mjs';
@@ -115,6 +117,36 @@ const checkSetLook = (o) => {
   if (!clear && !Object.keys(fields).length) return `set_look needs at least one of ${LOOK_FIELDS.join(', ')}, or clear:true`;
   return clear ? null : validateLook(fields);
 };
+// act_person (acts.mjs): INTERNAL to the typed-words prompt (it is at its size cap), but open to outside agents (AGENT_OPS below).
+// { op, id: cast person, acts: [{ do: movement id, plain name or "my:KEY", at: seconds, speed?: 0.25..4 }] } replaces their whole list; [] takes it away.
+const actsOf = (list) => list.map((a) => {
+  if (!a || typeof a !== 'object') return a;
+  const found = typeof a.do === 'string' && !a.do.startsWith('my:') ? findMovement(a.do) : null;
+  return { ...a, ...(found ? { do: found.id } : {}), ...(Number.isFinite(a.at) ? { at: Math.round(a.at * 100) / 100 } : {}) };
+}).sort((a, b) => (a?.at ?? 0) - (b?.at ?? 0));
+const checkActPerson = (o) => {
+  if (!isStr(o.id)) return 'act_person needs id (a cast person) and acts';
+  const u = unknownMsg(o, ['acts']); if (u) return u;
+  if (!Array.isArray(o.acts)) return 'act_person needs acts: a list of { do, at, speed? }; an empty list takes them away';
+  return validateActs(actsOf(o.acts));
+};
+// set_person_model: INTERNAL to the typed-words prompt, open to outside agents. { op, id: cast person, model: hash | null, name?, size?, facing?, origin? }
+// draws the person as that imported 3D model; null goes back to the simple figure. What is not given is taken from the world's other use of the model.
+const PERSON_MODEL = ['name', 'size', 'facing', 'origin'];
+const checkSetPersonModel = (o) => {
+  if (!isStr(o.id)) return 'set_person_model needs id (a cast person) and model (a hash, or null)';
+  const u = unknownMsg(o, ['model', ...PERSON_MODEL]); if (u) return u;
+  if (o.model === null) return PERSON_MODEL.some((k) => o[k] !== undefined) ? 'model null goes back to the simple figure; give nothing else with it' : null;
+  return typeof o.model === 'string' && /^[0-9a-f]{64}$/.test(o.model) ? null : 'model must be the 64 hex characters of an imported model, or null';
+};
+// add_move / remove_move (acts.mjs): the world's own movements, made from a description. INTERNAL like act_person, open to outside agents.
+const MOVE_KEY = /^[a-z0-9]{8}$/;
+const checkAddMove = (o) => {
+  const u = unknownMsg(o, ['key', 'move']); if (u) return u;
+  if (typeof o.key !== 'string' || !MOVE_KEY.test(o.key)) return 'add_move needs key: 8 small letters or digits';
+  return validateMoves({ [o.key]: o.move });
+};
+const checkRemoveMove = (o) => unknownMsg(o, ['key']) || (typeof o.key === 'string' && MOVE_KEY.test(o.key) ? null : 'remove_move needs key: 8 small letters or digits');
 // set_bible (bible.mjs): INTERNAL like set_sound. Replaces the whole Bible (characters, locations, style) of the world file; one op = one Undo step.
 const checkSetBible = (o) => unknownMsg(o, ['bible']) || checkBible(o.bible) || true;
 // set_captured (splatlayer.mjs): INTERNAL like set_bible. Puts the one captured splat item (file name, scale, credit; never the splat itself) in the ground layer, or removes it with item null. One op = one Undo step.
@@ -146,7 +178,9 @@ const checkSetSheet = (o) => {
 };
 // set_ground_photo (groundphoto.mjs): INTERNAL like set_bible. Switches the Dutch aerial photo on the ground off or on; only the setting is saved.
 const checkSetGroundPhoto = (o) => unknownMsg(o, ['on']) ?? (typeof o.on === 'boolean' ? null : 'on must be true or false');
-const INTERNAL_OPS = { set_ground_photo: checkSetGroundPhoto, set_sheet: checkSetSheet, set_texture: checkSetTexture, set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, set_bible: checkSetBible, furnish_room: checkFurnishRoom,
+const INTERNAL_OPS = { set_ground_photo: checkSetGroundPhoto, set_sheet: checkSetSheet, set_texture: checkSetTexture, set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, act_person: checkActPerson, add_move: checkAddMove, remove_move: checkRemoveMove,
+  set_person_model: checkSetPersonModel,
+  set_bible: checkSetBible, furnish_room: checkFurnishRoom,
   // Scene Builder packages: each check and apply function lives in the package's own module.
   set_actions: checkSetActions, set_rig: checkSetRig, place_model: checkPlaceModel, set_take: checkSetTake,
   // falling and colliding (src/motion.mjs)
@@ -410,6 +444,48 @@ function applyAll(world, ops, opts, at) {
       items[at] = clear ? rest : tryMake(i, () => makeCastMember({ ...rest, face: makeFace({ ...(items[at].face ?? FACE_DEFAULTS), ...fields }) }));
       continue;
     }
+    if (o.op === 'act_person') {
+      const items = w.layers.cast.items;
+      const at = items.indexOf(castFor(w, o.id, i));
+      if (items[at].kind !== 'person') throw new Error(`operation ${i}: "${o.id}" is a ${items[at].kind}; only a person can act`);
+      const acts = actsOf(o.acts), bad = validateActs(acts, w.moves ?? {});
+      if (bad) throw new Error(`operation ${i}: ${bad}`);
+      const { acts: _old, ...rest } = items[at];
+      items[at] = acts.length ? tryMake(i, () => makeCastMember({ ...rest, acts })) : rest;
+      continue;
+    }
+    if (o.op === 'add_move') {
+      const moves = w.moves ?? {};
+      if (Object.hasOwn(moves, o.key)) throw new Error(`operation ${i}: this world already has a movement "my:${o.key}"`);
+      if (Object.keys(moves).length >= MAX_MOVES) throw new Error(`operation ${i}: a world can keep at most ${MAX_MOVES} movements of its own; remove one first`);
+      w.moves = { ...moves, [o.key]: structuredClone(o.move) };
+      continue;
+    }
+    if (o.op === 'remove_move') {   // and every use of it, so nobody is left pointing at nothing
+      if (!Object.hasOwn(w.moves ?? {}, o.key)) throw new Error(`operation ${i}: this world has no movement "my:${o.key}"`);
+      delete w.moves[o.key];
+      if (!Object.keys(w.moves).length) delete w.moves;
+      w.layers.cast.items = w.layers.cast.items.map((m) => {
+        if (!m.acts?.some((a) => a.do === `my:${o.key}`)) return m;
+        const { acts, ...rest } = m, left = acts.filter((a) => a.do !== `my:${o.key}`);
+        return left.length ? { ...rest, acts: left } : rest;
+      });
+      continue;
+    }
+    if (o.op === 'set_person_model') {
+      const items = w.layers.cast.items;
+      const at = items.indexOf(castFor(w, o.id, i));
+      if (items[at].kind !== 'person') throw new Error(`operation ${i}: "${o.id}" is a ${items[at].kind}; only a person can be drawn as your own 3D person`);
+      const { model: was, modelInfo, ...rest } = items[at];
+      if (o.model === null) { items[at] = rest; continue; }
+      // what is already known about this file: from this person, else from any other use of it (so a Fab or Sketchfab mark is not lost)
+      const other = usedModels(w).find((m) => m.model.hash === o.model && m.origin) ?? usedModels(w).find((m) => m.model.hash === o.model);
+      const info = { ...(other ? { name: other.model.name, ...(other.model.size ? { size: other.model.size } : {}), ...(other.origin ? { origin: other.origin } : {}) } : {}), ...(was === o.model ? modelInfo : {}) };
+      for (const k of PERSON_MODEL) if (o[k] !== undefined) info[k] = structuredClone(o[k]);
+      if (Object.keys(info).length) info.name ??= 'My 3D person';
+      items[at] = tryMake(i, () => makeCastMember({ ...rest, model: o.model, ...(Object.keys(info).length ? { modelInfo: info } : {}) }));
+      continue;
+    }
     if (o.op === 'set_look') {
       const items = w.layers.cast.items;
       const at = items.indexOf(castFor(w, o.id, i));
@@ -540,6 +616,13 @@ export function applyOperations(world, ops, opts = {}) {
   try { return applyAll(world, ops, opts, at); } catch (e) { e.type = refusalType(e.message, at.op); e.op = at.op; throw e; }
 }
 
+// Operations an outside agent may use besides OP_NAMES (agentapi.mjs). They are not in the typed-words prompt.
+export const AGENT_OPS = Object.freeze({
+  act_person: '{"op":"act_person","id":existing cast person id,"acts":[{"do":movement id or plain name ("walk","sit-down","sit","stand-up","talk","dance","pick-up",...) or "my:KEY","at":seconds,"speed"?:0.25..4}]} (replaces their list; [] takes it away)',
+  set_person_model: '{"op":"set_person_model","id":existing cast person id,"model":hash of a 3D model already imported into this browser, or null for the simple figure,"facing"?:0|90|180|270 (the side its face is turned to, only if asked)}',
+  add_move: '{"op":"add_move","key":8 small letters or digits,"move":{"name","text","fps":15,"frames":2..450,"loop":false,"data":base64 movement clip}} (keeps a movement of the world\'s own; use it with act_person as "my:KEY")',
+  remove_move: '{"op":"remove_move","key":key of the movement} (removes it and every use of it)',
+});
 // Names of the allowed operations, derived from the table above.
 export const OP_NAMES = Object.keys(OPS);
 // Field shapes shown to a model; kept beside OPS so they change together.
