@@ -2,7 +2,7 @@
 // gets here): a plain GET that carries no sign-in, follows no redirect, and is stopped if it grows too big. This file makes no other request.
 // When the connection drops half-way it asks for the rest (a Range), up to five times, instead of starting again.
 const GONE = 'That could not be downloaded. Check the connection and try again.', BIG = 'That file is too big to open here.';
-const STEP = 8 * 1024 * 1024;   // progress(got, all) is called about this often
+const STEP = 8 * 1024 * 1024;   // progress(got, all) is called about this often; when it answers false the download stops
 export async function downloadKept(url, max, progress = () => {}) {
   if (!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/m\/[rob][a-f0-9]{32}\.zip$/.test(url)) throw new Error('That is not an address of a kept world.');
   let out = null, size = 0, all = 0, told = 0;
@@ -25,7 +25,7 @@ export async function downloadKept(url, max, progress = () => {}) {
         if (size + value.length > max) { await reader.cancel(); throw Object.assign(new Error(BIG), { stop: true }); }
         if (size + value.length > out.length) { const more = new Uint8Array(Math.min(max, Math.max(out.length * 2, size + value.length))); more.set(out.subarray(0, size)); out = more; }   // the server did not say how big it is
         out.set(value, size); size += value.length;
-        if (all && size - told >= STEP) { told = size; progress(size, all); }
+        if (all && size - told >= STEP) { told = size; if (progress(size, all) === false) { await reader.cancel(); throw Object.assign(new Error('Stopped.'), { stop: true }); } }
       }
     } catch (e) { if (e.stop) throw e; if (all && size && tries < 5) continue; throw new Error(GONE); }
     if (all && size < all) { if (tries < 5) continue; throw new Error(GONE); }

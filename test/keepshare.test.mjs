@@ -161,6 +161,18 @@ test('after a break the same press goes on from there; another file clears the u
   down = false; await cloud.sendBlocks(b, { folder: 'f', name: 'n3', bytes: BIG, pause: now });
   assert.equal(b.ups.size, 0);
 });
+test('two big uploads at the same time leave each other alone', async () => {
+  const b = blockBridge(), other = BIG.map((x) => x ^ 1);
+  await Promise.all([cloud.sendBlocks(b, { folder: 'f', name: 'a', bytes: BIG, pause: now }), cloud.sendBlocks(b, { folder: 'f', name: 'b', bytes: other, pause: now })]);
+  assert.deepEqual(b.files.map((f) => f.name).sort(), ['a', 'b']);
+  assert.ok(!b.calls.some((c) => c.startsWith('DELETE')));
+});
+test('an upload that is stopped sends no more and leaves nothing behind', async () => {
+  const b = blockBridge(); let sent = 0;
+  await assert.rejects(cloud.sendBlocks(b, { folder: 'f', name: 'n', bytes: BIG, pause: now, progress: (s) => { sent = s; }, halted: () => sent > 0 }), /Stopped/);
+  assert.deepEqual([b.files.length, b.ups.size], [0, 0]);
+  assert.ok(b.calls.filter((c) => c.startsWith('PUT')).length < 5);
+});
 test('a real no is said at once in the storage\'s own words and is not tried again', async () => {
   const b = blockBridge({ fail: (call) => (call === 'POST /v1/store/parts' ? 403 : null) });
   await assert.rejects(cloud.sendBlocks(b, { folder: 'f', name: 'n', bytes: BIG, pause: now }), /no \(403\)/);

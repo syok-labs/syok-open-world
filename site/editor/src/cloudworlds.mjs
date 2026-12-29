@@ -75,38 +75,40 @@ async function steady(bridge, path, opts, pause) {
     await pause(n * 1500);
   }
 }
-let broken = null;   // the last upload that did not finish: { key, id }, so the next press goes on from there
-/** A big file, block by block, two at a time. progress(sent, total) after each block. -> the kept file */
-export async function sendBlocks(bridge, { folder, name, bytes, type = 'application/zip', progress = () => {}, pause = wait }) {
+let broken = null;   // the last upload that STOPPED before its end: { key, id }, so the next press goes on from there. One still running is never in here
+/** A big file, block by block, two at a time. progress(sent, total) after each block; halted() true: give it up. -> the kept file */
+export async function sendBlocks(bridge, { folder, name, bytes, type = 'application/zip', progress = () => {}, pause = wait, halted = () => false }) {
   const key = `${folder}|${name}|${await sha256Bytes(bytes)}`;
   let up = null;
-  if (broken?.key === key) up = (await steady(bridge, `/v1/store/parts/${broken.id}`, { method: 'GET' }, pause).catch(() => null))?.upload ?? null;
-  else if (broken) await bridge.apiRaw(`/v1/store/parts/${broken.id}`, { method: 'DELETE' }).catch(() => {});
+  const old = broken;
   broken = null;
+  if (old?.key === key) up = (await steady(bridge, `/v1/store/parts/${old.id}`, { method: 'GET' }, pause).catch(() => null))?.upload ?? null;
+  else if (old) await bridge.apiRaw(`/v1/store/parts/${old.id}`, { method: 'DELETE' }).catch(() => {});
   up ??= (await steady(bridge, `/v1/store/parts?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}&size=${bytes.length}`, { method: 'POST', headers: { 'Content-Type': type } }, pause)).upload;
   if (!up || !/^r[a-f0-9]{32}$/.test(up.id) || !(up.partBytes > 0) || up.parts !== Math.ceil(bytes.length / up.partBytes)) throw new Error('Your storage gave an answer this page does not understand.');
-  broken = { key, id: up.id };
+  const giveUp = async () => { await bridge.apiRaw(`/v1/store/parts/${up.id}`, { method: 'DELETE' }).catch(() => {}); throw new Error('Stopped.'); };
   const done = new Set(up.done ?? []), todo = Array.from({ length: up.parts }, (_, i) => i + 1).filter((n) => !done.has(n));
   const part = (n) => bytes.subarray((n - 1) * up.partBytes, n * up.partBytes);
   let sent = [...done].reduce((a, n) => a + part(n).length, 0), stop = false;
   progress(sent, bytes.length);
   const lane = async () => {
-    while (todo.length && !stop) {
+    while (todo.length && !stop && !halted()) {
       const n = todo.shift();
       try { await steady(bridge, `/v1/store/parts/${up.id}/${n}`, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: new Blob([part(n)]) }, pause); } catch (e) { stop = true; throw e; }
       sent += part(n).length; progress(sent, bytes.length);
     }
   };
   const ends = await Promise.allSettled([lane(), lane()]), bad = ends.find((e) => e.status === 'rejected');
-  if (bad) throw bad.reason;
-  const { file } = await steady(bridge, `/v1/store/parts/${up.id}/done`, { method: 'POST' }, pause);
+  if (halted()) await giveUp();
+  if (bad) { broken = { key, id: up.id }; throw bad.reason; }
+  let file;
+  try { ({ file } = await steady(bridge, `/v1/store/parts/${up.id}/done`, { method: 'POST' }, pause)); } catch (e) { broken = { key, id: up.id }; throw e; }
   if (!file?.id) throw new Error('Your storage gave an answer this page does not understand.');
-  broken = null;
   return file;
 }
 /** Keeps one file, in one request or block by block. blocks: whether this storage takes blocks (usage() says). */
-export async function upload(bridge, { folder, name, bytes, blocks = false, progress, pause }) {
-  if (blocks && bytes.length > BLOCKS_FROM) return sendBlocks(bridge, { folder, name, bytes, progress, pause });
+export async function upload(bridge, { folder, name, bytes, blocks = false, progress, pause, halted }) {
+  if (blocks && bytes.length > BLOCKS_FROM) return sendBlocks(bridge, { folder, name, bytes, progress, pause, halted });
   const res = await bridge.apiRaw(`/v1/store/files?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}`, { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: new Blob([bytes], { type: 'application/zip' }) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.file?.id) throw new Error(data.message || `Your storage did not take the file (${res.status}).`);

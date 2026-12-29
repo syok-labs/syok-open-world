@@ -117,6 +117,7 @@ await main([
     await guest.waitForTimeout(1000);
     assert.equal(calls.filter((c) => c.startsWith("GET /m/")).length, before, "nothing is downloaded before the friend's press");
     await shot(guest, "bigfiles-guest-1366.png");
+    assert.equal(ups.size, 0, "no unfinished upload is left");
     await guest.click("#live-big-get");
     await drawn(guest);
     await guest.waitForSelector("#live-big-get", { state: "hidden" });

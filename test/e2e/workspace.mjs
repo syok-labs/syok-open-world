@@ -140,7 +140,7 @@ const steps = [
     assert.equal(await page.isVisible("#dev-humans"), true); assert.equal(await page.isVisible("#dev-agents"), false);
     await page.click("#dev-for-agents");
     await go(page, "#/developer/docs");
-    assert.equal(await page.locator("#dev-docs li").count(), 23); // updated: docs/fab.md joined the list (22 before); docs/photo-picture.md before that
+    assert.equal(await page.locator("#dev-docs li").count(), 24); // updated: docs/file-sizes.md joined the list (23 before); docs/fab.md joined the list (22 before); docs/photo-picture.md before that
     await go(page, "#/developer/api-keys");
     assert.match(await text(page, "#developer-api-keys"), /no API keys/);
     const out = await page.locator("#route-developer a").evaluateAll((a) => a.map((x) => x.getAttribute("href")).filter((h) => !h.startsWith("#")));

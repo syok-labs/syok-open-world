@@ -30,22 +30,26 @@ export function createFileSharing({ app, send, ask, note, owner, team = () => fa
     if (sending) return;
     sending = true;
     const mine = round;
+    let now = [];
     try {
-      const { big: files } = planFiles(await have()), todo = files.filter((f) => !kept.has(f.hash)), a = await cloud.available(bridge());
+      const { big: files } = planFiles(await have());
+      now = files;
+      const todo = files.filter((f) => !kept.has(f.hash)), a = await cloud.available(bridge());
       if (!a.ok) throw new Error(a.message);
       big({ text: 'Sending the big files...', busy: true });
       for (const f of todo) {
         const u = await cloud.usage(bridge()), why = cloud.tooBig(f.size, u, sizeWords);
         if (why) throw new Error(why.replace(/ (Download|Delete old files, or download) a world file instead\.$/, ''));
-        const file = await cloud.upload(bridge(), { folder: cloud.FRIENDS, name: `${f.hash.slice(0, 16)}.zip`, bytes: new Uint8Array(await f.blob.arrayBuffer()), blocks: u.blocks,
-          progress: (sent, all) => sent && note(true, `Sending ${f.name}: ${sizeWords(sent)} of ${sizeWords(all)}. Keep this page open.`) });
+        const file = await cloud.upload(bridge(), { folder: cloud.FRIENDS, name: `${f.hash.slice(0, 16)}.zip`, bytes: new Uint8Array(await f.blob.arrayBuffer()), blocks: u.blocks, halted: () => mine !== round,
+          progress: (sent, all) => sent && mine === round && note(true, `Sending ${f.name}: ${sizeWords(sent)} of ${sizeWords(all)}. Keep this page open.`) });
         kept.set(f.hash, { id: file.id, fab: f.fab });
         if (mine !== round || (f.fab && !team())) { await drop(f.hash); if (mine !== round) return; }   // stopped, or the tick was taken back, while it was on its way
       }
-      tellBig(files);
-      note(true, 'The big files are ready for your friends. They are deleted from your storage when you stop sharing.');
-    } catch (e) { note(false, `The big files were not all sent: ${e.message}`); }
-    finally { sending = false; if (mine === round) showBig(planFiles(await have()).big); }
+      note(true, 'The big files are ready for your friends. They are deleted from your storage when you press Stop sharing.');
+    } catch (e) { if (mine === round) note(false, `The big files were not all sent: ${e.message}`); }
+    // after a stop this belongs to an old session, and the flag and the button to the new one
+    if (mine !== round) return;
+    sending = false; tellBig(now); showBig(planFiles(await have()).big);
   }
   async function have(kept = [], left = []) {
     const world = app.nlStore().getWorld(), want = wantedFiles(world), out = [];
@@ -100,10 +104,10 @@ export function createFileSharing({ app, send, ask, note, owner, team = () => fa
     const mine = round;
     big({ text: 'Getting the big files...', busy: true });
     try {
-      while (waiting.length) {
-        const f = waiting[0], url = cloud.linkTarget(`${cloud.FRAGMENT}${from()}/${f.id}`);
+      for (const f of [...waiting]) {   // what was offered when the button was pressed; anything named later needs its own press
+        const url = cloud.linkTarget(`${cloud.FRAGMENT}${from()}/${f.id}`);
         if (!url) throw new Error('The address of the file is not right.');
-        const bytes = await downloadKept(url, f.size, (got, all) => note(true, `Getting ${f.name}: ${sizeWords(got)} of ${sizeWords(all)}.`));
+        const bytes = await downloadKept(url, f.size, (got, all) => { if (mine !== round) return false; note(true, `Getting ${f.name}: ${sizeWords(got)} of ${sizeWords(all)}.`); return true; });
         if (mine !== round) return;
         if (bytes.length !== f.size || await sha256Bytes(bytes) !== f.hash) throw new Error(`${f.name} did not arrive whole.`);
         waiting = waiting.filter((x) => x.hash !== f.hash);
@@ -111,7 +115,7 @@ export function createFileSharing({ app, send, ask, note, owner, team = () => fa
         await accept(f, bytes);
       }
     } catch (e) { if (mine === round) note(false, `The big files could not all be fetched: ${e.message}`); }
-    finally { sending = false; if (mine === round) askBig(); }
+    if (mine === round) { sending = false; askBig(); }
   }
   const askBig = () => { if (!sending) big(waiting.length ? { text: `Get the big files (${words(waiting)})`, busy: false } : null); };
   async function take(m) {
@@ -163,6 +167,6 @@ export function createFileSharing({ app, send, ask, note, owner, team = () => fa
       if (!team()) for (let i = queue.length - 1; i >= 0; i--) if (fabs.has(queue[i].piece.hash)) queue.splice(i, 1);
       if (!team()) for (const [hash, k] of kept) if (k.fab) drop(hash);
     },
-    stop() { round++; for (const hash of [...kept.keys()]) drop(hash); waiting = []; big(null); clearTimeout(timer); timer = null; queue.length = 0; offered = ''; scan = null; receiver = createReceiver(sha256Bytes); expected = 0; delete document.documentElement.dataset.liveFiles; },
+    stop() { round++; sending = false; for (const hash of [...kept.keys()]) drop(hash); waiting = []; big(null); clearTimeout(timer); timer = null; queue.length = 0; offered = ''; scan = null; receiver = createReceiver(sha256Bytes); expected = 0; delete document.documentElement.dataset.liveFiles; },
   };
 }
