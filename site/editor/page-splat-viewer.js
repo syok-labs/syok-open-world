@@ -10,7 +10,7 @@ const WHOLE = { x: [0, 1], y: [0, 1], z: [0, 1] };
 
 export function mountPage({ root, frame }) {
   let stage = null, stageNote = '', file = null, picked = null, loadRun = 0;
-  let view = { bg: 'white', gizmo: false, flip: false, crop: null }, mode = 'view';
+  let view = { bg: 'white', gizmo: false, flip: false, crop: null }, mode = 'view', bgPicked = false;   // until one is picked, a scan opens on black, which scans are trained against
 
   const canvasBox = el('div', { className: 'sv-stage' });
   const input = el('input', { id: 'sv-file', type: 'file', accept: ACCEPT, hidden: true });
@@ -34,7 +34,7 @@ export function mountPage({ root, frame }) {
   const bgMenu = el('div', { id: 'sv-bg-menu', className: 'sv-menu sv-bg-menu', hidden: true }, ...Object.entries(BACKGROUNDS).map(([key, b]) => {
     const item = el('button', { id: `sv-bg-${key}`, type: 'button' }, el('span', { className: `sv-swatch sv-sw-${key}` }), el('span', { textContent: b.text }));
     item.dataset.tip = `Puts a ${b.text.toLowerCase()} backdrop behind the scan.`;
-    item.addEventListener('click', () => { change({ bg: key }); closeMenus(); });
+    item.addEventListener('click', () => { bgPicked = true; change({ bg: key }); closeMenus(); });
     return item;
   }));
   const bgBtn = iconButton('sv-bg', 'palette', 'Background colour', 'Chooses the colour behind the scan.', () => toggleMenu(bgMenu, bgBtn));
@@ -234,7 +234,7 @@ export function mountPage({ root, frame }) {
       if (!(await stage.show(opened))) return;
     } catch (e) { root.dataset.state = file ? 'ready' : 'empty'; return tell(`Could not draw that file. ${readFailure(e)}`); }
     file = opened; picked = f;
-    view = { ...view, flip: false, crop: null };
+    view = { ...view, flip: false, crop: null, ...(bgPicked ? {} : { bg: 'black' }) };
     apply();
     const inside = stage.level();
     stage.openView();

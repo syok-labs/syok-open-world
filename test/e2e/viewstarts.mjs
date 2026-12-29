@@ -182,6 +182,10 @@ const steps = [
     const at = await eye(page);
     assert.ok(near(at, EXPECT.position), `eye ${at}, expected ${EXPECT.position}`);
     assert.ok(at.every((v) => Math.abs(v) < 0.05), "it opens where the first photo was taken, which is 0,0,0 in the file");
+    assert.deepEqual(await page.evaluate(async () => {   // the empty part of the view (straight up) is black, not white: scans are trained against black
+      const c = document.getElementById("vm-gl"), o = document.createElement("canvas"); o.width = c.width; o.height = c.height;
+      return new Promise((go) => { const look = (n) => { const g = o.getContext("2d"); g.clearRect(0, 0, o.width, o.height); g.drawImage(c, 0, 0); const px = [...g.getImageData(o.width >> 1, 2, 1, 1).data]; if (px[3] === 255 || n > 120) go(px); else requestAnimationFrame(() => look(n + 1)); }; look(0); });
+    }), [0, 0, 0, 255]);
     assert.equal(await stored(page, "syok-open-world:view-maker:scan-job"), null);
     assert.match(await stored(page, "syok-open-world:view-maker:made"), /Place from 3 photos/);
     assert.equal(await page.isVisible("#vm-scene"), true);

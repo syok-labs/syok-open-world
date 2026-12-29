@@ -61,7 +61,7 @@ const steps = [
     const box = await page.locator(`${R} .sv-stage`).boundingBox();
     assert.ok(Math.abs(full.png.w - box.width) <= 1 && Math.abs(full.png.h - box.height) <= 1, `${full.png.w}x${full.png.h}`);
     assert.ok(full.png.count(yellow) > 1000 && full.png.count(blue) > 1000, "the cube is in the picture");
-    assert.deepEqual(full.png.pixel(2, 2), [255, 255, 255]);
+    assert.deepEqual(full.png.pixel(2, 2), [20, 20, 19]);   // updated: a scan opens on black until another background is picked
     assert.ok((await logRows(page)).some((r) => r.task === "Save splat picture" && r.status === "Succeeded"));
   } },
   { name: "dragging orbits; undo and redo walk the views; reset view fits the splat again", async run({ page, assert }) {
