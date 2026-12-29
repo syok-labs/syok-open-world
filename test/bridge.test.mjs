@@ -55,19 +55,36 @@ test('signed in with a fresh token: sends it, no refresh', async () => {
   assert.equal(calls.length, 0);
 });
 
-test('expired token with refresh success: new pair saved, new token used', async () => {
+test('expired token: /api/session answers, new pair saved, the router is not asked directly', async () => {
   const store = { syok_access_token: 'OLD', syok_refresh_token: 'RT1', syok_token_expiry: String(now() - 1000) };
-  const { bridge, calls } = setup(store, async (url) => {
-    assert.equal(url, BASE + '/v1/auth/refresh');
-    return json(200, { accessToken: 'NEW', refreshToken: 'RT2', expiresIn: 3600 });
-  });
+  const { bridge, calls } = setup(store, async () => ({
+    ...json(200, { accessToken: 'NEW', refreshToken: 'RT2', expiresIn: 3600 }),
+    headers: { get: (k) => (k === 'X-Syok-Session' ? 'mirror' : null) },
+  }));
   const h = await bridge.authHeader();
   assert.equal(h.Authorization, 'Bearer NEW');
   assert.equal(store.syok_access_token, 'NEW');
   assert.equal(store.syok_refresh_token, 'RT2');
   assert.ok(Number(store.syok_token_expiry) > now());
   assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/api/session');
+  assert.equal(calls[0].opts.credentials, 'same-origin');
+  assert.equal(calls[0].opts.headers['X-Syok-Session'], '1');
   assert.deepEqual(JSON.parse(calls[0].opts.body), { refreshToken: 'RT1' });
+});
+
+test('expired token with no /api/session: renewed at the router as before, new pair saved', async () => {
+  const store = { syok_access_token: 'OLD', syok_refresh_token: 'RT1', syok_token_expiry: String(now() - 1000) };
+  const { bridge, calls } = setup(store, async (url) => (url === '/api/session'
+    ? json(404, {})
+    : json(200, { accessToken: 'NEW', refreshToken: 'RT2', expiresIn: 3600 })));
+  const h = await bridge.authHeader();
+  assert.equal(h.Authorization, 'Bearer NEW');
+  assert.equal(store.syok_access_token, 'NEW');
+  assert.equal(store.syok_refresh_token, 'RT2');
+  assert.ok(Number(store.syok_token_expiry) > now());
+  assert.deepEqual(calls.map((c) => c.url), ['/api/session', BASE + '/v1/auth/refresh']);
+  assert.deepEqual(JSON.parse(calls[1].opts.body), { refreshToken: 'RT1' });
 });
 
 test('refresh 401 with unchanged refresh token: refresh token dropped, signed out', async () => {
