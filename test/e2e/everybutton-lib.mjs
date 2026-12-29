@@ -175,7 +175,7 @@ async function open(env, combo, seed) {
   page.on("dialog", (d) => { happened.push("dialog: " + d.message()); d.dismiss().catch(() => {}); });
   await page.goto(env.srv.url, { waitUntil: "load" });
   await page.waitForSelector("html[data-door-ready=true]");
-  const s = { context, page, happened, errors, outside };
+  const s = { context, page, happened, errors, outside, within: env.within, without: env.without };
   if (!seed.door && await page.evaluate(() => document.documentElement.dataset.doorOpen === "true")) await page.locator("#door-skip").click();
   if (combo.world === "empty") {
     await page.locator("#open-file-input").setInputFiles({ name: "empty.json", mimeType: "application/json", buffer: Buffer.from(EMPTY_WORLD) });
@@ -203,7 +203,14 @@ async function quiet(s, max = 4000) {
 }
 
 async function visible(s) {
-  return s.page.evaluate(collect);
+  const list = await s.page.evaluate(collect);
+  if (s.without) {   // a card that has jobs of its own (test/e2eworkflow.test.mjs checks it does)
+    const theirs = new Set(await s.page.locator(`${s.without} [data-eb]`).evaluateAll((l) => l.map((n) => Number(n.getAttribute("data-eb")))));
+    return list.filter((c) => !theirs.has(c.i));
+  }
+  if (!s.within) return list;   // a job for one card presses only what is in it; the page around it is pressed by the other jobs
+  const inside = new Set(await s.page.locator(`${s.within} [data-eb]`).evaluateAll((l) => l.map((n) => Number(n.getAttribute("data-eb")))));
+  return list.filter((c) => inside.has(c.i));
 }
 
 // Does to one control what a person would do.
@@ -278,8 +285,12 @@ async function press(s, c) {
   const mark = s.happened.length, errMark = s.errors.length, logMark = b.log;
   let note = "";
   try { note = await act(s, c); } catch (e) {
+    // a press that closed its own control (Close) can be reported late on a slow machine: then what changed is read below, as for any press
+    const closed = await page.evaluate((i) => { const n = document.querySelector(`[data-eb="${i}"]`); return !!n && !n.checkVisibility(); }, c.i).catch(() => false);
+    if (!closed) {
     const top = await page.evaluate((i) => { const n = document.querySelector(`[data-eb="${i}"]`); if (!n) return "it went away"; const r = n.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return t === n || n.contains(t) ? "nothing covers it, the press took too long" : t ? "covered by " + (t.id ? "#" + t.id : t.tagName + "." + t.className) : "off the screen"; }, c.i).catch(() => "?");
     return { effects: [], cannot: `${top}: ${e.message.split("\n")[0]}`, errors: [] };
+    }
   }
   await quiet(s);
   await page.mouse.move(1279, 719);
@@ -392,11 +403,13 @@ export function seedsFor(group) {
   return all[group];
 }
 
-export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpus().length), minutes = 17, depth = 3 }) {
+// only / except: a name of a starting state. A state with very many buttons (a person, with every ready movement) gets jobs of its own; test/e2eworkflow.test.mjs
+// checks that whatever one job leaves out is in another.
+export async function crawl({ groups, combos, name, only: onlyState, except, within, without, workers = Math.min(4, os.cpus().length), minutes = 17, depth = 3 }) {
   fs.mkdirSync(OUT, { recursive: true });
   const srv = await startServer();
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true, args: ["--no-sandbox"] });
-  const env = { srv, browser };
+  const env = { srv, browser, within, without };
   const started = Date.now(), only = process.env.EB_ONLY ? new RegExp(process.env.EB_ONLY) : null;
   const results = [], disabled = new Map(), problems = [], outsideLinks = new Set();
   const notReached = new Set();
@@ -404,7 +417,7 @@ export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpu
   for (const combo of combos) {
     const tag = `${combo.signed ? "signed in" : "signed out"}, ${combo.world} world`;
     const done = new Set(), queued = new Set(), worked = new Set();
-    const queue = groups.flatMap(seedsFor).filter((s) => !only || only.test(s.name)).map((s) => ({ ...s, path: [] }));
+    const queue = groups.flatMap(seedsFor).filter((s) => (!only || only.test(s.name)) && (!onlyState || s.name === onlyState) && s.name !== except).map((s) => ({ ...s, path: [] }));
     let active = 0;
     const replay = async (state) => {
       const s = await open(env, combo, state);

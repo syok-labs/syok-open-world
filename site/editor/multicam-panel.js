@@ -42,6 +42,7 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
     el('p', { className: 'note', textContent: `Auto cut starts on the widest camera, cuts to the one whose subject is speaking or moving, holds each camera at least 2 seconds, and never cuts between two cameras less than 30 degrees apart. Change anything below; Undo takes back one change.` }));
   view.setAttribute('role', 'region'); view.setAttribute('aria-label', 'Multicam view');
   editor.append(view);
+  let under = [];   // what this view switched off while it is open
 
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); say({ ok, message }); };
   // The one clock: the Shoot panel's preview time.
@@ -178,6 +179,10 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
   function setOpen(on) {
     if (open === on) return;
     open = on; view.hidden = !on; editor.dataset.multicam = on ? 'open' : 'closed';
+    // the view lies over the whole editor: what is under it cannot be pressed, so the keyboard and screen readers must not land there either
+    for (const n of under) n.inert = false;
+    under = on ? [...editor.children].filter((n) => n !== view && !n.inert) : [];
+    for (const n of under) n.inert = true;
     if (on) { refresh(); view.focus({ preventScroll: true }); tell(true, 'Multicam view open. Press 1 to 9 to cut.'); }
     else {
       if (playing()) playBtn()?.click();
@@ -187,6 +192,7 @@ export function mountMulticamPanel({ app, scene, renderer, say, invalidate }) {
   }
   openBtn.addEventListener('click', () => setOpen(true));
   close.addEventListener('click', () => setOpen(false));
+  document.addEventListener('syok:show-start', () => setOpen(false));   // the start card would open behind this view
   document.addEventListener('syok:route', () => { if (document.documentElement.dataset.route !== 'scene-builder') setOpen(false); });
   play.addEventListener('click', () => { playBtn()?.click(); showClock(); invalidate(); });
   scrub.addEventListener('input', () => { seek(Number(scrub.value)); showClock(); });
