@@ -210,6 +210,12 @@ function sample(f, frame) {
   for (let k = 0; k < JN; k++) rot.push(mix(f.rot, (i * JN + k) * 4, f.rot, (j * JN + k) * 4, a));
   return { rot, root: [0, 1, 2].map((k) => f.root[i * 3 + k] * (1 - a) + f.root[j * 3 + k] * a) };
 }
+// Somebody who was told nothing stands square on both feet, as the figure is built, and only breathes: the ready "stand" has one foot forward,
+// which looks like a person stopped in mid-step. (Asked for by name, "stand" plays as it is.)
+const EASE = new Set(['hips', 'hip_L', 'knee_L', 'ankle_L', 'hip_R', 'knee_R', 'ankle_R'].map((n) => JOINTS.indexOf(n)));
+function atEase(pose, rest) {
+  return { rot: pose.rot.map((q, j) => (EASE.has(j) ? [0, 0, 0, 1] : q)), root: rest.joints[0].pos.slice() };
+}
 function mix(p, i, q, j, a) {
   const sign = p[i] * q[j] + p[i + 1] * q[j + 1] + p[i + 2] * q[j + 2] + p[i + 3] * q[j + 3] < 0 ? -a : a;
   const x = p[i] * (1 - a) + q[j] * sign, y = p[i + 1] * (1 - a) + q[j + 1] * sign, z = p[i + 2] * (1 - a) + q[j + 2] * sign, w = p[i + 3] * (1 - a) + q[j + 3] * sign, n = Math.hypot(x, y, z, w) || 1;
@@ -218,7 +224,7 @@ function mix(p, i, q, j, a) {
 function poseOf(entry, s, t, depth) {
   const f = fit(entry, s.id);
   if (!f) return null;
-  const now = sample(f, frameOf(entry, s, f, t));
+  const now = s.act || s.id !== 'stand' ? sample(f, frameOf(entry, s, f, t)) : atEase(sample(f, frameOf(entry, s, f, t)), restOf(entry.look));
   const w = s.start > 0 ? clamp((t - s.start) / BLEND, 0, 1) : 1;
   if (w >= 1 || depth > MAX_ACTS + 2) return now;
   const before = poseOf(entry, stateAt(entry, s.start - 1e-6), t, depth + 1);
