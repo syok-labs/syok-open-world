@@ -8,7 +8,7 @@ import { shapedGround, standY } from './src/walkgrid.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
-import { isModelItem, modelItems, modelClipId, readModel, parseGlb, countTriangles, tooBigText, MIN_SCALE, MAX_SCALE, MAX_MODEL_BYTES } from './src/glbimport.mjs';
+import { isModelItem, modelItems, personModelItems, modelClipId, readModel, parseGlb, countTriangles, tooBigText, MIN_SCALE, MAX_SCALE, MAX_MODEL_BYTES } from './src/glbimport.mjs';
 import { mergeModels } from './src/glbmerge.mjs';
 import { ACCEPT, LIMITS_TEXT, sortModelFiles, extOf } from './src/modelfiles.mjs';
 import { FAB, FAB_SENTENCE, LOOKS_FAB, looksLikeFab, tidyName, missingFabText } from './src/fab-refs.mjs';
@@ -20,6 +20,7 @@ import { shrinkModel } from './model-shrink.js';
 import { sceneToGlb } from './src/glb.mjs';
 import { sampleHeight } from './src/terrain.mjs';
 import { getModelFile } from './clipstore.js';
+import { loadPerson } from './person-model.js';
 import { keepModel } from './clip-keeper.js';
 import { registerThings, fetchThingAgain } from './assets-things.js';
 import { registerSketchfabThings, fetchSketchfabAgain } from './sketchfab-things.js';
@@ -49,7 +50,8 @@ const bytesOf = async (hash) => { const b = await getModelFile(modelClipId(hash)
 export async function withModels(app, result) {
   if (!result?.ok) return result;
   const world = app.nlStore().getWorld(), items = modelItems(world);
-  if (!items.length) return result;
+  const people = personModelItems(world);   // cast people drawn as the user's own models
+  if (!items.length && !people.length) return result;
   try {
     const list = [], drop = [], ground = shapedGround(world);
     let kept = 0, missing = 0;
@@ -65,9 +67,26 @@ export async function withModels(app, result) {
       list.push({ ...place, name: `${place.name} (file not in this browser)`, key: `missing:${it.id}`, glb: sceneToGlb({ parts: [{ id: `${it.id}-box`, kind: 'box', size: [w, h, d], position: [0, h / 2, 0], color: '#b0aea4' }] }) });
       missing++;
     }
+    // a person drawn as a model: it takes the simple figure's place, standing as it was brought in (the same way out, the same rules)
+    let worn = 0, unworn = 0;
+    const plan = people.length ? buildCastPlan(world) : [];
+    for (const it of people) {
+      const e = plan.find((x) => x.id === it.id);
+      if (!e || items.some((i) => i.stand === it.id)) continue;
+      const glb = await bytesOf(it.model.hash).catch(() => undefined);
+      const way = glb && mayLeave('download', { world, hash: it.model.hash, bytes: glb });
+      const person = way?.send ? await loadPerson(it.model.hash, { height: e.look.height, facing: e.facing }) : null;
+      if (!person?.ok) { unworn++; continue; }
+      if (way.fab) fabs.push(way.name);
+      const { turn, units, origin } = person.place;
+      person.dispose();
+      drop.push(`cast/${it.id}#`);
+      list.push({ name: `cast/${it.id} (own model)`, key: it.model.hash, glb, clip: null, base: origin, position: e.base.position, rotationY: e.base.heading - turn, scale: e.scale / units });
+      worn++;
+    }
     const merged = mergeModels(result.bytes, list, drop);
     const bytes = fabs.length ? stampFab(merged, fabs[0]) : merged;   // brought in again, this file is still known to hold Fab models
-    const words = `${kept ? ` ${plural(kept, 'imported model')} with ${kept === 1 ? 'its' : 'their'} own textures.` : ''}${missing ? ` ${plural(missing, 'model')} not in this browser: exported as a plain box.` : ''}`;
+    const words = `${worn ? ` ${worn === 1 ? '1 person is' : `${worn} people are`} exported as your own 3D model, standing still.` : ''}${unworn ? ` ${unworn === 1 ? '1 person’s own 3D model is' : `${unworn} people’s own 3D models are`} not in this browser or could not be read: the simple figure is exported.` : ''}${kept ? ` ${plural(kept, 'imported model')} with ${kept === 1 ? 'its' : 'their'} own textures.` : ''}${missing ? ` ${plural(missing, 'model')} not in this browser: exported as a plain box.` : ''}`;
     return { ...result, bytes, message: `${result.message.replace(/\(\d+ bytes\)/, `(${bytes.length} bytes)`)}${words}${leavingNote('download', { kept: fabs })}` };
   } catch (e) { return { ok: false, message: `Could not put the imported models in the file: ${e.message}` }; }
 }
@@ -397,6 +416,14 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     return true;
   }
   let busy = false;
+  // The same way in for "Use my own 3D person" (./person-pick.js): the file is read, checked and kept, and nothing is placed in the world.
+  app.takeModelFiles = async (files) => {
+    if (busy || !files.length) return { ok: false, message: 'Another model is still being brought in. Try again in a moment.' };
+    busy = true; pickButton.disabled = true;
+    try { const t = await take(files); return t ? { ok: true, ...t } : { ok: false, message: status.textContent }; }
+    catch (e) { return { ok: false, message: `Could not import that model: ${e.message}` }; }
+    finally { busy = false; pickButton.disabled = false; }
+  };
   async function importFiles(files) {
     if (busy || !files.length) return;
     busy = true; pickButton.disabled = true;

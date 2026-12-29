@@ -38,7 +38,8 @@ export const creditLine = (o) => (checkSketchfabOrigin(o) ? null : `${o.name} by
 export function sketchfabCredits(world) {
   const seen = new Set();
   for (const layer of Object.values(world?.layers ?? {})) for (const it of Array.isArray(layer?.items) ? layer.items : []) {
-    const line = it?.kind === 'model' && it.origin?.from === SKETCHFAB ? creditLine(it.origin) : null;
+    const origin = it?.kind === 'model' ? it.origin : it?.model ? it.modelInfo?.origin : null;   // a thing, or a person drawn as a model
+    const line = origin?.from === SKETCHFAB ? creditLine(origin) : null;
     if (line) seen.add(line);
   }
   return [...seen];

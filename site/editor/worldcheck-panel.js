@@ -1,7 +1,7 @@
 // The "Check my world" box: one button, one summary line, one row for each check. The checks are ./src/worldcheck.mjs.
 // Nothing is changed, sent or spent here. Other panels add what they know when asked (the syok:world-facts event).
 import { checkWorld, WATCH_LINE, PASSED, PROBLEM } from './src/worldcheck.mjs';
-import { modelItems, modelClipId } from './src/glbimport.mjs';
+import { usedModels, modelClipId } from './src/glbimport.mjs';
 import { getModelFile } from './clipstore.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -22,7 +22,7 @@ export function mountWorldCheck({ app, go }) {
     await Promise.all(f.waits);
     try {
       const have = [];
-      for (const m of modelItems(app.nlStore().getWorld())) if (await getModelFile(modelClipId(m.model.hash))) have.push(m.model.hash);
+      for (const m of usedModels(app.nlStore().getWorld())) if (await getModelFile(modelClipId(m.model.hash))) have.push(m.model.hash);
       f.modelFiles = have;
     } catch { /* storage blocked: the row says Not checked */ }
     f.level = document.getElementById('viewport')?.dataset.finishLevel ?? null;

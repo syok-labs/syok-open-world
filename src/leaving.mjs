@@ -7,7 +7,7 @@
 //   'room'      friends building live                                                                          -> left out, unless ticked
 // A way that is not named here is refused (it throws), so a new way out cannot forget to choose. test/fab.test.mjs fails when a new
 // part of the page reads model files without being listed there.
-import { modelItems, parseGlb, writeGlb } from './glbimport.mjs';
+import { usedModels, parseGlb, writeGlb } from './glbimport.mjs';
 import { FAB, FAB_SENTENCE, checkFabOrigin } from './fab-refs.mjs';
 
 export const WAYS = Object.freeze({ download: 'mine', storage: 'mine', link: 'others', room: 'others' });
@@ -16,7 +16,7 @@ const whose = (way) => { if (!Object.hasOwn(WAYS, way)) throw new Error(`unknown
 /** The world's Fab models: Map of file hash -> name. */
 export function fabModels(world) {
   const out = new Map();
-  for (const it of modelItems(world)) if (it.origin?.from === FAB && !out.has(it.model.hash)) out.set(it.model.hash, it.model.name);
+  for (const it of usedModels(world)) if (it.origin?.from === FAB && !out.has(it.model.hash)) out.set(it.model.hash, it.model.name);
   return out;
 }
 

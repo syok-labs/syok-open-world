@@ -100,7 +100,8 @@ export function outlineOf(look) {
 // ---- skirts and sarongs ----
 // Below the hips the cloth is a tube of rings that goes where the two legs go: down the thighs (over the lap of a person sitting), round the
 // knees and down the shins. A ring is never narrower than the cloth is at that height, and widens to keep both legs inside. In the rest pose it
-// is exactly the cone or cylinder of look.mjs.
+// is exactly the cone or cylinder of look.mjs. Where the cloth has turned away from hanging (a lap, a crouch)
+// its underside is drawn in close to the legs, as cloth that is sat on: without that it stuck out behind and below the hips.
 const THIGH = HIP_Y - KNEE_Y, SHIN = KNEE_Y - ANKLE_Y, LEG_ROOM = 0.058;
 const qm = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
 const qr = (q, v) => { const [x, y, z, w] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]); return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx]; };
@@ -139,8 +140,11 @@ export function wrapPoints(part, look, turn, hips) {
     const wider = 1 + (part.top - 1) * ((y - low) / (HIP_Y - low));
     const dot = (a) => Math.abs(apart[0] * a[0] + apart[1] * a[1] + apart[2] * a[2]);
     const w = Math.max(rx * wider, dot(across) + LEG_ROOM), d = Math.max(rz * wider, dot(front) + LEG_ROOM);
+    // how far the cloth here has turned from hanging straight: 0 standing, 1 from about 60 degrees
+    const turned = Math.min(1, Math.max(0, (1 - down[0] * hipDown[0] - down[1] * hipDown[1] - down[2] * hipDown[2]) * 2));
+    const under = d + (dot(front) + LEG_ROOM - d) * turned;
     last = [];
-    for (let i = 0; i < n; i++) { const a = (i * 2 * Math.PI) / n, p = add3(add3(centre, across, Math.sin(a) * w), front, Math.cos(a) * d); last.push(p); out.push(...p); }
+    for (let i = 0; i < n; i++) { const a = (i * 2 * Math.PI) / n, c = Math.cos(a), p = add3(add3(centre, across, Math.sin(a) * w), front, c * (c < -1e-9 ? under : d)); last.push(p); out.push(...p); }
   }
   for (const p of last) out.push(...p);
   out.push(...[0, 1, 2].map((k) => last.reduce((sum, p) => sum + p[k], 0) / n));

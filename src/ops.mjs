@@ -27,7 +27,7 @@ import { textureId } from './polyhaven-refs.mjs';
 import { ACTION_ROW, checkSetActions, applySetActions } from './actions.mjs';
 import { checkSetRig, applySetRig } from './camrig.mjs';
 import { checkSetTake, applySetTake } from './phonepose.mjs';
-import { checkPlaceModel, applyPlaceModel } from './glbimport.mjs';
+import { usedModels, checkPlaceModel, applyPlaceModel } from './glbimport.mjs';
 import { checkSetLoose, applySetLoose, checkSetMotion, applySetMotion } from './motion.mjs';
 import { checkSetSway, applySetSway } from './sway.mjs';
 import { checkAddEffect, checkSetEffect, checkRemoveEffect, applyAddEffect, applySetEffect, applyRemoveEffect } from './effects.mjs';
@@ -130,6 +130,15 @@ const checkActPerson = (o) => {
   if (!Array.isArray(o.acts)) return 'act_person needs acts: a list of { do, at, speed? }; an empty list takes them away';
   return validateActs(actsOf(o.acts));
 };
+// set_person_model: INTERNAL to the typed-words prompt, open to outside agents. { op, id: cast person, model: hash | null, name?, size?, facing?, origin? }
+// draws the person as that imported 3D model; null goes back to the simple figure. What is not given is taken from the world's other use of the model.
+const PERSON_MODEL = ['name', 'size', 'facing', 'origin'];
+const checkSetPersonModel = (o) => {
+  if (!isStr(o.id)) return 'set_person_model needs id (a cast person) and model (a hash, or null)';
+  const u = unknownMsg(o, ['model', ...PERSON_MODEL]); if (u) return u;
+  if (o.model === null) return PERSON_MODEL.some((k) => o[k] !== undefined) ? 'model null goes back to the simple figure; give nothing else with it' : null;
+  return typeof o.model === 'string' && /^[0-9a-f]{64}$/.test(o.model) ? null : 'model must be the 64 hex characters of an imported model, or null';
+};
 // set_bible (bible.mjs): INTERNAL like set_sound. Replaces the whole Bible (characters, locations, style) of the world file; one op = one Undo step.
 const checkSetBible = (o) => unknownMsg(o, ['bible']) || checkBible(o.bible) || true;
 // set_captured (splatlayer.mjs): INTERNAL like set_bible. Puts the one captured splat item (file name, scale, credit; never the splat itself) in the ground layer, or removes it with item null. One op = one Undo step.
@@ -161,7 +170,9 @@ const checkSetSheet = (o) => {
 };
 // set_ground_photo (groundphoto.mjs): INTERNAL like set_bible. Switches the Dutch aerial photo on the ground off or on; only the setting is saved.
 const checkSetGroundPhoto = (o) => unknownMsg(o, ['on']) ?? (typeof o.on === 'boolean' ? null : 'on must be true or false');
-const INTERNAL_OPS = { set_ground_photo: checkSetGroundPhoto, set_sheet: checkSetSheet, set_texture: checkSetTexture, set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, act_person: checkActPerson, set_bible: checkSetBible, furnish_room: checkFurnishRoom,
+const INTERNAL_OPS = { set_ground_photo: checkSetGroundPhoto, set_sheet: checkSetSheet, set_texture: checkSetTexture, set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, act_person: checkActPerson,
+  set_person_model: checkSetPersonModel,
+  set_bible: checkSetBible, furnish_room: checkFurnishRoom,
   // Scene Builder packages: each check and apply function lives in the package's own module.
   set_actions: checkSetActions, set_rig: checkSetRig, place_model: checkPlaceModel, set_take: checkSetTake,
   // falling and colliding (src/motion.mjs)
@@ -435,6 +446,20 @@ function applyAll(world, ops, opts, at) {
       items[at] = acts.length ? tryMake(i, () => makeCastMember({ ...rest, acts })) : rest;
       continue;
     }
+    if (o.op === 'set_person_model') {
+      const items = w.layers.cast.items;
+      const at = items.indexOf(castFor(w, o.id, i));
+      if (items[at].kind !== 'person') throw new Error(`operation ${i}: "${o.id}" is a ${items[at].kind}; only a person can be drawn as your own 3D person`);
+      const { model: was, modelInfo, ...rest } = items[at];
+      if (o.model === null) { items[at] = rest; continue; }
+      // what is already known about this file: from this person, else from any other use of it (so a Fab or Sketchfab mark is not lost)
+      const other = usedModels(w).find((m) => m.model.hash === o.model && m.origin) ?? usedModels(w).find((m) => m.model.hash === o.model);
+      const info = { ...(other ? { name: other.model.name, ...(other.model.size ? { size: other.model.size } : {}), ...(other.origin ? { origin: other.origin } : {}) } : {}), ...(was === o.model ? modelInfo : {}) };
+      for (const k of PERSON_MODEL) if (o[k] !== undefined) info[k] = structuredClone(o[k]);
+      if (Object.keys(info).length) info.name ??= 'My 3D person';
+      items[at] = tryMake(i, () => makeCastMember({ ...rest, model: o.model, ...(Object.keys(info).length ? { modelInfo: info } : {}) }));
+      continue;
+    }
     if (o.op === 'set_look') {
       const items = w.layers.cast.items;
       const at = items.indexOf(castFor(w, o.id, i));
@@ -568,6 +593,7 @@ export function applyOperations(world, ops, opts = {}) {
 // Operations an outside agent may use besides OP_NAMES (agentapi.mjs). They are not in the typed-words prompt.
 export const AGENT_OPS = Object.freeze({
   act_person: '{"op":"act_person","id":existing cast person id,"acts":[{"do":movement id or plain name ("walk","sit-down","sit","stand-up","talk","dance","pick-up",...) or "my:KEY","at":seconds,"speed"?:0.25..4}]} (replaces their list; [] takes it away)',
+  set_person_model: '{"op":"set_person_model","id":existing cast person id,"model":hash of a 3D model already imported into this browser, or null for the simple figure,"facing"?:0|90|180|270 (the side its face is turned to, only if asked)}',
 });
 // Names of the allowed operations, derived from the table above.
 export const OP_NAMES = Object.keys(OPS);

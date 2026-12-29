@@ -517,6 +517,7 @@ if (!renderer) {
     await picturesSettled(); // free materials must not change in the middle of a clip
     if (app.needsHeads()) await faces.ensure(); // heads must be real before frames are drawn
     await ensureMovements(app.nlStore().getWorld()); // and people move as they do in the view
+    await scene.userData.peopleReady?.(); // and those drawn as the user's own 3D models are loaded
   };
   mountFilmPanel({ app, say });
   mountOverlayPanel({ app });

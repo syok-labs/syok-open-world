@@ -56,13 +56,13 @@ export function standIn() {
   return { joints: names.map((name) => ({ name, pos: t[name], end: t[next[name]] })) };
 }
 /** The mesh of a person. detail 1 is about 5,000 triangles. */
-export function person(arms = 'T', detail = 1) {
+export function person(arms = 'T', detail = 1, { flatFeet = false } = {}) {   // flatFeet: feet that point no way, so the front cannot be told
   const t = truth(arms), A = Math.round(16 * detail), n = (v) => Math.max(1, Math.round(v * detail));
   const parts = [capsule([0, 1.64, 0], [0, 1.66, 0], 0.09, A, 2, n(7)), capsule([0, 1.48, 0], [0, 1.57, 0], 0.045, A, n(3), n(3)),
     box([0, 1.175, 0], [0.3, 0.65, 0.18], n(8))];
   for (const s of ['L', 'R']) {
     const k = s === 'L' ? 1 : -1;
-    parts.push(capsule([0.1 * k, 0.07, 0], [0.1 * k, 0.93, 0], 0.07, A, n(30), n(4)), box([0.1 * k, 0.03, 0.07], [0.1, 0.06, 0.24], n(3)));
+    parts.push(capsule([0.1 * k, 0.07, 0], [0.1 * k, 0.93, 0], 0.07, A, n(30), n(4)), box([0.1 * k, 0.03, flatFeet ? 0 : 0.07], [0.1, 0.06, flatFeet ? 0.1 : 0.24], n(3)));
     const sh = t[`shoulder_${s}`], hand = t[`hand_${s}`], dir = hand.map((v, i) => v - sh[i]), l = Math.hypot(...dir);
     parts.push(capsule(sh, sh.map((v, i) => v + (dir[i] / l) * (l - 0.04)), 0.04, A, n(36), n(3)));
   }
@@ -153,8 +153,8 @@ export function skeleton(style, { arms = 'T', turnedAxes = true, cm = false, yaw
 }
 
 // ---- writing a GLB ----
-export function glb({ arms = 'T', detail = 1, style = null, facing = 0, ...options } = {}) {
-  const mesh = turnedBy(person(arms, detail), facing);
+export function glb({ arms = 'T', detail = 1, style = null, facing = 0, flatFeet = false, ...options } = {}) {
+  const mesh = turnedBy(person(arms, detail, { flatFeet }), facing);
   const chunks = [], views = [], accessors = [];
   let size = 0;
   const put = (array, type, componentType, extra = {}) => {

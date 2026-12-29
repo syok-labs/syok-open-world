@@ -14,7 +14,7 @@ import { checkOrigin as checkPolyhavenOrigin } from './polyhaven-refs.mjs';
 import { SKETCHFAB, checkSketchfabOrigin } from './sketchfab-refs.mjs';
 import { FAB, checkFabOrigin } from './fab-refs.mjs';
 
-const checkOrigin = (o) => (o?.from === SKETCHFAB ? checkSketchfabOrigin(o) : o?.from === FAB ? checkFabOrigin(o) : checkPolyhavenOrigin(o));
+export const checkOrigin = (o) => (o?.from === SKETCHFAB ? checkSketchfabOrigin(o) : o?.from === FAB ? checkFabOrigin(o) : checkPolyhavenOrigin(o));
 
 export const MODEL_KIND = 'model';
 export const MAX_MODEL_BYTES = 50 * 1024 * 1024;
@@ -27,6 +27,11 @@ const MAX_NAME = 120, MAX_COORD = 1000;
 // An item of kind "model" with no `model` field is an ordinary free-form item from an older world.
 export const isModelItem = (item) => !!item && item.kind === MODEL_KIND && item.model !== undefined;
 export const modelItems = (world) => (world?.layers?.build?.items ?? []).filter(isModelItem);
+// A cast person drawn as an imported model (item.model = its hash, item.modelInfo = name, size, origin), in the shape of a model item.
+export const personModelItems = (world) => (world?.layers?.cast?.items ?? []).filter((c) => c?.kind === 'person' && typeof c.model === 'string').map((c) => ({
+  id: c.id, kind: MODEL_KIND, person: true, model: { hash: c.model, name: c.modelInfo?.name ?? `3D person of ${c.name ?? c.id}`, size: c.modelInfo?.size ?? 0 }, ...(c.modelInfo?.origin ? { origin: c.modelInfo.origin } : {}) }));
+// EVERY imported model the world uses. Whatever carries, lists, credits or keeps model files asks this, so a person's model is never forgotten.
+export const usedModels = (world) => [...modelItems(world), ...personModelItems(world)];
 // The id the model's bytes are kept under in the clip store: it comes from the hash, so the same file is kept once and found again.
 export const modelClipId = (hash) => `clip-${String(hash).slice(0, 32)}`;
 

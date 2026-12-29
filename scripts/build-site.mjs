@@ -131,6 +131,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'photopic.mjs',
   // an imported 3D person: its skeleton and its own bones (site/editor/person-model.js)
   'personrig.mjs', 'personbones.mjs',
+  // the floor outline and soles of a cast person drawn as their own 3D model
+  'ownfigure.mjs',
 ];
 const root = new URL('../', import.meta.url);
 

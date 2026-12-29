@@ -528,10 +528,21 @@ export function createWorldDraw(THREE) {
     return Object.fromEntries(Object.entries(a).map(([k, v]) => [k, Math.round((v * 1800) / Math.PI) / 10]));
   }
   // One entry of buildCastPlan -> { object, rig }. own(material) lets the caller dispose it later.
-  function castObject(e, { own, faces = null, selected = false }) {
+  // models (site/editor/person-cast.js): the imported 3D models of people who are drawn as one. Without it, or until it is ready, the figure.
+  function castObject(e, { own, faces = null, selected = false, models = null }) {
     const made = memberObject(e, { own, faces, selected });
+    const got = e.kind === 'person' && e.model ? models?.get(e) : null;
+    if (got?.state === 'ready') wear(e, made, got);
     made.object.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
     return made;
+  }
+  // The person's own model inside the figure's group. The figure stays, hidden while the model is shown (it is drawn when no movement is loaded).
+  function wear(e, made, { person: model, figure }) {
+    const stand = [...made.object.children];
+    model.object.scale.setScalar(1 / figureScale(e.look));   // the group is scaled for the figure; the model is already its real height
+    model.object.traverse((o) => { o.visible = o.userData.shown ?? o.visible; });
+    made.object.add(model.object);
+    made.rig.own = { model, stand, entry: { ...e, own: figure } };
   }
   function memberObject(e, { own, faces, selected }) {
     if (e.kind === 'vehicle') { const object = vehicle(selected ? CAST_COLOURS.selected : CAST_COLOURS.vehicle, own); object.scale.setScalar(e.scale); return { object, rig: null }; }
@@ -646,6 +657,16 @@ export function createWorldDraw(THREE) {
       return { position: each ? mid : p.position, anim: null };
     }
     if (e.kind === 'person') {
+      const own = rig.own, worn = own ? bodyAt(own.entry, time) : null;   // their own 3D model, its feet fitted to the floor
+      if (own) { own.model.object.visible = !!worn; for (const part of own.stand) part.visible = !worn; }
+      if (worn) {
+        object.rotation.order = 'YXZ'; object.position.set(...p.position); object.rotation.set(0, p.heading * deg, 0);
+        own.model.pose(worn);
+        object.updateMatrixWorld(true);
+        const at = own.model.joint('head', head)?.toArray();
+        const feet = ['ankle_L', 'ankle_R'].map((n) => own.model.joint(n, pos)?.y ?? null);
+        return { position: p.position, anim: animatePose(e, time), feet, ...(at ? { head: at } : {}) };
+      }
       // a movement (acts.mjs) when its data is there, else the procedural walk or idle of animate.mjs
       const a = animatePose(e, time), body = bodyAt(e, time), bent = figurePose(body, a, rig.stride, rig.rest);
       object.rotation.order = 'YXZ'; object.position.set(p.position[0], p.position[1] + (body ? 0 : a.bob * e.scale), p.position[2]);

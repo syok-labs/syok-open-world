@@ -3,11 +3,16 @@
 // The object stands on y = 0 at its own origin, faces +z, its left is +x, and is measured in metres.
 //   const p = await loadPerson(hash, { from });   // { ok:false, message, needFacing? } or { ok:true, object, pose, dispose, rig, ... }
 //   p.pose({ rot, root });                        // the movement core's bodyAt(): 17 local turns, hips in metres; p.pose(null) = at rest
+//   p.own(key)                                    // what bodyAt() takes as entry.own, so a movement is fitted to this body and its feet
+//   p.copy()                                      // one more of the same person: shape, materials and pictures shared, posed on its own
+//   p.place                                       // { turn: degrees, units: model units a metre, origin: [x,y,z] } for an export
 // `from` = { joints:[{pos,end}] } is the rest those turns are measured from (the movement core's restOf(look)). Leave it out when the movement
 // was fitted to this person's own skeleton, p.rig. It may also be given per pose: p.pose({ rot, root, from }).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
 import { getModelFile } from './clipstore.js';
+import { ownFigure } from './src/ownfigure.mjs';
 import { modelClipId } from './src/glbimport.mjs';
 import { JOINTS, PARENT, rigPerson } from './src/personrig.mjs';
 import { mapBones, restOfBones, poseBones, worldTurns, hipsFor } from './src/personbones.mjs';
@@ -81,17 +86,56 @@ function ownBones(gltf, height) {
   inner.scale.setScalar(1 / scale);
   inner.position.set(...rest.origin).applyQuaternion(inner.quaternion).multiplyScalar(-1 / scale);
   inner.add(root); object.add(inner);
-  const atRest = Object.values(found.map).map((i) => ({ o: objects[i], q: objects[i].quaternion.clone(), p: objects[i].position.clone() }));
-  const reset = () => { for (const b of atRest) { b.o.quaternion.copy(b.q); b.o.position.copy(b.p); } };
+  // at(node) = the same node in the copy that is being driven
+  const drive = (copy, at) => {
+    const mine = []; for (const i of Object.values(found.map)) mine[i] = at(objects[i]);
+    const atRest = Object.values(found.map).map((i) => ({ o: mine[i], q: mine[i].quaternion.clone(), p: mine[i].position.clone() }));
+    const reset = () => { for (const b of atRest) { b.o.quaternion.copy(b.q); b.o.position.copy(b.p); } };
+    return {
+      object: copy,
+      apply(body, from) {
+        if (!body?.rot) return reset();
+        const { rotations, translations } = poseBones(found.map, { ...rest, from }, body.rot, body.root);
+        for (const [i, q] of Object.entries(rotations)) mine[i].quaternion.fromArray(q);
+        for (const [i, p] of Object.entries(translations)) mine[i].position.fromArray(p);
+      },
+      joint: (name, out) => (found.map[name] === undefined ? null : mine[found.map[name]].getWorldPosition(out)),
+    };
+  };
+  // every point of the mesh at rest and the joint it moves with: its strongest bone, or the bone it hangs on, climbed up to one of the 17
+  const skinParts = () => {
+    const joint = new Map(Object.entries(found.map).map(([name, i]) => [objects[i], JOINTS.indexOf(name)]));
+    const of = (node) => { for (let k = node; k; k = k.parent) if (joint.has(k)) return joint.get(k); return 0; };
+    const v = new THREE.Vector3(), parts = [];
+    object.updateMatrixWorld(true);
+    root.traverse((o) => {
+      if (!o.isMesh || !o.geometry.attributes.position) return;
+      o.skeleton?.update();
+      const at = o.geometry.attributes.position, positions = new Float32Array(at.count * 3), owner = new Uint8Array(at.count);
+      const idx = o.isSkinnedMesh ? o.geometry.attributes.skinIndex : null, w = o.isSkinnedMesh ? o.geometry.attributes.skinWeight : null;
+      const bones = idx ? o.skeleton.bones.map(of) : null, hung = idx ? 0 : of(o);
+      for (let i = 0; i < at.count; i++) {
+        o.getVertexPosition(i, v); v.applyMatrix4(o.matrixWorld).toArray(positions, i * 3);
+        if (!idx) { owner[i] = hung; continue; }
+        let best = 0; for (let k = 1; k < 4; k++) if (w.getComponent(i, k) > w.getComponent(i, best)) best = k;
+        owner[i] = bones[idx.getComponent(i, best)] ?? 0;
+      }
+      parts.push({ positions, owner });
+    });
+    return parts;
+  };
+  const me = drive(object, (node) => node);
   return {
-    object, how: 'own bones', message: found.message, missing: found.missing, rig: { joints: filled(rest.joints) }, height: (box.max.y - box.min.y) / scale,
-    apply(body, from) {
-      if (!body?.rot) return reset();
-      const { rotations, translations } = poseBones(found.map, { ...rest, from }, body.rot, body.root);
-      for (const [i, q] of Object.entries(rotations)) objects[i].quaternion.fromArray(q);
-      for (const [i, p] of Object.entries(translations)) objects[i].position.fromArray(p);
+    ...me, how: 'own bones', message: found.message, missing: found.missing, rig: { joints: filled(rest.joints) }, height: (box.max.y - box.min.y) / scale,
+    place: { turn: (rest.facing * 180) / Math.PI, units: scale, origin: [...rest.origin] },
+    skinParts,
+    copy() {
+      me.apply(null);   // copies are made from the rest pose
+      const made = cloneRigged(object), twin = new Map(), from = [], to = [];
+      object.traverse((o) => from.push(o)); made.traverse((o) => to.push(o));
+      from.forEach((o, i) => twin.set(o, to[i]));
+      return drive(made, (node) => twin.get(node));
     },
-    joint: (name, out) => (found.map[name] === undefined ? null : objects[found.map[name]].getWorldPosition(out)),
   };
 }
 
@@ -151,21 +195,35 @@ async function newBones(gltf, { height, facing, key }) {
   for (const m of found) { m.geometry.dispose(); m.skeleton?.dispose(); }
 
   const atRest = bones.map((b) => ({ q: b.quaternion.clone(), p: b.position.clone() }));
-  const reset = () => bones.forEach((b, i) => { b.quaternion.copy(atRest[i].q); b.position.copy(atRest[i].p); });
-  const inverse = new THREE.Quaternion(), turn = new THREE.Quaternion();
+  const drive = (copy, mine) => {
+    const reset = () => mine.forEach((b, i) => { b.quaternion.copy(atRest[i].q); b.position.copy(atRest[i].p); });
+    const inverse = new THREE.Quaternion(), turn = new THREE.Quaternion();
+    return {
+      object: copy,
+      apply(body, from) {
+        if (!body?.rot) return reset();
+        const turns = worldTurns(body.rot, joints, from);
+        for (let j = 0; j < mine.length; j++) {
+          turn.fromArray(turns[j]);
+          if (PARENT[j] >= 0) turn.premultiply(inverse.fromArray(turns[PARENT[j]]).invert());
+          mine[j].quaternion.copy(turn).normalize();
+        }
+        mine[0].position.fromArray(hipsFor(joints, from, body.root));
+      },
+      joint: (name, out) => mine[JOINTS.indexOf(name)]?.getWorldPosition(out) ?? null,
+    };
+  };
+  const me = drive(object, bones);
   return {
-    object, how: 'new skeleton', message: 'A skeleton was made for this model.', missing: [], rig: { joints }, outlineSkins, cached, height: made.height / scale, facing: made.facing,
-    apply(body, from) {
-      if (!body?.rot) return reset();
-      const turns = worldTurns(body.rot, joints, from);
-      for (let j = 0; j < bones.length; j++) {
-        turn.fromArray(turns[j]);
-        if (PARENT[j] >= 0) turn.premultiply(inverse.fromArray(turns[PARENT[j]]).invert());
-        bones[j].quaternion.copy(turn).normalize();
-      }
-      bones[0].position.fromArray(hipsFor(joints, from, body.root));
+    ...me, how: 'new skeleton', message: 'A skeleton was made for this model.', missing: [], rig: { joints }, outlineSkins, cached, height: made.height / scale, facing: made.facing,
+    place: { turn: made.facing, units: scale, origin: [hips[0], low, hips[2]] },
+    skinParts: () => outlineSkins.map((s) => ({ positions: s.rest, owner: Uint8Array.from({ length: s.rest.length / 3 }, (_, i) => { let best = 0; for (let k = 1; k < 4; k++) if (s.w[i * 4 + k] > s.w[i * 4 + best]) best = k; return s.idx[i * 4 + best]; }) })),
+    copy() {
+      me.apply(null);
+      const made2 = cloneRigged(object), at = new Map();
+      made2.traverse((o) => { if (o.isBone) at.set(o.name, o); else if (o.isSkinnedMesh) o.frustumCulled = false; });
+      return drive(made2, JOINTS.map((n) => at.get(n)));
     },
-    joint: (name, out) => bones[JOINTS.indexOf(name)]?.getWorldPosition(out) ?? null,
   };
 }
 
@@ -179,12 +237,18 @@ export async function buildPerson(glb, { hash, from = null, height, facing } = {
       ?? await newBones(gltf, { height, facing, key: hash ? `${hash}:${facing ?? ''}` : null });
   } catch { built = { ok: false, message: "The skeleton could not be worked out for this model." }; }
   if (built.ok === false) { disposeAll(gltf.scene); return built; }
-  const { apply, ...person } = built;
-  return {
+  const { apply, copy, skinParts, ...person } = built;
+  const posable = (one, apply2) => ({ ...one, pose(body) { apply2(body, body?.from ?? from); one.object.updateMatrixWorld(true); } });
+  let figure = null;
+  return posable({
     ...person, ok: true,
-    pose(body) { apply(body, body?.from ?? from); person.object.updateMatrixWorld(true); },
+    own(key) { return figure?.key === key ? figure : (figure = ownFigure(person.rig.joints, skinParts(), key)); },
+    copy() {   // shares shape and materials with this one: only its bones are its own
+      const twin = copy();
+      return posable({ object: twin.object, joint: twin.joint, dispose() { twin.object.removeFromParent(); twin.object.traverse((o) => o.skeleton?.dispose()); } }, twin.apply);
+    },
     dispose() { person.object.removeFromParent(); disposeAll(person.object); },
-  };
+  }, apply);
 }
 
 /** The imported model the page already keeps, by its hash. */

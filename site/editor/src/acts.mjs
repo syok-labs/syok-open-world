@@ -82,7 +82,7 @@ const LEGS = [['hip_L', 'knee_L', 'ankle_L'], ['hip_R', 'knee_R', 'ankle_R']].ma
 const DOWN = 0.02;   // metres: a foot point this low is on the ground
 const sub = (a, b) => a.map((v, k) => v - b[k]), add = (a, b) => a.map((v, k) => v + b[k]), times = (a, s) => a.map((v) => v * s);
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], size = (a) => Math.hypot(...a), unit = (a) => times(a, 1 / (size(a) || 1));
-function walkOf(out, rest) {
+function walkOf(out, rest, soles) {
   const F = out.frames, loop = F - 1;
   const frames = Array.from({ length: F }, (_, f) => {
     const R = [], P = [];
@@ -90,7 +90,7 @@ function walkOf(out, rest) {
       const q = Array.from(out.rot.subarray((f * JN + j) * 4, (f * JN + j) * 4 + 4)), p = PARENT[j];
       if (p < 0) { R.push(q); P.push([out.root[f * 3], out.root[f * 3 + 1], out.root[f * 3 + 2]]); } else { R.push(qNorm(qMul(R[p], q))); P.push(add(P[p], qRot(R[p], sub(rest[j].pos, rest[p].pos)))); }
     }
-    const sole = LEGS.map(([, , a]) => SOLE.map((s) => add(P[a], qRot(R[a], s))));
+    const sole = LEGS.map(([, , a], i) => soles[i].map((s) => add(P[a], qRot(R[a], s))));
     return { R, P, sole };
   });
   const step = [];
@@ -145,10 +145,10 @@ function hold(out, frames, rest, travel, i, run) {
 function fit(entry, id) {
   const clip = clipFor(entry, id);
   if (!clip) return null;
-  const build = entry.look.build;
-  return fittedClip(`${clip.key ?? id}|${build}`, () => {
-    const rest = restOf(entry.look).joints, out = retarget(clip, restOf(entry.look), { spot: true, outline: outlineOf(entry.look) });
-    const travel = GAITS.includes(id) ? walkOf(out, rest) : null;
+  const own = entry.own;   // a person drawn as the user's own 3D model: the movement is fitted to its skeleton and its soles (ownfigure.mjs)
+  return fittedClip(`${clip.key ?? id}|${own ? own.key : entry.look.build}`, () => {
+    const rig = own ? own.rig : restOf(entry.look), out = retarget(clip, rig, { spot: true, outline: own ? own.outline : outlineOf(entry.look) });
+    const travel = GAITS.includes(id) ? walkOf(out, rig.joints, own ? own.soles : [SOLE, SOLE]) : null;
     return { ...out, travel, fps: clip.fps, loop: clip.loop };
   });
 }
@@ -189,7 +189,7 @@ function frameOf(entry, s, f, t) {
     const span = routeSpan(entry.route);
     const stride = f.travel?.[f.frames - 1] ?? 0;
     if (stride > 0.05 && (!s.act || (t >= span.start && t < span.end))) {   // timed by the distance walked: the feet stay where they are put
-      const d = (entry.route.speed * clamp(t - span.start, 0, span.end - span.start)) / sizeOf(entry);
+      const d = (entry.route.speed * clamp(t - span.start, 0, span.end - span.start)) / (entry.own ? (entry.scale ?? 1) : sizeOf(entry));   // an own model is already its real height
       const x = d - Math.floor(d / stride) * stride;
       let lo = 0, hi = f.frames - 1;
       while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (f.travel[mid] <= x) lo = mid; else hi = mid; }

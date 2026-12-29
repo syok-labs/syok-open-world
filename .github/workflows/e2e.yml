@@ -198,6 +198,12 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: node person-model.mjs
 
+      - name: Run Own 3D person e2e (a cast person drawn as an imported model, software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node person-own.mjs
+
       # seam P9b begin
       - name: Run Live link e2e (two pages and a stand-in room, software GL, no network)
         working-directory: test/e2e

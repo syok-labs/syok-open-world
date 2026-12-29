@@ -5,6 +5,7 @@
 //     face?: head settings (person only, see face.mjs); the editor then draws a real human head instead of a simple one,
 //     look?: height, build, clothes, hair or hat, skin, carried item (person only, see look.mjs); unset fields come from the id,
 //     acts?: what a person does and when (acts.mjs); model?: the hash of an imported GLB model that stands for a person,
+//     modelInfo?: that model's { name, size?, facing? (0|90|180|270, only when the person said), origin? (as on model items) },
 //     sheet?: the reference sheet's words and pictures (not for a crowd, see charsheet.mjs) }
 // Stated bounds: |x|,|z| <= 100000, -1000 <= y <= 1000, crowds 1..60, crowd radius 0.1..10 m, rectangle/route area <= 1e6 m2.
 // Pure functions, deterministic per seed, no DOM, no dependencies.
@@ -13,6 +14,7 @@ import { checkRoute, checkBounds, headingOf, MAX_COORD } from './routes.mjs';
 import { validateFace } from './face.mjs';
 import { validateLook } from './look.mjs';
 import { validateActs } from './acts.mjs';
+import { checkOrigin } from './glbimport.mjs';
 import { isAnimalKind } from './kinds-animals.mjs';
 import { swayError } from './sway.mjs';
 import { checkKeptSheet } from './charsheet.mjs';
@@ -27,6 +29,17 @@ const MAX_NAME = 60;
 export const MAX_ROLE = 60;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
+function validateModelInfo(m) {
+  const i = m.modelInfo;
+  if (m.model === undefined) return 'modelInfo needs a model';
+  if (!i || typeof i !== 'object' || Array.isArray(i)) return 'modelInfo must be an object';
+  const extra = Object.keys(i).find((k) => !['name', 'size', 'facing', 'origin'].includes(k));
+  if (extra) return `unknown modelInfo field "${extra}"`;
+  if (typeof i.name !== 'string' || !i.name || i.name.length > 120) return 'model name must be text of at most 120 characters';
+  if (i.size !== undefined && !(Number.isInteger(i.size) && i.size > 0)) return 'model size must be a number of bytes';
+  if (i.facing !== undefined && ![0, 90, 180, 270].includes(i.facing)) return 'facing must be 0, 90, 180 or 270';
+  return i.origin === undefined ? null : checkOrigin(i.origin);
+}
 // Returns null when valid, otherwise a plain error message.
 export function validateCastMember(m) {
   if (!m || typeof m !== 'object') return 'cast member is not an object';
@@ -56,6 +69,7 @@ export function validateCastMember(m) {
     if (m.kind !== 'person') return 'model is only for a person';
     if (typeof m.model !== 'string' || !/^[0-9a-f]{64}$/.test(m.model)) return 'model hash must be 64 hex characters';
   }
+  if (m.modelInfo !== undefined) { const me = validateModelInfo(m); if (me) return me; }
   if (m.sheet !== undefined) {   // a reference sheet (charsheet.mjs): its words and pictures
     if (m.kind === 'crowd') return 'sheet is not for a crowd';
     const he = checkKeptSheet(m.sheet); if (he) return he;

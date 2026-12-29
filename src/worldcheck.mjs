@@ -14,7 +14,7 @@ import { shotsFromWorld, engineInfo } from './film.mjs';
 import { h3Engine } from './filmsend-h3.mjs';
 import { MODAL_ID, wanEngine } from './filmsend-modal.mjs';
 import { depthEngine } from './filmsend-depth.mjs';
-import { modelItems } from './glbimport.mjs';
+import { usedModels } from './glbimport.mjs';
 import { saveVersion, createVersions } from './versions.mjs';
 import { textureId } from './polyhaven-refs.mjs';
 import { sketchfabCredits, PROVIDED_LINE } from './sketchfab-refs.mjs';
@@ -129,7 +129,7 @@ export function checkWorld(world, facts = {}) {
 
   rows.push(...keepRows(world), versionRow(world, facts.versions));
 
-  const models = modelItems(world);
+  const models = usedModels(world);
   if (!models.length) rows.push(row('models', 'Model files', PASSED, 'No imported models are placed in this world.', panel('glbimport-panel')));
   else if (!facts.modelFiles) rows.push(row('models', 'Model files', NOT_CHECKED, 'This page cannot look in this browser\'s storage.', panel('glbimport-panel')));
   else {
