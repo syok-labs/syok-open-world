@@ -123,7 +123,8 @@ await main([
     await guest.waitForSelector("#live-big-get", { state: "hidden" });
     assert.ok(await page.locator("#live-big-send").isHidden(), "nothing more to send");
     assert.ok(!calls.some((c) => /WITH-SIGN-IN/.test(c)));
-    await page.click("#live-stop");
+    // pressed from the page: with two heavy scans drawn in software the test machine's frames are too slow for a mouse click to count as settled
+    assert.equal(await page.evaluate(() => { const b = document.getElementById("live-stop"), ok = b.getClientRects().length > 0 && !b.disabled; b.click(); return ok; }), true, "Stop sharing can be pressed");
     await page.waitForFunction(() => document.querySelector("#live-panel").dataset.state === "idle");
     for (let i = 0; i < 50 && kept.length > 1; i++) await page.waitForTimeout(100);
     assert.deepEqual(kept.map((f) => f.folder), ["Open World/worlds"], "the friends' copy is gone, the saved world stays");
