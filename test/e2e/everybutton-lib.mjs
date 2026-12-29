@@ -392,7 +392,9 @@ export function seedsFor(group) {
   return all[group];
 }
 
-export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpus().length), minutes = 17, depth = 3 }) {
+// only / except: a name of a starting state. A state with very many buttons (a person, with every ready movement) gets jobs of its own; test/e2eworkflow.test.mjs
+// checks that whatever one job leaves out is in another.
+export async function crawl({ groups, combos, name, only: onlyState, except, workers = Math.min(4, os.cpus().length), minutes = 17, depth = 3 }) {
   fs.mkdirSync(OUT, { recursive: true });
   const srv = await startServer();
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true, args: ["--no-sandbox"] });
@@ -404,7 +406,7 @@ export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpu
   for (const combo of combos) {
     const tag = `${combo.signed ? "signed in" : "signed out"}, ${combo.world} world`;
     const done = new Set(), queued = new Set(), worked = new Set();
-    const queue = groups.flatMap(seedsFor).filter((s) => !only || only.test(s.name)).map((s) => ({ ...s, path: [] }));
+    const queue = groups.flatMap(seedsFor).filter((s) => (!only || only.test(s.name)) && (!onlyState || s.name === onlyState) && s.name !== except).map((s) => ({ ...s, path: [] }));
     let active = 0;
     const replay = async (state) => {
       const s = await open(env, combo, state);

@@ -1470,6 +1470,50 @@ jobs:
         with:
           name: e2e-every-button-8
           path: test/e2e/out/everybutton-8.[jt]*
+  e2e-every-button-9:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run Every button e2e (presses every control and fails on one that does nothing; findings in the log and the artifact; no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node everybutton-9.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-every-button-9
+          path: test/e2e/out/everybutton-9.[jt]*
+  e2e-every-button-10:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run Every button e2e (presses every control and fails on one that does nothing; findings in the log and the artifact; no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node everybutton-10.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-every-button-10
+          path: test/e2e/out/everybutton-10.[jt]*
   e2e-photo-picture:
     runs-on: ubuntu-latest
     timeout-minutes: 20
