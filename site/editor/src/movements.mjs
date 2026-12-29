@@ -135,16 +135,17 @@ function unpackQuat(a, o) {
   return qNorm(q);
 }
 // clip = { frames, D: [frame][joint] world turn from rest, hips: [frame] metres from rest, travel: [frame] metres, low: [frame] [body, left foot, right foot] metres }
-export function encodeClip(c) {
+// far: a whole number that makes the travel steps that many times larger, for a movement that goes further than 16 m (a world's own ones only)
+export function encodeClip(c, far = 1) {
   const out = new Uint16Array(c.frames * STRIDE), i16 = (v) => { const r = Math.round(v); if (!(r >= -32768 && r <= 32767)) throw new Error('a distance does not fit the movement format'); return r & 0xffff; };
   for (let f = 0; f < c.frames; f++) {
     const o = f * STRIDE;
     for (let j = 0; j < JN; j++) packQuat(qNorm(PARENT[j] < 0 ? c.D[f][j] : qMul(qInv(c.D[f][PARENT[j]]), c.D[f][j])), out, o + j * 3);
-    for (let k = 0; k < 3; k++) { out[o + JN * 3 + k] = i16(c.hips[f][k] / U_POS); out[o + JN * 3 + 3 + k] = i16(c.travel[f][k] / U_TRAVEL); out[o + JN * 3 + 6 + k] = i16(c.low[f][k] / U_POS); }
+    for (let k = 0; k < 3; k++) { out[o + JN * 3 + k] = i16(c.hips[f][k] / U_POS); out[o + JN * 3 + 3 + k] = i16(c.travel[f][k] / (U_TRAVEL * far)); out[o + JN * 3 + 6 + k] = i16(c.low[f][k] / U_POS); }
   }
   return out;
 }
-export function decodeClip(a, frames) {
+export function decodeClip(a, frames, far = 1) {
   if (!(Number.isInteger(frames) && frames > 0 && a.length >= frames * STRIDE)) throw new Error('the movement data is incomplete');
   const c = { frames, D: [], hips: [], travel: [], low: [] }, s16 = (v) => (v << 16) >> 16;
   for (let f = 0; f < frames; f++) {
@@ -152,11 +153,13 @@ export function decodeClip(a, frames) {
     for (let j = 0; j < JN; j++) { const l = unpackQuat(a, o + j * 3); D.push(PARENT[j] < 0 ? l : qNorm(qMul(D[PARENT[j]], l))); }
     c.D.push(D);
     const g = (b, u) => [0, 1, 2].map((k) => s16(a[o + JN * 3 + b + k]) * u);
-    c.hips.push(g(0, U_POS)); c.travel.push(g(3, U_TRAVEL)); c.low.push(g(6, U_POS));
+    c.hips.push(g(0, U_POS)); c.travel.push(g(3, U_TRAVEL * far)); c.low.push(g(6, U_POS));
   }
   return c;
 }
 // The world file keeps a movement as base64 of those 16-bit numbers, little endian.
+export const MAX_FAR = 16;
+export const farOf = (travel) => Math.max(1, Math.ceil(travel.reduce((n, p) => Math.max(n, ...p.map(Math.abs)), 0) / (U_TRAVEL * 32000)));
 export function clipToBase64(u16) {
   let s = '';
   for (const v of u16) s += String.fromCharCode(v & 255, v >> 8);

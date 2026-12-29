@@ -1,10 +1,10 @@
 // What a person does, and when: the `acts` of a cast person and the world's own `moves`, and the pose they give at any time. PURE: no DOM, no
 // network, no clock, no random numbers. Same world and same time = same pose.
 //   item.acts  = [{ do: movement id or "my:KEY", at: seconds, speed?: 0.25..4 }]   sorted by `at`, all different
-//   world.moves = { KEY: { name, text, fps: 15, frames, loop: false, data: base64 (movements.mjs encodeClip) } }
+//   world.moves = { KEY: { name, text, fps: 15, frames, loop: false, data: base64 (movements.mjs encodeClip), far?: 2-16 } }
 // At time t the act is the last one with at <= t. A looping one repeats; a one-shot holds its last frame. With no act yet a person walks their
 // route ("walk", "jog" or "sprint" by the speed, timed by the distance so the feet do not slide) or stands. A change blends over BLEND seconds.
-import { BY_ID, GAITS, MY_FPS, STRIDE, SOURCE_LEG, clipOf, clipFromBase64, decodeClip, retarget, legLength, fittedClip, groupOf, qMul, qNorm, qRot, qBetween } from './movements.mjs';
+import { BY_ID, GAITS, MAX_FAR, MY_FPS, STRIDE, SOURCE_LEG, clipOf, clipFromBase64, decodeClip, retarget, legLength, fittedClip, groupOf, qMul, qNorm, qRot, qBetween } from './movements.mjs';
 import { restOf, outlineOf, JOINTS, PARENT } from './skeleton.mjs';
 import { figureScale } from './look.mjs';
 import { sampleRoute } from './routes.mjs';
@@ -44,13 +44,14 @@ export function validateMoves(moves) {
     const m = moves[k], say = (text) => `movement "${k.slice(0, 20)}": ${text}`;
     if (!KEY.test(k)) return say('its key must be 8 small letters or digits');
     if (!m || typeof m !== 'object' || Array.isArray(m)) return say('it must be an object');
-    const extra = Object.keys(m).find((x) => !['name', 'text', 'fps', 'frames', 'loop', 'data'].includes(x));
+    const extra = Object.keys(m).find((x) => !['name', 'text', 'fps', 'frames', 'loop', 'data', 'far'].includes(x));
     if (extra) return say(`unknown field "${extra}"`);
     if (typeof m.name !== 'string' || !m.name.trim() || m.name.length > 60) return say('name must be 1 to 60 characters');
     if (typeof m.text !== 'string' || m.text.length > 300) return say('text must be at most 300 characters');
     if (m.fps !== MY_FPS) return say(`fps must be ${MY_FPS}`);
     if (!Number.isInteger(m.frames) || m.frames < MIN_FRAMES || m.frames > MAX_FRAMES) return say(`frames must be a whole number from ${MIN_FRAMES} to ${MAX_FRAMES}`);
     if (m.loop !== false) return say('loop must be false');
+    if (m.far !== undefined && !(Number.isInteger(m.far) && m.far >= 2 && m.far <= MAX_FAR)) return say(`far must be a whole number from 2 to ${MAX_FAR}`);
     const bytes = m.frames * STRIDE * 2;
     if (typeof m.data !== 'string' || m.data.length !== Math.ceil(bytes / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(m.data) || (m.data.length / 4) * 3 - (m.data.endsWith('==') ? 2 : m.data.endsWith('=') ? 1 : 0) !== bytes) return say('its data does not match its frames');
   }
@@ -63,12 +64,13 @@ function clipFor(entry, id) {
   if (!id.startsWith('my:')) return clipOf(id);
   const m = entry.moves?.[id.slice(3)];
   if (!m) return null;
-  let c = myClips.get(m.data);
+  const held = `${m.far ?? 1}:${m.data}`;
+  let c = myClips.get(held);
   if (!c) {
-    c = { ...decodeClip(clipFromBase64(m.data), m.frames), loop: false, fps: MY_FPS };
-    c.key = `my${myClips.size}:${m.frames}:${m.data.length}:${m.data.slice(-24)}:${hash(m.data)}`;
+    c = { ...decodeClip(clipFromBase64(m.data), m.frames, m.far), loop: false, fps: MY_FPS };
+    c.key = `my${myClips.size}:${m.far ?? 1}:${m.frames}:${m.data.length}:${m.data.slice(-24)}:${hash(m.data)}`;
     if (myClips.size >= 40) myClips.delete(myClips.keys().next().value);
-    myClips.set(m.data, c);
+    myClips.set(held, c);
   }
   return c;
 }

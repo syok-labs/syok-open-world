@@ -81,7 +81,9 @@ test('a path: sized for the model\'s person, and the movement travels the world\
   const [x, z] = travelAt(entry, 10);
   near([x, 0, z], [2, 0, 0], 'where it ends');
   assert.match(pathFromRoute({ points: [[0, 0], [50, 0]], speed: 1 }, 1).problem, /at most 30 seconds/);
-  assert.match(pathFromRoute({ points: [[0, 0], [25, 0]], speed: 3 }, 1).problem, /too far/);
+  const long = pathFromRoute({ points: [[0, 0], [60, 0]], speed: 3 }, 1), kept = convertResult(fakeMotion({ frames: 601, walk: long.path[1][2] }), { along: true });
+  const [lx, lz] = travelAt({ ...entry, base: { heading: long.heading }, moves: { aaaaaaaa: kept } }, 30);
+  near([lx, 0, lz], [60, 0, 0], 'where a long path ends', 0.1);
   assert.match(pathFromRoute(null, 1).problem, /no walking path/);
   assert.deepEqual(pathSentences('walks', 24).map((s) => s.seconds), [8, 8, 8]);
   assert.ok(motionRequest({ sentences: pathSentences('walks', 29.99), path: p.path }));
@@ -104,7 +106,7 @@ test('the answer is refused when broken, too long or not ours', () => {
   bad({ root: nan.toString('base64') }, /not a number/);
   bad({ contacts: '' }, /foot contacts/);
   assert.throws(() => convertClip(null), /cannot read/);
-  assert.throws(() => convertResult(fakeMotion({ frames: 900, walk: 40 })), /too far/);
+  assert.ok(convertResult(fakeMotion({ frames: 900, walk: 40 })).far > 1);
   assert.equal(convertResult(fakeMotion({ frames: 900 })).frames, 450);
 });
 
@@ -172,4 +174,17 @@ test('somebody who sat down waits and talks sitting, and stands up before dancin
   assert.deepEqual(ids('waits', [{ do: 'sit-down', at: 0 }]), ['sit']);
   assert.deepEqual(ids('crouches, waits'), ['crouch', 'crouch']);
   assert.deepEqual(ids('waits, talks'), ['stand', 'talk']);
+});
+
+test('a paid movement is never refused for going far or for a few pictures over 30 seconds', () => {
+  for (const metres of [5, 20, 90]) {
+    const move = convertResult(fakeMotion({ frames: 904, walk: metres }), { name: 'far' });
+    assert.equal(validateMoves({ abcdefgh: move }), null);
+    assert.equal(move.far === undefined, metres === 5);
+    const end = decodeClip(clipFromBase64(move.data), move.frames, move.far).travel.at(-1), went = Math.hypot(end[0], end[2]);
+    const wanted = metres * (898 / 903) * SOURCE_LEG / legLength(fakeMotion({ frames: 4 }).rest.pos);
+    assert.ok(Math.abs(went - wanted) < 0.3, `${metres} m: ${went} against ${wanted}`);
+  }
+  assert.match(validateMoves({ abcdefgh: { ...convertResult(fakeMotion({ frames: 30, walk: 1 }), {}), far: 99 } }), /far must be/);
+  assert.equal(motionRequest({ sentences: [6.02, 6.02, 6.02, 6.02, 5.92].map((seconds) => ({ text: 'walks', seconds })) }).segments.length, 5);
 });

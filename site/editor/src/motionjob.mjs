@@ -2,7 +2,7 @@
 // person's OWN Modal account. PURE: no DOM, no storage, no network, no keys. This is the ONE place that knows the router's movement routes and
 // how its answer becomes one of the world's own movements (acts.mjs / movements.mjs encodeClip). site/editor/act-panel.js draws it.
 // No movement has been made through this code yet: the engine has not been run, so no time or cost per movement is known.
-import { findMovement, BY_ID, GAITS, FPS, MY_FPS, SOURCE_REST, SOURCE_LEG, ALIGNED, legLength, encodeClip, clipToBase64, qMul, qInv, qNorm, qRot, qBetween } from './movements.mjs';
+import { findMovement, BY_ID, GAITS, FPS, MY_FPS, SOURCE_REST, SOURCE_LEG, ALIGNED, legLength, encodeClip, clipToBase64, farOf, qMul, qInv, qNorm, qRot, qBetween } from './movements.mjs';
 import { JOINTS, PARENT, restOf } from './skeleton.mjs';
 import { MAX_FRAMES } from './acts.mjs';
 import { figureScale } from './look.mjs';
@@ -76,12 +76,12 @@ export const MOTION_JOB_KEY = 'syok-open-world:motion-job';   // a paid run that
 export const MOTION_POLL_FOR_MS = 25 * 60000;
 export const MAX_SENTENCES = 5, MIN_SECONDS = 1, MAX_SECONDS = 10, MAX_TOTAL = 30, MAX_TEXT = 200;
 export const MAX_PATH_POINTS = 60, MAX_PATH_METRES = 100;
-export const MAX_SOURCE_FRAMES = MAX_TOTAL * FPS;
+export const MAX_SOURCE_FRAMES = MAX_TOTAL * FPS + MAX_SENTENCES;   // the app rounds every sentence to whole pictures, so 30 s can be a few more
 // modal.com/pricing as read on 14 Dec 2026; prices change. The app's default card for movements is the L4; its one run is capped at 10 minutes.
 export const L4_USD_PER_SECOND = 0.000206;
-// A leg of the movement model's own person, metres. Nominal: it only sets how long a walking path looks to the model; the path followed in the
+// A leg of the movement model's own person, metres. Measured from its own skeleton: it only sets how long a walking path looks to the model; the path followed in the
 // world is exact whatever the model's person measures.
-export const PATH_LEG = 0.85;
+export const PATH_LEG = 0.856;
 export const MOTION_NOTE = 'Made with NVIDIA Kimodo. It makes one person’s body movement from your words; it does not make fingers or faces.';
 export const MOTION_NOT_CONNECTED = 'Your Modal app is not connected: connect it in the main Syok app under Providers (the same Modal app MiniMax H3 uses).';
 export const motionEstimate = () => `This runs once on your own Modal account, which bills you. Time and cost have not been measured yet, so no total can be given. The app’s card for this (L4, unless you changed it) costs US$${L4_USD_PER_SECOND} a second (modal.com/pricing, read 14 Dec 2026), and one run is stopped after 10 minutes. The first time, the model files (about 2.4 GB) download to your account before anything can run.`;
@@ -125,8 +125,6 @@ export function pathFromRoute(route, size = 1) {
   if (seconds > MAX_TOTAL) return { problem: `Walking this path takes ${Math.ceil(seconds)} seconds. A movement can follow a path of at most ${MAX_TOTAL} seconds: make it shorter or faster.` };
   if (seconds < MIN_SECONDS) return { problem: 'This walking path takes less than a second, too short to follow.' };
   const heading = sampleRoute(points, route.speed, 0).heading, h = (heading * Math.PI) / 180, c = Math.cos(h), s = Math.sin(h);
-  const reach = figureLeg() / SOURCE_LEG * size * 15.5;   // the furthest the movement format can carry someone from where they start
-  if (points.some((p) => Math.hypot(p[0] - points[0][0], p[1] - points[0][1]) > reach)) return { problem: `This path goes more than ${Math.floor(reach)} metres from where it starts, too far for one movement.` };
   const k = PATH_LEG / (figureLeg() * size), end = Math.round(seconds * 100) / 100;
   const path = points.map((p, i) => {
     const x = p[0] - points[0][0], z = p[1] - points[0][1];
@@ -267,8 +265,8 @@ export function convertClip(json, { along = false } = {}) {
 // The answer -> a world.moves entry.
 export function convertResult(json, { name = 'New movement', text = '', along = false } = {}) {
   const clip = convertClip(json, { along });
-  let data;
-  try { data = clipToBase64(encodeClip(clip)); }
-  catch { fail('it goes too far for one movement'); }
-  return { name: String(name).trim().slice(0, 60) || 'New movement', text: String(text).slice(0, 300), fps: MY_FPS, frames: clip.frames, loop: false, data };
+  // Paid for, so never refused for going far: a long way is kept in larger steps, and a body part out of range is held at the edge.
+  const far = farOf(clip.travel), edge = (rows) => rows.map((r) => r.map((v) => Math.max(-3.2, Math.min(3.2, v))));
+  const data = clipToBase64(encodeClip({ ...clip, hips: edge(clip.hips), low: edge(clip.low) }, far));
+  return { name: String(name).trim().slice(0, 60) || 'New movement', text: String(text).slice(0, 300), fps: MY_FPS, frames: clip.frames, loop: false, data, ...(far > 1 ? { far } : {}) };
 }

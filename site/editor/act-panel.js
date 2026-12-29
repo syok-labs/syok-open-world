@@ -221,6 +221,7 @@ export function createActPanel({ app, tell, time }) {
 
   // First press: are the words usable, and is the connection saved? Then what will happen. Nothing is sent.
   async function review() {
+    const id = who;
     let ready;
     try { ready = prepare(); } catch (e) { say(false, e.message); return; }
     const b = bridge();
@@ -231,6 +232,7 @@ export function createActPanel({ app, tell, time }) {
       const call = keyCall();
       if (!motionConnected(await b.api(call.path, call.init))) { say(false, MOTION_NOT_CONNECTED); return; }
     } catch (err) { say(false, `Your connection could not be checked, so nothing was sent: ${err.message}`); return; }
+    if (who !== id) { say(true, 'You opened another person, so nothing is ready to send. Press Make it with AI again for this person.'); return; }
     staged = true; tick.checked = false;
     say(true, `This makes ${ready.seconds} seconds of “${ready.name}” and gives it to ${person(who)?.name ?? who} from ${ready.at} s. Read below, tick the box, then press again.`);
   }
@@ -265,17 +267,18 @@ export function createActPanel({ app, tell, time }) {
   async function follow(rec) {
     const mineNow = ++watch, here = () => mineNow === watch;
     const ms = Math.min(30000, Math.max(50, Number(node.dataset.pollMs) || POLL_MS)), until = Date.now() + MOTION_POLL_FOR_MS;
-    let misses = 0;
+    let misses = 0, lost = 0;
     say(true, 'Started. Waiting for the movement. You can press Stop waiting and check again later.'); draw();
     for (;;) {
       await new Promise((go) => setTimeout(go, ms));
       if (!here()) return;
       let answer;
-      try { const call = motionPoll(rec.job); answer = motionStatus(await bridge().api(call.path, call.init)); misses = 0; }
+      try { const call = motionPoll(rec.job); answer = motionStatus(await bridge().api(call.path, call.init)); misses = 0; lost = 0; }
       catch (err) {
         if (!here()) return;
         misses += 1;
-        if (err.status === 404) { await remember(null); say(false, 'Your Modal app no longer has that run, so no movement can be brought in.'); log('Failed', `${rec.name}: the run is gone.`); return; }
+        lost = err.status === 404 ? lost + 1 : 0;   // one odd answer must not throw a paid run away
+        if (lost >= 3) { await remember(null); say(false, 'Your Modal app no longer has that run, so no movement can be brought in.'); log('Failed', `${rec.name}: the run is gone.`); return; }
         if (misses >= MAX_MISSES || Date.now() > until) { say(false, `${err.message} The run may still be going: press Check again later.`); return; }
         continue;
       }
