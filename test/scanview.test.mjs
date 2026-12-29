@@ -1,7 +1,7 @@
 // src/scanview.mjs on MADE-UP point sets. It proves the rules, not anything about real captures (scripts/measure-scan-view.mjs judges a real one).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findUp, findUpFor, madeByScan, levelCentres, standingView, arriveUpright } from '../src/scanview.mjs';
+import { findUp, findUpFor, firstPhotoView, turnView, madeByScan, levelCentres, standingView, arriveUpright } from '../src/scanview.mjs';
 import { matrixFromEuler, checkLevelFields } from '../src/splatlevel.mjs';
 import { tablePlace } from './helpers/table-scan.mjs';
 
@@ -73,4 +73,21 @@ test('a made place is never turned upside down, and one said to be upright is no
   assert.equal(madeByScan('syok-scan-0123456789abcdef.spz'), true);
   assert.equal(madeByScan('syok-scan-0123456789abcdef (1).ply'), true);
   assert.equal(madeByScan('my-scan.spz'), false);
+});
+
+test('a place made by our own job opens where its first photo was taken, tipped to what lies ahead', () => {
+  const pts = [];
+  for (let i = 0; i < 400; i++) pts.push([((i % 20) - 9.5) * 0.1, -1 - (i % 7) * 0.05, -3 - (i % 5) * 0.1]);   // things on a low table ahead
+  for (let i = 0; i < 400; i++) pts.push([(i % 20) - 10, 0.2, 2 + (i % 9)]);                                      // and what is behind, which must not count
+  const v = firstPhotoView(flat(pts));
+  assert.deepEqual(v.position, [0, 0, 0]);
+  assert.equal(v.target[0], 0); assert.ok(v.target[2] < -2.5 && v.target[1] < -0.9 && v.target[1] > -1.4, String(v.target));
+  const steep = firstPhotoView(flat(pts.map(([x, y, z]) => [x, y * 20, z])));
+  assert.ok(Math.abs(Math.atan2(steep.target[1], -steep.target[2]) * 180 / Math.PI + 35) < 0.01, 'never tipped more than 35 degrees down');
+  const quarter = turnView(v, matrixFromEuler([0, 90, 0]));
+  assert.ok(quarter.target[0] < -2.5 && Math.abs(quarter.target[2]) < 1e-9, 'it turns with the scan');
+});
+test('nothing ahead of 0,0,0, or too few points: the file did not come from there, so no such view', () => {
+  assert.equal(firstPhotoView(flat(Array.from({ length: 300 }, (_, i) => [i % 5, 0, 3 + (i % 7)]))), null);
+  assert.equal(firstPhotoView(new Float32Array(30)), null); assert.equal(firstPhotoView(null), null); assert.equal(turnView(null, []), null);
 });

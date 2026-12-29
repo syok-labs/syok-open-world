@@ -223,7 +223,7 @@ export function createStarts({ frame, open, showStart, log }) {
   const gate = el('ul', { id: 'vm-gate', className: 'vm-gate' }); gate.setAttribute('aria-label', 'Photo check');
   const photosCard = card('photos', 'Photos of a place',
     `Pick ${S.MIN_PHOTOS} to ${S.MAX_PHOTOS} photos of one place, or one video of a slow walk through it. ${S.FEW_PHOTOS} or more overlapping photos is safer. They are checked and made smaller on this device.`,
-    el('div', { className: 'vm-row' }, files), el('div', { className: 'vm-row' }, el('label', {}, 'Quality ', quality)), progress, gate, sentNote(' Photos were never run from this page yet.'));
+    el('div', { className: 'vm-row' }, files), el('div', { className: 'vm-row' }, el('label', {}, 'Quality ', quality)), progress, gate, sentNote());
   let photos = [], photoRun = 0;   // [{ name, width, height, blur, blob? (a video frame), file? }]
   const photosReady = () => photos.length > 0 && !S.photoNotes(photos).some((n) => n.level === 'stop');
 

@@ -122,6 +122,26 @@ export function standingView(centres) {
   return { position, target: [tx, ty, tz], ground };
 }
 
+/* A place made on the person's Modal app is written with its FIRST PHOTO's camera at 0,0,0, looking along -z (syok-swap, scan_core.orientation),
+   so nothing has to be guessed: stand there. The photo's own tilt is not in the file, so the eye is tipped to the middle height of what lies
+   ahead (at most 35 degrees down, 10 up). centres: as the file has them. Returns { position, target } in the file's own space, or null when too
+   little lies ahead (then the file did not come from there). */
+export function firstPhotoView(centres, share = 0.05) {
+  const n = (centres?.length ?? 0) / 3, wide = Math.tan((30 * Math.PI) / 180), far = [], tilt = [];
+  if (!(n >= MIN_POINTS)) return null;
+  for (let i = 0; i < n; i++) {
+    const x = centres[i * 3], y = centres[i * 3 + 1], ahead = -centres[i * 3 + 2];
+    if (!(ahead > 0) || Math.abs(x) > ahead * wide) continue;
+    const flatFar = Math.hypot(x, ahead);
+    far.push(flatFar); tilt.push(Math.atan2(y, flatFar));
+  }
+  if (far.length < n * share) return null;
+  const d = at(sorted(far), 0.5), a = Math.min((10 * Math.PI) / 180, Math.max((-35 * Math.PI) / 180, at(sorted(tilt), 0.5)));
+  return d > 0 ? { position: [0, 0, 0], target: [0, Math.sin(a) * d, -Math.cos(a) * d] } : null;
+}
+/* The same view after the scan was turned by the row-major 3x3 matrix R (the eye is at 0,0,0, so only the target moves). */
+export const turnView = (v, R) => v && { position: v.position.slice(), target: [0, 1, 2].map((r) => R[r * 3] * v.target[0] + R[r * 3 + 1] * v.target[1] + R[r * 3 + 2] * v.target[2]) };
+
 // A place made on the person's Modal app is written y up already, so it is never turned upside down by a guess from its points.
 export const madeByScan = (name) => /^syok-scan-[0-9a-f]{16}(?![0-9a-f])/i.test(String(name ?? ''));
 /* findUp with what is known about the file. keep: it is upright as written. yUp: it is y up, so only a tilt of under 60 degrees is taken. */

@@ -9,7 +9,7 @@ import { inspectSplat, HEADER_BYTES } from './src/splatlayer.mjs';
 import { createStarts } from './viewmaker-starts.js';
 import { pictureView } from './src/scanjob.mjs';
 import { readSplatCentres, flipCentres } from './src/meshmaker.mjs';
-import { findUpFor, levelCentres, standingView } from './src/scanview.mjs';
+import { findUpFor, firstPhotoView, levelCentres, standingView, turnView } from './src/scanview.mjs';
 import { rotationFromTo } from './src/splatlevel.mjs';
 import { MAX_CAMERAS, VIEW_WIDTH, VIEW_HEIGHT, CAMERAS_KEY, addCamera, removeCamera, viewName, viewFileName, flipCameras, flipPoint, fileKey, readKept, writeKept, gateLines, gateSummary, moveAxes, directionOf, anglesOf, look, PREFILL_KEY, NOT_A_WORLD, MAX_WORLD_CHARS, readWorldText, parsePrefill, textHash, notDrawn, viewOf } from './src/viewmaker.mjs';
 import { buildScene } from './src/editor/scene.mjs';
@@ -501,10 +501,11 @@ export function mountPage({ root, frame }) {
     if (!read.ok) return { level: null, stand: null };
     if (made.mode === 'picture') return { level: null, stand: pictureView(read.centres) ?? standingView(read.centres) };
     const up = made.upright ? { flat: false } : findUpFor(read.centres, { yUp: true });
-    if (!up.flat) return { level: null, stand: standingView(read.centres) };
+    const first = firstPhotoView(read.centres);   // where the first photo was taken; only without it is a spot guessed from the points
+    if (!up.flat) return { level: null, stand: first ?? standingView(read.centres) };
     const R = rotationFromTo(up.up, [0, 1, 0]);
     const level = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().set(R[0], R[1], R[2], 0, R[3], R[4], R[5], 0, R[6], R[7], R[8], 0, 0, 0, 0, 1));
-    return { level, stand: standingView(levelCentres(read.centres, up.up)) };
+    return { level, stand: turnView(first, R) ?? standingView(levelCentres(read.centres, up.up)) };
   }
   // What the three starts hand over: the same open as a file picked here, then what was made is said beside its name.
   async function openMade(file, made) {

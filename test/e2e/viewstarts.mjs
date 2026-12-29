@@ -5,18 +5,20 @@
 import zlib from "node:zlib";
 import { runPage } from "./page.mjs";
 import { planePoints, plyFromPoints } from "../helpers/synthetic-splat.mjs";
-import { findUp, levelCentres, standingView } from "../../src/scanview.mjs";
+import { findUp, firstPhotoView, turnView } from "../../src/scanview.mjs";
+import { rotationFromTo } from "../../src/splatlevel.mjs";
 
-// A made-up place: a floor with a few things on it, tipped by 25 degrees as a first photo would leave it, so it must be stood up.
+// A made-up place: a floor with a few things on it, tipped by 25 degrees as a first photo would leave it, so it must be stood up. As in every file
+// the app writes, the first photo was taken from 0,0,0 looking along -z: here from 1.6 above the floor, near its edge.
 const room = () => {
   const pts = planePoints(3600, 10);
   for (const [cx, cz] of [[1, 1], [-2, -1.5], [2, -2]]) for (let x = -5; x <= 5; x++) for (let y = 1; y <= 12; y++) for (let z = -5; z <= 5; z += 2) pts.push({ x: cx + x * 0.08, y: y * 0.1, z: cz + z * 0.08, rgb: [0.9, 0.3, 0.2], r: 0.08 });
   const a = (25 * Math.PI) / 180;
-  return pts.map((p) => ({ ...p, y: p.y * Math.cos(a) - p.z * Math.sin(a), z: p.y * Math.sin(a) + p.z * Math.cos(a) }));
+  return pts.map((p) => ({ ...p, y: p.y - 1.6, z: p.z - 4 })).map((p) => ({ ...p, y: p.y * Math.cos(a) - p.z * Math.sin(a), z: p.y * Math.sin(a) + p.z * Math.cos(a) }));
 };
 const ROOM = room(), PLY = Buffer.from(plyFromPoints(ROOM));
 const centres = Float32Array.from(ROOM.flatMap((p) => [p.x, p.y, p.z]));
-const EXPECT = standingView(levelCentres(centres, findUp(centres).up));
+const EXPECT = turnView(firstPhotoView(centres), rotationFromTo(findUp(centres).up, [0, 1, 0]));
 // A made-up .spz (version 2): a wall of points 4 units in front of the middle, as a place made from one picture would be.
 const SPZ = (() => {
   const n = 400, head = Buffer.alloc(16), pos = Buffer.alloc(n * 9);
@@ -129,7 +131,7 @@ const steps = [
     await page.evaluate(() => { window.__key = true; });
     await review(page);
     const t = await page.locator("#vm-estimate").innerText();
-    for (const re of [/from 3 photos \(\d+\.\d MB\), Quick quality/, /Not measured yet/, /L40S graphics card costs US\$0\.000553/, /your own account/]) assert.match(t, re);
+    for (const re of [/from 3 photos \(\d+\.\d MB\), Quick quality/, /One run on 29 Dec 2026 \(39 photos, Quick\) took 116 seconds/, /L40S graphics card costs US\$0\.000553/, /your own account/]) assert.match(t, re);
     assert.equal(await page.isChecked("#vm-tick"), false);
     assert.equal(await page.locator("#vm-make").isDisabled(), true);
     await force(page);
@@ -179,7 +181,7 @@ const steps = [
     await page.waitForFunction(() => !!document.getElementById("vm-view").dataset.eye);
     const at = await eye(page);
     assert.ok(near(at, EXPECT.position), `eye ${at}, expected ${EXPECT.position}`);
-    assert.ok(at[1] > EXPECT.ground && Math.hypot(at[0], at[2]) < 8, "above the floor and inside the place");
+    assert.ok(at.every((v) => Math.abs(v) < 0.05), "it opens where the first photo was taken, which is 0,0,0 in the file");
     assert.equal(await stored(page, "syok-open-world:view-maker:scan-job"), null);
     assert.match(await stored(page, "syok-open-world:view-maker:made"), /Place from 3 photos/);
     assert.equal(await page.isVisible("#vm-scene"), true);
