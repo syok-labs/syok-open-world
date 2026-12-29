@@ -123,3 +123,15 @@ A world with a captured place carries, in a share link, a saved file and a Versi
 ## 13. Built: a new scan arrives upright (26 December 2026)
 
 A scan newly put into a world (Captured panel, or "Open in my world" in the Splat Viewer) is stood upright with its ground at height 0, using `src/scanview.mjs` (`arriveUpright`) and the typed-up levelling of section 8 (ground = lowest 2% of the points). It is saved as `levelled: true`, `levelMethod: "auto"`. It is a second Undo step, so one Undo gives the file's own way back. A scan that is not wide and flat stays as the file has it. A scan already in a saved world is never re-levelled. "Upside down" in the Splat Viewer is carried over. Judged on one real scan outside the repository: 1.8 degrees from the photos' true up.
+
+## 14. Photos of a place, first real run (29 December 2026)
+
+39 photos of a living room (the `room` set of Mip-NeRF 360, from the Hugging Face copy `nvs-bench/mipnerf360`, which is marked MIT; used for this test only and not shipped) went through View Maker on the owner's Modal account, Quick quality. All 39 were placed; training took 7,000 steps; 116 seconds on an L40S; 924,626 splats; a 13.6 MB .spz. By the card's listed price that is about US$0.10 with the minute it stays on afterwards. The cost is worked out, not read from the bill, because other work ran on the account at the same time.
+
+**What it looks like.** From the first photo's spot it reads as the real room. It smears close to the camera and where few photos looked.
+
+**What was wrong.** The page guessed where to stand from the points and opened inside a house plant. The Modal app writes every file with the first photo's camera at 0,0,0 looking along -z, so `firstPhotoView` (`src/scanview.mjs`) now stands there, in View Maker, in the Splat Viewer and in Scene Builder. Other scans still open at a guessed spot; Scene Builder has "See it whole" to step back, and the Splat Viewer's reset does it on a second press.
+
+**Real .ksplat files.** Five opened in the Captured panel (12,179 to 1,419,209 points; packing levels 0, 1 and 2). A 71 MB one with 1,556,875 points was still loading when the software-drawn test ran out of time, so a file that size is not proven. Damaged ones were refused with a plain message.
+
+**Not run:** Full quality, a video, a person's own phone photos.

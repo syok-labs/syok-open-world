@@ -5,7 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { inspectSplat, HEADER_BYTES } from './src/splatlayer.mjs';
 import { readSplatCentres, boundsOf, flipCentres } from './src/meshmaker.mjs';
 import { fitCamera } from './src/splatview.mjs';
-import { findUpFor, madeByScan, levelCentres, standingView } from './src/scanview.mjs';
+import { findUpFor, firstPhotoView, madeByScan, levelCentres, standingView, turnView } from './src/scanview.mjs';
 import { rotationFromTo } from './src/splatlevel.mjs';
 
 const SPARK = '../vendor/spark/spark.module.min.js';
@@ -110,10 +110,10 @@ export function createStage(host) {
   }
   /* The direction in the file that is drawn pointing up. */
   const up = () => (upright ?? [0, 1, 0]).map((v) => +((flipped ? -v : v) || 0).toFixed(5));
-  /* The first view: from inside a levelled place; anything else whole, as fit() shows it. */
+  /* The first view: where the first photo was taken for a place made by our own job, else from inside a levelled place; anything else whole, as fit() shows it. */
   function openView() {
     fit();
-    const v = upright ? standingView(centresNow()) : null;
+    const first = upright && madeByScan(raw.fileName) ? turnView(firstPhotoView(raw.centres), rotationFromTo(upright, [0, 1, 0])) : null, v = first ?? (upright ? standingView(centresNow()) : null);
     if (!v) return;
     camera.position.set(...v.position); controls.target.set(...v.target); controls.update();
     camera.near = Math.max(camera.position.distanceTo(controls.target) / 500, 0.001); camera.updateProjectionMatrix();

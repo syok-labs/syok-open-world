@@ -9,7 +9,7 @@ import { logRow } from './log-row.js';
 import { ACCEPT, mediaType, kindOf, checkClipFile, titleFrom, fileNameFor, lengthText, sizeText } from './src/clips.mjs';
 import { listClips, listModels, getClipFile, removeClip } from './clipstore.js';
 import { modelItems, modelClipId } from './src/glbimport.mjs';
-import { keepClip } from './clip-keeper.js';
+import { busyWhile, keepClip } from './clip-keeper.js';
 import { readFabStamp, leavingNote } from './src/leaving.mjs';
 import { FILM_KEY } from './src/timeline.mjs';
 
@@ -222,7 +222,7 @@ export function mountLibraryPanel({ app, say, adapter }) {
   search.addEventListener('input', render);
   app.subscribe(() => render());
   // Another page (Picture Maker's Send to Library) wrote the stored library: read it again, so the next change here does not overwrite that record.
-  const reload = async () => { lib = await loadLibrary(adapter); ready = true; await readFiles(); render(); };   // the records first: a press while the files are read must not save an older list
+  const reload = () => busyWhile((async () => { lib = await loadLibrary(adapter); ready = true; await readFiles(); render(); })());   // the records first: a press while the files are read must not save an older list
   document.addEventListener('syok:library', () => { reload().catch((e) => { tell(false, e.message); }); });
   render();
   reload().catch((e) => { ready = true; render(); tell(false, `${e.message} It was not changed; fix or clear it before adding records.`); root.dataset.damaged = 'true'; });

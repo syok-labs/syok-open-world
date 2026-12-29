@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { inspectSplat, HEADER_BYTES, splatKeyOf, makeSplatItem, setCapturedOp, scaleFromDistance, distance, describeItem, readFailure, DEFAULT_CREDIT } from './src/splatlayer.mjs';
 import { levelFromPoints, levelFromUp, withScale, rotationOf, matrixFromEuler, MIN_CLICKS, MAX_CLICKS, TILT_MAX } from './src/splatlevel.mjs';
 import { readCentres, buildProxy, proxyIsCurrent, CELL_CHOICES, MODES, MAX_PROXY_SIZE, MAX_READ } from './src/splatproxy.mjs';
-import { arriveUpright, madeByScan, standingView } from './src/scanview.mjs';
+import { arriveUpright, firstPhotoView, madeByScan, standingView, turnView } from './src/scanview.mjs';
 import { readSplatCentres } from './src/meshmaker.mjs';
 import { getAsset, putAsset, removeClip } from './clipstore.js';
 import { makeSaved, savedName } from './src/splatsave.mjs';
@@ -50,6 +50,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
   const apply = el('button', { tip: 'Resizes the scan so distances are true.', id: 'captured-scale', type: 'button', textContent: 'Set real scale', disabled: true });
   const hide = el('input', { tip: 'Hides the scan without removing it.', id: 'captured-hide', type: 'checkbox', disabled: true }); hide.setAttribute('aria-label', 'Hide the captured place');
   const remove = el('button', { tip: 'Takes the scan out of this world.', id: 'captured-remove', type: 'button', textContent: 'Remove', disabled: true });
+  const whole = el('button', { tip: 'Steps back until all of the scan is in view.', id: 'captured-whole', type: 'button', textContent: 'See it whole', disabled: true });
   const measuredOut = el('span', { id: 'captured-measured', className: 'note', textContent: '' });
   const lvPick = el('button', { tip: 'Click spots on the floor to mark flat ground.', id: 'captured-level-pick', type: 'button', textContent: 'Pick ground points', disabled: true });
   const lvPoints = el('button', { tip: 'Tilts the scan so the clicked floor is flat.', id: 'captured-level-points', type: 'button', textContent: 'Level from clicked points', disabled: true });
@@ -71,7 +72,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
     el('p', { id: 'captured-limits', className: 'note', textContent: 'A scan can be up to 500 MB and 3,000,000 points.' }),
     el('p', { id: 'captured-brush-help', className: 'note', textContent: 'No splat yet? The default way to make one from photos without renting a GPU is Brush, a free Apache-2.0 trainer by Arthur Brussee that runs in the browser on your own graphics chip (WebGPU: Chrome or Edge, its readme says Chrome 134 or newer on Windows and macOS). It needs photos AND their camera positions, as COLMAP data or a Nerfstudio dataset, so run COLMAP on your photos first; photos alone are not enough. Open the Brush web demo, load the dataset (a folder or a zip), train, export the result as a .ply file if it offers that, then pick that file here. Nothing in this page talks to Brush, and nobody has run this route with Syok Open World yet, so the time, the quality and whether your computer can hold it are unknown. Scale is not set by Brush: set it here afterwards.' }),
     el('div', { className: 'bar' }, el('label', { textContent: 'File ' }, file), el('label', { textContent: 'Captured by ' }, source), el('label', { textContent: 'Licence ' }, licence)),
-    el('div', { className: 'bar' }, pick, el('label', { textContent: 'Real distance (m) ' }, known), apply, measuredOut, el('label', {}, hide, ' Hide'), remove),
+    el('div', { className: 'bar' }, pick, el('label', { textContent: 'Real distance (m) ' }, known), apply, measuredOut, el('label', {}, hide, ' Hide'), whole, remove),
     el('div', { className: 'bar' }, saveSpz, savePly, saveNote),
     el('p', { className: 'note', textContent: `Level the ground (one Undo step): either click at least ${MIN_CLICKS} points on flat ground (up to ${MAX_CLICKS}, at most ${TILT_MAX} degrees from level) and press the button, or type which way is up in the file's own axes (for example 0, 1, 0). The ground is then put at height 0, and stays there when you change the scale. The typed route needs a .ply or .splat (it reads the points; .spz cannot be read here).` }),
     el('div', { className: 'bar' }, lvPick, lvPoints, el('span', { textContent: 'up:' }), ...up, lvUp, lvOut),
@@ -83,11 +84,12 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
   const clearPicks = () => { picks = []; levelPts = []; measured = null; pickedScale = null; pickedSig = null; markers.clear(); measuredOut.textContent = ''; lvOut.textContent = ''; delete root.dataset.pickA; delete root.dataset.pickB; delete root.dataset.measured; delete root.dataset.levelPicks; };
   const sig = (it) => JSON.stringify([it?.scale, rotationOf(it), it?.position]);
 
+  const framedNow = () => { root.dataset.framed = 'true'; root.dataset.eye = JSON.stringify(camera.position.toArray().map((v) => +v.toFixed(3))); };
   // Points the camera at the splat so a new file is seen at once (the template world may be far away).
   function frameSplat() {
     try {
       const box = mesh.getBoundingBox(true), c = box.getCenter(new THREE.Vector3()), r = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1);
-      controls.target.copy(c); camera.position.set(c.x + r * 0.5, c.y + r * 0.9, c.z + r * 1.1); controls.update(); root.dataset.framed = 'true';
+      controls.target.copy(c); camera.position.set(c.x + r * 0.5, c.y + r * 0.9, c.z + r * 1.1); controls.update(); framedNow();
     } catch (e) { root.dataset.framed = 'false: ' + (e?.message ?? e); } // the view stays where it was
   }
 
@@ -108,17 +110,18 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
     root.dataset.upright = String(r.flat);
     if (!r.flat) return ' It was left the way the file has it, so it may need turning: see "Level the ground" below.';
     if (!r.patch || !app.setCaptured(setCapturedOp({ ...item, ...r.patch })).ok) return '';
-    viewFromInside(points);
-    return ' It was stood upright on the ground by the page. If that looks wrong, press Undo once to have it the way the file has it.';
+    viewFromInside(points, !!up || madeByScan(item.fileName));
+    return ' You start inside it: press See it whole to step back. It was stood upright on the ground by the page. If that looks wrong, press Undo once to have it the way the file has it.';
   }
   // The camera goes where the Splat Viewer would stand a person: worked out from the points turned as the scan now is, then sized and moved like it.
-  function viewFromInside(points) {
+  // A place made by our own job opens where its first photo was taken instead.
+  function viewFromInside(points, made) {
     const item = app.captured(), R = matrixFromEuler(rotationOf(item)), turned = new Float32Array(points.length);
     for (let i = 0; i < points.length; i += 3) for (let k = 0; k < 3; k++) turned[i + k] = R[k * 3] * points[i] + R[k * 3 + 1] * points[i + 1] + R[k * 3 + 2] * points[i + 2];
-    const v = standingView(turned);
+    const v = (made ? turnView(firstPhotoView(points), R) : null) ?? standingView(turned);
     if (!v) return frameSplat();
     const out = (p) => p.map((x, k) => x * item.scale + item.position[k]);
-    camera.position.set(...out(v.position)); controls.target.set(...out(v.target)); controls.update(); root.dataset.framed = 'true';
+    camera.position.set(...out(v.position)); controls.target.set(...out(v.target)); controls.update(); framedNow();
   }
 
   // Follows the world file: item gone -> hidden; item there and the picked file matches -> scale and visibility from the item.
@@ -138,7 +141,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
     up.forEach((n) => offTip(n, !live || !centres, load)); offTip(lvUp, !live || !centres, load);
     for (const n of [cell, pmode, proxyBtn]) offTip(n, !live || !centres || !item.levelled, live && centres ? 'Level the scan first.' : load);
     offTip(proxyRemove, !proxy, 'There is no collision proxy to remove yet.');
-    offTip(hide, !item, load); hide.checked = !!item?.hidden; offTip(remove, !item, load);
+    offTip(hide, !item, load); hide.checked = !!item?.hidden; offTip(remove, !item, load); offTip(whole, !live, load);
     root.dataset.label = item ? item.label : 'none'; root.dataset.scale = item ? String(item.scale) : ''; root.dataset.count = item ? String(item.count) : '';
     root.dataset.drawn = String(live); root.dataset.scaleSet = item ? String(!!item.scaleSet) : '';
     root.dataset.file = item?.fileName ?? '';
@@ -315,6 +318,7 @@ export function mountCapturedPanel({ app, scene, camera, controls, renderer, hos
     const done = app.setCaptured(setCapturedOp({ ...item, hidden: hide.checked }));
     tell(done.ok, done.ok ? (hide.checked ? 'Captured place hidden. Undo shows it again.' : 'Captured place shown.') : done.message);
   });
+  whole.addEventListener('click', () => { frameSplat(); tell(true, 'All of the scan is in view. Drag to turn, scroll to move closer.'); });
   remove.addEventListener('click', () => { clearPicks(); picking = null; const done = app.setCaptured(setCapturedOp(null)); tell(done.ok, done.message); });
 
   // ---- levelling (src/splatlevel.mjs): one Undo step ----
