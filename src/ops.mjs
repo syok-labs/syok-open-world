@@ -8,7 +8,7 @@ import { checkSkyPicture } from './polyhaven-refs.mjs';
 import { makeCastMember } from './cast.mjs';
 import { FACE_DEFAULTS, FACE_FIELDS, makeFace, validateFace } from './face.mjs';
 import { LOOK_FIELDS, validateLook } from './look.mjs';
-import { validateActs } from './acts.mjs';
+import { validateActs, validateMoves, MAX_MOVES } from './acts.mjs';
 import { findMovement } from './movements.mjs';
 import { checkKeptSheet } from './charsheet.mjs';
 import { createCamera, addKeyframe, MAX_DURATION, MAX_FPS } from './shoot.mjs';
@@ -139,6 +139,14 @@ const checkSetPersonModel = (o) => {
   if (o.model === null) return PERSON_MODEL.some((k) => o[k] !== undefined) ? 'model null goes back to the simple figure; give nothing else with it' : null;
   return typeof o.model === 'string' && /^[0-9a-f]{64}$/.test(o.model) ? null : 'model must be the 64 hex characters of an imported model, or null';
 };
+// add_move / remove_move (acts.mjs): the world's own movements, made from a description. INTERNAL like act_person, open to outside agents.
+const MOVE_KEY = /^[a-z0-9]{8}$/;
+const checkAddMove = (o) => {
+  const u = unknownMsg(o, ['key', 'move']); if (u) return u;
+  if (typeof o.key !== 'string' || !MOVE_KEY.test(o.key)) return 'add_move needs key: 8 small letters or digits';
+  return validateMoves({ [o.key]: o.move });
+};
+const checkRemoveMove = (o) => unknownMsg(o, ['key']) || (typeof o.key === 'string' && MOVE_KEY.test(o.key) ? null : 'remove_move needs key: 8 small letters or digits');
 // set_bible (bible.mjs): INTERNAL like set_sound. Replaces the whole Bible (characters, locations, style) of the world file; one op = one Undo step.
 const checkSetBible = (o) => unknownMsg(o, ['bible']) || checkBible(o.bible) || true;
 // set_captured (splatlayer.mjs): INTERNAL like set_bible. Puts the one captured splat item (file name, scale, credit; never the splat itself) in the ground layer, or removes it with item null. One op = one Undo step.
@@ -170,7 +178,7 @@ const checkSetSheet = (o) => {
 };
 // set_ground_photo (groundphoto.mjs): INTERNAL like set_bible. Switches the Dutch aerial photo on the ground off or on; only the setting is saved.
 const checkSetGroundPhoto = (o) => unknownMsg(o, ['on']) ?? (typeof o.on === 'boolean' ? null : 'on must be true or false');
-const INTERNAL_OPS = { set_ground_photo: checkSetGroundPhoto, set_sheet: checkSetSheet, set_texture: checkSetTexture, set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, act_person: checkActPerson,
+const INTERNAL_OPS = { set_ground_photo: checkSetGroundPhoto, set_sheet: checkSetSheet, set_texture: checkSetTexture, set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, act_person: checkActPerson, add_move: checkAddMove, remove_move: checkRemoveMove,
   set_person_model: checkSetPersonModel,
   set_bible: checkSetBible, furnish_room: checkFurnishRoom,
   // Scene Builder packages: each check and apply function lives in the package's own module.
@@ -446,6 +454,24 @@ function applyAll(world, ops, opts, at) {
       items[at] = acts.length ? tryMake(i, () => makeCastMember({ ...rest, acts })) : rest;
       continue;
     }
+    if (o.op === 'add_move') {
+      const moves = w.moves ?? {};
+      if (Object.hasOwn(moves, o.key)) throw new Error(`operation ${i}: this world already has a movement "my:${o.key}"`);
+      if (Object.keys(moves).length >= MAX_MOVES) throw new Error(`operation ${i}: a world can keep at most ${MAX_MOVES} movements of its own; remove one first`);
+      w.moves = { ...moves, [o.key]: structuredClone(o.move) };
+      continue;
+    }
+    if (o.op === 'remove_move') {   // and every use of it, so nobody is left pointing at nothing
+      if (!Object.hasOwn(w.moves ?? {}, o.key)) throw new Error(`operation ${i}: this world has no movement "my:${o.key}"`);
+      delete w.moves[o.key];
+      if (!Object.keys(w.moves).length) delete w.moves;
+      w.layers.cast.items = w.layers.cast.items.map((m) => {
+        if (!m.acts?.some((a) => a.do === `my:${o.key}`)) return m;
+        const { acts, ...rest } = m, left = acts.filter((a) => a.do !== `my:${o.key}`);
+        return left.length ? { ...rest, acts: left } : rest;
+      });
+      continue;
+    }
     if (o.op === 'set_person_model') {
       const items = w.layers.cast.items;
       const at = items.indexOf(castFor(w, o.id, i));
@@ -594,6 +620,8 @@ export function applyOperations(world, ops, opts = {}) {
 export const AGENT_OPS = Object.freeze({
   act_person: '{"op":"act_person","id":existing cast person id,"acts":[{"do":movement id or plain name ("walk","sit-down","sit","stand-up","talk","dance","pick-up",...) or "my:KEY","at":seconds,"speed"?:0.25..4}]} (replaces their list; [] takes it away)',
   set_person_model: '{"op":"set_person_model","id":existing cast person id,"model":hash of a 3D model already imported into this browser, or null for the simple figure,"facing"?:0|90|180|270 (the side its face is turned to, only if asked)}',
+  add_move: '{"op":"add_move","key":8 small letters or digits,"move":{"name","text","fps":15,"frames":2..450,"loop":false,"data":base64 movement clip}} (keeps a movement of the world\'s own; use it with act_person as "my:KEY")',
+  remove_move: '{"op":"remove_move","key":key of the movement} (removes it and every use of it)',
 });
 // Names of the allowed operations, derived from the table above.
 export const OP_NAMES = Object.keys(OPS);

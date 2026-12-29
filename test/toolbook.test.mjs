@@ -44,6 +44,7 @@ test('every control named in the book is in the page markup or made by an editor
 
 // [sentence, tool id]
 const REACH = [
+  ['describe a new movement', 'person-make-move'], ['make a new movement with AI', 'person-make-move'],
   ['export a model with far copies', 'export'],
   ['make a photo of this', 'photo-picture'], ['take a photo picture', 'photo-picture'], ['make a photo picture', 'photo-picture'], ['make this look like a photograph', 'photo-picture'], ['photograph my world', 'photo-picture'],
   ['make a reference sheet', 'reference-sheet'], ['make a character sheet', 'reference-sheet'], ['prop reference sheet', 'reference-sheet'],

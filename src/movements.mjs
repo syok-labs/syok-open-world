@@ -203,7 +203,7 @@ export function fittedClip(key, make) {
 }
 
 // ---- fitting a movement to a figure ----
-const ALIGNED = ['shoulder_L', 'elbow_L', 'wrist_L', 'shoulder_R', 'elbow_R', 'wrist_R', 'hip_L', 'knee_L', 'hip_R', 'knee_R'].map((n) => J[n]);
+export const ALIGNED = ['shoulder_L', 'elbow_L', 'wrist_L', 'shoulder_R', 'elbow_R', 'wrist_R', 'hip_L', 'knee_L', 'hip_R', 'knee_R'].map((n) => J[n]);
 const LEGS = [[J.hip_L, J.knee_L, J.ankle_L], [J.hip_R, J.knee_R, J.ankle_R]];
 const ARMS = [[J.shoulder_L, J.elbow_L, J.wrist_L], [J.shoulder_R, J.elbow_R, J.wrist_R]];
 export const legLength = (pos) => { let s = 0; for (const [h, k, a] of LEGS) s += len(sub(pos[k], pos[h])) + len(sub(pos[a], pos[k])); return s / 2; };

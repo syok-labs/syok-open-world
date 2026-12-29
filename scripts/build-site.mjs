@@ -52,6 +52,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'fab-refs.mjs', 'leaving.mjs', 'modelzip.mjs', 'modelshrink.mjs', 'bibleref.mjs',
   // a model made from one picture, on the person's own account
   'picturemesh.mjs',
+  // a new movement described in words, made on the person's own account (site/editor/act-panel.js)
+  'motionjob.mjs',
   // View Maker's three starts: a 3D place made on the person's own account
   'scanjob.mjs',
   'glbmerge.mjs',

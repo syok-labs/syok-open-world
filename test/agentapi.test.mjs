@@ -57,7 +57,7 @@ test('summary and listOps read the world; no item bodies, every allowed operatio
   assert.ok(!JSON.stringify(s).includes('"position"'), 'counts and names only');
   const l = api.call('listOps');
   assert.deepEqual(l.ops.map((o) => o.name), [...OP_NAMES, ...Object.keys(AGENT_OPS)]);   // updated: act_person is listed for agents but kept out of the typed-words prompt
-  assert.deepEqual(Object.keys(AGENT_OPS), ['act_person', 'set_person_model' /* updated: an outside agent can use an imported model as a person */]); assert.ok(l.ops.every((o) => typeof o.shape === 'string'));
+  assert.deepEqual(Object.keys(AGENT_OPS), ['act_person', 'set_person_model' /* updated: an outside agent can use an imported model as a person */, 'add_move', 'remove_move' /* updated: the world's own movements */]); assert.ok(l.ops.every((o) => typeof o.shape === 'string'));
   assert.deepEqual(api.call('describe').methods, [...A.METHODS]);
 });
 test('apply goes through store.apply: one undo step, undo and redo work, a bad batch changes nothing', () => {

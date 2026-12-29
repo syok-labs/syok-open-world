@@ -16,6 +16,7 @@ import { places } from './src/director.mjs';
 import { walkWarnings } from './src/navmesh.mjs';
 import { createPersonStore } from './person-cast.js';
 import { personPickBox } from './person-pick.js';
+import { createActPanel } from './act-panel.js';
 import { addFacePersonOps, BODY_HEIGHT, NECK_Y, HEAD_CENTRE } from './src/face.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
@@ -39,6 +40,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   // ---- state ----
   let selected = null;            // { type: 'cast' | 'camera', id }
   let plan = [], routeMode = false, t = 0, playing = false, last = 0;
+  const acting = createActPanel({ app, tell, time: () => t });   // "What should this person do?"
 
   // ---- panel DOM ----
   const crowdCount = el('input', { tip: 'Set how many people the next crowd has.', id: 'shoot-crowd-count', type: 'number', min: 1, max: MAX_CROWD, step: 1, value: 10 });
@@ -263,7 +265,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
       const info = el('p', { id: 'shoot-route-info', className: 'note', textContent: n === 0 ? `${label(m)} has no route. It stands still.` : n === 1 ? `${label(m)} has 1 waypoint. Add a second one and it ${m.kind === 'vehicle' ? 'drives' : 'walks'}.` : `${label(m)}${r.start ? ` waits until ${r.start} s, then` : ''} ${m.kind === 'vehicle' ? 'drives' : 'walks'} ${n} waypoints at ${r.speed} m/s, then stops at the last one.` });
       detail.append(el('fieldset', { className: 'panel' }, el('legend', { textContent: `Route of ${label(m)}` }),
         el('div', { className: 'bar' }, field(speed.label, speed.input), field(wait.label, wait.input), draw), el('div', { className: 'bar' }, field(x.label, x.input), field(z.label, z.input), addWp, undoWp, clear), info));
-      if (m.kind === 'person') detail.append(lookBox(m), personPickBox({ app, member: m, models, entry: plan.find((e) => e.id === m.id), tell }));
+      if (m.kind === 'person') detail.append(acting.box(m, plan.find((e) => e.id === m.id)), lookBox(m), personPickBox({ app, member: m, models, entry: plan.find((e) => e.id === m.id), tell }));
     } else {
       const c = cameraList(w).find((x) => x.id === selected.id); if (!c) return;
       const set = btn('shoot-keyframe', 'Set keyframe from current view', 'Saves where you are looking as this camera position.');
