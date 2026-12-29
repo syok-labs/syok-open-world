@@ -409,7 +409,9 @@ export async function crawl({ groups, combos, name, workers = Math.min(4, os.cpu
     const replay = async (state) => {
       const s = await open(env, combo, state);
       for (const key of state.path) {
-        const c = (await visible(s)).find((x) => x.key === key);
+        // updated: some controls come only when a job on the page is done (a film export's "Keep a copy"), which takes longer on a busy machine: wait
+        // for the control, up to 30 s. One that never comes is still a problem.
+        let c; for (const end = Date.now() + 30000; ;) { c = (await visible(s)).find((x) => x.key === key); if (c || Date.now() > end) break; await s.page.waitForTimeout(250); }
         if (!c) { await s.context.close(); throw new Error("cannot get back to " + key); }
         await act(s, c); await quiet(s);
       }

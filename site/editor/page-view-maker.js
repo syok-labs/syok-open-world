@@ -154,6 +154,7 @@ export function mountPage({ root, frame }) {
     if (!splatStage) {
       sparkMod = await import(SPARK);
       const r = newRenderer('vm-gl', false), s = new THREE.Scene();
+      r.setClearColor(0x000000, 1);   // scans are trained against black: on white their dark, slightly see-through parts turn blotchy
       spark = new sparkMod.SparkRenderer({ renderer: r });
       s.add(spark);
       splatStage = { renderer: r, scene: s };
