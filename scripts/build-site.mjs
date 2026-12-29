@@ -129,6 +129,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'longshot.mjs', 'aimark.mjs', 'spendcap.mjs',
   // Photo picture: the sums behind the path-traced picture of the view
   'photopic.mjs',
+  // an imported 3D person: its skeleton and its own bones (site/editor/person-model.js)
+  'personrig.mjs', 'personbones.mjs',
 ];
 const root = new URL('../', import.meta.url);
 
