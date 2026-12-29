@@ -8,13 +8,16 @@ let queue = Promise.resolve();
 // While a file is being stored, <html data-keeping="n"> says so: the file is still being read from a blob: address, so the page is not done
 // with it (the browser tests wait for this before they leave the page).
 let keeping = 0;
+const count = (by) => { keeping += by; if (keeping) document.documentElement.dataset.keeping = String(keeping); else delete document.documentElement.dataset.keeping; };
 function run(work) {
-  const root = document.documentElement;
-  root.dataset.keeping = String(++keeping);
+  count(1);
   const job = queue.then(work);
-  queue = job.catch(() => {}).then(() => { if (--keeping) root.dataset.keeping = String(keeping); else delete root.dataset.keeping; });
+  queue = job.catch(() => {}).then(() => count(-1));
   return job;
 }
+// The same signal while a list of kept files is read again: its small pictures start loading at the end of that, which on a slow machine is well
+// after the file itself was stored. Hands the same promise back.
+export function busyWhile(job) { count(1); job.then(() => count(-1), () => count(-1)); return job; }
 // what: { blob, name, type? (Library kind), title?, note?, tags? }. Resolves with { id, clip } (the record id and the clip record); throws an Error ready to show.
 export function keepClip(adapter, what) {
   return run(async () => {

@@ -5,7 +5,7 @@ import * as T from './src/timeline.mjs';
 import { ACCEPT, checkClipFile, lengthText, fileNameFor } from './src/clips.mjs';
 import { loadLibrary } from './src/library.mjs';
 import { listClips, getClipFile } from './clipstore.js';
-import { keepClip } from './clip-keeper.js';
+import { busyWhile, keepClip } from './clip-keeper.js';
 import { createPlayer } from './film-player.js';
 import { exportFilm } from './film-export.js';
 import { mountFilmSound } from './filmsound-panel.js';
@@ -171,7 +171,7 @@ export function mountPage({ root, frame }) {
   picker.addEventListener('change', () => { const files = [...picker.files]; picker.value = ''; if (files.length) addFiles(files); });
   root.addEventListener('dragover', (e) => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
   root.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); addFiles([...e.dataTransfer.files]); } });
-  document.addEventListener('syok:library', () => { if (ready) readMedia().catch(() => {}); });
+  document.addEventListener('syok:library', () => { if (ready) busyWhile(readMedia()).catch(() => {}); });
   // Another page (the Library's "Put in film") hands over a clip. It may arrive before the saved film has been read.
   const waiting = [];
   document.addEventListener('syok:film-add', (e) => { if (ready) addMedia(e.detail); else waiting.push(e.detail); });

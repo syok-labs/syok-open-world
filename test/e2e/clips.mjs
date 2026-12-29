@@ -45,6 +45,17 @@ const steps = [
     await page.click("#library-player-close");
     await page.waitForFunction(() => !document.getElementById("library-player-media"));   // closing is announced a moment later
   } },
+  { name: "the page says it is still busy until the Library has drawn its small pictures again", async run({ page, assert }) {
+    await page.waitForFunction(() => !document.documentElement.dataset.keeping);
+    const seen = await page.evaluate(async () => {
+      const list = document.getElementById("library-list"), at = [], root = document.documentElement;
+      const old = list.querySelector("img"), drawn = new Promise((go) => new MutationObserver((_, o) => { if (list.querySelector("img") && list.querySelector("img") !== old) { o.disconnect(); at.push(root.dataset.keeping ?? "done"); go(); } }).observe(list, { childList: true }));
+      document.dispatchEvent(new CustomEvent("syok:library")); at.push(root.dataset.keeping ?? "done");
+      await drawn; return at;
+    });
+    assert.ok(seen.length === 2 && seen.every((v) => Number(v) >= 1), `busy at the start and when the pictures were drawn: ${seen}`);
+    await page.waitForFunction(() => !document.documentElement.dataset.keeping);
+  } },
   { name: "Download saves the same bytes", async run({ page, assert }) {
     const [d] = await Promise.all([page.waitForEvent("download"), page.click("#library-download-whitebox-1")]);
     assert.match(d.suggestedFilename(), /whitebox clip\.mp4$/);
