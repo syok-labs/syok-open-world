@@ -369,3 +369,13 @@ changed: cut down to 572 corners. See docs/phase3-map-loading.md, section (f).
 three-gpu-pathtracer 0.0.31 and three-mesh-bvh 0.10.1 by Garrett Johnson, MIT, with three 0.188.0 by the three.js authors, MIT
 (site/vendor/pathtracer/LICENSE). site/vendor/pathtracer/pathtracer.min.mjs is our minified build of those three npm packages
 (scripts/build-pathtracer.mjs); the page loads it only when Photo picture is pressed.
+
+Syok 3D Studio "Auto-rig and pose" (app/mesh3d-rig.js of syok-labs/syok-3d-studio), MIT licence, Copyright (c) 2026 syok-labs.
+src/personrig.mjs (and its copy under site/editor/src/) is a changed port of it: it makes a skeleton for an imported character. The MIT licence text:
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
