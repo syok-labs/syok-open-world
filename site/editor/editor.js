@@ -49,6 +49,7 @@ import { registerRich, resetRich } from './src/richdraw.mjs';
 import { registerSurface, resetSurfaces } from './src/surfaces.mjs';
 import { mountRecorder } from './recorder.js';
 import { createFaces } from './faces.js';
+import { ensureMovements, onMovements } from './movements.js';
 import { mountAssetMaterials } from './assets-material.js';
 import { picturesSettled, onPictures } from './src/assetsurfaces.mjs';
 import { createNl } from './src/nl.mjs';
@@ -515,6 +516,7 @@ if (!renderer) {
     await physics.ensure(); physics.pose(group, 0); // loose things have their baked motion and stand where the shot starts
     await picturesSettled(); // free materials must not change in the middle of a clip
     if (app.needsHeads()) await faces.ensure(); // heads must be real before frames are drawn
+    await ensureMovements(app.nlStore().getWorld()); // and people move as they do in the view
   };
   mountFilmPanel({ app, say });
   mountOverlayPanel({ app });
@@ -554,6 +556,11 @@ if (!renderer) {
   document.addEventListener('syok:ground-photo', () => { scene.userData.redrawTerrain?.(); invalidate(); }); // the aerial photo arrived (aerial.js)
   for (const type of ['pointerdown', 'pointerup', 'wheel', 'keydown', 'input', 'change', 'click', 'syok:fly-to', 'syok-film-changed', 'syok:route']) document.addEventListener(type, invalidate, { capture: true, passive: true });
   faces.on(invalidate);
+  // ready movements for people (movements.js): fetched when the world has people; the cast is posed again once they are here
+  let toldOffline = false;   // said once: a later change tries the files again without taking over the status line
+  onMovements((state, message) => { if (state === 'failed') { if (!toldOffline) say({ ok: false, message }); toldOffline = true; } else if (!scene.userData.recording) { scene.userData.restoreCast?.(); invalidate(); } });
+  const moveWorld = () => ensureMovements(app.nlStore().getWorld());
+  app.subscribe(moveWorld); moveWorld();
   const resize = () => { if (!host.clientWidth) return; pipe.rebase(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(W(), H(), false); pipe.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); invalidate(); };
   window.addEventListener('resize', resize);
   // the view also changes size with no window resize (the sidebar collapsing, a panel opening): the picture must be drawn again at the new shape, not stretched

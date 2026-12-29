@@ -369,3 +369,9 @@ changed: cut down to 572 corners. See docs/phase3-map-loading.md, section (f).
 three-gpu-pathtracer 0.0.31 and three-mesh-bvh 0.10.1 by Garrett Johnson, MIT, with three 0.188.0 by the three.js authors, MIT
 (site/vendor/pathtracer/LICENSE). site/vendor/pathtracer/pathtracer.min.mjs is our minified build of those three npm packages
 (scripts/build-pathtracer.mjs); the page loads it only when Photo picture is pressed.
+
+Ready movements for people: site/editor/movements/ holds 78 movements made from the Universal Animation Library and Universal Animation Library 2
+(the free Standard versions) by Quaternius (quaternius.com), CC0 1.0 Universal (public domain dedication; site/editor/movements/LICENSE is the
+licence file that comes with the packs). The data files, index.json and that licence are copied unchanged from Syok 3D Studio (app/motions).
+src/skeleton.mjs and src/movements.mjs carry the joint list, the reading of those files, the fitting to a figure and the floor and foot correction
+ported from Syok 3D Studio (app/mesh3d-rig.js and app/mesh3d-motion.js), MIT, the same organisation.

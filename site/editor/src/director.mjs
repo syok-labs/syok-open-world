@@ -28,7 +28,9 @@ import { fovDegrees, SENSOR_36, MAX_DURATION } from './shoot.mjs';
 import { rerouteAroundBoxes, MAX_COORD, MAX_SPEED } from './routes.mjs';
 import { driveLeg } from './drive.mjs';
 import { extractJson } from './words.mjs';
-import { addActionOp } from './actions.mjs';
+import { addActionOp, actPersonOp } from './actions.mjs';
+import { findMovement } from './movements.mjs';
+import { MAX_ACTS } from './acts.mjs';
 import { rigPose } from './camrig.mjs';
 import { filmWorld } from './filmworld.mjs';
 import { parseFall, compileFall } from './falling.mjs';
@@ -167,7 +169,7 @@ const lead = (s) => s.replace(/^\s*(?:(?:please|now|then|and|also|can you|could 
 
 // Splits "Along runs to the cave mouth and then give me three shots" into clauses; "A and B" inside one request stays together.
 function clauses(sentence) {
-  const starts = `(?:then\\b|follow\\b|track\\b|give me\\b|show me\\b|film\\b|shoot\\b|reverse\\b|${VERB}\\b\\s+(?:to|towards|over|back|up)\\b)`;
+  const starts = `(?:then\\b|(?:sits|stands|waves|dances)\\b|follow\\b|track\\b|give me\\b|show me\\b|film\\b|shoot\\b|reverse\\b|${VERB}\\b\\s+(?:to|towards|over|back|up)\\b)`;
   return String(sentence).split(new RegExp(`\\s*(?:[.;!?]+\\s+|,?\\s+(?=then\\b)|,?\\s+and\\s+(?=${starts})|,\\s+(?=follow\\b|give me\\b))`, 'i')).map((c) => c.trim()).filter(Boolean);
 }
 const SHOT_ASK = new RegExp(`^(?:(?:give|show|get|make|create|add|set up|put|i want|i need|let me have|can i have|cut)\\s+(?:me\\s+)?)?(?:(?:a|an|the|some|another|one|two|three|four|five|six|\\d+|\\d{2,3}\\s*mm)\\s+){0,2}(?:(?:new|more|wide|medium|close|reverse|over-the-shoulder|matching|different)\\s+){0,3}(?:\\d{2,3}\\s*mm\\s+)?${SHOT_NOUN}\\b`, 'i');
@@ -337,7 +339,9 @@ export function parseIntents(sentence, world) {
   if (fx) return [{ do: 'effect', ...fx }];
   const out = [];
   for (const c of clauses(sentence)) {
-    const it = parseClause(c, world, out[out.length - 1]);
+    // "... and sits down": what the same person does next has no name of its own
+    const bare2 = /^(?:(?:and|then)\s+)*(?:sits|stands|waves|dances)\b/i.test(c) && out[out.length - 1]?.who;
+    const it = parseClause(bare2 ? `${out[out.length - 1].who} ${lead(c)}` : c, world, out[out.length - 1]);
     if (!it) return null;
     const last = out[out.length - 1];
     if (it.do === 'move' && it.then && it.start === undefined && it.after === undefined && last?.do === 'move' && bare(last.who) === bare(it.who)) { last.to.push(...it.to); continue; }
@@ -1059,6 +1063,15 @@ export function compileIntents(world, intents, context = {}) {
         later([addActionOp(w, m.id, { start, end, text })], 'Written actions');
         last = m.id;
         notes.push(`${shownName(m)}: “${text}” from ${start} to ${end} s.`);
+        // words that name a ready-made movement ("sits down") also move the body: after the walk, when they are still walking then
+        const moving = findMovement(text), who = w.layers.cast.items.find((c) => c.id === m.id);
+        if (moving && who.kind === 'person' && (who.acts?.length ?? 0) < MAX_ACTS) {
+          const e = buildCastPlan(w).find((c) => c.id === m.id);
+          let at = start;
+          if (e.route && it.start === undefined) { let len = 0; for (let n = 1; n < e.route.points.length; n++) len += Math.hypot(e.route.points[n][0] - e.route.points[n - 1][0], e.route.points[n][1] - e.route.points[n - 1][1]); at = Math.ceil(((e.route.start ?? 0) + len / e.route.speed) * 100) / 100; }
+          later([actPersonOp(w, m.id, moving.id, at)], 'Movements');
+          notes.push(`${shownName(m)} does “${moving.name}” from ${at} s.`);
+        }
       } else throw new Refuse('The director cannot do that yet. It makes paths, shots, follow cameras and reverse shots.');
     });
     if (!ops.length) return { ok: false, ops: [], message: 'Nothing to change.' };

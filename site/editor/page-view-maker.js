@@ -21,6 +21,7 @@ import { heldPhoto, AERIAL_CREDIT } from './src/groundphoto.mjs';
 import './assets-material.js';
 import { onPictures } from './src/assetsurfaces.mjs';
 import { createFaces } from './faces.js';
+import { ensureMovements } from './movements.js';
 import { createFinish } from './finish.js';
 import { finishOf, envFor } from './src/finish.mjs';
 import { mountEffectsView } from './effects-view.js';
@@ -392,6 +393,7 @@ export function mountPage({ root, frame }) {
       const key = fileKey(`world:${name}`, textHash(text));
       const mine = ++loadRun;
       await writing;
+      await ensureMovements(world);   // people are drawn mid-movement, as in Scene Builder
       const kept = await readStore();
       if (mine !== loadRun) return false;
       const group = buildWorld(world, desc, plan);

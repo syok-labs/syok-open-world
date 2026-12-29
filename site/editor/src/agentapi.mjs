@@ -4,7 +4,7 @@
 // (words, buttons and this interface all pass one validator, so an internal operation such as load_map or set_sound is refused), undo, redo, and export.
 // What it never does: hold or return a key, token, sign-in, saved endpoint or bridge function (it is given the editor app only); call the network; accept an origin that is not
 // on the allow-list; answer a page that is not on it; reply to any address but the one it was called from. See docs/agent-api.md.
-import { refusalOf, opWarnings, OP_NAMES, OP_SHAPES } from './ops.mjs';
+import { refusalOf, opWarnings, OP_NAMES, OP_SHAPES, AGENT_OPS } from './ops.mjs';
 import { diffWorld, changeLine } from './worlddiff.mjs';
 
 export const AGENT_STORE_KEY = 'syok_open_world_agent';
@@ -96,9 +96,10 @@ function cleanOps(ops) {
 const NAME = 'Developer';   // the tool book's name for this door (./toolbook.mjs)
 export function createAgentApi({ app } = {}) {
   const store = () => app.nlStore();
+  const open = (o) => (Object.hasOwn(AGENT_OPS, o?.op) ? { internal: true } : {});
   const describe = () => ({
     protocol: PROTOCOL, methods: [...METHODS], exportFormats: [...EXPORT_FORMATS], maxOpsPerCall: MAX_OPS_PER_CALL,
-    notes: 'apply goes through the same checks as the editor. Internal operations are refused. No sign-in details and no saved addresses are ever returned.',
+    notes: 'apply goes through the same checks as the editor. Internal operations are refused, except the ones listOps names. No sign-in details and no saved addresses are ever returned.',
     tools: (app?.toolBook ?? []).map(({ name, tip, asks, effect }) => ({ name, tip, asks: [...asks], effect })),   // the tool book the page put on the app, read only; no method acts on it
   });
   // what really changed, from the world before and after (./worlddiff.mjs)
@@ -112,17 +113,20 @@ export function createAgentApi({ app } = {}) {
   const methods = {
     describe: () => ({ ok: true, ...describe() }),
     summary: () => ({ ok: true, summary: worldSummary(store().getWorld()), canUndo: app.canUndo(), canRedo: app.canRedo() }),
-    listOps: () => ({ ok: true, ops: OP_NAMES.map((name) => ({ name, shape: OP_SHAPES[name] ?? null })) }),
+    listOps: () => ({ ok: true, ops: [...OP_NAMES.map((name) => ({ name, shape: OP_SHAPES[name] ?? null })), ...Object.entries(AGENT_OPS).map(([name, shape]) => ({ name, shape }))] }),
     check: (p) => {
       const c = cleanOps(p?.ops); if (c.error) return fail(c.error, 'bad_request');
-      const problems = []; c.ops.forEach((o, i) => { const e = refusalOf(o); if (e) problems.push({ index: i, error: e.message, type: e.type }); });
+      const problems = []; c.ops.forEach((o, i) => { const e = refusalOf(o, open(o)); if (e) problems.push({ index: i, error: e.message, type: e.type }); });
       const warnings = opWarnings(c.ops);
       return problems.length ? { ok: false, code: 'refused', type: problems[0].type, error: `operation ${problems[0].index}: ${problems[0].error}`, problems, warnings } : { ok: true, message: `${c.ops.length} operation${c.ops.length === 1 ? '' : 's'} pass the checks. Nothing was applied.`, warnings };
     },
     apply: (p) => {
       const c = cleanOps(p?.ops); if (c.error) return fail(c.error, 'bad_request');
       const before = store().getWorld();
-      try { store().apply(c.ops); } catch (e) { return { ...fail(e.message, 'refused'), type: e.type ?? 'bad_value' }; }   // the store checks every operation and refuses the whole batch on one bad one: nothing changes
+      // the whole batch is applied with internal operations allowed only when every internal one in it is on the agents' list
+      const own = c.ops.some((o) => open(o).internal);
+      for (const [i, o] of c.ops.entries()) { const e = own ? refusalOf(o, open(o)) : null; if (e) return { ...fail(`operation ${i}: ${e.message}`, 'refused'), type: e.type }; }
+      try { store().apply(c.ops, own ? { internal: true } : undefined); } catch (e) { return { ...fail(e.message, 'refused'), type: e.type ?? 'bad_value' }; }   // the store checks every operation and refuses the whole batch on one bad one: nothing changes
       const what = changed(before), warnings = opWarnings(c.ops);
       return { ok: true, message: what.changed ? `Applied ${c.ops.length} operation${c.ops.length === 1 ? '' : 's'} as one undo step. ${NAME}: ${what.line}` : `${NAME}: ${what.line}`, ...what, warnings, canUndo: app.canUndo(), canRedo: app.canRedo() };
     },

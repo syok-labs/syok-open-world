@@ -10,6 +10,7 @@ import { windOf } from '../weather.mjs';
 import { generateCrowd, isCastKind, MAX_CROWD } from '../cast.mjs';
 import { animalHeight } from '../kinds-animals.mjs';
 import { castLooks, FIGURE_HEIGHT } from '../look.mjs';
+import { travelAt } from '../acts.mjs';
 import { faceScale, faceWithSkin } from '../face.mjs';
 import { sampleRoute, checkRoute, MAX_POINTS, MAX_COORD, MAX_SPEED } from '../routes.mjs';
 import { rigPose } from '../camrig.mjs';
@@ -159,16 +160,19 @@ export function buildCastPlan(world) {
     const r = routeOf(world, m.id);
     const route = r && !checkRoute(r.points) && !checkSpeed(r.speed) && r.points.some((p, i) => i && (p[0] !== r.points[i - 1][0] || p[1] !== r.points[i - 1][1])) ? r : null;
     const on = ground && !m.position[1] ? ground : null, [bx, , bz] = m.position;   // standing on what is under them, not in it
-    return { id: m.id, kind: m.kind, name: m.name ?? m.id, ...(on ? { ground: on } : {}), scale: m.scale, base: { position: [bx, standY(ground, m.position), bz], heading: m.heading }, route, people: m.kind === 'crowd' ? crowdLayout(m) : null, ...(m.kind === 'person' ? personLook(m, looks.get(m.id)) : {}), ...(animalHeight(m.kind) ? { height: animalHeight(m.kind) } : {}), ...(m.sway !== undefined ? { sway: m.sway } : {}), ...(windOf(world.sky) ? { wind: windOf(world.sky) } : {}) };
+    return { id: m.id, kind: m.kind, name: m.name ?? m.id, ...(on ? { ground: on } : {}), scale: m.scale, base: { position: [bx, standY(ground, m.position), bz], heading: m.heading }, route, people: m.kind === 'crowd' ? crowdLayout(m) : null, ...(m.kind === 'person' ? personLook(m, looks.get(m.id)) : {}), ...(m.acts?.length ? { acts: m.acts, moves: world.moves ?? {} } : {}), ...(animalHeight(m.kind) ? { height: animalHeight(m.kind) } : {}), ...(m.sway !== undefined ? { sway: m.sway } : {}), ...(windOf(world.sky) ? { wind: windOf(world.sky) } : {}) };
   });
 }
 // { position: [x,y,z], heading } of one plan entry at t seconds. A member with a route waits for its start time, walks it at its speed and stops at the end.
+// A movement of the world's own that was made with a path carries the person on from there (acts.mjs travelAt).
 export function poseAt(entry, t) {
   if (!isNum(t)) throw new Error('t must be a number');
-  if (!entry.route) return { position: [...entry.base.position], heading: entry.base.heading };
-  const s = sampleRoute(entry.route.points, entry.route.speed, t - (entry.route.start ?? 0));   // before the start time: at the first point
-  const y = entry.ground ? entry.ground(s.position[0], s.position[1]) : entry.base.position[1];   // over shaped ground a walker goes up and down with it
-  return { position: [s.position[0], y, s.position[1]], heading: s.heading };
+  const [dx, dz] = entry.acts ? travelAt(entry, t) : [0, 0];
+  const s = entry.route ? sampleRoute(entry.route.points, entry.route.speed, t - (entry.route.start ?? 0)) : null;   // before the start time: at the first point
+  const x = (s ? s.position[0] : entry.base.position[0]) + dx, z = (s ? s.position[1] : entry.base.position[2]) + dz;
+  // over shaped ground a walker goes up and down with it
+  const y = (s || dx || dz) && entry.ground ? entry.ground(x, z) : entry.base.position[1];
+  return { position: [x, y, z], heading: s ? s.heading : entry.base.heading };
 }
 // For the recorder: cast positions for every frame state (each has t). poses[id] = [x,y,z].
 export function castFrames(plan, states) {

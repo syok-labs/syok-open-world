@@ -4,6 +4,7 @@
 //     scale: number in [MIN_SCALE, MAX_SCALE], name?: string up to 60 chars, role?: string up to 60 chars, count?: integer 1..MAX_CROWD (crowd only),
 //     face?: head settings (person only, see face.mjs); the editor then draws a real human head instead of a simple one,
 //     look?: height, build, clothes, hair or hat, skin, carried item (person only, see look.mjs); unset fields come from the id,
+//     acts?: what a person does and when (acts.mjs); model?: the hash of an imported GLB model that stands for a person,
 //     sheet?: the reference sheet's words and pictures (not for a crowd, see charsheet.mjs) }
 // Stated bounds: |x|,|z| <= 100000, -1000 <= y <= 1000, crowds 1..60, crowd radius 0.1..10 m, rectangle/route area <= 1e6 m2.
 // Pure functions, deterministic per seed, no DOM, no dependencies.
@@ -11,6 +12,7 @@ import { LABELS } from './world.mjs';
 import { checkRoute, checkBounds, headingOf, MAX_COORD } from './routes.mjs';
 import { validateFace } from './face.mjs';
 import { validateLook } from './look.mjs';
+import { validateActs } from './acts.mjs';
 import { isAnimalKind } from './kinds-animals.mjs';
 import { swayError } from './sway.mjs';
 import { checkKeptSheet } from './charsheet.mjs';
@@ -45,6 +47,14 @@ export function validateCastMember(m) {
   if (m.look !== undefined) {
     if (m.kind !== 'person') return 'look is only for person';
     const le = validateLook(m.look); if (le) return le;
+  }
+  if (m.acts !== undefined) {   // what they do and when (acts.mjs)
+    if (m.kind !== 'person') return 'acts is only for a person';
+    const ae = validateActs(m.acts); if (ae) return ae;
+  }
+  if (m.model !== undefined) {
+    if (m.kind !== 'person') return 'model is only for a person';
+    if (typeof m.model !== 'string' || !/^[0-9a-f]{64}$/.test(m.model)) return 'model hash must be 64 hex characters';
   }
   if (m.sheet !== undefined) {   // a reference sheet (charsheet.mjs): its words and pictures
     if (m.kind === 'crowd') return 'sheet is not for a crowd';

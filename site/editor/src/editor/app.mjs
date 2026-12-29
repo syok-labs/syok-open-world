@@ -63,7 +63,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
   return {
     selection,
     // A store-shaped view of the CURRENT world (it follows template/load swaps), for createNl. One apply = one undo step.
-    nlStore: () => ({ getWorld: () => store.getWorld(), apply: (ops) => store.apply(ops) }),
+    nlStore: () => ({ getWorld: () => store.getWorld(), apply: (ops, opts) => store.apply(ops, opts) }),
     // For operations the editor itself makes (loose things, baked motion). One apply = one undo step.
     applyInternal(ops) { try { store.apply(ops, { internal: true }); return { ok: true }; } catch (e) { return fail(e); } },
     template: () => currentTemplate,

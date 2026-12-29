@@ -12,6 +12,8 @@
 //   effect what it can do to the world: 'reads' (changes nothing in the world), 'changes' (adds or alters things), 'removes' (can delete
 //          something from the world). Required. A tool that runs other tools takes the strictest effect of anything it can run.
 
+import { CATALOG } from './movements.mjs';
+
 export const EFFECTS = Object.freeze(['reads', 'changes', 'removes']);   // mildest first
 export const strictestEffect = (list) => EFFECTS[Math.max(0, ...list.map((e) => EFFECTS.indexOf(e)))];
 // the plain word a list of tools shows for each, and its description
@@ -217,6 +219,10 @@ export const TOOLS_BOOK = Object.freeze([
     ['change clothes', 'change the clothes', 'dress my person', 'change the hair', 'clothes and hair', 'change what someone wears', 'change how a person looks'],
     'Sets a person\u2019s clothes, hair, hat, build, height and what they carry.',
     { auto: 'A sentence such as \u201cgive Mei a red jacket\u201d or \u201cmake her hair blonde\u201d does it by itself, with no sign-in.', effect: 'changes' }),
+  tool('person-act', 'Movements', scene('shoot-panel'), 'Make a person sit, talk, dance, pick things up and more.',
+    ['person movements', 'ready made movements', 'make my person sit', 'make someone do a movement'],
+    `Operation act_person gives a person movements at chosen seconds: ${CATALOG.map((m) => m.id).join(', ')}, or a movement of the world's own (my:KEY).`,
+    { auto: 'A sentence to the director such as \u201cshe walks to the bench and sits down\u201d does it by itself.', effect: 'changes' }),
   tool('camera-feel', 'Camera feel', scene('camrig-panel'), 'Make a camera feel handheld, steady or following someone.',
     ['change the camera feel', 'camera shake settings', 'make the camera steady', 'camera rig options', 'open camera feel'],
     'Sets how a camera behaves: tripod, handheld, gimbal or following a person, animal or vehicle.', { effect: 'changes' }),

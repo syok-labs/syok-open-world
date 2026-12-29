@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as A from '../src/agentapi.mjs';
 import { createEditorApp } from '../src/editor/app.mjs';
 import { memoryAdapter } from '../src/storage.mjs';
-import { OP_NAMES } from '../src/ops.mjs';
+import { OP_NAMES, AGENT_OPS } from '../src/ops.mjs';
 
 const mk = () => { const app = createEditorApp({ adapter: memoryAdapter(), template: 'seaside_town' }); return { app, api: A.createAgentApi({ app }) }; };
 const add = (id) => ({ op: 'add_item', layer: 'build', id, kind: 'box', position: [1, 0, 2] });
@@ -56,7 +56,8 @@ test('summary and listOps read the world; no item bodies, every allowed operatio
   assert.equal(s.ok, true); assert.ok(s.summary.name.length > 0); assert.ok(s.summary.layers.build.items > 0); assert.equal(s.canUndo, false);
   assert.ok(!JSON.stringify(s).includes('"position"'), 'counts and names only');
   const l = api.call('listOps');
-  assert.deepEqual(l.ops.map((o) => o.name), OP_NAMES); assert.ok(l.ops.every((o) => typeof o.shape === 'string'));
+  assert.deepEqual(l.ops.map((o) => o.name), [...OP_NAMES, ...Object.keys(AGENT_OPS)]);   // updated: act_person is listed for agents but kept out of the typed-words prompt
+  assert.deepEqual(Object.keys(AGENT_OPS), ['act_person']); assert.ok(l.ops.every((o) => typeof o.shape === 'string'));
   assert.deepEqual(api.call('describe').methods, [...A.METHODS]);
 });
 test('apply goes through store.apply: one undo step, undo and redo work, a bad batch changes nothing', () => {

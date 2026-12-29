@@ -12,8 +12,19 @@ It cannot, by construction:
 
 - **Reach any key, token, sign-in, saved endpoint or the Syok connection.** The interface is handed the editor app only, never the page bridge or the Advanced endpoint list. Nothing it returns holds them (the unit test greps every answer).
 - **Call the network.** The module has no network, DOM or storage code; the test suite checks the source for that.
-- **Do more than the editor does.** `apply` goes through the same `store.apply` as the buttons and the typed-words feature, so every operation passes the same validation, a batch with one bad operation changes nothing, and the whole call is one undo step. Internal operations (`load_map`, `set_sound`, `set_bible`, `furnish_room`, `set_material`) are refused exactly as they are for typed words.
+- **Do more than the editor does.** `apply` goes through the same `store.apply` as the buttons and the typed-words feature, so every operation passes the same validation, a batch with one bad operation changes nothing, and the whole call is one undo step. Internal operations (`load_map`, `set_sound`, `set_bible`, `furnish_room`, `set_material`) are refused exactly as they are for typed words. The one exception is `act_person` (below), which `listOps` names.
 - **Download the 32 MB head model.** An export writes people with faces as plain boxes unless the model is already loaded.
+
+## Movements: `act_person`
+
+`{ "op": "act_person", "id": "person-1", "acts": [{ "do": "walk", "at": 0 }, { "do": "sit down", "at": 6.5 }, { "do": "sit", "at": 7.8 }] }` gives a cast person ready movements at chosen seconds. It replaces their whole list; `"acts": []` takes it away.
+
+- `do`: a movement id or plain name (`sit down`, `talk`, `pick up`, `dance` ...), or `my:KEY` for a movement kept in the world's `moves`. The ids are in `CATALOG` of `src/movements.mjs` and in the tool book entry `person-act`.
+- `at`: seconds, 0 or more, at most 2 decimals, each different. At any time the person does the last movement that has started. Looping ones repeat; the others hold their last pose.
+- `speed` (optional): 0.25 to 4.
+- At most 20 per person. One call is one undo step.
+
+It is not part of the typed-words operations (that prompt is at its size limit); in the page, a director sentence such as "Mei walks to the bench and sits down" does the same.
 
 ## Turning it on (the owner)
 
