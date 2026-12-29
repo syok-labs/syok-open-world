@@ -32,10 +32,28 @@ export function readParts(text) {
     return [{ words, id: null }];
   });
 }
+// Somebody who sat down waits and talks sitting, and stands up before doing anything that is done standing.
+const SITTING = new Set(['sit-down', 'sit', 'sit-talk']);
+function seatedParts(parts, last) {
+  let now = last?.do ?? '';
+  return parts.flatMap((p) => {
+    const before = now, waits = p.id === 'stand' && !/\bstand/i.test(p.words);
+    let id = p.id;
+    if (before === 'crouch' && waits) id = 'crouch';
+    if (SITTING.has(before)) {
+      if (waits) id = 'sit';
+      else if (id === 'talk') id = 'sit-talk';
+      else if (id === 'stand') id = 'stand-up';
+      else if (id === 'sit-down') id = 'sit';
+    }
+    now = id ?? '';
+    return id && SITTING.has(before) && !SITTING.has(id) && id !== 'stand-up' ? [{ words: 'stand up', id: 'stand-up' }, { ...p, id }] : [{ ...p, id }];
+  });
+}
 // The acts a sentence asks for, one after another. from: the preview time; had: the person's acts; walk: { start, end } of their route or null.
 // -> { acts: [{ do, at }], missing: [{ words, at }], line } (a missing part keeps its place in time for "Make it with AI")
 export function planSentence(text, { from = 0, had = [], moves = {}, walk = null } = {}) {
-  const parts = readParts(text);
+  const parts = seatedParts(readParts(text), had.at(-1));
   if (!parts.length) return { acts: [], missing: [], line: 'Type what the person should do, for example: sits down, waits, then dances.' };
   const last = had.at(-1);
   let at = Math.max(from, last ? last.at + actSeconds(last, moves) : 0), afterWalk = false;

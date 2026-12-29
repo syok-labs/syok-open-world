@@ -80,8 +80,8 @@ const result = await runPage([
     assert.deepEqual(await rows(page), []);
     await page.fill("#act-sentence", "sits down, waits, then waves");
     await page.click("#act-do");
-    assert.match(await page.locator("#act-understood").innerText(), /I understood: Sit down at 0 s, Stand and breathe at 1\.3 s, no ready movement for .waves./);
-    assert.deepEqual(await rows(page), ["0 s · Sit down", "1.3 s · Stand and breathe"]);
+    assert.match(await page.locator("#act-understood").innerText(), /I understood: Sit down at 0 s, Sit at 1\.3 s, no ready movement for .waves./);
+    assert.deepEqual(await rows(page), ["0 s · Sit down", "1.3 s · Sit"]);
     assert.equal(await page.locator("#act-make-ai-0").innerText(), "Make “waves” with AI");
     assert.deepEqual(await page.evaluate(() => window.__calls.filter((c) => c.path.startsWith("/v1/effects"))), []);
     await shot(page, "act-panel-sentence.png");

@@ -113,9 +113,9 @@ test('a sentence becomes ready movements one after another, and the parts with n
   assert.deepEqual(readParts('walks and then dances and talks. Sits').map((p) => p.id), ['walk', 'dance', 'talk', 'sit']);
   assert.deepEqual(readParts('then, ,'), []);
   const p = planSentence('sits down, waits, then waves');
-  assert.deepEqual(p.acts, [{ do: 'sit-down', at: 0 }, { do: 'stand', at: 1.3 }]);
-  assert.deepEqual(p.missing, [{ words: 'waves', at: 4.3 }]);
-  assert.match(p.line, /^I understood: Sit down at 0 s, Stand and breathe at 1.3 s, no ready movement for “waves”/);
+  assert.deepEqual(p.acts, [{ do: 'sit-down', at: 0 }, { do: 'sit', at: 1.3 }]);
+  assert.deepEqual(p.missing, [{ words: 'waves', at: 5.3 }]);
+  assert.match(p.line, /^I understood: Sit down at 0 s, Sit at 1.3 s, no ready movement for “waves”/);
   const after = planSentence('dance', { had: [{ do: 'sit-down', at: 2 }] });
   assert.equal(after.acts[0].at, 3.3);
   const walk = planSentence('sits down', { walk: { start: 0, end: 5.04 } });
@@ -163,4 +163,13 @@ test('add_move and remove_move: checked, one world, gone with every use; outside
   const tool = toolById('person-make-move');
   assert.equal(tool.spends, true); assert.match(tool.does, /Only when none of the ready movements/);
   assert.ok(PARENT && ID && qMul && qNorm && qRot);
+});
+
+test('somebody who sat down waits and talks sitting, and stands up before dancing', () => {
+  const ids = (text, had) => planSentence(text, { had }).acts.map((a) => a.do);
+  assert.deepEqual(ids('sits down, waits, then dances'), ['sit-down', 'sit', 'stand-up', 'dance']);
+  assert.deepEqual(ids('sits down, talks, stands up, waits'), ['sit-down', 'sit-talk', 'stand-up', 'stand']);
+  assert.deepEqual(ids('waits', [{ do: 'sit-down', at: 0 }]), ['sit']);
+  assert.deepEqual(ids('crouches, waits'), ['crouch', 'crouch']);
+  assert.deepEqual(ids('waits, talks'), ['stand', 'talk']);
 });
