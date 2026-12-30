@@ -245,9 +245,53 @@ test('blend: real pixels stay byte for byte, painted ones are shifted back and m
 });
 
 test('the request says what is missing and what not to do', () => {
-  assert.match(S.askFor(0.12), /black areas \(about 12 percent/);
-  assert.match(S.askFor(0.12), /continuing[\s\S]*Change nothing else[\s\S]*No text, no people/);
+  assert.match(S.askFor(0.12), /green area \(about 12 percent/);
+  assert.match(S.askFor(0.12), /Continue[\s\S]*Keep everything else exactly the same[\s\S]*No text, no people/);
   assert.throws(() => S.askFor(NaN), /share/);
+});
+// a picture with enough in it to lay another over it
+const view = (w, h) => { const p = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = 128 + 55 * Math.sin(x / 6) * Math.cos(y / 5) + 35 * Math.sin((x + 2 * y) / 47) + (((x >> 5) + (y >> 5)) & 1) * 28; p.set([v, v * 0.9, v * 0.7, 255], (y * w + x) * 4); } return p; };
+test('lineUp undoes a small zoom and shift, says what lay outside, and never makes a redrawn picture agree', () => {
+  const w = 640, h = 360, sent = view(w, h), mask = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < 100; x++) mask[y * w + x] = 1;
+  const R = h / 2, cx = (w - 1) / 2, cy = (h - 1) / 2, answer = new Uint8ClampedArray(w * h * 4);
+  // the answer shows the picture zoomed by 3% and moved: what lies at (X, Y) in the answer is picture place ((X - cx) / zoom ...)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const sx = clampTo(Math.round((((x - cx) / R - 0.04) / 1.03) * R + cx), w - 1), sy = clampTo(Math.round((((y - cy) / R + 0.02) / 1.03) * R + cy), h - 1);
+    for (let c = 0; c < 4; c++) answer[(y * w + x) * 4 + c] = sent[(sy * w + sx) * 4 + c];
+  }
+  assert.equal(S.matches(sent, answer, mask, w, h).ok, false, 'as it comes it does not pass');
+  const up = S.lineUp(sent, answer, mask, w, h);
+  assert.ok(Math.abs(up.move[0] - 1.03) < 0.003 && Math.abs(up.move[4] - 1.03) < 0.003 && Math.abs(up.move[2] - 0.04) < 0.004 && Math.abs(up.move[5] + 0.02) < 0.004, up.move.join(' '));
+  const laid = S.matches(sent, up.picture, mask, w, h);
+  assert.ok(laid.ok && laid.difference < 8, String(laid.difference));
+  const out = up.outside.reduce((a, v) => a + v, 0) / (w * h);
+  assert.ok(out > 0.005 && out < 0.12, String(out));
+  const other = view(w, h).map((v, i) => (i % 4 === 3 ? 255 : sent[(i * 7 + 3) % sent.length] ^ 90));
+  assert.equal(S.matches(sent, S.lineUp(sent, other, mask, w, h).picture, mask, w, h).ok, false);
+  const same = S.lineUp(sent, sent, mask, w, h);
+  assert.ok(same.move.every((v, i) => Math.abs(v - [1, 0, 0, 0, 1, 0][i]) < 1e-3)); assert.equal(same.outside.reduce((a, v) => a + v, 0), 0);
+  const flat = new Uint8ClampedArray(w * h * 4).fill(200);
+  assert.ok(S.lineUp(flat, flat, mask, w, h).move.every(Number.isFinite), 'nothing to hold on to is no crash');
+});
+const clampTo = (v, most) => Math.max(0, Math.min(most, v));
+test('markGaps: big gaps are green, small ones take the colours around them, the known part is untouched', () => {
+  const w = 200, h = 100, p = new Uint8ClampedArray(w * h * 4).fill(255), mask = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) p.set([150, 100, 50, 255], i * 4);
+  const hole = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { mask[y * w + x] = 1; p.set([0, 0, 0, 255], (y * w + x) * 4); } };
+  hole(0, 0, 30, 100); hole(100, 50, 103, 53);
+  const { picture, big } = S.markGaps(p, mask, w, h), at = (x, y) => [...picture.subarray((y * w + x) * 4, (y * w + x) * 4 + 4)];
+  assert.deepEqual(at(10, 50), [0, 255, 0, 255]); assert.deepEqual(at(101, 51), [150, 100, 50, 255]); assert.deepEqual(at(60, 20), [150, 100, 50, 255]);
+  assert.equal(big[50 * w + 10], 1); assert.equal(big[51 * w + 101], 0);
+  const only = new Uint8Array(w * h); only[5000] = only[5001] = 1;
+  assert.equal(S.markGaps(p, only, w, h).big[5000], 1, 'when every gap is small the biggest is still asked for');
+});
+test('unpainted: green left over and what lay outside stay gaps; a leaf does not', () => {
+  const w = 20, h = 10, a = new Uint8ClampedArray(w * h * 4).fill(120), mask = new Uint8Array(w * h).fill(1), outside = new Uint8Array(w * h);
+  a.set([20, 230, 30, 255], 0); a.set([60, 140, 40, 255], (5 * w + 10) * 4); outside[w * h - 1] = 1;
+  const { left, share } = S.unpainted(a, outside, mask, w, h);
+  assert.equal(left[0], 1); assert.equal(left[5 * w + 10], 0); assert.equal(left[w * h - 1], 1); assert.ok(share > 0.05 && share < 0.12, String(share));
+  mask[0] = 0; assert.equal(S.unpainted(a, outside, mask, w, h).left[0], 0, 'only gaps are looked at');
 });
 test('the body: the free editor never says a chat key may be charged, and the paid route never claims to be free', () => {
   const job = { prompt: 'x', picture: 'data:image/jpeg;base64,AA', lite: 'data:image/jpeg;base64,BB' };

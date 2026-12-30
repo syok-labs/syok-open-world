@@ -346,12 +346,173 @@ export function paintBody(engine, { prompt, picture, lite }) {
   fail('That engine has no body here.');
 }
 
+// Said and marked the way that worked on a real picture (31 Dec 2026): with black gaps the free editor kept them black and moved the picture;
+// with bright green ones it carried the room on.
+export const MARK = Object.freeze([0, 255, 0]);
 export function askFor(share) {
   if (!(share >= 0 && share <= 1)) fail('The missing share is not a number from 0 to 1.');
   const much = share > 0.99 ? 'all' : `about ${Math.max(1, Math.round(share * 100))} percent`;
-  return `The reference picture has missing parts, shown as solid black areas (${much} of the picture). Paint only those black areas by continuing `
-    + 'what is around them: the same surfaces, floor, walls, colours, light and camera view. Change nothing else: do not move, redraw, crop, '
-    + 'zoom or restyle any part that is already there. Keep the same framing and shape of picture. No text, no people, no new objects.';
+  return `Replace every bright green area (${much} of the photo) with the missing part of this photo. Continue the walls, windows, floor, plants and furniture `
+    + 'beside it naturally into it, in the same light and camera view. Keep everything else exactly the same: do not move, crop, zoom or restyle it. '
+    + 'No text, no people, no green left.';
+}
+
+// ---------- the picture that is sent ----------
+// Small holes are closed here with the colours around them (an engine tends to leave them); big ones are marked bright green.
+const BIG = 0.001;   // of the picture
+export function markGaps(picture, mask, w, h) {
+  checkSize(w, h); checkLength(picture, w * h * 4, 'picture'); checkLength(mask, w * h, 'mask');
+  const n = w * h, big = new Uint8Array(n), seen = new Uint8Array(n), list = new Int32Array(n);
+  let most = 0, mostAt = null;
+  for (let start = 0; start < n; start++) {
+    if (!mask[start] || seen[start]) continue;
+    let len = 1; list[0] = start; seen[start] = 1;
+    for (let k = 0; k < len; k++) {
+      const i = list[k], x = i % w;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && mask[j] && !seen[j]) { seen[j] = 1; list[len++] = j; }
+    }
+    if (len > most) { most = len; mostAt = list.slice(0, len); }
+    if (len >= n * BIG) for (let k = 0; k < len; k++) big[list[k]] = 1;
+  }
+  if (mostAt && most < n * BIG) for (const i of mostAt) big[i] = 1;   // something is always asked for
+  const smooth = carried(picture, mask, w, h), out = new Uint8ClampedArray(picture);
+  for (let i = 0; i < n; i++) if (mask[i]) { for (let c = 0; c < 3; c++) out[i * 4 + c] = big[i] ? MARK[c] : smooth[i * 3 + c]; out[i * 4 + 3] = 255; }
+  return { picture: out, big };
+}
+// The known colours carried smoothly into the holes: averages from fine to coarse, then back down.
+function carried(rgba, mask, w, h) {
+  const levels = [{ w, h, sum: new Float32Array(w * h * 3), count: new Float32Array(w * h) }];
+  for (let i = 0; i < w * h; i++) if (!mask[i]) { for (let c = 0; c < 3; c++) levels[0].sum[i * 3 + c] = rgba[i * 4 + c]; levels[0].count[i] = 1; }
+  for (let top = levels[0]; top.w > 1 || top.h > 1; top = levels.at(-1)) {
+    const lw = (top.w + 1) >> 1, lh = (top.h + 1) >> 1, next = { w: lw, h: lh, sum: new Float32Array(lw * lh * 3), count: new Float32Array(lw * lh) };
+    for (let y = 0; y < top.h; y++) for (let x = 0; x < top.w; x++) { const i = y * top.w + x, j = (y >> 1) * lw + (x >> 1); next.count[j] += top.count[i]; for (let c = 0; c < 3; c++) next.sum[j * 3 + c] += top.sum[i * 3 + c]; }
+    levels.push(next);
+  }
+  let above = null;
+  for (let l = levels.length - 1; l >= 0; l--) {
+    const { w: lw, h: lh, sum, count } = levels[l], value = new Float32Array(lw * lh * 3);
+    for (let i = 0; i < lw * lh; i++) for (let c = 0; c < 3; c++) {
+      if (count[i]) { value[i * 3 + c] = sum[i * 3 + c] / count[i]; continue; }
+      if (!above) continue;
+      const x = i % lw, y = (i - x) / lw, ux = clamp((x - 0.5) / 2, 0, above.w - 1), uy = clamp((y - 0.5) / 2, 0, above.h - 1);
+      const x0 = Math.floor(ux), y0 = Math.floor(uy), x1 = Math.min(above.w - 1, x0 + 1), y1 = Math.min(above.h - 1, y0 + 1), fx = ux - x0, fy = uy - y0, v = (xx, yy) => above.value[(yy * above.w + xx) * 3 + c];
+      value[i * 3 + c] = (v(x0, y0) * (1 - fx) + v(x1, y0) * fx) * (1 - fy) + (v(x0, y1) * (1 - fx) + v(x1, y1) * fx) * fy;
+    }
+    above = { w: lw, h: lh, value };
+  }
+  return above.value;
+}
+
+// ---------- laying the answer over the picture ----------
+// Engines hand a picture back a little moved or zoomed. lineUp finds that small move on the pixels both pictures know and undoes it, so the
+// check after it (`matches`, whose limit is unchanged) compares like with like. A redrawn picture cannot be moved into agreement.
+// -> { picture, outside }: outside marks where the answer had nothing after the move (its edge); those pixels were not painted.
+const MOST_ZOOM = 0.12, MOST_MOVE = 0.2;
+function small(rgba, mask, w, h, k) {   // a k-times smaller grey picture, and which of its cells are fully known
+  const W = Math.floor(w / k), H = Math.floor(h / k), grey = new Float32Array(W * H), ok = new Float32Array(W * H);
+  for (let y = 0; y < H * k; y++) for (let x = 0; x < W * k; x++) {
+    const i = y * w + x;
+    if (mask && mask[i]) continue;
+    const j = Math.floor(y / k) * W + Math.floor(x / k);
+    grey[j] += rgba[i * 4] * 0.3 + rgba[i * 4 + 1] * 0.59 + rgba[i * 4 + 2] * 0.11; ok[j]++;
+  }
+  for (let j = 0; j < grey.length; j++) { if (ok[j]) grey[j] /= ok[j]; ok[j] = ok[j] === k * k ? 1 : 0; }
+  return { W, H, grey, ok };
+}
+const between = (p, x, y) => {
+  const x0 = Math.floor(x), y0 = Math.floor(y);
+  if (!(x0 >= 0 && y0 >= 0 && x0 + 1 < p.W && y0 + 1 < p.H)) return NaN;
+  const fx = x - x0, fy = y - y0, i = y0 * p.W + x0, g = p.grey;
+  return (g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + p.W] * (1 - fx) + g[i + p.W + 1] * fx) * fy;
+};
+function solve(rows, right) {   // Gauss-Jordan; null when there is no one answer
+  const n = right.length, m = rows.map((r, i) => [...r, right[i]]);
+  for (let i = 0; i < n; i++) {
+    let p = i;
+    for (let r = i + 1; r < n; r++) if (Math.abs(m[r][i]) > Math.abs(m[p][i])) p = r;
+    if (!(Math.abs(m[p][i]) > 1e-9)) return null;
+    [m[i], m[p]] = [m[p], m[i]];
+    for (let r = 0; r < n; r++) if (r !== i) { const f = m[r][i] / m[i][i]; for (let c = i; c <= n; c++) m[r][c] -= f * m[i][c]; }
+  }
+  return m.map((r, i) => r[n] / r[i]);
+}
+// a move is [a, b, c, d, e, f]: the answer's place for picture place (u, v) is (a u + b v + c, d u + e v + f), in half heights from the middle
+const still = () => [1, 0, 0, 0, 1, 0];
+function bestStart(A, B) {
+  const R = A.H / 2, cx = (A.W - 1) / 2, cy = (A.H - 1) / 2;
+  const cost = (z, dx, dy) => {
+    const a = [], b = [];
+    let sa = 0, sb = 0, sum = 0;
+    for (let y = 1; y < A.H - 1; y++) for (let x = 1; x < A.W - 1; x++) {
+      const j = y * A.W + x, v = A.ok[j] ? between(B, (z * (x - cx) / R + dx) * R + cx, (z * (y - cy) / R + dy) * R + cy) : NaN;
+      if (Number.isNaN(v)) continue;
+      a.push(A.grey[j]); b.push(v); sa += A.grey[j]; sb += v;
+    }
+    if (a.length < 50) return Infinity;
+    for (let i = 0; i < a.length; i++) sum += Math.min(40, Math.abs(a[i] - sa / a.length - b[i] + sb / a.length));
+    return sum / a.length;
+  };
+  let best = [cost(1, 0, 0), still()];
+  for (let z = -5; z <= 5; z++) for (let y = -4; y <= 4; y++) for (let x = -5; x <= 5; x++) {
+    const zoom = 1 + z * 0.02, c = cost(zoom, x * 0.03, y * 0.03);
+    if (c < best[0]) best = [c, [zoom, 0, x * 0.03, 0, zoom, y * 0.03]];
+  }
+  return best[1];
+}
+function finer(A, B, start, rounds) {   // least squares on the grey values, far-off pixels counting little; brightness may differ evenly
+  const R = A.H / 2, cx = (A.W - 1) / 2, cy = (A.H - 1) / 2, N = 8, q = start.slice();
+  let gain = 1, bias = 0;
+  for (let round = 0; round < rounds; round++) {
+    const rows = Array.from({ length: N }, () => new Array(N).fill(0)), right = new Array(N).fill(0);
+    for (let y = 1; y < A.H - 1; y++) for (let x = 1; x < A.W - 1; x++) {
+      const j = y * A.W + x;
+      if (!A.ok[j]) continue;
+      const u = (x - cx) / R, v = (y - cy) / R, X = (q[0] * u + q[1] * v + q[2]) * R + cx, Y = (q[3] * u + q[4] * v + q[5]) * R + cy, b = between(B, X, Y);
+      const gx = ((between(B, X + 1, Y) - between(B, X - 1, Y)) / 2) * R * gain, gy = ((between(B, X, Y + 1) - between(B, X, Y - 1)) / 2) * R * gain;
+      if (Number.isNaN(b + gx + gy)) continue;
+      const e = A.grey[j] - (gain * b + bias), weight = 1 / (1 + (e / 12) ** 2), slope = [gx * u, gx * v, gx, gy * u, gy * v, gy, b, 1];
+      for (let r = 0; r < N; r++) { right[r] += weight * slope[r] * e; for (let c = r; c < N; c++) rows[r][c] += weight * slope[r] * slope[c]; }
+    }
+    for (let r = 0; r < N; r++) { rows[r][r] = rows[r][r] * 1.0001 + 1e-6; for (let c = 0; c < r; c++) rows[r][c] = rows[c][r]; }
+    const step = solve(rows, right);
+    if (!step || !step.every(Number.isFinite)) return start;
+    for (let i = 0; i < 6; i++) q[i] += step[i];
+    gain += step[6]; bias += step[7];
+    if (Math.max(...step.slice(0, 6).map(Math.abs)) < 1e-5) break;
+  }
+  return q;
+}
+export function lineUp(sent, answer, mask, w, h) {
+  checkPictures(sent, answer, mask, w, h);
+  let move = still();
+  for (const [k, rounds] of [[16, 0], [8, 12], [4, 12], [2, 6]]) {
+    if (Math.min(w, h) / k < 16) continue;
+    const A = small(sent, mask, w, h, k), B = small(answer, null, w, h, k);
+    move = rounds ? finer(A, B, move, rounds) : bestStart(A, B);
+  }
+  const far = still().some((v, i) => Math.abs(move[i] - v) > (i === 2 || i === 5 ? MOST_MOVE : MOST_ZOOM));
+  if (far) move = still();   // not a small move: leave it to the check to refuse
+  const picture = new Uint8ClampedArray(w * h * 4), outside = new Uint8Array(w * h), R = h / 2, cx = (w - 1) / 2, cy = (h - 1) / 2;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const u = (x - cx) / R, v = (y - cy) / R, o = y * w + x;
+    let X = (move[0] * u + move[1] * v + move[2]) * R + cx, Y = (move[3] * u + move[4] * v + move[5]) * R + cy;
+    if (X < -1 || Y < -1 || X > w || Y > h) outside[o] = 1;
+    X = clamp(X, 0, w - 1); Y = clamp(Y, 0, h - 1);
+    const x0 = Math.min(w - 2, Math.floor(X)), y0 = Math.min(h - 2, Math.floor(Y)), fx = X - x0, fy = Y - y0, i = (y0 * w + x0) * 4;
+    for (let c = 0; c < 3; c++) picture[o * 4 + c] = (answer[i + c] * (1 - fx) + answer[i + 4 + c] * fx) * (1 - fy) + (answer[i + w * 4 + c] * (1 - fx) + answer[i + w * 4 + 4 + c] * fx) * fy;
+    picture[o * 4 + 3] = 255;
+  }
+  return { picture, outside, move };
+}
+// Which gap pixels were not painted: outside the answer, or still the green mark. They stay gaps; nothing is made up for them.
+export function unpainted(answer, outside, mask, w, h) {
+  checkSize(w, h); checkLength(answer, w * h * 4, 'answer picture'); checkLength(outside, w * h, 'edge'); checkLength(mask, w * h, 'mask');
+  const green = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) { const a = i * 4, r = answer[a], g = answer[a + 1], b = answer[a + 2]; if (mask[i] && g > 130 && g - Math.max(r, b) > 90) green[i] = 1; }
+  const near = dilate(green, w, h, 3), left = new Uint8Array(w * h);
+  let count = 0, all = 0;
+  for (let i = 0; i < w * h; i++) if (mask[i]) { all++; if (outside[i] || near[i]) { left[i] = 1; count++; } }
+  return { left, share: all ? count / all : 0 };
 }
 
 const checkPictures = (a, b, mask, w, h) => {

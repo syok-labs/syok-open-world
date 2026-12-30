@@ -13,6 +13,9 @@ import { drawAiLine } from './film-draw.js';
 
 export const W = 1280, H = 720;
 const PAINTERS = ['free', 'providers', 'alibaba'];   // the engines that can take a picture to work from; all but `free` can cost money
+const FREE_TRIES = 3;                      // the free editor is asked this many times at once and the best is kept
+const MOST_LEFT = 0.4;                     // an answer that leaves more of the gaps than this unpainted is not used
+const UNREADABLE = 'The engine answered, but not with a picture this page can read, so nothing was added.';
 const NOTHING = 0.003;                     // under this share of the view there is nothing worth painting
 const NOTHING_LINE = 'There is nothing to fill yet. Take a step to the side or back.';
 // Lets the page draw its "Working..." line before a second or two of counting.
@@ -214,7 +217,7 @@ export function createStepIn(host) {
     try { out.alibaba = (await bridge().api(P.STATUS_ROUTE))?.hasKey !== false; } catch { /* not known */ }
     return out;
   }
-  const FREE_COST = '1 picture: free. No key of yours is used. It takes a little of today\'s free Cloudflare allowance, which starts again each day (only a paid Cloudflare plan bills past it). It works from a small copy, so the painted part can look softer than the rest.';
+  const FREE_COST = `Free. No key of yours is used. One press asks for ${FREE_TRIES} pictures and keeps the best. They take a little of today's free Cloudflare allowance, which starts again each day (only a paid Cloudflare plan bills past it). The editor works from a small copy, so the painted part can look softer than the rest.`;
   const PLAN_LINE = 'Painting needs a paid Syok plan or free trial: Menu, Account, Plan & billing.';
   function priceFor(shot, has) {
     const id = engine.value, usd = id === 'alibaba' ? P.PRICE.usd : null;
@@ -280,16 +283,21 @@ export function createStepIn(host) {
   async function painted({ shot, engine: by }, from) {
     const usd = by === 'alibaba' ? P.PRICE.usd : null, over = by === 'free' ? '' : spendBlock(usd);
     if (over) return { line: over };
-    const before = canvas(shot.onBlack), prompt = S.askFor(shot.share), picture = sendable(before);
+    const before = canvas(S.markGaps(shot.onBlack, shot.mask, W, H).picture), prompt = S.askFor(shot.share), picture = sendable(before);
     const body = by === 'alibaba' ? P.buildBody({ prompt, engine: by, refs: [picture] }) : S.paintBody(by, { prompt, picture, lite: smaller(before) });
     const centres = await host.centres();
     if (place !== from) return { line: 'The place was closed, so nothing was sent.' };
     const paid = by === 'free' ? { ok: true, back() {} } : spend(usd);
     if (!paid.ok) return { line: paid.line };
     say(true, 'Painting the gaps. This can take a minute.');
-    let address, who = P.providerLabel('alibaba');
+    let address, spare = [], who = P.providerLabel('alibaba');
+    const ask = () => bridge().api(P.routeOf(by), { method: 'POST', body: JSON.stringify(body) });
     try {
-      const answer = await bridge().api(P.routeOf(by), { method: 'POST', body: JSON.stringify(body) });
+      // The free editor's pictures differ from try to try, and tries cost nothing: a few at once, and the best is kept. Paid engines: one.
+      const tries = by === 'free' ? await Promise.allSettled(Array.from({ length: FREE_TRIES }, ask)) : null, made = tries?.filter((t) => t.status === 'fulfilled').map((t) => t.value);
+      if (tries && !made.length) throw tries[0].reason;
+      const answer = tries ? made[0] : await ask();
+      spare = (made ?? []).slice(1).map((a) => { try { return P.parseMedia(a).url; } catch { return ''; } }).filter(Boolean);
       if (by === 'alibaba') address = P.parseAnswer(answer);
       else { const got = P.parseMedia(answer); address = got.url; who = P.providerLabel(got.provider); }
     } catch (e) {
@@ -299,28 +307,42 @@ export function createStepIn(host) {
       if (no) saidNo.add(by);
       return { no, line: `${P.errorText(e)} Nothing was added, and nothing more was sent.` };
     }
-    return used({ address, shot, centres, who, free: by === 'free', name: from.made.name });
+    return used({ address, spare, shot, centres, who, free: by === 'free', name: from.made.name });
+  }
+  // One answer laid over the view and checked. rank: smaller is better; an answer that cannot be used ranks after all that can.
+  function judged(pixels, shot) {
+    const { picture: laid, outside } = S.lineUp(shot.onBlack, pixels, shot.mask, W, H), unknown = shot.mask.map((v, i) => v | outside[i]);
+    const { ok: same, shift, difference } = S.matches(shot.onBlack, laid, unknown, W, H), { left, share } = S.unpainted(laid, outside, shot.mask, W, H);
+    const ok = same && share <= MOST_LEFT && !S.leftEmpty(shot.onBlack, laid, shot.mask);
+    return { ok, same, shift, laid, left, pixels, rank: (ok ? 0 : 1000) + difference + share * 60 };
   }
   // From the engine's answer to new points. It can be done again for the same answer without paying.
   async function used(answer) {
-    const { address, shot, centres, name, who, free } = answer, web = !P.isData(address);
-    let pixels;
-    try { pixels = await pixelsOf(address, bridge()); }
-    catch (e) {
-      host.log('Fill the gaps', 'Failed', `The answer could not be read as a picture: ${e?.message ?? e}`);
-      return web ? { unread: answer, refused: { address, web }, line: 'The picture was made, but it could not be fetched. Press Try reading it again; that costs nothing.' }
-        : { line: 'The engine answered, but not with a picture this page can read, so nothing was added.' };
+    const { address, spare = [], shot, centres, name, who, free } = answer, web = !P.isData(address);
+    let best = null;
+    for (const from of [address, ...spare]) {
+      let pixels;
+      try { pixels = await pixelsOf(from, bridge()); }
+      catch (e) {
+        if (best || from !== address || spare.length) continue;
+        host.log('Fill the gaps', 'Failed', `The answer could not be read as a picture: ${e?.message ?? e}`);
+        return web ? { unread: answer, refused: { address, web }, line: 'The picture was made, but it could not be fetched. Press Try reading it again; that costs nothing.' }
+          : { line: UNREADABLE };
+      }
+      await breathe();
+      const one = judged(pixels, shot);
+      if (!best || one.rank < best.rank) best = one;
+    }
+    if (!best) return { line: UNREADABLE };
+    if (!best.ok) {
+      host.log('Fill the gaps', 'Failed', best.same ? 'The engine left the gaps empty.' : 'The engine drew a different picture.');
+      return { refused: { address: canvas(best.pixels).toDataURL('image/jpeg', 0.9), web: false }, line: `${best.same ? 'The engine sent the picture back with its gaps still empty, so nothing was added.' : 'The engine drew a different picture instead of only filling the gaps, so it was not used and nothing was added.'}${free ? ' It is free, so you can try again.' : ''}` };
     }
     await breathe();
-    const drew = () => canvas(pixels).toDataURL('image/jpeg', 0.9), same = S.matches(shot.onBlack, pixels, shot.mask, W, H);
-    if (!same.ok || S.leftEmpty(shot.onBlack, pixels, shot.mask)) {
-      host.log('Fill the gaps', 'Failed', same.ok ? 'The engine left the gaps empty.' : 'The engine drew a different picture.');
-      return { refused: { address: drew(), web: false }, line: same.ok ? 'The engine sent the picture back with its gaps still empty, so nothing was added.' : 'The engine drew a different picture instead of only filling the gaps, so it was not used and nothing was added.' };
-    }
-    await breathe();
-    const rgba = S.blend(shot.onBlack, pixels, shot.mask, same.shift, W, H);
-    const depth = S.fillDepth(S.depthOf(centres, shot.cam, W, H), shot.sealed, W, H);
-    const splats = S.newSplats({ rgba, mask: shot.sealed, depth, cam: shot.cam, w: W, h: H, behind: centres });   // never in front of what the picture showed
+    const rgba = S.blend(shot.onBlack, best.laid, shot.mask, best.shift, W, H), mask = new Uint8Array(shot.sealed);
+    for (let i = 0; i < mask.length; i++) if (best.left[i]) { mask[i] = 0; rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = 0; }   // not painted: it stays a gap
+    const depth = S.fillDepth(S.depthOf(centres, shot.cam, W, H), mask, W, H);
+    const splats = S.newSplats({ rgba, mask, depth, cam: shot.cam, w: W, h: H, behind: centres });   // never in front of what the picture showed
     const after = canvas(rgba);
     host.log('Fill the gaps', 'Succeeded', `${splats.count.toLocaleString('en-US')} new points ready to keep`);
     return { result: { splats, after, before: canvas(shot.onBlack).toDataURL('image/png'), picture: after.toDataURL('image/png'), name, who, free }, line: READY };
