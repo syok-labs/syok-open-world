@@ -1,0 +1,573 @@
+// "Step in": walk further into a place made from ONE picture. The page draws the new view, finds the holes, asks a picture engine to
+// paint them, and this module turns the painted pixels into new splats that are added to the place. Pure: no DOM, no network, no clock,
+// no random. All cameras are { position, target, fov (vertical degrees), up } in the FILE's own space (y up).
+// The splat layouts match what syok-swap scan_core.py writes (ply_bytes, spz_bytes): colour = 0.5 + SH_C0 * f_dc.
+import { MAX_POINTS } from './splatlayer.mjs';
+import { readSpz } from './splatsave.mjs';
+
+export const MOVES = Object.freeze([
+  ['forward', 'Forward', 'Walk a short way into the place.'],
+  ['back', 'Back', 'Step a short way out of the place.'],
+  ['left', 'Left', 'Step sideways to the left.'],
+  ['right', 'Right', 'Step sideways to the right.'],
+  ['turn-left', 'Turn left', 'Look a little further to the left.'],
+  ['turn-right', 'Turn right', 'Look a little further to the right.'],
+].map(([id, label, tip]) => Object.freeze({ id, label, tip })));
+
+const TURN = (20 * Math.PI) / 180, SH_C0 = 0.28209479177387814, SPZ_COLOUR = 0.15, OPACITY = 0.99;
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const fail = (message) => { throw new Error(message); };
+
+// ---------- checks ----------
+const checkSize = (w, h) => {
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || w * h > 16_777_216) fail('The picture size is not a usable width and height.');
+};
+const checkLength = (a, n, name) => { if (!a || a.length !== n) fail(`The ${name} does not match the picture size.`); };
+const vec = (v, name) => {
+  if (!v || v.length !== 3 || !Number.isFinite(v[0]) || !Number.isFinite(v[1]) || !Number.isFinite(v[2])) fail(`The camera ${name} is not three numbers.`);
+  return [v[0], v[1], v[2]];
+};
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a, message) => {
+  const l = Math.hypot(a[0], a[1], a[2]);
+  if (!(l > 1e-9)) fail(message);
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+const basis = (cam) => {
+  const position = vec(cam?.position, 'position'), target = vec(cam?.target, 'target'), up = vec(cam?.up ?? [0, 1, 0], 'up direction');
+  const f = unit([target[0] - position[0], target[1] - position[1], target[2] - position[2]], 'The camera looks at its own position.');
+  const r = unit(cross(f, up), 'The camera looks straight up or down.');
+  return { position, f, r, u: cross(r, f) };
+};
+const focalOf = (cam, h) => {
+  if (!(cam?.fov > 1 && cam.fov < 179)) fail('The camera angle of view is not a number from 1 to 179 degrees.');
+  return h / 2 / Math.tan((cam.fov * Math.PI) / 360);
+};
+
+// ---------- moving ----------
+export function moveCamera({ position, target } = {}, id, nearDepth) {
+  const p = vec(position, 'position'), t = vec(target, 'target');
+  if (!MOVES.some((m) => m.id === id)) fail('That is not one of the six moves.');
+  if (!(nearDepth > 0) || !Number.isFinite(nearDepth)) fail('The distance to the nearest things is not a number above zero.');
+  const d = [t[0] - p[0], t[1] - p[1], t[2] - p[2]];
+  if (id.startsWith('turn')) {
+    const a = id === 'turn-left' ? TURN : -TURN, c = Math.cos(a), s = Math.sin(a);   // about the up axis, y
+    return { position: p, target: [p[0] + d[0] * c + d[2] * s, p[1] + d[1], p[2] - d[0] * s + d[2] * c] };
+  }
+  const f = unit([d[0], 0, d[2]], 'The camera looks straight up or down.');   // walking keeps the eye height
+  const step = clamp(0.25 * nearDepth, 0.2, 1.5);
+  const way = { forward: f, back: [-f[0], 0, -f[2]], left: [f[2], 0, -f[0]], right: [-f[2], 0, f[0]] }[id];
+  const by = (v) => [v[0] + way[0] * step, v[1], v[2] + way[2] * step];
+  return { position: by(p), target: by(t) };
+}
+
+// ---------- holes ----------
+export function seeThrough(onBlack, onWhite) {
+  if (!onBlack || !onWhite || onBlack.length !== onWhite.length || onBlack.length % 4 || !onBlack.length) fail('The two drawings are not the same size.');
+  const out = new Uint8Array(onBlack.length / 4);
+  for (let i = 0, o = 0; i < out.length; i++, o += 4) {
+    const d = (onWhite[o] - onBlack[o] + onWhite[o + 1] - onBlack[o + 1] + onWhite[o + 2] - onBlack[o + 2]) / 3;
+    out[i] = clamp(Math.round(255 - d), 0, 255);
+  }
+  return out;
+}
+
+// Square dilation by n pixels, two passes of running distance.
+function dilate(mask, w, h, n) {
+  if (n < 1) return mask;
+  const mid = new Uint8Array(w * h), out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0, last = -1e9; x < w; x++) { if (mask[row + x]) last = x; if (x - last <= n) mid[row + x] = 1; }
+    for (let x = w - 1, last = 1e9; x >= 0; x--) { if (mask[row + x]) last = x; if (last - x <= n) mid[row + x] = 1; }
+  }
+  for (let x = 0; x < w; x++) {
+    for (let y = 0, last = -1e9; y < h; y++) { if (mid[y * w + x]) last = y; if (y - last <= n) out[y * w + x] = 1; }
+    for (let y = h - 1, last = 1e9; y >= 0; y--) { if (mid[y * w + x]) last = y; if (last - y <= n) out[y * w + x] = 1; }
+  }
+  return out;
+}
+
+export function holes(coverage, w, h, { under = 128, grow = 2, speck = 12 } = {}) {
+  checkSize(w, h); checkLength(coverage, w * h, 'coverage');
+  if (!Number.isFinite(under) || !Number.isFinite(grow) || !Number.isFinite(speck)) fail('The hole settings are not numbers.');
+  const n = w * h, mask = new Uint8Array(n);
+  for (let i = 0; i < n; i++) mask[i] = coverage[i] < under ? 1 : 0;
+  if (speck > 1) {
+    const seen = new Uint8Array(n), list = new Int32Array(n);
+    for (let start = 0; start < n; start++) {
+      if (!mask[start] || seen[start]) continue;
+      let len = 1; list[0] = start; seen[start] = 1;
+      for (let k = 0; k < len; k++) {
+        const i = list[k], x = i % w, y = (i - x) / w;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (x + dx < 0 || x + dx >= w || y + dy < 0 || y + dy >= h) continue;
+          const j = i + dy * w + dx;
+          if (mask[j] && !seen[j]) { seen[j] = 1; list[len++] = j; }
+        }
+      }
+      if (len < speck) for (let k = 0; k < len; k++) mask[list[k]] = 0;
+    }
+  }
+  const grown = dilate(mask, w, h, Math.round(grow));
+  let count = 0;
+  for (let i = 0; i < n; i++) count += grown[i];
+  return { mask: grown, share: count / n, count };
+}
+
+// ---------- depth ----------
+export function depthOf(centres, cam, w, h) {
+  checkSize(w, h);
+  if (!centres || centres.length % 3) fail('The points of the place are not in threes.');
+  const { position: p, f, r, u } = basis(cam), focal = focalOf(cam, h), depth = new Float32Array(w * h).fill(Infinity);
+  // a few pixels each: wider when there are few points for the picture (the readers thin a big file)
+  const rad = clamp(Math.ceil(Math.sqrt((w * h) / Math.max(1, centres.length / 3))), 1, 4);
+  for (let i = 0; i < centres.length; i += 3) {
+    const x = centres[i] - p[0], y = centres[i + 1] - p[1], z = centres[i + 2] - p[2];
+    const d = x * f[0] + y * f[1] + z * f[2];
+    if (!(d > 0.01)) continue;
+    const sx = Math.floor(w / 2 + ((x * r[0] + y * r[1] + z * r[2]) / d) * focal);
+    const sy = Math.floor(h / 2 - ((x * u[0] + y * u[1] + z * u[2]) / d) * focal);
+    if (!(sx >= -rad && sx < w + rad && sy >= -rad && sy < h + rad)) continue;
+    const y1 = Math.min(h - 1, sy + rad), x1 = Math.min(w - 1, sx + rad), x0 = Math.max(0, sx - rad);
+    for (let yy = Math.max(0, sy - rad); yy <= y1; yy++) {
+      for (let j = yy * w + x0, end = yy * w + x1; j <= end; j++) if (d < depth[j]) depth[j] = d;
+    }
+  }
+  return depth;
+}
+
+// The eight directions; k and k ^ 1 are opposite.
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]];
+const REACH = 48;          // pixels of known surface read behind a rim to learn its slope
+const NEARER = 1.12;       // a rim this much nearer than the surface across the hole is the thing in front
+const AGREE = 1.08;
+const LONG = 12;           // fewer pixels than this and a slope cannot be read
+
+/* Works in 1 / depth, which changes evenly across the picture on any flat surface (floor, wall, table top), so continuing it in a
+   straight line continues the surface. */
+export function fillDepth(depth, mask, w, h) {
+  checkSize(w, h); checkLength(depth, w * h, 'depth'); checkLength(mask, w * h, 'mask');
+  const n = w * h, inv = new Float32Array(n);      // 0 = nothing known
+  for (let i = 0; i < n; i++) if (depth[i] > 0 && depth[i] < Infinity) inv[i] = 1 / depth[i];
+  const list = [];
+  for (let i = 0; i < n; i++) if (mask[i]) list.push(i);
+  const out = Float32Array.from(depth);
+  if (!list.length) return out;
+
+  let fallback = 0;
+  {
+    const seen = [];
+    for (let i = 0; i < n; i += 7) if (!mask[i] && inv[i] > 0) seen.push(inv[i]);
+    seen.sort((a, b) => a - b);
+    fallback = seen.length ? seen[seen.length >> 1] : (inv.find((v) => v > 0) ?? 1);
+  }
+  /* Rows first: every move here is level, so what was hidden shows beside the thing that hid it, and floors and facing walls carry
+     along a row unchanged. Then columns, then slants, each going on from what is filled already, so a floor is continued downwards
+     from the part of it the rows gave. */
+  const hole = new Uint8Array(n);
+  for (const i of list) { hole[i] = 1; inv[i] = 0; }
+  const state = { inv, hole, front: new Uint8Array(n), w, h };
+  let left = list;
+  for (const [dirs, sureOnly] of [[[0, 1], false], [[2, 3], true], [[4, 5, 6, 7], true], [[0, 1, 2, 3, 4, 5, 6, 7], false]]) {
+    if (left.length) left = fillFrom(state, left, dirs, sureOnly);
+  }
+  for (const i of left) inv[i] = fallback;
+  median(inv, mask, list, w, h);
+  smooth(inv, mask, list, w, h, 6);
+  for (const i of list) out[i] = 1 / inv[i];
+  return out;
+}
+
+/* One round: each hole pixel in `list` takes the surface found along `dirs` (opposite ways in pairs). The ones that get a value
+   are no longer holes; returns the others. sureOnly: only surfaces long enough for their slope to be read. */
+function fillFrom({ inv, hole, front, w, h }, list, dirs, sureOnly) {
+  const n = w * h, at = new Int32Array(n);
+  for (let k = 0; k < list.length; k++) at[list[k]] = k;
+  const known = (i) => !hole[i] && inv[i] > 0;
+  // for every hole pixel and direction: the first known pixel that way, and how many steps away
+  const hit = dirs.map((d) => {
+    const [dx, dy] = DIRS[d], found = new Int32Array(list.length).fill(-1), steps = new Int32Array(list.length);
+    const forward = dy > 0 || (dy === 0 && dx > 0);   // the neighbour in (dx, dy) must be done first
+    for (let s = 0; s < list.length; s++) {
+      const k = forward ? list.length - 1 - s : s, i = list[k];
+      for (let t = 1, x = (i % w) + dx, y = Math.floor(i / w) + dy; x >= 0 && x < w && y >= 0 && y < h; t++, x += dx, y += dy) {
+        const q = y * w + x;
+        if (known(q)) { found[k] = q; steps[k] = t; break; }
+        if (hole[q]) { const m = at[q]; if (found[m] >= 0) { found[k] = found[m]; steps[k] = steps[m] + t; } break; }
+        // not in the hole and nothing there (a dropped speck): go on past it
+      }
+    }
+    return { found, steps };
+  });
+
+  /* The surface at a rim pixel: its value there (a few pixels averaged, so one noisy point does not throw a streak across the hole)
+     and its slope per step towards the hole. d points from the hole to the surface. A surface that does not run straight is not
+     carried on with a slope. */
+  const rims = DIRS.map(() => new Map());
+  const rimAt = (q, d) => {
+    let s = rims[d].get(q);
+    if (s !== undefined) return s;
+    const [dx, dy] = DIRS[d], run = [inv[q]];
+    let x = q % w, y = Math.floor(q / w), last = inv[q];
+    for (let k = 0; k < REACH; k++) {
+      x += dx; y += dy;
+      if (x < 0 || x >= w || y < 0 || y >= h) break;
+      const j = y * w + x;
+      if (!hole[j] && !inv[j]) continue;   // a gap between points, not the end of the surface
+      if (!known(j) || Math.abs(inv[j] - last) > 0.06 * last) break;
+      run.push(inv[j]); last = inv[j];
+    }
+    const mean = (from, m) => { let t = 0; for (let k = from; k < from + m; k++) t += run[k]; return t / m; };
+    let slope = 0;
+    // the longest stretch from the rim that runs straight: a floor's run often goes on up a wall
+    for (let len = run.length; len >= LONG; len = (len * 3) >> 2) {
+      const m = len >> 2, near = mean(0, m), far = mean(len - m, m), middle = mean((len - m) >> 1, m);
+      if (Math.abs(middle - (near + far) / 2) >= 0.006 * middle) continue;
+      slope = (near - far) / (len - m);
+      if (Math.abs(slope) * len < 0.004 * inv[q]) slope = 0;
+      break;
+    }
+    const m = Math.min(5, run.length);
+    s = { value: mean(0, m) + (slope * (m - 1)) / 2, slope, sure: run.length >= LONG };
+    rims[d].set(q, s);
+    return s;
+  };
+  const carried = (q, d, dist) => { const s = rimAt(q, d); return clamp(s.value + s.slope * dist, inv[q] * 0.4, inv[q] * 2.5); };
+
+  // which rim pixels belong to a thing standing in front: across the hole there is a surface clearly farther than theirs carries to
+  for (let k = 0; k < list.length; k++) {
+    for (let p = 0; p < dirs.length; p += 2) {
+      const a = hit[p].found[k], b = hit[p + 1].found[k];
+      if (a < 0 || b < 0) continue;
+      const span = hit[p].steps[k] + hit[p + 1].steps[k];
+      const ab = carried(a, dirs[p], span), ba = carried(b, dirs[p + 1], span);
+      if (inv[a] > inv[b] * NEARER && ab > inv[b] * NEARER && ba * NEARER < inv[a]) front[a] = 1;
+      else if (inv[b] > inv[a] * NEARER && ba > inv[a] * NEARER && ab * NEARER < inv[b]) front[b] = 1;
+    }
+  }
+
+  const value = new Float32Array(list.length), ways = new Float64Array(16);
+  for (let k = 0; k < list.length; k++) {
+    let count = 0, near = 0, sum = 0, total = 0, farthest = Infinity;
+    for (let p = 0; p < dirs.length; p++) {
+      const q = hit[p].found[k];
+      if (q < 0) continue;
+      if (inv[q] < farthest) farthest = inv[q];
+      if (front[q] || (sureOnly && !rimAt(q, dirs[p]).sure)) continue;
+      const dist = hit[p].steps[k], v = carried(q, dirs[p], dist);
+      ways[count++] = v; ways[count++] = 1 / dist;
+      if (v > near) near = v;
+    }
+    // where two sides do not agree, the nearer one is what is seen (a floor or wall meeting another)
+    for (let c = 0; c < count; c += 2) if (ways[c] * AGREE >= near) { sum += ways[c] * ways[c + 1]; total += ways[c + 1]; }
+    // the last round takes what there is, even if it is only the thing in front
+    value[k] = total ? sum / total : dirs.length === 8 && farthest < Infinity ? farthest : 0;
+  }
+  const rest = [];
+  for (let k = 0; k < list.length; k++) {
+    const i = list[k];
+    if (value[k]) { inv[i] = value[k]; hole[i] = 0; } else rest.push(i);
+  }
+  return rest;
+}
+
+/* The middle value of the hole pixels around each one (every fourth pixel of a 49 x 49 square): takes the stripes and patches out.
+   Rows are taken in pairs, as far above as below, so a floor that slopes down the picture keeps its own value. */
+function median(values, mask, list, w, h) {
+  const from = Float32Array.from(values), near = new Float32Array(13 * 13 * 2), done = new Int32Array(((w + 1) >> 1) * ((h + 1) >> 1)).fill(-1);
+  for (const i of list) {
+    const x = i % w, y = (i - x) / w;
+    // one middle value serves a square of 2 x 2 pixels of about the same depth
+    const block = (y >> 1) * ((w + 1) >> 1) + (x >> 1), same = done[block];
+    if (same >= 0 && Math.abs(from[same] - from[i]) < 0.02 * from[i]) { values[i] = values[same]; continue; }
+    done[block] = i;
+    let count = 0;
+    for (let dy = 0; dy <= 24 && dy <= y && y + dy < h; dy += 4) {
+      for (let xx = Math.max(x % 4, x - 24), x1 = Math.min(w - 1, x + 24); xx <= x1; xx += 4) {
+        const a = (y - dy) * w + xx, b = (y + dy) * w + xx;
+        if (!mask[a] || !mask[b]) continue;
+        near[count++] = from[a];
+        if (dy) near[count++] = from[b];
+      }
+    }
+    if (count) values[i] = near.subarray(0, count).sort()[count >> 1];
+  }
+}
+
+// One box blur of radius r over the hole pixels only, taking in only neighbours of nearly the same depth (no streaks, no bridging).
+function smooth(values, mask, list, w, h, r) {
+  let from = values;
+  for (const step of [1, w]) {
+    const to = Float32Array.from(from);
+    for (const i of list) {
+      const x = i % w, y = (i - x) / w, pos = step === 1 ? x : y, len = step === 1 ? w : h, v = from[i];
+      let sum = v, count = 1;
+      for (let k = 1, end = Math.min(r, pos, len - 1 - pos); k <= end; k++) {
+        const a = i - k * step, b = i + k * step;
+        if (mask[a] && mask[b] && Math.abs(from[a] - v) < 0.06 * v && Math.abs(from[b] - v) < 0.06 * v) { sum += from[a] + from[b]; count += 2; }
+      }
+      to[i] = sum / count;
+    }
+    from = to;
+  }
+  values.set(from);
+}
+
+// ---------- the request, and checking the answer ----------
+export function askFor(share) {
+  if (!(share >= 0 && share <= 1)) fail('The missing share is not a number from 0 to 1.');
+  const much = share > 0.99 ? 'all' : `about ${Math.max(1, Math.round(share * 100))} percent`;
+  return `The reference picture has missing parts, shown as solid black areas (${much} of the picture). Paint only those black areas by continuing `
+    + 'what is around them: the same surfaces, floor, walls, colours, light and camera view. Change nothing else: do not move, redraw, crop, '
+    + 'zoom or restyle any part that is already there. Keep the same framing and shape of picture. No text, no people, no new objects.';
+}
+
+const checkPictures = (a, b, mask, w, h) => {
+  checkSize(w, h); checkLength(a, w * h * 4, 'sent picture'); checkLength(b, w * h * 4, 'answer picture'); checkLength(mask, w * h, 'mask');
+};
+
+export function matches(sent, answer, mask, w, h) {
+  checkPictures(sent, answer, mask, w, h);
+  const known = [];
+  for (let i = 0; i < w * h; i++) if (!mask[i]) known.push(i);
+  if (known.length < Math.min(64, w * h)) return { ok: false, shift: [0, 0], difference: 255 };   // nothing to compare with
+  const take = (count) => {
+    const every = Math.max(1, known.length / count), out = [];
+    for (let k = 0; k < known.length; k += every) out.push(known[Math.floor(k)]);
+    return out;
+  };
+  // the mean difference of the known pixels at one shift, after the overall change of brightness and colour is taken away
+  const score = (sample, dx, dy) => {
+    let m0 = 0, m1 = 0, m2 = 0, count = 0;
+    const used = [];
+    for (const i of sample) {
+      const x = (i % w) + dx, y = Math.floor(i / w) + dy;
+      if (x < 0 || x >= w || y < 0 || y >= h) continue;
+      const a = i * 4, b = (y * w + x) * 4;
+      m0 += answer[b] - sent[a]; m1 += answer[b + 1] - sent[a + 1]; m2 += answer[b + 2] - sent[a + 2];
+      used.push(a, b); count++;
+    }
+    if (count < sample.length / 2) return Infinity;
+    m0 = clamp(m0 / count, -30, 30); m1 = clamp(m1 / count, -30, 30); m2 = clamp(m2 / count, -30, 30);
+    let sum = 0;
+    for (let k = 0; k < used.length; k += 2) {
+      const a = used[k], b = used[k + 1];
+      sum += Math.abs(answer[b] - sent[a] - m0) + Math.abs(answer[b + 1] - sent[a + 1] - m1) + Math.abs(answer[b + 2] - sent[a + 2] - m2);
+    }
+    return sum / (count * 3);
+  };
+  const most = Math.floor(w * 0.02), coarse = take(700), fine = take(5000);
+  const near = [];
+  for (let dy = -most; dy <= most; dy++) for (let dx = -most; dx <= most; dx++) near.push([score(coarse, dx, dy) + (Math.abs(dx) + Math.abs(dy)) * 1e-3, dx, dy]);
+  near.sort((a, b) => a[0] - b[0]);
+  let best = { difference: Infinity, shift: [0, 0], rank: Infinity };
+  for (const [, dx, dy] of near.slice(0, 12).concat([[0, 0, 0]])) {
+    const d = score(fine, dx, dy), rank = d + (Math.abs(dx) + Math.abs(dy)) * 1e-3;
+    if (rank < best.rank) best = { difference: d, shift: [dx, dy], rank };
+  }
+  const difference = Number.isFinite(best.difference) ? best.difference : 255;
+  return { ok: difference <= MATCH_LIMIT, shift: best.shift, difference };
+}
+const MATCH_LIMIT = 18;   // of 255: resaved and slightly softened answers stay well under; a redrawn picture does not
+
+export function blend(sent, answer, mask, shift, w, h) {
+  checkPictures(sent, answer, mask, w, h);
+  if (!shift || !Number.isInteger(shift[0]) || !Number.isInteger(shift[1])) fail('The shift is not two whole numbers.');
+  const n = w * h, [dx, dy] = shift;
+  const from = (i) => (clamp(Math.floor(i / w) + dy, 0, h - 1) * w + clamp((i % w) + dx, 0, w - 1)) * 4;
+  // how far the answer is off on the known pixels beside the holes, carried smoothly into them (coarse to fine averages)
+  const beside = dilate(mask, w, h, 8);
+  const levels = [{ w, h, sum: new Float32Array(n * 3), count: new Float32Array(n) }];
+  for (let i = 0; i < n; i++) {
+    if (mask[i] || !beside[i]) continue;
+    const x = (i % w) + dx, y = Math.floor(i / w) + dy;
+    if (x < 0 || x >= w || y < 0 || y >= h) continue;
+    const b = (y * w + x) * 4;
+    for (let c = 0; c < 3; c++) levels[0].sum[i * 3 + c] = clamp(sent[i * 4 + c] - answer[b + c], -40, 40);
+    levels[0].count[i] = 1;
+  }
+  for (let top = levels[0]; top.w > 1 || top.h > 1; top = levels.at(-1)) {
+    const lw = (top.w + 1) >> 1, lh = (top.h + 1) >> 1;
+    const next = { w: lw, h: lh, sum: new Float32Array(lw * lh * 3), count: new Float32Array(lw * lh) };
+    for (let y = 0; y < top.h; y++) for (let x = 0; x < top.w; x++) {
+      const i = y * top.w + x, j = (y >> 1) * lw + (x >> 1);
+      next.count[j] += top.count[i];
+      for (let c = 0; c < 3; c++) next.sum[j * 3 + c] += top.sum[i * 3 + c];
+    }
+    levels.push(next);
+  }
+  let above = null;
+  for (let l = levels.length - 1; l >= 0; l--) {
+    const { w: lw, h: lh, sum, count } = levels[l], value = new Float32Array(lw * lh * 3);
+    for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
+      const i = y * lw + x, a = Math.min(1, count[i] / 2);
+      let x0 = 0, x1 = 0, y0 = 0, y1 = 0, fx = 0, fy = 0;
+      if (above) {
+        const ux = clamp((x - 0.5) / 2, 0, above.w - 1), uy = clamp((y - 0.5) / 2, 0, above.h - 1);
+        x0 = Math.floor(ux); y0 = Math.floor(uy); x1 = Math.min(above.w - 1, x0 + 1); y1 = Math.min(above.h - 1, y0 + 1); fx = ux - x0; fy = uy - y0;
+      }
+      for (let c = 0; c < 3; c++) {
+        let v = 0;
+        if (above) {
+          const s = above.value, aw = above.w;
+          v = (s[(y0 * aw + x0) * 3 + c] * (1 - fx) + s[(y0 * aw + x1) * 3 + c] * fx) * (1 - fy)
+            + (s[(y1 * aw + x0) * 3 + c] * (1 - fx) + s[(y1 * aw + x1) * 3 + c] * fx) * fy;
+        }
+        value[i * 3 + c] = count[i] ? v * (1 - a) + (sum[i * 3 + c] / count[i]) * a : v;
+      }
+    }
+    above = { w: lw, h: lh, value };
+  }
+  const out = new Uint8ClampedArray(sent);
+  for (let i = 0; i < n; i++) {
+    if (!mask[i]) continue;
+    const b = from(i);
+    for (let c = 0; c < 3; c++) out[i * 4 + c] = answer[b + c] + above.value[i * 3 + c];
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+// ---------- new splats ----------
+/* The picture was taken from the middle of the file's space, looking towards -z. Whatever was seen from there is nearer than
+   anything hidden, so a new splat is never allowed in front of the old ones as seen from that spot: it is pushed back along that
+   line of sight until it is just behind them. Returns a function (x, y, z) -> how much to stretch the point from the middle. */
+function behindPicture(centres) {
+  if (!centres || centres.length % 3) fail('The points of the place are not in threes.');
+  const CELL = 1 / 640, LIMIT = 2.5, side = Math.round((2 * LIMIT) / CELL), nearest = new Float32Array(side * side).fill(Infinity);
+  const rad = clamp(Math.ceil(Math.sqrt(900_000 / Math.max(1, centres.length / 3)) / 2), 1, 3);
+  const cell = (v) => Math.floor((v + LIMIT) / CELL);
+  for (let i = 0; i < centres.length; i += 3) {
+    const d = -centres[i + 2];
+    if (!(d > 0.01)) continue;
+    const cx = cell(centres[i] / d), cy = cell(centres[i + 1] / d);
+    if (!(cx >= rad && cx < side - rad && cy >= rad && cy < side - rad)) continue;
+    for (let y = cy - rad; y <= cy + rad; y++) for (let j = y * side + cx - rad, end = j + 2 * rad; j <= end; j++) if (d < nearest[j]) nearest[j] = d;
+  }
+  return (x, y, z) => {
+    const d = -z;
+    if (!(d > 0)) return 1;
+    const cx = cell(x / d), cy = cell(y / d);
+    if (!(cx >= 0 && cx < side && cy >= 0 && cy < side)) return 1;
+    const least = nearest[cy * side + cx] * 1.02;
+    return least < Infinity && d < least ? least / d : 1;
+  };
+}
+
+export function newSplats({ rgba, mask, depth, cam, w, h, behind } = {}) {
+  checkSize(w, h); checkLength(rgba, w * h * 4, 'painted picture'); checkLength(mask, w * h, 'mask'); checkLength(depth, w * h, 'depth');
+  const { position: p, f, r, u } = basis(cam), focal = focalOf(cam, h);
+  const push = behind ? behindPicture(behind) : null;
+  let most = 0;
+  for (let i = 0; i < w * h; i++) most += mask[i] ? 1 : 0;
+  const centres = new Float32Array(most * 3), colours = new Uint8Array(most * 3), sizes = new Float32Array(most);
+  let count = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (!mask[i]) continue;
+    const z = depth[i];
+    if (!(z > 0 && z < Infinity)) fail('A missing pixel has no depth.');
+    const x = i % w, y = (i - x) / w, a = ((x + 0.5 - w / 2) / focal) * z, b = ((h / 2 - y - 0.5) / focal) * z;
+    let px = p[0] + f[0] * z + r[0] * a + u[0] * b, py = p[1] + f[1] * z + r[1] * a + u[1] * b, pz = p[2] + f[2] * z + r[2] * a + u[2] * b;
+    let size = (z / focal) * 0.7;
+    const k = push ? push(px, py, pz) : 1;
+    if (k !== 1) { px *= k; py *= k; pz *= k; size *= k; }
+    centres[count * 3] = px; centres[count * 3 + 1] = py; centres[count * 3 + 2] = pz;
+    colours[count * 3] = rgba[i * 4]; colours[count * 3 + 1] = rgba[i * 4 + 1]; colours[count * 3 + 2] = rgba[i * 4 + 2];
+    sizes[count++] = size;
+  }
+  return { centres, colours, sizes, count };
+}
+
+// ---------- adding them to the file ----------
+const checkSplats = (s) => {
+  const n = s?.count;
+  if (!Number.isInteger(n) || n < 0 || !(s.centres?.length >= n * 3) || !(s.colours?.length >= n * 3) || !(s.sizes?.length >= n)) fail('The new splats are incomplete.');
+  for (let i = 0; i < n; i++) {
+    if (!Number.isFinite(s.centres[i * 3]) || !Number.isFinite(s.centres[i * 3 + 1]) || !Number.isFinite(s.centres[i * 3 + 2]) || !(s.sizes[i] > 0 && s.sizes[i] < Infinity)) {
+      fail('A new splat has a position or size that is not a number.');
+    }
+  }
+  return n;
+};
+const checkRoom = (total) => {
+  if (total > MAX_POINTS) fail(`The place would have ${total.toLocaleString('en-US')} points; the limit is ${MAX_POINTS.toLocaleString('en-US')}.`);
+};
+
+const PLY_TYPES = {
+  float: [4, 'setFloat32'], float32: [4, 'setFloat32'], double: [8, 'setFloat64'], float64: [8, 'setFloat64'], uchar: [1, 'setUint8'], uint8: [1, 'setUint8'],
+  char: [1, 'setInt8'], int8: [1, 'setInt8'], short: [2, 'setInt16'], int16: [2, 'setInt16'], ushort: [2, 'setUint16'], uint16: [2, 'setUint16'],
+  int: [4, 'setInt32'], int32: [4, 'setInt32'], uint: [4, 'setUint32'], uint32: [4, 'setUint32'],
+};
+
+export function addToPly(plyBytes, splats) {
+  const added = checkSplats(splats), broken = 'This .ply cannot be added to.';
+  let head = '';
+  for (let i = 0; i < Math.min(plyBytes?.length ?? 0, 65536) && !head.endsWith('end_header\n'); i++) head += String.fromCharCode(plyBytes[i]);
+  if (!head.startsWith('ply') || !head.endsWith('end_header\n') || !/^format binary_little_endian 1\.0\r?$/m.test(head)) fail(broken);
+  const elements = [...head.matchAll(/^element (\S+) (\d+)\r?$/gm)];
+  if (elements[0]?.[1] !== 'vertex') fail(broken);
+  const count = Number(elements[0][2]), vertex = head.slice(elements[0].index, elements[1]?.index ?? head.length);
+  const fields = [];
+  let stride = 0;
+  for (const [, type, name] of vertex.matchAll(/^property (\S+) (\S+)\r?$/gm)) {
+    if (!PLY_TYPES[type] || type === 'list') fail(broken);
+    fields.push([name, stride, PLY_TYPES[type][1]]); stride += PLY_TYPES[type][0];
+  }
+  for (const name of ['x', 'y', 'z', 'f_dc_0', 'f_dc_1', 'f_dc_2', 'opacity', 'scale_0', 'scale_1', 'scale_2', 'rot_0']) {
+    if (!fields.some((f) => f[0] === name)) fail(broken);
+  }
+  const end = head.length + count * stride;
+  if (plyBytes.length < end) fail('The .ply file is cut off.');
+  checkRoom(count + added);
+  const line = elements[0][0];
+  const newHead = new TextEncoder().encode(head.slice(0, elements[0].index) + line.replace(/\d+(\r?)$/, `${count + added}$1`) + head.slice(elements[0].index + line.length));
+  const out = new Uint8Array(newHead.length + plyBytes.length - head.length + added * stride);
+  out.set(newHead);
+  out.set(plyBytes.subarray(head.length, end), newHead.length);
+  const start = newHead.length + count * stride;
+  out.set(plyBytes.subarray(end), start + added * stride);     // anything after the points stays after them
+  const dv = new DataView(out.buffer), opacity = Math.log(OPACITY / (1 - OPACITY));
+  const { centres, colours, sizes } = splats;
+  for (const [name, offset, set] of fields) {
+    const axis = 'xyz'.indexOf(name), dc = /^f_dc_([012])$/.exec(name), scale = /^scale_[012]$/.test(name);
+    for (let i = 0; i < added; i++) {
+      const v = axis >= 0 && name.length === 1 ? centres[i * 3 + axis] : dc ? (colours[i * 3 + Number(dc[1])] / 255 - 0.5) / SH_C0
+        : name === 'opacity' ? opacity : scale ? Math.log(Math.max(sizes[i], 1e-5)) : name === 'rot_0' ? 1 : 0;
+      dv[set](start + i * stride + offset, v, true);
+    }
+  }
+  return out;
+}
+
+export function addToSpz(raw, splats) {
+  const added = checkSplats(splats);
+  if (!(raw instanceof Uint8Array)) fail('The .spz bytes are not here.');
+  const { count, dim, fraction, at } = readSpz(raw), total = count + added;
+  checkRoom(total);
+  const sh = dim * 3, out = new Uint8Array(raw.length + added * (19 + sh));
+  out.set(raw.subarray(0, 16));
+  new DataView(out.buffer).setUint32(8, total, true);
+  // the file holds one block per property, so every block is followed by its new entries
+  const blocks = [[at.positions, 9], [at.alphas, 1], [at.colours, 3], [at.scales, 3], [at.turns, 3], [at.sh, sh]];
+  const starts = [];
+  let o = 16;
+  for (const [from, each] of blocks) {
+    out.set(raw.subarray(from, from + count * each), o);
+    starts.push(o + count * each);
+    o += total * each;
+  }
+  out.set(raw.subarray(at.sh + count * sh), o);
+  const [pos, alpha, colour, scale, turn, rest] = starts, unitsPerMetre = 2 ** fraction, { centres, colours, sizes } = splats;
+  const byte = (v) => clamp(Math.floor(v + 0.5), 0, 255);
+  out.fill(byte(OPACITY * 255), alpha, alpha + added);
+  out.fill(byte(127.5), turn, turn + added * 3);      // no turn
+  out.fill(128, rest, rest + added * sh);             // no change of colour with the angle
+  for (let i = 0; i < added * 3; i++) {
+    const v = clamp(Math.round(centres[i] * unitsPerMetre), -0x800000, 0x7fffff);
+    out[pos + i * 3] = v & 255; out[pos + i * 3 + 1] = (v >> 8) & 255; out[pos + i * 3 + 2] = (v >> 16) & 255;
+    out[colour + i] = byte(((colours[i] / 255 - 0.5) / SH_C0) * (SPZ_COLOUR * 255) + 127.5);
+    out[scale + i] = byte((Math.log(Math.max(sizes[Math.floor(i / 3)], 1e-5)) + 10) * 16);
+  }
+  return out;
+}
