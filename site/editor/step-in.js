@@ -131,6 +131,8 @@ export function createStepIn(host) {
   // A paid picture belongs to its place, not to what is on screen: `sending` holds the places whose picture is on its way, `waiting` the
   // answers that came for (or were left at) a place that is not open. Both are by the place's job code and live until the page is left.
   const sending = new Set(), waiting = new Map();
+  // Engines that said no since the page was opened: they are not chosen first again (the person still can).
+  const saidNo = new Set();
   // staged: the estimate on screen, for one view. result: a paid picture waiting for Keep or Throw away. refused: a picture that was not used.
   let place = null, staged = null, result = null, refused = null, unread = null, busy = '', seenKey = '', run = 0, near = null;
   const say = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); if (message) frame.say(message); };
@@ -197,14 +199,14 @@ export function createStepIn(host) {
   // What has to be true before an engine may be offered: which ones are connected. null means the account could not be asked.
   async function connected() {
     const out = { providers: null, alibaba: null, keys: null };
-    try { out.keys = P.pictureKeys(await bridge().api(P.KEYS_ROUTE)); out.providers = out.keys.length > 0; } catch { /* not known */ }
+    try { out.keys = P.pictureKeys(await bridge().api(P.KEYS_ROUTE), { edit: true }); out.providers = out.keys.length > 0; } catch { /* not known */ }
     try { out.alibaba = (await bridge().api(P.STATUS_ROUTE))?.hasKey !== false; } catch { /* not known */ }
     return out;
   }
   const FREE_LINE = 'The free picture maker cannot fill gaps: it cannot work from your picture.';
   function priceFor(shot, has) {
     const id = engine.value, usd = id === 'alibaba' ? P.PRICE.usd : null;
-    price.textContent = [id === 'alibaba' ? P.estimateText(1) : P.providersEstimateText(1, has.keys), spendNote(usd)].filter(Boolean).join(' ');
+    price.textContent = [id === 'alibaba' ? P.estimateText(1) : P.providersEstimateText(1, has.keys, { edit: true }), spendNote(usd)].filter(Boolean).join(' ');
     tickText.textContent = ` ${P.TICK_TEXT[id]}`;
     staged = { shot, has, engine: id }; tick.checked = false;
   }
@@ -227,7 +229,8 @@ export function createStepIn(host) {
     if (has.providers === false && has.alibaba === false) { say(false, `No picture engine is connected. Add a picture key in Syok (Menu, Providers), such as Qwen. ${FREE_LINE}`); return; }
     for (const o of engine.options) o.disabled = has[o.value] === false;
     const usable = PAYING.filter((id) => has[id] !== false);
-    engine.value = usable.includes(chosen) ? chosen : usable.find((id) => has[id]) ?? usable[0];
+    const fresh = usable.filter((id) => !saidNo.has(id)), first = fresh.length ? fresh : usable;
+    engine.value = first.includes(chosen) ? chosen : first.find((id) => has[id]) ?? first[0];
     engineNote.textContent = FREE_LINE;
     priceFor(shot, has);
     say(true, 'Read the cost, tick the box, then press Send. Nothing has been sent.');
@@ -247,6 +250,16 @@ export function createStepIn(host) {
     try { out = await painted(job, from); } catch (e) { out = { line: `That did not work: ${e?.message ?? e} Nothing was added.` }; }
     sending.delete(id);
     deliver(from, out);
+    if (out.no) offerOther(job, from, out.line);
+  }
+  // The engine said no (out of credit, for example). When the other one is connected its price is shown at once, for the same view.
+  // Nothing is sent: the box is not ticked, so it takes the person's own tick and press again.
+  function offerOther(job, from, line) {
+    const other = PAYING.find((id) => id !== job.engine && job.has[id] === true && !saidNo.has(id));
+    if (!other || place !== from || busy || result || unread || host.poseKey() !== job.shot.key) return;
+    engine.value = other; priceFor(job.shot, job.has);
+    say(false, `${line} ${P.ENGINES[other].label} is chosen now instead: read its cost, tick the box and press Send to use it.`);
+    draw(); ask.hidden = false; status.scrollIntoView({ block: 'nearest' });
   }
   async function painted({ shot, engine: by }, from) {
     const usd = by === 'alibaba' ? P.PRICE.usd : null, over = spendBlock(usd);
@@ -264,7 +277,9 @@ export function createStepIn(host) {
     } catch (e) {
       if (e?.status >= 400 && e.status < 500) paid.back();   // a clear no: nothing was made
       host.log('Fill the gaps', 'Failed', P.errorText(e));
-      return { line: `${P.errorText(e)} Nothing was added, and nothing more was sent.` };
+      const no = e?.status >= 400 && e.status !== 401;   // not a lost connection or a sign-in that ran out
+      if (no) saidNo.add(by);
+      return { no, line: `${P.errorText(e)} Nothing was added, and nothing more was sent.` };
     }
     return used({ address, shot, centres, name: from.made.name });
   }
