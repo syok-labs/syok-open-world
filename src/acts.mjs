@@ -153,7 +153,7 @@ const back = (q) => [-q[0], -q[1], -q[2], q[3]];
 function reach(R, P, rest, [h, kn, a], ankle) {
   const l1 = size(sub(rest[kn].pos, rest[h].pos)), l2 = size(sub(rest[a].pos, rest[kn].pos)), H = P[h];
   const to = sub(ankle, H), dist = Math.min(Math.max(size(to), Math.abs(l1 - l2) + 1e-6), (l1 + l2) * 0.9999), dir = unit(to);
-  const bend = unit(add(sub(sub(P[kn], H), times(dir, dot(sub(P[kn], H), dir))), [0, 0, 0.02]));
+  const side = add(sub(P[kn], H), [0, 0, 0.02]), bend = unit(sub(side, times(dir, dot(side, dir))));   // square to the way there, or the ankle misses its place
   const x = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), y = Math.sqrt(Math.max(0, l1 * l1 - x * x)), K = add(H, add(times(dir, x), times(bend, y))), E = add(H, times(dir, dist));
   return { hip: qNorm(qMul(qBetween(sub(P[kn], H), sub(K, H)), R[h])), knee: qNorm(qMul(qBetween(sub(P[a], P[kn]), sub(E, K)), R[kn])) };
 }
@@ -319,7 +319,8 @@ function onSeat(entry, pose, t) {
   const R = [], P = [];
   for (let j = 0; j < JN; j++) { const p = PARENT[j]; if (p < 0) { R.push(pose.rot[j]); P.push(pose.root); } else { R.push(qNorm(qMul(R[p], pose.rot[j]))); P.push(add(P[p], qRot(R[p], sub(rest[j].pos, rest[p].pos)))); } }
   const rise = seat.foot === undefined ? lift - EASY : Math.max(((seat.foot - seat.floor) / metres(entry)) * down, lift - STRETCH);
-  const rot = pose.rot.slice(), feet = LEGS.map(([, , a]) => add(P[a], [0, Math.max(0, rise), 0])), moved = P.map((v) => add(v, [0, lift, 0]));
+  const step = seat.foot > 0 ? 0.17 / metres(entry) : Infinity;   // a footrest is narrow: both feet come onto it
+  const rot = pose.rot.slice(), feet = LEGS.map(([, , a]) => [P[a][0] + (clamp(P[a][0], -step, step) - P[a][0]) * down, P[a][1] + Math.max(0, rise), P[a][2]]), moved = P.map((v) => add(v, [0, lift, 0]));
   LEGS.forEach((leg, k) => {
     const { hip, knee } = reach(R, moved, rest, leg, feet[k]), [h, kn, a] = leg;
     rot[h] = qNorm(qMul(back(R[PARENT[h]]), hip)); rot[kn] = qNorm(qMul(back(hip), knee)); rot[a] = qNorm(qMul(back(knee), R[a]));
