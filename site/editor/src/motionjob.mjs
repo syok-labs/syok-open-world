@@ -84,7 +84,7 @@ export const L4_USD_PER_SECOND = 0.000206;
 export const PATH_LEG = 0.856;
 export const MOTION_NOTE = 'Made with NVIDIA Kimodo. It makes one person’s body movement from your words; it does not make fingers or faces.';
 export const MOTION_NOT_CONNECTED = 'Your Modal app is not connected: connect it in the main Syok app under Providers (the same Modal app MiniMax H3 uses).';
-export const motionEstimate = () => `This runs once on your own Modal account, which bills you. Time and cost have not been measured yet, so no total can be given. The app’s card for this (L4, unless you changed it) costs US$${L4_USD_PER_SECOND} a second (modal.com/pricing, read 14 Dec 2026), and one run is stopped after 10 minutes. The first time, the model files (about 2.4 GB) download to your account before anything can run.`;
+export const motionEstimate = () => `This runs once on your own Modal account, which bills you. The one run timed so far (6 seconds of movement, 30 Dec 2026) took 42 seconds with its start, about US$0.02 with the minute the card stays on afterwards; yours can differ. The app’s card for this (L4, unless you changed it) costs US$${L4_USD_PER_SECOND} a second (modal.com/pricing, read 14 Dec 2026), and one run is stopped after 10 minutes. The first time, the model files (about 2.4 GB) download to your account before anything can run.`;
 
 const JOB = /^[0-9a-f]{16}$/;
 export const isMotionJob = (job) => typeof job === 'string' && JOB.test(job);
@@ -108,6 +108,21 @@ export function motionRequest({ sentences, path, seed } = {}) {
   if (path !== undefined) body.path = path;
   if (seed !== undefined) body.seed = seed;
   return body;
+}
+
+// The model does only the first thing a sentence says ("waves, then bows" came back without the bow, 30 Dec 2026), so every action gets a
+// sentence of its own, written the way its own examples are ("A person bows."). The seconds typed are shared out; never more than the limit.
+const WHO = /^(?:an?|the|he|she|they|his|her|their|someone|somebody|one)\b/i;
+export function oneActionEach(sentences) {
+  let room = MAX_SENTENCES - sentences.length;
+  return sentences.flatMap(({ text, seconds }) => {
+    const words = String(text ?? '').trim(), parts = words.split(/\s*[,;.]?\s*\b(?:and\s+)?then\b[\s,]*/i).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
+    const who = (s) => (!WHO.test(s) && /^[a-z]+(?:s|ing)\b/.test(s) ? `a person ${s}` : s), all = Number(seconds), n = parts.length;
+    if (n < 2 || n - 1 > room || !(all / n >= MIN_SECONDS)) return [{ text: who(words), seconds }];
+    room -= n - 1;
+    const each = Math.floor((all / n) * 100) / 100;
+    return parts.map((s, i) => ({ text: who(s), seconds: i ? each : r2(all - each * (n - 1)) }));
+  });
 }
 
 // The person's walking route as the path of a request: seconds by its speed, in the person's own frame (front = +z), sized for the model's
