@@ -126,7 +126,7 @@ export function mountPage({ root, frame }) {
     frame, box: stepBox, root, log: (task, state, detail) => log(task, state, detail), keep: (bytes, entry) => starts.keepMade(bytes, entry),
     busy: () => busy, pose: () => ({ position: camera.position.toArray(), target: camera.position.clone().add(new THREE.Vector3(...directionOf(yaw, pitch))).toArray() }),
     poseKey: () => poseKey(), goTo: (position, target) => goTo(position, target), viewCam: () => fileCam(), capture: () => captureGaps(), centres: () => placeCentres(),
-    open: (bytes, entry, pose) => openStepped(bytes, entry, pose),
+    open: (bytes, entry, pose) => openStepped(bytes, entry, pose), visible: () => shown(), tell: (ok, message) => tell(ok, message),
   });
 
   // ---------- small helpers ----------

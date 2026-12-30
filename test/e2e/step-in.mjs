@@ -32,7 +32,7 @@ const PNG = (() => {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(Buffer.concat(Array(36).fill(row)))), chunk("IEND", Buffer.alloc(0))]);
 })();
 
-const fakeBridge = ({ job, host }) => {
+const fakeBridge = ({ job, host, png }) => {
   window.__calls = []; window.__in = true; window.__keys = true; window.__answer = "paint"; let polls = 0;
   const fail = (status, data) => Object.assign(new Error(data.message || data.error), { status, code: data.error, data });
   // Paints every dark pixel of the sent picture and leaves the rest as it was, which is what a good engine does.
@@ -40,7 +40,7 @@ const fakeBridge = ({ job, host }) => {
     const img = new Image(); img.src = sent; await img.decode();
     const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; const g = c.getContext("2d"); g.drawImage(img, 0, 0);
     const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
-    for (let i = 0; i < px.length; i += 4) if (window.__answer === "redraw") { px[i] = 240; px[i + 1] = 30; px[i + 2] = 200; } else if (px[i] + px[i + 1] + px[i + 2] < 60) { px[i] = 120; px[i + 1] = 165; px[i + 2] = 110; }
+    for (let i = 0; i < px.length; i += 4) if (window.__answer === "same") continue; else if (window.__answer === "redraw") { px[i] = 240; px[i + 1] = 30; px[i + 2] = 200; } else if (px[i] + px[i + 1] + px[i + 2] < 60) { px[i] = 120; px[i + 1] = 165; px[i + 2] = 110; }
     g.putImageData(d, 0, 0);
     return c.toDataURL("image/png");
   };
@@ -58,16 +58,24 @@ const fakeBridge = ({ job, host }) => {
       if (window.__answer === "error") throw fail(429, { error: "quota", message: "Your Gemini key has no credit left." });
       return { url: await paint(call.body.images[0]), provider: "gemini", model: "stand-in" };
     }
-    if (path === "/v1/qwen/image") return { url: `${host}other.png` };
+    if (path === "/v1/qwen/image") { window.__sent = call.body.images[0]; if (window.__hold) await new Promise((go) => { window.__go = go; }); return { url: window.__ali ? "https://dash.oss.aliyuncs.com/a.png?Expires=1&Signature=x" : `${host}other.png` }; }
     if (/^\/v1\/(me|usage)/.test(path)) return {};
     throw fail(404, { error: "not found" });
   };
-  const fake = { signedIn: () => window.__in, isPaid: () => true, api, signInUrl: () => "/app/", ready: async () => {}, account: () => null };
+  // The router's two readers of a web link: Alibaba's own, and the one for pictures from anywhere else.
+  const apiRaw = async (path, o = {}) => {
+    window.__reads = [...(window.__reads ?? []), path];
+    if (window.__noRead) return new Response("{}", { status: 502 });
+    if (path === "/v1/studio/fetch-image" && JSON.parse(o.body).url === `${host}other.png`) return new Response(Uint8Array.from(atob(png), (c) => c.charCodeAt(0)), { headers: { "content-type": "image/png" } });
+    if (path.startsWith("/v1/qwen/proxy?url=https%3A%2F%2Fdash.oss.aliyuncs.com%2F")) { const u = await paint(window.__sent); return new Response(Uint8Array.from(atob(u.split(",")[1]), (c) => c.charCodeAt(0)), { headers: { "content-type": "image/png" } }); }
+    return new Response("{}", { status: 404 });
+  };
+  const fake = { signedIn: () => window.__in, isPaid: () => true, api, apiRaw, signInUrl: () => "/app/", ready: async () => {}, account: () => null };
   Object.defineProperty(window, "SyokOpenWorldBridge", { get: () => fake, set: () => {}, configurable: true });
 };
 const outside = [];
 const beforeGoto = async (page, srv) => {
-  await page.addInitScript(fakeBridge, { job: JOB, host: HOST });
+  await page.addInitScript(fakeBridge, { job: JOB, host: HOST, png: PNG.toString("base64") });
   await page.route("**/*", async (route) => {
     const u = route.request().url();
     if (u.startsWith(srv.url) || u.startsWith("data:") || u.startsWith("blob:")) return route.continue();
@@ -196,18 +204,57 @@ const steps = [
     await page.click("#vm-step-later");
     await fill(page); await page.selectOption("#vm-step-engine", "alibaba"); await send(page);
     await says(page, /drew a different picture.*nothing was added/);
-    assert.equal(await page.getAttribute("#vm-step-link", "href"), `${HOST}other.png`);
+    assert.deepEqual(await page.evaluate(() => window.__reads), ["/v1/studio/fetch-image"], "a web link is read through the person's own router");
+    assert.equal(await page.isVisible("#vm-step-refused"), true); assert.equal(await page.isHidden("#vm-step-link"), true);
     assert.equal((await paid(page)).length, 3);
+    await page.evaluate(() => { window.__answer = "same"; });
+    await fill(page); await page.selectOption("#vm-step-engine", "providers"); await send(page);
+    await says(page, /gaps still empty, so nothing was added/);
+    assert.equal((await paid(page)).length, 4);
+    assert.equal(await points(page), n);
+  } },
+  { name: "a finished picture is never lost: a link that cannot be read is read again for free, and closing or leaving keeps it", async run({ page, assert }) {
+    const n = await points(page), dialog = () => page.evaluate(() => document.getElementById("vm-step-dialog").open);
+    await page.evaluate(() => { window.__answer = "paint"; window.__ali = true; window.__noRead = true; });
+    await fill(page); await page.selectOption("#vm-step-engine", "alibaba"); await send(page);
+    await says(page, /could not be fetched.*costs nothing/);
+    assert.equal(await page.locator("#vm-step-fill").isDisabled(), true, "no second paid picture while this one waits");
+    assert.match(await page.getAttribute("#vm-step-link", "href"), /^https:\/\/dash\.oss\.aliyuncs\.com/);
+    await page.evaluate(() => { window.__noRead = false; });
+    await page.click("#vm-step-again"); await openDialog(page);
+    assert.equal((await paid(page)).length, 5);
+    assert.equal(await page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; }), true, "the browser asks before the page is left");
+    await page.click("#vm-step-later");
+    await page.click("#vm-close");   // the place is closed with the picture undecided
+    await says(page, /kept until you leave Open World/, "vm-status");
+    await page.click("#vm-made-0"); await page.waitForSelector("#vm-step:not([hidden])");
+    assert.equal(await page.isVisible("#vm-step-show"), true, "it is still there");
+    await page.click("#vm-step-show"); await openDialog(page); await page.click("#vm-step-toss");
+    // closed, reopened and left for another page while the picture is being made
+    await page.evaluate(() => { window.__hold = true; });
+    await step(page, "left"); await step(page, "left"); await fill(page); await page.selectOption("#vm-step-engine", "alibaba"); await send(page);
+    await page.waitForFunction(() => window.__go);
+    await page.click("#vm-close"); await page.click("#vm-made-0"); await page.waitForSelector("#vm-step:not([hidden])");
+    assert.equal(await page.getAttribute("#vm-step", "data-state"), "send", "the picture on its way still counts");
+    assert.equal(await page.locator("#vm-step-fill").isDisabled(), true);
+    await page.evaluate(() => { location.hash = "#/library"; }); await page.waitForFunction(() => document.getElementById("route-view-maker").hidden);
+    await page.evaluate(() => { window.__hold = false; window.__go(); });
+    await page.waitForFunction(() => document.getElementById("vm-step").dataset.state === "result", null, { timeout: 90000 });
+    assert.equal(await dialog(), false, "nothing opens in front of another page");
+    await page.evaluate(() => { location.hash = "#/view-maker"; });
+    await page.click("#vm-step-show"); await openDialog(page); await page.click("#vm-step-toss");
+    assert.equal((await paid(page)).length, 6);
     assert.equal(await points(page), n);
   } },
   { name: "one press sends one picture; before and after are shown; Throw away adds nothing", async run({ page, assert }) {
     const n = await points(page);
     await page.evaluate(() => { window.__answer = "paint"; });
+    await step(page, "left"); await step(page, "left");   // the place was reopened, which starts where the picture was taken
     await fill(page); await page.selectOption("#vm-step-engine", "providers"); await send(page);
     await force(page, "vm-step-send");
     await openDialog(page);
     const all = await paid(page), body = all.at(-1).body;
-    assert.equal(all.length, 4, "exactly one more send");
+    assert.equal(all.length, 7, "exactly one more send");
     assert.equal(body.kind, "image"); assert.equal(body.images.length, 1); assert.match(body.images[0], /^data:image\/jpeg/); assert.match(body.prompt, /black/i);
     for (const id of ["vm-step-before", "vm-step-after"]) assert.deepEqual(await page.evaluate((i) => { const n = document.getElementById(i); return [n.naturalWidth, n.naturalHeight]; }, id), [1280, 720]);
     await shot(page, "step-5-before-after.png");

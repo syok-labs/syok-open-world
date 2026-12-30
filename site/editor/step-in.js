@@ -43,17 +43,32 @@ function blackened(onBlack, mask) {
   for (let i = 0; i < mask.length; i++) if (mask[i]) { out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = 0; out[i * 4 + 3] = 255; }
   return out;
 }
-// The engine's answer as pixels of our size; a picture of another shape is cut at its edges, never stretched. A data address is decoded
-// here; a web link is read only if its host allows it.
-async function pixelsOf(address) {
-  const img = new Image();
-  if (!P.isData(address)) img.crossOrigin = 'anonymous';
-  img.referrerPolicy = 'no-referrer'; img.src = address;
-  await img.decode();
-  const c = canvas(), g = c.getContext('2d', { willReadFrequently: true });
-  const k = Math.max(W / img.naturalWidth, H / img.naturalHeight), dw = img.naturalWidth * k, dh = img.naturalHeight * k;
-  g.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
-  return g.getImageData(0, 0, W, H).data;
+// The engine's answer as pixels of our size; a picture of another shape is cut at its edges, never stretched. A data address is decoded here.
+// A web link is fetched through the person's own Syok router: most picture services do not let a page read their links (Alibaba never does).
+const READ_LINK = '/v1/studio/fetch-image';
+const MAX_ANSWER = 40 * 1024 * 1024;
+async function pixelsOf(address, bridge) {
+  let src = address, blob = null;
+  if (!P.isData(address)) {
+    const link = new URL(address);
+    if (link.protocol !== 'https:') throw new Error('not a safe link');
+    const res = /(^|\.)aliyuncs\.com$/i.test(link.hostname) ? await bridge.apiRaw(`/v1/qwen/proxy?url=${encodeURIComponent(address)}`)
+      : await bridge.apiRaw(READ_LINK, { method: 'POST', body: JSON.stringify({ url: address }) });
+    if (!res.ok) throw new Error(`the link answered ${res.status}`);
+    blob = await res.blob();
+    if (blob.size > MAX_ANSWER) throw new Error('that picture is too big');
+    src = URL.createObjectURL(blob);
+  }
+  try {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    if (!(img.naturalWidth > 1 && img.naturalHeight > 1)) throw new Error('that is not a picture');
+    const c = canvas(), g = c.getContext('2d', { willReadFrequently: true });
+    const k = Math.max(W / img.naturalWidth, H / img.naturalHeight), dw = img.naturalWidth * k, dh = img.naturalHeight * k;
+    g.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    return g.getImageData(0, 0, W, H).data;
+  } finally { if (blob) URL.revokeObjectURL(src); }
 }
 // The place's file with the new splats added; the old ones stay as they were.
 async function grown(file, splats) {
@@ -62,6 +77,7 @@ async function grown(file, splats) {
   if (bytes[0] === 0x70 && bytes[1] === 0x6c && bytes[2] === 0x79) return { format: 'ply', bytes: S.addToPly(bytes, splats) };
   throw new Error('Gaps can only be filled in a .spz or .ply place.');
 }
+const READY = 'The gaps are painted. Keep it or throw it away.';
 const percent = (share) => (share < 0.01 ? 'less than 1%' : `about ${Math.round(share * 100)}%`);
 const freshCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
 function nextName(name) {
@@ -91,10 +107,11 @@ export function createStepIn(host) {
   const show = button('vm-step-show', 'Look at the result', 'Shows the before and after pictures again.', 'vm-btn');
   const look = button('vm-step-refused', 'Look at that picture', 'Shows what the engine drew; nothing was added.');
   const link = el('a', { id: 'vm-step-link', tip: 'Opens the picture the engine made.', textContent: 'Open that picture', target: '_blank', rel: 'noopener noreferrer', hidden: true });
+  const again = button('vm-step-again', 'Try reading it again', 'Fetches the finished picture once more; nothing new is paid for.', 'vm-btn');
   const status = live(el('p', { id: 'vm-step-status', className: 'vm-step-status' }));
   box.append(el('h2', { textContent: 'Step in' }),
     el('p', { className: 'vm-step-how', textContent: 'This place came from one picture, so going further shows empty gaps. 1. Move with these buttons, or fly. 2. Press Fill the gaps.' }),
-    el('div', { className: 'vm-step-moves' }, ...moves), gap, fill, ask, signIn, show, look, link, status);
+    el('div', { className: 'vm-step-moves' }, ...moves), gap, fill, ask, signIn, show, again, look, link, status);
 
   // ---------- the before and after box ----------
   const beforeImg = el('img', { id: 'vm-step-before', alt: 'The view with its gaps, before painting' });
@@ -111,24 +128,27 @@ export function createStepIn(host) {
   host.root.append(dialog);
 
   // ---------- state ----------
+  // A paid picture belongs to its place, not to what is on screen: `sending` holds the places whose picture is on its way, `waiting` the
+  // answers that came for (or were left at) a place that is not open. Both are by the place's job code and live until the page is left.
+  const sending = new Set(), waiting = new Map();
   // staged: the estimate on screen, for one view. result: a paid picture waiting for Keep or Throw away. refused: a picture that was not used.
-  let place = null, staged = null, result = null, refused = null, busy = '', seenKey = '', run = 0, near = null;
+  let place = null, staged = null, result = null, refused = null, unread = null, busy = '', seenKey = '', run = 0, near = null;
   const say = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); if (message) frame.say(message); };
   const gapLine = (text, state) => { gap.textContent = text; box.dataset.gaps = state; };
   const MOVE_AGAIN = 'You moved. Press Fill the gaps to look at this spot.';
 
   function draw() {
-    const waiting = !!result, why = busy === 'send' ? 'A picture is being made; wait for it.' : busy ? 'Wait until the view has been checked.' : '';
+    const held = !!result || !!unread, why = busy === 'send' ? 'A picture is being made; wait for it.' : busy ? 'Wait until the view has been checked.' : '';
     moves.forEach((b) => offTip(b, !!busy, why));
-    offTip(fill, !!busy || waiting || !!staged, why || (waiting ? 'Keep or throw away the last picture first.' : 'Answer the price question below first.'));
+    offTip(fill, !!busy || held || !!staged, why || (held ? 'Keep or throw away the last picture first.' : 'Answer the price question below first.'));
     ask.hidden = !staged;
     offTip(send, !!busy || !staged || !tick.checked, why || 'Tick the box to agree first.');
     engine.disabled = tick.disabled = !!busy;
-    show.hidden = !waiting;
+    show.hidden = !result; again.hidden = !unread; offTip(again, !!busy, why);
     look.hidden = !refused || refused.web; link.hidden = !refused?.web; if (refused?.web) link.href = refused.address;
     signIn.hidden = signedIn() || !bridge() || box.dataset.gaps !== 'found';
     if (!signIn.hidden && typeof bridge().signInUrl === 'function') signIn.href = bridge().signInUrl('/syok-open-world/');
-    box.dataset.state = busy || (staged ? 'staged' : waiting ? 'result' : 'idle');
+    box.dataset.state = busy || (staged ? 'staged' : held ? 'result' : 'idle');
     for (const b of [keep, toss, save]) b.disabled = busy === 'keep';
   }
   const unstage = () => { const had = !!staged; staged = null; tick.checked = false; return had; };
@@ -214,65 +234,89 @@ export function createStepIn(host) {
     draw(); ask.hidden = false; status.scrollIntoView({ block: 'nearest' });   // the price, the tick and Send come into view together
   });
 
-  // The press on Send, with the tick: one send.
-  const paint = () => work('send', async (here) => {
-    const job = staged;
+  // The press on Send, with the tick: one send. What comes back is kept for its place, wherever the person has gone meanwhile.
+  async function paint() {
+    if (busy || !staged || !place) return;
+    if (host.busy()) { say(false, 'Wait until the camera views are saved.'); return; }
+    const job = staged, from = place, id = from.made.job;
     unstage();   // the tick is used up by this press, whatever happens next
-    if (!job) return;
-    if (host.poseKey() !== job.shot.key) { gapLine(MOVE_AGAIN, 'stale'); say(false, 'You moved, so nothing was sent.'); return; }
-    if (!signedIn()) { say(false, 'Please sign in to Syok AI first. Nothing was sent.'); return; }
-    const usd = job.engine === 'alibaba' ? P.PRICE.usd : null, over = spendBlock(usd);
-    if (over) { say(false, over); return; }
-    const { shot } = job, before = canvas(shot.onBlack);
-    const body = P.buildBody({ prompt: S.askFor(shot.share), engine: job.engine, refs: [sendable(before)] });
+    if (host.poseKey() !== job.shot.key) { gapLine(MOVE_AGAIN, 'stale'); say(false, 'You moved, so nothing was sent.'); draw(); return; }
+    if (!signedIn()) { say(false, 'Please sign in to Syok AI first. Nothing was sent.'); draw(); return; }
+    busy = 'send'; sending.add(id); draw();
+    let out;
+    try { out = await painted(job, from); } catch (e) { out = { line: `That did not work: ${e?.message ?? e} Nothing was added.` }; }
+    sending.delete(id);
+    deliver(from, out);
+  }
+  async function painted({ shot, engine: by }, from) {
+    const usd = by === 'alibaba' ? P.PRICE.usd : null, over = spendBlock(usd);
+    if (over) return { line: over };
+    const before = canvas(shot.onBlack), body = P.buildBody({ prompt: S.askFor(shot.share), engine: by, refs: [sendable(before)] });
     const centres = await host.centres();
-    if (!here()) return;
+    if (place !== from) return { line: 'The place was closed, so nothing was sent.' };
     const paid = spend(usd);
-    if (!paid.ok) { say(false, paid.line); return; }
-    say(true, 'Painting the gaps. This can take a minute.'); draw();
+    if (!paid.ok) return { line: paid.line };
+    say(true, 'Painting the gaps. This can take a minute.');
     let address;
     try {
-      const answer = await bridge().api(P.routeOf(job.engine), { method: 'POST', body: JSON.stringify(body) });
-      address = job.engine === 'alibaba' ? P.parseAnswer(answer) : P.parseMedia(answer).url;
+      const answer = await bridge().api(P.routeOf(by), { method: 'POST', body: JSON.stringify(body) });
+      address = by === 'alibaba' ? P.parseAnswer(answer) : P.parseMedia(answer).url;
     } catch (e) {
       if (e?.status >= 400 && e.status < 500) paid.back();   // a clear no: nothing was made
       host.log('Fill the gaps', 'Failed', P.errorText(e));
-      if (here()) say(false, `${P.errorText(e)} Nothing was added, and nothing more was sent.`);
-      return;
+      return { line: `${P.errorText(e)} Nothing was added, and nothing more was sent.` };
     }
-    if (!here()) return;
-    const web = !P.isData(address);
+    return used({ address, shot, centres, name: from.made.name });
+  }
+  // From the engine's answer to new points. It can be done again for the same answer without paying.
+  async function used(answer) {
+    const { address, shot, centres, name } = answer, web = !P.isData(address);
     let pixels;
-    try { pixels = await pixelsOf(address); }
-    catch {
-      refused = web ? { address, web } : null;
-      host.log('Fill the gaps', 'Failed', 'The answer could not be read as a picture.');
-      say(false, `The engine answered, but this page could not read its picture, so nothing was added.${web ? ' You can open it to look.' : ''}`);
-      return;
+    try { pixels = await pixelsOf(address, bridge()); }
+    catch (e) {
+      host.log('Fill the gaps', 'Failed', `The answer could not be read as a picture: ${e?.message ?? e}`);
+      return web ? { unread: answer, refused: { address, web }, line: 'The picture was made, but it could not be fetched. Press Try reading it again; that costs nothing.' }
+        : { line: 'The engine answered, but not with a picture this page can read, so nothing was added.' };
     }
-    if (!here()) return;
-    say(true, 'Working...'); await breathe();
-    const same = S.matches(shot.onBlack, pixels, shot.mask, W, H);
-    if (!same.ok) {
-      refused = { address, web };
-      host.log('Fill the gaps', 'Failed', 'The engine drew a different picture.');
-      say(false, 'The engine drew a different picture instead of only filling the gaps, so it was not used and nothing was added.');
-      return;
+    await breathe();
+    const drew = () => canvas(pixels).toDataURL('image/jpeg', 0.9), same = S.matches(shot.onBlack, pixels, shot.mask, W, H);
+    if (!same.ok || S.leftEmpty(shot.onBlack, pixels, shot.mask)) {
+      host.log('Fill the gaps', 'Failed', same.ok ? 'The engine left the gaps empty.' : 'The engine drew a different picture.');
+      return { refused: { address: drew(), web: false }, line: same.ok ? 'The engine sent the picture back with its gaps still empty, so nothing was added.' : 'The engine drew a different picture instead of only filling the gaps, so it was not used and nothing was added.' };
     }
     await breathe();
     const rgba = S.blend(shot.onBlack, pixels, shot.mask, same.shift, W, H);
     const depth = S.fillDepth(S.depthOf(centres, shot.cam, W, H), shot.sealed, W, H);
     const splats = S.newSplats({ rgba, mask: shot.sealed, depth, cam: shot.cam, w: W, h: H, behind: centres });   // never in front of what the picture showed
     const after = canvas(rgba);
-    result = { splats, after, before: before.toDataURL('image/png'), picture: after.toDataURL('image/png'), name: place.made.name };
     host.log('Fill the gaps', 'Succeeded', `${splats.count.toLocaleString('en-US')} new points ready to keep`);
-    say(true, 'The gaps are painted. Keep it or throw it away.');
-    open();
-  });
+    return { result: { splats, after, before: canvas(shot.onBlack).toDataURL('image/png'), picture: after.toDataURL('image/png'), name }, line: READY };
+  }
+
+  function deliver(from, out) {
+    if (place?.made.job !== from.made.job) {
+      waiting.set(from.made.job, out);
+      host.tell(!!out.result, out.result ? `The painted picture for “${from.made.name}” is ready. Open that place again to keep it.` : `“${from.made.name}”: ${out.line}`);
+      return;
+    }
+    busy = ''; take(out); open();
+  }
+  function take(out) {
+    result = out.result ?? null; refused = out.refused ?? null; unread = out.unread ?? null;
+    say(!!out.result, out.line); draw();
+  }
+  async function readAgain() {
+    if (busy || !unread || !place) return;
+    const answer = unread, from = place, id = from.made.job;
+    busy = 'send'; sending.add(id); say(true, 'Fetching the picture...'); draw();
+    let out;
+    try { out = await used(answer); } catch (e) { out = { unread: answer, line: `That did not work: ${e?.message ?? e} You can try again; it costs nothing.` }; }
+    sending.delete(id); deliver(from, out);
+  }
 
   // ---------- the result ----------
   function open() {
-    if (!result) return;
+    if (!result || !host.visible()) return;   // on another page "Look at the result" waits here
     dialogTitle.textContent = 'Keep the painted parts?';
     beforeImg.src = result.before; afterImg.src = result.picture; afterTitle.textContent = 'After: gaps painted by AI';
     dialogNote.textContent = 'Only the black parts were painted. Keep makes a new, bigger place; the one you have stays under Places you made.';
@@ -301,8 +345,10 @@ export function createStepIn(host) {
       const entry = { job: freshCode(), name: nextName(place.made.name), format: made.format, mode: 'picture', note: `${splats.count.toLocaleString('en-US')} of them were added by Step in`, upright: place.made.upright === true, fov: place.fov };
       const stored = await host.keep(made.bytes, entry);
       if (!here()) return;
-      const pose = host.pose();
-      if (!(await host.open(new File([made.bytes], `${entry.name}.${entry.format}`), entry, pose))) throw new Error('the new place could not be opened.');
+      const pose = host.pose(), mine = result;
+      result = null;   // it is in the new place now, so it is not kept waiting for the old one
+      const opened = await host.open(new File([made.bytes], `${entry.name}.${entry.format}`), entry, pose);
+      if (!opened) { result = mine; throw new Error('the new place could not be opened.'); }
       // opening the new place has cleared this result
       say(stored, stored ? 'Kept. The bigger place is open and under Places you made.' : 'The bigger place is open, but this browser would not keep it.');
       host.log('Keep the painted parts', 'Succeeded', entry.name);
@@ -324,6 +370,11 @@ export function createStepIn(host) {
   later.addEventListener('click', () => dialog.close());
   show.addEventListener('click', open);
   look.addEventListener('click', openRefused);
+  again.addEventListener('click', readAgain);
+  // A box that belongs to this page must not stay in front of another one.
+  addEventListener('hashchange', () => setTimeout(() => { if (dialog.open && !host.visible()) dialog.close(); }, 0));
+  // Leaving would lose a picture that was paid for: the browser asks first.
+  addEventListener('beforeunload', (e) => { if (sending.size || result || unread || [...waiting.values()].some((o) => o.result || o.unread)) e.preventDefault(); });
   fill.addEventListener('click', review);
   send.addEventListener('click', () => { if (tick.checked) paint(); });
   tick.addEventListener('change', draw);
@@ -332,20 +383,25 @@ export function createStepIn(host) {
   return {
     // Which place is open now (null or one not made from a single picture: the box is absent).
     show(next) {
-      run += 1; busy = '';
-      const had = result;
+      if (place && (result || unread)) waiting.set(place.made.job, { result, unread, refused, line: result ? READY : status.textContent });
+      const left = !!place && (!!result || !!unread) && next?.made?.job !== place.made.job;
+      run += 1;
       place = next?.made?.mode === 'picture' ? next : null;
-      staged = result = refused = near = null; tick.checked = false; seenKey = '';
+      const id = place?.made.job;
+      busy = sending.has(id) ? 'send' : '';
+      staged = result = refused = unread = near = null; tick.checked = false; seenKey = '';
       if (dialog.open) dialog.close();
-      box.hidden = !place; box.dataset.holes = ''; gapLine('', 'new'); say(true, '');
-      if (had && !place) frame.say('The painted picture was not kept.');
+      box.hidden = !place; box.dataset.holes = ''; gapLine('', 'new'); say(true, busy ? 'Painting the gaps. This can take a minute.' : '');
+      const out = waiting.get(id);
+      if (out) { waiting.delete(id); take(out); }
+      if (left) host.tell(true, 'Your painted picture is kept until you leave Open World. Open that place again to use it.');
       draw();
     },
     // Called while the view is drawn: moving in any way takes the shown cost away.
     seen(key) {
       if (!place || busy || !seenKey || key === seenKey) return;
       seenKey = '';
-      if (unstage()) say(true, 'You moved, so that cost was taken away. Nothing was sent.'); else if (!result) say(true, '');
+      if (unstage()) say(true, 'You moved, so that cost was taken away. Nothing was sent.'); else if (!result && !unread) say(true, '');
       if (!result) gapLine(MOVE_AGAIN, 'stale');
       draw();
     },

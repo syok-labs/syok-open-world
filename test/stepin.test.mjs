@@ -355,3 +355,11 @@ test('half-covered pixels get their own colour back; nearly empty and whole ones
   assert.deepEqual([...out.slice(4)], [...black.slice(4)]);
   assert.throws(() => S.mend(black, new Uint8Array(2)), /not the same size/);
 });
+
+test('gaps sent back empty are noticed; black in a black picture is a fair answer', () => {
+  const px = (list) => Uint8ClampedArray.from(list.flatMap((v) => [v, v, v, 255])), mask = Uint8Array.from([1, 1, 0, 0]);
+  assert.equal(S.leftEmpty(px([0, 0, 90, 90]), px([3, 2, 90, 90]), mask), true);
+  assert.equal(S.leftEmpty(px([0, 0, 90, 90]), px([3, 60, 90, 90]), mask), false);
+  assert.equal(S.leftEmpty(px([0, 0, 4, 6]), px([0, 0, 4, 6]), mask), false);
+  assert.throws(() => S.leftEmpty(px([0]), px([0, 0]), mask), /not the same size/);
+});

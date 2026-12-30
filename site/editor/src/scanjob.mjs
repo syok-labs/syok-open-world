@@ -191,8 +191,8 @@ export function pictureView(centres, share = 0.95) {
   return inside / n >= share ? { position: [0, 0, 0], target } : null;
 }
 
-// The lens of that picture: a place made from one picture fills exactly the picture seen from 0,0,0 straight ahead (-z). -> { fov: the tallest
-// angle in degrees at which a view of this shape is still full of picture, target } or null when the points do not look like that.
+// The lens of that picture: a place made from one picture fills exactly the picture seen from 0,0,0 straight ahead (-z). -> { fov: degrees from
+// top to bottom of the view, target } or null when the points do not look like that.
 export function pictureLens(centres, aspect = 16 / 9) {
   const n = Math.floor((centres?.length ?? 0) / 3);
   if (n < 100) return null;
@@ -203,6 +203,7 @@ export function pictureLens(centres, aspect = 16 / 9) {
   const at = (a, p) => a[Math.floor(p * (front - 1))], sorted = [x, y, z].map((a) => a.subarray(0, front).sort());
   const [left, right, low, high] = [-at(sorted[0], 0.002), at(sorted[0], 0.998), -at(sorted[1], 0.002), at(sorted[1], 0.998)];
   if (!(Math.min(left, right, low, high) > 0) || Math.max(left, right) > 1.2 * Math.min(left, right) || Math.max(low, high) > 1.2 * Math.min(low, high)) return null;
-  const fov = (2 * Math.atan(Math.min(low, high, left / aspect, right / aspect) * 0.99) * 180) / Math.PI;
+  // A wide picture fills the whole view (its top and bottom run a little over). A square or tall one is shown whole, with the sides empty.
+  const tall = Math.min(low, high), wide = Math.min(left, right), fov = (2 * Math.atan((wide < tall * 1.2 ? tall : Math.min(tall, wide / aspect)) * 0.99) * 180) / Math.PI;
   return fov >= LENS_MIN && fov <= LENS_MAX ? { fov: Math.round(fov * 100) / 100, target: [0, 0, -at(sorted[2], 0.5)] } : null;
 }

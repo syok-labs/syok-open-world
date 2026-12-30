@@ -82,6 +82,15 @@ export function mend(onBlack, coverage, from = MEND_FROM) {
   return out;
 }
 
+// True when the engine sent the gaps back as empty as they were. In a picture that is mostly black itself, black is a fair answer.
+export function leftEmpty(sent, answer, mask) {
+  if (!sent || !answer || !mask || sent.length !== answer.length || sent.length !== mask.length * 4) fail('The pictures are not the same size.');
+  const dark = (p, i) => Math.max(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) < 12;
+  let gaps = 0, empty = 0, known = 0, black = 0;
+  for (let i = 0; i < mask.length; i++) if (mask[i]) { gaps++; if (dark(answer, i)) empty++; } else { known++; if (dark(sent, i)) black++; }
+  return gaps > 0 && empty > gaps * 0.9 && black < known * 0.5;
+}
+
 // Square dilation by n pixels, two passes of running distance.
 function dilate(mask, w, h, n) {
   if (n < 1) return mask;
