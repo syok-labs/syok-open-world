@@ -279,7 +279,7 @@ test('markGaps: big gaps are green, small ones take the colours around them, the
   const w = 200, h = 100, p = new Uint8ClampedArray(w * h * 4).fill(255), mask = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) p.set([150, 100, 50, 255], i * 4);
   const hole = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { mask[y * w + x] = 1; p.set([0, 0, 0, 255], (y * w + x) * 4); } };
-  hole(0, 0, 30, 100); hole(100, 50, 103, 53);
+  hole(0, 0, 30, 100); hole(100, 50, 110, 60);   // 15% and 0.5% of the picture
   const { picture, big } = S.markGaps(p, mask, w, h), at = (x, y) => [...picture.subarray((y * w + x) * 4, (y * w + x) * 4 + 4)];
   assert.deepEqual(at(10, 50), [0, 255, 0, 255]); assert.deepEqual(at(101, 51), [150, 100, 50, 255]); assert.deepEqual(at(60, 20), [150, 100, 50, 255]);
   assert.equal(big[50 * w + 10], 1); assert.equal(big[51 * w + 101], 0);
@@ -288,9 +288,9 @@ test('markGaps: big gaps are green, small ones take the colours around them, the
 });
 test('unpainted: green left over and what lay outside stay gaps; a leaf does not', () => {
   const w = 20, h = 10, a = new Uint8ClampedArray(w * h * 4).fill(120), mask = new Uint8Array(w * h).fill(1), outside = new Uint8Array(w * h);
-  a.set([20, 230, 30, 255], 0); a.set([60, 140, 40, 255], (5 * w + 10) * 4); outside[w * h - 1] = 1;
+  a.set([20, 230, 30, 255], 0); a.set([60, 140, 40, 255], (9 * w + 10) * 4); a.set([80, 190, 70, 255], 5 * 4); outside[w * h - 1] = 1;
   const { left, share } = S.unpainted(a, outside, mask, w, h);
-  assert.equal(left[0], 1); assert.equal(left[5 * w + 10], 0); assert.equal(left[w * h - 1], 1); assert.ok(share > 0.05 && share < 0.12, String(share));
+  assert.equal(left[0], 1); assert.equal(left[5], 1, 'a dulled mark is still the mark'); assert.equal(left[9 * w + 10], 0, 'a leaf'); assert.equal(left[w * h - 1], 1); assert.ok(share > 0.2 && share < 0.5, String(share));
   mask[0] = 0; assert.equal(S.unpainted(a, outside, mask, w, h).left[0], 0, 'only gaps are looked at');
 });
 test('the body: the free editor never says a chat key may be charged, and the paid route never claims to be free', () => {
