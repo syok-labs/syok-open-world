@@ -168,6 +168,22 @@ const steps = [
       assert.deepEqual(problems, []);
     } finally { now = fresh(); await context.close(); }
   } },
+  { name: "a tiny file and a huge one are sized to 1 m on the longest side, and it says so", async run({ page, url, assert }) {
+    for (const [side, word] of [[0.02, "tiny"], [80, "huge"]]) {
+      const file = Buffer.from(texturedGlb({ width: side / 2, height: side / 2, depth: side }));
+      const over = { size: file.length, sha256: createHash("sha256").update(file).digest("hex") };
+      now = { ...fresh(), file, items: [card(over)], card: card(over) };
+      const problems = [];
+      const { context, other } = await profile(page, url, problems);
+      try {
+        await say(other, "add a wooden boat");
+        await waitText(other, "nl-status", new RegExp(`Its file was ${word}, so it was sized to 1 m on its longest side`));
+        const [item] = itemsOf(await saved(other));
+        assert.ok(Math.abs(Math.max(...item.model.bounds) * item.scale - 1) < 0.001, `${side}: ${item.scale}`);
+        assert.deepEqual(problems, []);
+      } finally { now = fresh(); await context.close(); }
+    }
+  } },
   { name: "closed: it says so when asked by name, and plain sentences stop asking", async run({ page, url, assert }) {
     now = { ...fresh(), open: false };
     try {
