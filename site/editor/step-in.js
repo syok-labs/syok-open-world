@@ -214,7 +214,7 @@ export function createStepIn(host) {
     try { out.alibaba = (await bridge().api(P.STATUS_ROUTE))?.hasKey !== false; } catch { /* not known */ }
     return out;
   }
-  const FREE_COST = '1 picture: free. No key of yours is used. It takes a little of today\'s free Cloudflare allowance, which starts again each day. It works from a small copy, so the painted part can look softer than the rest.';
+  const FREE_COST = '1 picture: free. No key of yours is used. It takes a little of today\'s free Cloudflare allowance, which starts again each day (only a paid Cloudflare plan bills past it). It works from a small copy, so the painted part can look softer than the rest.';
   const PLAN_LINE = 'Painting needs a paid Syok plan or free trial: Menu, Account, Plan & billing.';
   function priceFor(shot, has) {
     const id = engine.value, usd = id === 'alibaba' ? P.PRICE.usd : null;
@@ -239,7 +239,7 @@ export function createStepIn(host) {
     if (!here()) return;
     if (host.poseKey() !== shot.key) { say(true, ''); gapLine(MOVE_AGAIN, 'stale'); return; }
     if (!has.plan) { say(false, PLAN_LINE); return; }
-    if (PAINTERS.every((id) => has[id] === false)) { say(false, 'No picture engine can be used. Reload this page for the free photo editor, or add a picture key in Syok (Menu, Providers), such as Google Gemini.'); return; }
+    if (PAINTERS.every((id) => has[id] === false)) { say(false, 'No picture engine can be used. To go on, add a picture key in Syok (Menu, Providers), such as Google Gemini.'); return; }
     for (const o of engine.options) o.disabled = has[o.value] === false;
     // The free one first; an engine that could not be checked is never `free`, so a price is always shown for what may cost money.
     if (has.free !== true) engine.options[0].disabled = true;

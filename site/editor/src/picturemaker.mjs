@@ -111,7 +111,7 @@ export function estimateText(count, price = PRICE) {
 // `edit`: the picture is painted from the person's own picture. The router falls back to its free photo editor only when it has one (`free`).
 export function providersEstimateText(count, keys = null, { edit = false, free = false } = {}) {
   const n = COUNTS.includes(count) ? count : 1;
-  const who = keys === null ? 'Your router tries your saved picture keys in your saved order' : keys.length ? `Your router tries your saved picture keys in your saved order (${keys.join(', ')})` : 'No picture key is saved, so your router should use a free maker';
+  const who = keys === null ? 'Your router tries your saved picture keys in your saved order' : keys.length ? `Your router tries your saved picture keys in ${edit ? 'this' : 'your saved'} order (${keys.join(', ')})` : 'No picture key is saved, so your router should use a free maker';
   const then = edit ? (free ? ', then the free photo editor if none of them can' : '') : keys !== null && !keys.length ? '' : ', then a free maker if none of them can';
   return `${n} picture${n > 1 ? 's' : ''}: price not known to this page. ${who}${then}. Each answer names who made it; that provider charges your own account.`;
 }
