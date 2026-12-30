@@ -4,6 +4,7 @@
 import fs from "node:fs"; import { fileURLToPath } from "node:url"; import path from "node:path";
 import { main } from "./page.mjs";
 import { unpackArea } from "../../src/mapitems.mjs";
+import { groundHeight } from "../../src/walkgrid.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fx = (f) => fs.readFileSync(path.join(here, "../fixtures/map", f));
@@ -75,6 +76,9 @@ const steps = [
     await picture(page, "maprich-street.png", [a[0], a[1] + 1.7, a[2]], [b[0], b[1] + 1.5, b[2]]);
     const tree = world.layers.build.items.filter((i) => i.kind === "tree").sort((p, q) => Math.hypot(...p.position) - Math.hypot(...q.position))[0];
     await picture(page, "maprich-trees.png", [tree.position[0] + 14, tree.position[1] + 1.7, tree.position[2] + 14], [tree.position[0], tree.position[1] + 2.5, tree.position[2]]);
+    // at eye height on open ground, looking down to the lake
+    const t = ground.find((i) => i.kind === "heightgrid"), g = (x, z) => t.position[1] + groundHeight(t, x - t.position[0], z - t.position[2]);
+    await picture(page, "maprich-eye.png", [-30, g(-30, -100) + 1.7, -100], [-80, g(-80, -143) + 1, -143]);
     const pix = await hook(page, () => window.SyokOpenWorldFinishTest.objects().length);
     assert.ok(pix > 300);
   } },
