@@ -87,6 +87,12 @@ test('the estimate for connected providers gives no price and names the saved pi
   assert.match(P.providersEstimateText(1, null), /saved order, then a free maker/);
   assert.doesNotMatch(P.providersEstimateText(1, keys), /US\$/);
 });
+test('painting from the own picture: only keys that can do it count, and no free maker is promised', () => {
+  const keys = P.pictureKeys({ providers: ['fal', 'gemini', 'vercel', 'pollinations', 'byteplus'].map((provider) => ({ provider, status: 'active' })) }, { edit: true });
+  assert.equal(keys.length, 3); assert.equal(keys[0], 'Gemini');
+  for (const k of [keys, null, []]) assert.doesNotMatch(P.providersEstimateText(1, k, { edit: true }), /then a free maker/);
+  assert.match(P.providersEstimateText(1, keys, { edit: true }), /saved order \(Gemini, .*names who made it/);
+});
 test('the answer: a web link or a data picture, with who made it', () => {
   const data = 'data:image/jpeg;base64,AAAA';
   assert.deepEqual(P.parseMedia({ url: data, provider: 'builtin', model: 'flux' }), { url: data, provider: 'builtin', model: 'flux' });
