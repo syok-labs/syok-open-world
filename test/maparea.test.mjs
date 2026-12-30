@@ -11,6 +11,7 @@ import { createWorld, saveWorld, loadWorld } from '../src/world.mjs';
 import { createStore } from '../src/editor/store.mjs';
 import { buildScene, sceneToGlbParts } from '../src/editor/scene.mjs';
 import { levelManifest } from '../src/levelexport.mjs';
+import { hidersOf, buildingsOf } from '../src/shotcheck.mjs';
 import { keepOut, inside } from '../src/groundcover.mjs';
 import { encodeTile, rect } from './helpers/mvt-encode.mjs';
 
@@ -142,6 +143,8 @@ test('7. roofs (our guess): small low near-rectangles only', () => {
   assert.equal('roof' in one([R(0, 0, 8, 12)], { render_height: ROOF_RULE.maxHeight + 5 }), false, 'tall');
   assert.equal('roof' in one([R(0, 0, 30, 30)]), false, 'large');
   assert.equal('roof' in one([[...R(0, 0, 20, 6).slice(0, 2), [cx + Math.round(20 * M), cy + Math.round(20 * M)]]]), false, 'a triangle');
+  const P = (pts) => [pts.map(([x, z]) => [cx + Math.round(x * M), cy + Math.round(z * M)])];
+  assert.equal('roof' in one(P([[0, 0], [12, 0], [12, 6], [8, 6], [8, 10], [0, 10]])), false, 'an L shape: a gable over it would hang over the empty corner');
   assert.ok(real.report.roofs > 0);
 });
 
@@ -178,6 +181,9 @@ test('the whole load: one Undo step, saved and opened byte for byte, drawn and e
   assert.ok(level.warnings.some((t) => /Water, parks and pavements/.test(t)));
   assert.ok(level.manifest);
   assert.ok(keepOut(w).some((s) => s.poly), 'nothing grows in the water');
+  const hiders = hidersOf(w);
+  assert.ok([...hiders.solids, ...buildingsOf(w)].every((b) => !String(b.id).startsWith('map-a-')), 'water and green hide nothing in the shot check');
+  assert.ok(level.manifest.colliders.every((c) => !c.source.includes('map-a-')), 'and block no route');
   assert.match(String(op.areas[0].points), /^-?\d+( -?\d+)*$/);
   store.undo();
   assert.equal(saveWorld(store.getWorld()), before);

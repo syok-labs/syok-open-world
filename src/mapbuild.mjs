@@ -25,7 +25,7 @@ const ROAD_ORDER = Object.keys(ROAD_WIDTHS);  // wide roads first; narrower ones
 const PATH_COLOUR = '#8a8577';
 const MIN_HOLE_AREA = 6;                       // square metres; a smaller courtyard stays filled
 // A pitched roof is OUR GUESS (the tiles say nothing about roof shapes): small, low, near-rectangular buildings get one, everything else is flat.
-export const ROOF_RULE = Object.freeze({ maxHeight: 10, minArea: 25, maxArea: 400, minFill: 0.85, minEave: 2.6 });
+export const ROOF_RULE = Object.freeze({ maxHeight: 10, minArea: 25, maxArea: 400, minFill: 0.92, minEave: 2.6 });
 // Colour names OpenStreetMap mappers use, for a tile `colour` that is not written as #rrggbb.
 const COLOUR_NAMES = Object.freeze({ white: '#ffffff', black: '#202020', grey: '#808080', gray: '#808080', silver: '#c0c0c0', lightgrey: '#d3d3d3', lightgray: '#d3d3d3',
   darkgrey: '#606060', darkgray: '#606060', red: '#b03a2e', darkred: '#8b0000', maroon: '#800000', orange: '#d9822b', yellow: '#e8c94a', beige: '#e8dcc0', cream: '#f3ead0',
