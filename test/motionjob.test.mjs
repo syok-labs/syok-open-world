@@ -200,3 +200,39 @@ test('every action gets a sentence of its own: the model does only the first thi
   assert.equal(many.length, 5, 'never more than the app takes');
   assert.equal(motionRequest({ sentences: many }).segments.reduce((n, s) => n + s.seconds, 0), 16);
 });
+
+// ---------- sitting on a seat ----------
+const onBench = { on: 'bench-1', spot: 0, at: 6, walkFrom: 0, distance: 5, label: 'the bench', ops: [{ op: 'add_item' }] };
+const seatIs = (by) => (words, at) => ({ ...by, at: Math.max(by.at, at) });
+
+test('a sentence that sits uses the seat: sit down, sit, and the way there comes back as ops', () => {
+  const p = planSentence('sits on the bench', { seat: seatIs(onBench) });
+  assert.deepEqual(p.acts, [{ do: 'sit-down', at: 6, on: 'bench-1' }, { do: 'sit', at: 7.33, on: 'bench-1' }]);
+  assert.deepEqual(p.ops, onBench.ops);
+  assert.match(p.line, /walks 5\.0 m to the bench and sits down at 6 s/);
+  assert.deepEqual(planSentence('sits', { seat: () => null }).acts, [{ do: 'sit', at: 0 }], 'no seat near: where they stand');
+  assert.deepEqual(planSentence('sits', { seat: () => ({ problem: 'no seat free' }) }), { acts: [], missing: [], line: 'no seat free' });
+});
+
+test('"walks to the chair and sits" sits on the chair', () => {
+  const asked = [];
+  const p = planSentence('walks to the chair and sits', { seat: (words, at) => { asked.push(words); return { ...onBench, on: 'chair-1' }; } });
+  assert.ok(p.acts.some((a) => a.on === 'chair-1'), `acts ${JSON.stringify(p.acts)}; line: ${p.line}`);
+  assert.ok(asked.some((w) => /chair/.test(w)), `the chair is asked for: ${JSON.stringify(asked)}`);
+});
+
+test('what follows the sitting is not lost: "sits on the bench and talks"', () => {
+  const p = planSentence('sits on the bench and talks', { seat: seatIs(onBench) });
+  assert.ok(p.acts.some((a) => a.do === 'sit-talk' || a.do === 'talk'), `acts ${JSON.stringify(p.acts)}`);
+});
+
+test('a second seat that is named is asked for, not swapped for the first one', () => {
+  const p = planSentence('sits on the bench, stands up, then sits on the chair', { seat: (words, at) => (/chair/.test(words) ? { ...onBench, on: 'chair-1', ops: [], walkFrom: undefined, at } : { ...onBench, at: Math.max(at, 6) }) });
+  const last = p.acts.filter((a) => a.do === 'sit-down').at(-1);
+  assert.ok(!last || last.on === 'chair-1', `sits again on ${last?.on}; line: ${p.line}`);
+});
+test('sitting on the floor is not the ready sitting, which is as high as a chair', () => {
+  const p = planSentence('dances, then sits on the floor and talks');
+  assert.deepEqual(p.acts.filter((a) => /^sit/.test(a.do)), []);
+  assert.equal(p.missing.length, 1); assert.match(p.missing[0].words, /floor/);
+});

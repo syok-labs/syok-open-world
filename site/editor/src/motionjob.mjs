@@ -5,6 +5,7 @@
 import { findMovement, BY_ID, GAITS, FPS, MY_FPS, SOURCE_REST, SOURCE_LEG, ALIGNED, legLength, encodeClip, clipToBase64, farOf, qMul, qInv, qNorm, qRot, qBetween } from './movements.mjs';
 import { JOINTS, PARENT, restOf } from './skeleton.mjs';
 import { MAX_FRAMES } from './acts.mjs';
+import { seatActs, seatLine, seatNamed, isSeatWord, onFloor, SETTLED } from './sit.mjs';
 import { figureScale } from './look.mjs';
 import { sampleRoute } from './routes.mjs';
 
@@ -23,12 +24,12 @@ export function actSeconds(act, moves) {
 }
 // Split at commas, full stops, "then" and "and then"; a part that is not ready but is two ready ones joined by "and" is both.
 export function readParts(text) {
-  const parts = String(text ?? '').split(/\s*(?:[,;!?]|\.(?=\s|$)|\band\s+then\b|\bthen\b)\s*/i).map((s) => s.replace(/^(?:and|then)\s+/i, '').trim()).filter((s) => s && !/^(?:and|then)$/i.test(s));
+  const parts = String(text ?? '').slice(0, 2000).split(/\s*(?:[,;!?]|\.(?=\s|$)|\band\s+then\b|\bthen\b)\s*/i).map((s) => s.replace(/^(?:and|then)\s+/i, '').trim()).filter((s) => s && !/^(?:and|then)$/i.test(s));
   return parts.flatMap((words) => {
-    const whole = findMovement(words);
+    const both = words.split(/\s+and\s+/i), whole = onFloor(words) ? null : findMovement(words);   // the ready sitting is as high as a chair
+    if (whole && !/ (?:on|in|at|to|by) (?:a|an|the) .* and /i.test(words)) return [{ words, id: whole.id }];   // "sit and talk" is one movement; "walks to the chair and sits" is two
+    if (both.length > 1 && both.every((w) => findMovement(w))) return both.map((w) => ({ words: w, id: onFloor(w) ? null : findMovement(w).id }));
     if (whole) return [{ words, id: whole.id }];
-    const both = words.split(/\s+and\s+/i);
-    if (both.length > 1 && both.every((w) => findMovement(w))) return both.map((w) => ({ words: w, id: findMovement(w).id }));
     return [{ words, id: null }];
   });
 }
@@ -51,8 +52,9 @@ function seatedParts(parts, last) {
   });
 }
 // The acts a sentence asks for, one after another. from: the preview time; had: the person's acts; walk: { start, end } of their route or null.
+// seat(words, at, acts): where they would sit (sit.mjs planSeat) when they do these acts before, or null for the spot they stand on. Its route operations come back as `ops`.
 // -> { acts: [{ do, at }], missing: [{ words, at }], line } (a missing part keeps its place in time for "Make it with AI")
-export function planSentence(text, { from = 0, had = [], moves = {}, walk = null } = {}) {
+export function planSentence(text, { from = 0, had = [], moves = {}, walk = null, seat = null } = {}) {
   const parts = seatedParts(readParts(text), had.at(-1));
   if (!parts.length) return { acts: [], missing: [], line: 'Type what the person should do, for example: sits down, waits, then dances.' };
   const last = had.at(-1);
@@ -61,12 +63,32 @@ export function planSentence(text, { from = 0, had = [], moves = {}, walk = null
   if (walk && at < walk.end && !(parts[0].id && GAITS.includes(parts[0].id))) { at = walk.end; afterWalk = true; }
   at = Math.ceil(at * 10 - 1e-6) / 10 || 0;
   const acts = [], missing = [], said = [];
-  for (const p of parts) {
-    const when = r2(at);
+  let sat = null, seated = SITTING.has(last?.do), towards = null;
+  for (const [n, p] of parts.entries()) {
+    const when = r2(at), next = parts[n + 1], goal = seat && GAITS.includes(p.id) && SITTING.has(next?.id) && !seatNamed(next.words) && !onFloor(next.words) && /\b(?:to|towards?|over to|up to)\s+((?:a|an|the)\s+.+)$/i.exec(p.words)?.[1];
+    const there = goal && !sat ? seat(`sits on ${goal}`, when, [...had, ...acts]) : null;
+    if (there?.problem && isSeatWord(goal)) return { acts: [], missing: [], line: there.problem };
+    if (there && !there.problem) { towards = `sits on ${goal}`; continue; }   // "walks to the chair and sits": one thing, the walk belongs to the sitting
+    const asked = towards ?? p.words; towards = null;
+    if (SITTING.has(p.id) && !seated && seat && !onFloor(p.words)) {
+      const other = sat && seatNamed(p.words) ? seat(p.words, when, [...had, ...acts]) : null;
+      if (other?.problem) return { acts: [], missing: [], line: other.problem };
+      if (other && other.on !== sat.on) return { acts: [], missing: [], line: `A person can walk to one seat in a clip: ${sat.label} or ${other.label}. Nothing was added.` };
+      const found = sat ? { ...sat, ops: [], at: when, walkFrom: undefined } : seat(asked, when, [...had, ...acts]);
+      if (found?.problem) return { acts: [], missing: [], line: found.problem };
+      if (found) {
+        const rest = p.id === 'sit' || n === parts.length - 1;
+        acts.push(...seatActs(found, [...had, ...acts], p.id, rest)); said.push(seatLine(found));
+        at = found.at + SETTLED + (p.id === 'sit' ? LOOP_SECONDS : 0); at = Math.ceil(at * 10 - 1e-6) / 10;
+        sat ??= found; seated = true; afterWalk = false;
+        continue;
+      }
+    }
+    seated = SITTING.has(p.id) || (seated && p.id === 'sit');
     if (p.id) { acts.push({ do: p.id, at: when }); said.push(`${BY_ID.get(p.id).name} at ${when} s`); at += readySeconds(p.id); }
     else { missing.push({ words: p.words.slice(0, 200), at: when }); said.push(`no ready movement for “${p.words.slice(0, 60)}” (place kept at ${when} s)`); at += NEW_SECONDS; }
   }
-  return { acts, missing, end: r2(at), line: `I understood: ${said.join(', ')}.${afterWalk ? ' This starts after they finish walking.' : ''}` };
+  return { acts, missing, end: r2(at), ...(sat?.ops.length ? { ops: sat.ops } : {}), line: `I understood: ${said.join(', ')}.${afterWalk ? ' This starts after they finish walking.' : ''}` };
 }
 
 // ---------- the job ----------

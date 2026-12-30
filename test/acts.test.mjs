@@ -148,3 +148,17 @@ test('the built-in AI knows the movements by name', () => {
   for (const m of CATALOG) assert.ok(t.does.includes(m.id), m.id);
   assert.match(t.does, /act_person/); assert.match(t.auto, /sits down/);
 });
+
+test('what somebody sits on: "on" and "spot" are checked, and kept by act_person', () => {
+  assert.equal(validateActs([{ do: 'sit-down', at: 0, on: 'bench-1' }, { do: 'sit', at: 2, on: 'bench-1', spot: 99 }, { do: 'sit-talk', at: 3, on: 'x'.repeat(80), spot: 0 }]), null);
+  for (const bad of [{ do: 'sit', on: '' }, { do: 'sit', on: 3 }, { do: 'sit', on: null }, { do: 'sit', on: 'x'.repeat(81) }, { do: 'dance', on: 'bench-1' }, { do: 'stand-up', on: 'bench-1' }, { do: 'walk', on: 'bench-1' },
+    { do: 'sit', spot: 0 }, { do: 'sit', on: 'b', spot: -1 }, { do: 'sit', on: 'b', spot: 100 }, { do: 'sit', on: 'b', spot: 1.5 }, { do: 'sit', on: 'b', spot: '1' }, { do: 'sit', on: 'b', spot: null }]) {
+    assert.ok(validateActs([{ at: 0, ...bad }]), JSON.stringify(bad).slice(0, 80));
+    assert.throws(() => applyOperations(scene(), [{ op: 'act_person', id: 'person-1', acts: [{ at: 0, ...bad }] }], { internal: true }), JSON.stringify(bad).slice(0, 80));
+  }
+  const w = applyOperations(scene(), [{ op: 'act_person', id: 'person-1', acts: [{ do: 'sit down', at: 0, on: 'bench-1', spot: 1 }] }], { internal: true });
+  assert.deepEqual(w.layers.cast.items[0].acts, [{ do: 'sit-down', at: 0, on: 'bench-1', spot: 1 }]);
+  assert.deepEqual(validateWorld(w), []);
+  assert.deepEqual(Object.keys(buildCastPlan(w)[0].seats), ['bench-1 1']);
+  assert.ok(!('seats' in buildCastPlan(w)[1]));
+});

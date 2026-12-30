@@ -10,7 +10,8 @@ import { windOf } from '../weather.mjs';
 import { generateCrowd, isCastKind, MAX_CROWD } from '../cast.mjs';
 import { animalHeight } from '../kinds-animals.mjs';
 import { castLooks, FIGURE_HEIGHT } from '../look.mjs';
-import { travelAt } from '../acts.mjs';
+import { travelAt, seatedAt } from '../acts.mjs';
+import { seatsUsed } from '../seats.mjs';
 import { faceScale, faceWithSkin } from '../face.mjs';
 import { sampleRoute, checkRoute, MAX_POINTS, MAX_COORD, MAX_SPEED } from '../routes.mjs';
 import { rigPose } from '../camrig.mjs';
@@ -153,6 +154,7 @@ export function personLook(m, look) {
 // Panel fields -> one operation. `value` null for `clear`: back to the look the id gives.
 export const setLookOps = (id, field, value) => [field === 'clear' ? { op: 'set_look', id, clear: true } : { op: 'set_look', id, [field]: value }];
 // One entry per cast member with everything needed to place it at any time. Build once per world change.
+const seated = (world, m) => { const seats = m.kind === 'person' ? seatsUsed(world, m.acts) : null; return seats ? { seats } : {}; };
 export function buildCastPlan(world) {
   const looks = castLooks(castList(world));
   const ground = shapedGround(world);
@@ -160,7 +162,7 @@ export function buildCastPlan(world) {
     const r = routeOf(world, m.id);
     const route = r && !checkRoute(r.points) && !checkSpeed(r.speed) && r.points.some((p, i) => i && (p[0] !== r.points[i - 1][0] || p[1] !== r.points[i - 1][1])) ? r : null;
     const on = ground && !m.position[1] ? ground : null, [bx, , bz] = m.position;   // standing on what is under them, not in it
-    return { id: m.id, kind: m.kind, name: m.name ?? m.id, ...(on ? { ground: on } : {}), scale: m.scale, base: { position: [bx, standY(ground, m.position), bz], heading: m.heading }, route, people: m.kind === 'crowd' ? crowdLayout(m) : null, ...(m.kind === 'person' ? personLook(m, looks.get(m.id)) : {}), ...(m.model ? { model: m.model, ...(m.modelInfo?.facing !== undefined ? { facing: m.modelInfo.facing } : {}) } : {}), ...(m.acts?.length ? { acts: m.acts, moves: world.moves ?? {} } : {}), ...(animalHeight(m.kind) ? { height: animalHeight(m.kind) } : {}), ...(m.sway !== undefined ? { sway: m.sway } : {}), ...(windOf(world.sky) ? { wind: windOf(world.sky) } : {}) };
+    return { id: m.id, kind: m.kind, name: m.name ?? m.id, ...(on ? { ground: on } : {}), scale: m.scale, base: { position: [bx, standY(ground, m.position), bz], heading: m.heading }, route, people: m.kind === 'crowd' ? crowdLayout(m) : null, ...(m.kind === 'person' ? personLook(m, looks.get(m.id)) : {}), ...(m.model ? { model: m.model, ...(m.modelInfo?.facing !== undefined ? { facing: m.modelInfo.facing } : {}) } : {}), ...(m.acts?.length ? { acts: m.acts, moves: world.moves ?? {}, ...seated(world, m) } : {}), ...(animalHeight(m.kind) ? { height: animalHeight(m.kind) } : {}), ...(m.sway !== undefined ? { sway: m.sway } : {}), ...(windOf(world.sky) ? { wind: windOf(world.sky) } : {}) };
   });
 }
 // { position: [x,y,z], heading } of one plan entry at t seconds. A member with a route waits for its start time, walks it at its speed and stops at the end.
@@ -172,7 +174,7 @@ export function poseAt(entry, t) {
   const x = (s ? s.position[0] : entry.base.position[0]) + dx, z = (s ? s.position[1] : entry.base.position[2]) + dz;
   // over shaped ground a walker goes up and down with it
   const y = (s || dx || dz) && entry.ground ? entry.ground(x, z) : entry.base.position[1];
-  return { position: [x, y, z], heading: s ? s.heading : entry.base.heading };
+  return seatedAt(entry, t, { position: [x, y, z], heading: s ? s.heading : entry.base.heading });   // sitting on something: acts.mjs
 }
 // For the recorder: cast positions for every frame state (each has t). poses[id] = [x,y,z].
 export function castFrames(plan, states) {

@@ -220,3 +220,32 @@ test('the model stage: its intents go through the same checks, a bad reply is re
   const off = await askModel('x', w, async () => { throw Object.assign(new Error('Please sign in.'), { friendly: true }); });
   assert.equal(off.message, 'Please sign in.');
 });
+
+// ---------- sitting on a seat ----------
+const seatWorld = (at = [1, 0, 8]) => applyOperations(createWorld('w'), [
+  { op: 'add_cast', id: 'person-1', kind: 'person', name: 'Mei', position: at },
+  { op: 'add_item', layer: 'build', id: 'bench-1', kind: 'bench', position: [0, 0, 0] },
+  { op: 'add_item', layer: 'build', id: 'table-1', kind: 'table', position: [6, 0, 1] },
+  { op: 'add_item', layer: 'build', id: 'chair-1', kind: 'chair', position: [6, 0, 0] },
+]);
+const meiActs = (w) => w.layers.cast.items[0].acts ?? [];
+for (const [sentence, seat] of [['Mei sits on the bench', 'bench-1'], ['Mei walks to the chair and sits', 'chair-1'], ['Mei sits at the table', 'chair-1']]) {
+  test(`director: "${sentence}" walks there and sits on ${seat}`, () => {
+    const r = run(seatWorld(), sentence);
+    assert.ok(r.ok, r.message);
+    assert.deepEqual(meiActs(r.world).filter((a) => a.on).map((a) => [a.do, a.on]), [['sit-down', seat], ['sit', seat]], r.message);
+    assert.deepEqual(validateWorld(r.world), []);
+    const down = meiActs(r.world).find((a) => a.do === 'sit-down').at, route = routeOf(r.world, 'person-1');
+    let len = 0; for (let i = 1; i < route.points.length; i++) len += Math.hypot(route.points[i][0] - route.points[i - 1][0], route.points[i][1] - route.points[i - 1][1]);
+    assert.ok(down >= (route.start ?? 0) + len / route.speed, `sits after arriving: ${down}`);
+  });
+}
+test('director: "Mei sits on the floor" beside a bench stays on the floor', () => {
+  const r = run(seatWorld([0, 0, 2]), 'Mei sits on the floor');
+  assert.ok(r.ok, r.message);
+  assert.ok(meiActs(r.world).every((a) => !a.on), `${r.message} ${JSON.stringify(meiActs(r.world))}`);
+});
+test('director: a seat that is not there is refused and nothing changes', () => {
+  const r = run(seatWorld(), 'Mei sits on the trampoline');
+  assert.equal(r.ok, false); assert.equal(r.ops.length, 0); assert.match(r.message, /trampoline/);
+});

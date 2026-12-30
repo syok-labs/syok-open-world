@@ -7,6 +7,7 @@ import { rigPose } from './camrig.mjs';
 import { isAnimalKind } from './kinds-animals.mjs';
 import { buildCastPlan, poseAt } from './editor/shoot-panel.mjs';
 import { BY_ID, findMovement } from './movements.mjs';
+import { seatItem, seatOf, seatWords } from './seats.mjs';
 import { bodyInFrame, SUBJECT_HEIGHT } from './shotcheck.mjs';
 import { estimateSpeechSeconds, MAX_DURATION } from './soundplan.mjs';
 
@@ -99,8 +100,20 @@ export function actPersonOp(world, id, what, at, speed) {
   return { op: 'act_person', id, acts: [...had.filter((a) => a.at !== when), { do: found, at: when, ...(speed === undefined ? {} : { speed }) }].sort((a, b) => a.at - b.at) };
 }
 const moveName = (world, id) => (id.startsWith('my:') ? world.moves?.[id.slice(3)]?.name : BY_ID.get(id)?.name) ?? id;
-// The names of the movements a person makes during a shot.
-const actsDuring = (world, m, shot) => (m.acts ?? []).filter((a, i) => a.at < shot.end && (m.acts[i + 1]?.at ?? Infinity) > shot.start).map((a) => moveName(world, a.do));
+// " on the bench" when an act is on a thing that is still there and can still be sat on, else nothing.
+const onWords = (world, a) => {
+  const it = a.on ? seatItem(world, a.on) : null, seat = it ? seatOf(it) : null;
+  return seat ? ` on the ${(typeof it.name === 'string' && it.name.trim().replace(/^the\s+/i, '')) || seatWords(seat.kind)[0]}` : '';
+};
+// The names of the movements a person makes during a shot; what they sit on is said once.
+const actsDuring = (world, m, shot) => {
+  let last = '';
+  return (m.acts ?? []).filter((a, i) => a.at < shot.end && (m.acts[i + 1]?.at ?? Infinity) > shot.start).map((a) => {
+    const on = onWords(world, a), said = on === last ? '' : on;
+    if (on) last = on;
+    return `${moveName(world, a.do)}${said}`;
+  });
+};
 
 // ---------- spoken lines: the Sound panel's items, the one source of truth ----------
 const SOUND_FIELDS = ['id', 'kind', 'cast', 'text', 't', 'voice', 'mood', 'start', 'end', 'what'];
