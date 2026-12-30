@@ -118,7 +118,7 @@ const result = await runPage([
     await page.click("#act-make-ai-0");
     await page.waitForSelector("#act-tick-row:not([hidden])");
     assert.equal(await page.inputValue("#act-text-0"), "waves");
-    assert.match(await page.locator("#act-estimate").innerText(), /have not been measured yet.*US\$0\.000206 a second/);
+    assert.match(await page.locator("#act-estimate").innerText(), /took 42 seconds with its start.*US\$0\.000206 a second/);
     await force(page, "act-make-go");
     assert.equal((await paid(page)).length, 0, "a press without the tick sends nothing");
     await page.waitForSelector("#act-tick-row:not([hidden])");
@@ -150,7 +150,7 @@ const result = await runPage([
     await status(page, /Waiting for a graphics card/);
     const sends = (await paid(page)).slice(before);
     assert.equal(sends.length, 1);
-    assert.deepEqual(sends[0].body, { segments: [{ text: "a person waves happily", seconds: 4 }, { text: "bows", seconds: 3 }], heading: 0 });
+    assert.deepEqual(sends[0].body, { segments: [{ text: "a person waves happily", seconds: 4 }, { text: "a person bows", seconds: 3 }], heading: 0 });
     assert.equal(await page.locator("#act-make-go").isDisabled(), true);
     await shot(page, "act-panel-waiting.png");
     await page.click("#act-stop"); await status(page, /Stopped waiting/);

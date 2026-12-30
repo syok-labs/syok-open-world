@@ -9,7 +9,7 @@ import { validateMoves, travelAt } from '../src/acts.mjs';
 import { applyOperations, AGENT_OPS, OP_NAMES } from '../src/ops.mjs';
 import { createWorld, validateWorld } from '../src/world.mjs';
 import { toolById } from '../src/toolbook.mjs';
-import { planSentence, readParts, motionRequest, pathFromRoute, pathSentences, motionRefusal, motionStatus, motionStarted, readMotionJob, convertResult, convertClip, motionEstimate, PATH_LEG, MAX_SOURCE_FRAMES } from '../src/motionjob.mjs';
+import { planSentence, readParts, motionRequest, pathFromRoute, pathSentences, motionRefusal, motionStatus, motionStarted, readMotionJob, convertResult, convertClip, motionEstimate, oneActionEach, PATH_LEG, MAX_SOURCE_FRAMES } from '../src/motionjob.mjs';
 import { fakeMotion, turnAbout, ID, SCALE } from './helpers/fake-motion.mjs';
 import { fk } from './movements-help.mjs';
 
@@ -146,8 +146,8 @@ test('refusals say whether a run may have started; no time or price is made up',
   assert.throws(() => motionStarted({}), /may have started/);
   assert.equal(readMotionJob('{"job":"nope"}'), null);
   assert.ok(readMotionJob(JSON.stringify({ job: '0123456789abcdef', person: 'p', at: 1, startedAt: 1, along: null })));
-  assert.match(motionEstimate(), /have not been measured/);
-  assert.equal(motionEstimate().match(/US\$[\d.]+/g).join(), 'US$0.000206');
+  assert.match(motionEstimate(), /took 42 seconds with its start, about US\$0\.02 with the minute the card stays on afterwards; yours can differ/);
+  assert.deepEqual(motionEstimate().match(/US\$\d+\.\d+/g), ['US$0.02', 'US$0.000206']);
 });
 
 test('add_move and remove_move: checked, one world, gone with every use; outside agents may use them; not typed words', () => {
@@ -187,4 +187,16 @@ test('a paid movement is never refused for going far or for a few pictures over 
   }
   assert.match(validateMoves({ abcdefgh: { ...convertResult(fakeMotion({ frames: 30, walk: 1 }), {}), far: 99 } }), /far must be/);
   assert.equal(motionRequest({ sentences: [6.02, 6.02, 6.02, 6.02, 5.92].map((seconds) => ({ text: 'walks', seconds })) }).segments.length, 5);
+});
+
+test('every action gets a sentence of its own: the model does only the first thing a sentence says', () => {
+  const cut = (text, seconds) => oneActionEach([{ text, seconds }]).map((s) => [s.text, s.seconds]);
+  assert.deepEqual(cut('a person waves happily with the right hand, then bows politely', 6), [['a person waves happily with the right hand', 3], ['a person bows politely', 3]]);
+  assert.deepEqual(cut('waves and then sits down then claps', 10), [['a person waves', 3.34], ['a person sits down', 3.33], ['a person claps', 3.33]]);
+  assert.deepEqual(cut('she strengthens her grip', 4), [['she strengthens her grip', 4]]);
+  assert.deepEqual(cut('bows, then waves', 1.5), [['a person bows, then waves', 1.5]], 'too short to share out');
+  assert.deepEqual(cut('Mei waves', 3), [['Mei waves', 3]]);
+  const many = oneActionEach(Array.from({ length: 4 }, () => ({ text: 'waves, then bows', seconds: 4 })));
+  assert.equal(many.length, 5, 'never more than the app takes');
+  assert.equal(motionRequest({ sentences: many }).segments.reduce((n, s) => n + s.seconds, 0), 16);
 });

@@ -8,7 +8,7 @@ import { CATALOG, BY_ID } from './src/movements.mjs';
 import { MAX_ACTS, MAX_MOVES, MAX_AT } from './src/acts.mjs';
 import { actPersonOp } from './src/actions.mjs';
 import { routeOf, clearRouteOps, previewDuration } from './src/editor/shoot-panel.mjs';
-import { planSentence, actSeconds, motionRequest, pathFromRoute, pathSentences, figureSize, keyCall, motionConnected, motionSend, motionStarted, motionPoll, motionResult, motionStatus, motionRefusal, readMotionJob, convertResult, motionEstimate, MOTION_NOTE, MOTION_NOT_CONNECTED, MOTION_JOB_KEY, MOTION_POLL_FOR_MS, MAX_SENTENCES, NEW_SECONDS, MAX_TEXT } from './src/motionjob.mjs';
+import { planSentence, actSeconds, motionRequest, pathFromRoute, pathSentences, figureSize, keyCall, motionConnected, motionSend, motionStarted, motionPoll, motionResult, motionStatus, motionRefusal, readMotionJob, convertResult, motionEstimate, oneActionEach, MOTION_NOTE, MOTION_NOT_CONNECTED, MOTION_JOB_KEY, MOTION_POLL_FOR_MS, MAX_SENTENCES, NEW_SECONDS, MAX_TEXT } from './src/motionjob.mjs';
 import { spendBlock, spendNote } from './spend-gate.js';
 import { logRow } from './log-row.js';
 
@@ -211,8 +211,10 @@ export function createActPanel({ app, tell, time }) {
       at = route.start ?? 0;
       track = { first: p.first, heading: p.heading, start: at };
     }
+    const typed = sentences.map((s) => String(s.text).trim());
+    if (!along.checked) sentences = oneActionEach(sentences);
     const body = motionRequest({ sentences, path });
-    const words = along.checked ? body.segments[0].text : body.segments.map((s) => s.text).join(', then ');
+    const words = along.checked ? body.segments[0].text : typed.join(', then ');
     return { body, at, name: words.slice(0, 60), text: words.slice(0, 300), along: track, seconds: r2(body.segments.reduce((n, s) => n + s.seconds, 0)) };
   }
 
@@ -234,7 +236,8 @@ export function createActPanel({ app, tell, time }) {
     } catch (err) { say(false, `Your connection could not be checked, so nothing was sent: ${err.message}`); return; }
     if (who !== id) { say(true, 'You opened another person, so nothing is ready to send. Press Make it with AI again for this person.'); return; }
     staged = true; tick.checked = false;
-    say(true, `This makes ${ready.seconds} seconds of “${ready.name}” and gives it to ${person(who)?.name ?? who} from ${ready.at} s. Read below, tick the box, then press again.`);
+    const parts = ready.body.segments, steps = parts.length > 1 && !ready.along ? ` in ${parts.length} steps (${parts.map((s) => `${s.text}, ${s.seconds} s`).join('; ')})` : '';
+    say(true, `This makes ${ready.seconds} seconds of “${ready.name}”${steps} and gives it to ${person(who)?.name ?? who} from ${ready.at} s. Read below, tick the box, then press again.`);
   }
 
   // Second press, with the tick: one send.
