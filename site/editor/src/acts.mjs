@@ -294,6 +294,7 @@ export function seatedAt(entry, t, base) {
   return last && off > last.at && t > off ? join(p, base, smooth(clamp((t - off) / TURN, 0, 1))) : p;
 }
 const RISES = [...SITS, 'stand-up'], EASY = 0.16;   // metres a seat may be higher than the movement's own before the feet leave the floor
+const STRETCH = 0.3;   // the same where the seat says what the feet rest on (seat.foot): there they stay on it this long
 // The hips come to the height of the seat as far as the body has sat down; the feet stay on the floor when the legs can reach it.
 function onSeat(entry, pose, t) {
   const acts = entry.acts;
@@ -311,7 +312,8 @@ function onSeat(entry, pose, t) {
   if (Math.abs(lift) < 1e-4) return pose;
   const R = [], P = [];
   for (let j = 0; j < JN; j++) { const p = PARENT[j]; if (p < 0) { R.push(pose.rot[j]); P.push(pose.root); } else { R.push(qNorm(qMul(R[p], pose.rot[j]))); P.push(add(P[p], qRot(R[p], sub(rest[j].pos, rest[p].pos)))); } }
-  const rot = pose.rot.slice(), feet = LEGS.map(([, , a]) => add(P[a], [0, Math.max(0, lift - EASY), 0])), moved = P.map((v) => add(v, [0, lift, 0]));
+  const rise = seat.foot === undefined ? lift - EASY : Math.max(((seat.foot - seat.floor) / metres(entry)) * down, lift - STRETCH);
+  const rot = pose.rot.slice(), feet = LEGS.map(([, , a]) => add(P[a], [0, Math.max(0, rise), 0])), moved = P.map((v) => add(v, [0, lift, 0]));
   LEGS.forEach((leg, k) => {
     const { hip, knee } = reach(R, moved, rest, leg, feet[k]), [h, kn, a] = leg;
     rot[h] = qNorm(qMul(back(R[PARENT[h]]), hip)); rot[kn] = qNorm(qMul(back(hip), knee)); rot[a] = qNorm(qMul(back(knee), R[a]));
