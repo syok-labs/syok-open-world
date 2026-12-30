@@ -24,7 +24,10 @@ import { loadPerson } from './person-model.js';
 import { keepModel } from './clip-keeper.js';
 import { registerThings, fetchThingAgain } from './assets-things.js';
 import { registerSketchfabThings, fetchSketchfabAgain } from './sketchfab-things.js';
-import { isReady as sketchfabReady, readStamp, creditLine, modelPage, PROVIDED_LINE, SKETCHFAB } from './src/sketchfab.mjs';
+import { registerCommunityThings, fetchCommunityAgain } from './community-things.js';
+import { isReady as sketchfabReady, readStamp, PROVIDED_LINE, SKETCHFAB } from './src/sketchfab.mjs';
+import { creditLineOf, creditPageOf } from './src/model-credits.mjs';
+import { SYOK } from './src/community-refs.mjs';
 import { looseFinder, looseChains, swayingCopy } from './sway-model.js';
 import { buildCastPlan } from './src/editor/shoot-panel.mjs';
 import { windOf } from './src/weather.mjs';
@@ -41,6 +44,9 @@ const canFetchAgain = (it) => !!it.origin && it.origin.from !== FAB && (it.origi
 const sizeOfItem = (it) => (it.model.bounds ?? [1, 1, 1]).map((v) => v * (it.scale ?? 1));
 const sizeWords = (s) => `${s.map(r2).join(' × ')} m (width × height × depth)`;
 
+const SOURCES = { [SKETCHFAB]: 'Sketchfab', [SYOK]: 'the Syok Community' };
+const sourceOf = (origin) => SOURCES[origin.from] ?? 'Poly Haven';
+const LARGEST_SIDE = [0.05, 50];   // a community work outside this, in metres, is sized to 1 m
 // A thing fetched again whose file Poly Haven has since changed: not the bytes this world named, so they are used but not kept.
 const newer = new Map(); // hash in the world -> bytes
 const hashOf = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -199,19 +205,21 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     return e;
   }
 
-  // A model that came from Poly Haven or Sketchfab and is not kept here (another device, cleared storage) is downloaded again by itself.
+  // A model that came from Poly Haven, Sketchfab or the Syok Community and is not kept here (another device, cleared storage) is downloaded
+  // again by itself. A Community file that is no longer the one the world named is not used.
   const why = new Map(); // hash -> why it could not be
   const keeping = { get: (k) => app.keepGet(k), put: async (k, v) => { if (!(await app.keepPut(k, v))) throw new Error('This browser did not let the page save the Library.'); } };
   async function fetchAgain(hash) {
     const item = modelItems(world()).find((i) => i.model.hash === hash && canFetchAgain(i));
     if (!item) return null;
     why.delete(hash);
-    const from = item.origin.from === SKETCHFAB;
-    const got = await (from ? fetchSketchfabAgain : fetchThingAgain)(item, (message) => tell(true, message));
+    const again = { [SKETCHFAB]: fetchSketchfabAgain, [SYOK]: fetchCommunityAgain }[item.origin.from] ?? fetchThingAgain;
+    let got = await again(item, (message) => tell(true, message));
+    if (got.ok && item.origin.from === SYOK && await hashOf(got.glb) !== hash) got = { ok: false, message: 'The work in the Syok Community has changed since it was added, so the new file is not used.' };
     if (!got.ok) { why.set(hash, got.message); tell(false, `${item.model.name} could not be downloaded, so a plain box stands in its place. ${got.message}`); return null; }
     if (await hashOf(got.glb) !== hash) newer.set(hash, got.glb);
     else await keepModel(keeping, { blob: new Blob([got.glb]), id: modelClipId(hash), name: item.model.name }).catch(() => newer.set(hash, got.glb)); // not kept: still drawn
-    tell(true, newer.has(hash) ? `${item.model.name} is shown, as ${from ? 'Sketchfab' : 'Poly Haven'} has it now.` : `${item.model.name} is back.`);
+    tell(true, newer.has(hash) ? `${item.model.name} is shown, as ${sourceOf(item.origin)} has it now.` : `${item.model.name} is back.`);
     return got.glb;
   }
 
@@ -407,10 +415,10 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
   }
   const odd = (h) => (h > 20 ? ' That is very big for real life: type a height below if it is wrong.' : h < 0.05 ? ' That is very small for real life: type a height below if it is wrong.' : '');
   // A model with movements of its own starts playing its first one; the box below chooses another, or none.
-  function put(model, triangles, origin, words, notes = [], clips = 0) {
+  function put(model, triangles, origin, words, notes = [], clips = 0, scale) {
     const id = nextId();
     const moves = clips ? [`It moves: its ${clips === 1 ? 'own movement plays' : `first of ${clips} movements plays (choose another below)`}.`] : [];
-    if (!apply([{ id, model, position: viewPoint(), ...(origin ? { origin } : {}), ...(clips ? { clip: 0 } : {}) }], words ?? [`Placed ${model.name}: ${plural(triangles, 'triangle')}, ${sizeWords(model.bounds)}.${odd(model.bounds[1])}`, ...moves, ...notes].join(' '))) return false;
+    if (!apply([{ id, model, position: viewPoint(), ...(origin ? { origin } : {}), ...(clips ? { clip: 0 } : {}), ...(scale ? { scale } : {}) }], words ?? [`Placed ${model.name}: ${plural(triangles, 'triangle')}, ${sizeWords(model.bounds)}.${odd(model.bounds[1])}`, ...moves, ...notes].join(' '))) return false;
     app.select('build', id);
     document.dispatchEvent(new CustomEvent('syok:close-start'));
     return true;
@@ -469,6 +477,22 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     try {
       const t = await take([new File([glb], 'sketchfab.glb')], name);
       if (t && put(t.model, t.triangles, origin, done, [], t.clips)) return { ok: true, message: done };
+      return { ok: false, message: status.textContent };
+    } catch (e) { return { ok: false, message: `Could not add ${name}: ${e.message}` }; }
+    finally { busy = false; pickButton.disabled = false; }
+  } });
+  // A work from the Syok Community goes the same way. 3D Studio files are in metres: one that is tiny or huge is sized to 1 m and said so.
+  registerCommunityThings({ place: async ({ glb, name, origin, done }) => {
+    if (busy) return { ok: false, message: 'Another model is being added. Try again in a moment.' };
+    busy = true; pickButton.disabled = true;
+    try {
+      const t = await take([new File([glb], 'community.glb')], name);
+      if (!t) return { ok: false, message: status.textContent };
+      const largest = Math.max(...t.model.bounds), odd = largest > 0 && (largest < LARGEST_SIDE[0] || largest > LARGEST_SIDE[1]);
+      const scale = odd ? Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(1e6 / largest) / 1e6)) : undefined;
+      const words = odd ? `${done} Its file was ${largest < 1 ? 'tiny' : 'huge'}, so it was sized to ${r2(largest * scale)} m on its longest side.` : done;
+      const before = app.nlStore().getWorld();   // taken just before the one step that places it
+      if (put(t.model, t.triangles, origin, words, [], t.clips, scale)) return { ok: true, message: words, before, after: app.nlStore().getWorld() };
       return { ok: false, message: status.textContent };
     } catch (e) { return { ok: false, message: `Could not add ${name}: ${e.message}` }; }
     finally { busy = false; pickButton.disabled = false; }
@@ -554,12 +578,12 @@ export function mountGlbimportPanel({ app, scene, camera, host, say, invalidate 
     if (!item) return;
     const entry = load(item.model.hash), size = sizeOfItem(item), scale = item.scale ?? 1;
     detail.append(el('p', { id: 'glbimport-info', className: 'note', textContent: `${item.model.name}: ${entry.state === 'ready' ? `${plural(entry.model.triangles, 'triangle')}, ` : ''}${sizeWords(size)}.` }));
-    const credit = item.origin?.from === SKETCHFAB ? creditLine(item.origin) : null;
-    if (credit) detail.append(el('p', { id: 'glbimport-credit', className: 'note' }, `${PROVIDED_LINE}. Credit: ${credit} `,
-      el('a', { href: modelPage(item.origin.id), target: '_blank', rel: 'noopener noreferrer', textContent: 'Open its page', tip: 'Opens the page of this model in a new tab.' })));
+    const credit = creditLineOf(item.origin);
+    if (credit) detail.append(el('p', { id: 'glbimport-credit', className: 'note' }, `${item.origin.from === SKETCHFAB ? PROVIDED_LINE : 'From the Syok Community'}. Credit: ${credit} `,
+      el('a', { href: creditPageOf(item.origin), target: '_blank', rel: 'noopener noreferrer', textContent: 'Open its page', tip: 'Opens the page of this model in a new tab.' })));
     if (item.origin?.from === FAB) detail.append(el('p', { id: 'glbimport-fab', className: 'note', textContent: `From Fab. ${FAB_SENTENCE}` }));
     if (entry.state === 'missing' && canFetchAgain(item)) {
-      const b = el('button', { tip: item.origin.from === SKETCHFAB ? 'Downloads this model from Sketchfab once more.' : 'Downloads this thing from Poly Haven once more.', id: 'glbimport-retry', type: 'button', className: 'btn', textContent: 'Try again' });
+      const b = el('button', { tip: item.origin.from === SKETCHFAB ? 'Downloads this model from Sketchfab once more.' : `Downloads this thing from ${sourceOf(item.origin)} once more.`, id: 'glbimport-retry', type: 'button', className: 'btn', textContent: 'Try again' });
       b.addEventListener('click', () => { cache.delete(item.model.hash); redraw(); });
       detail.append(el('p', { id: 'glbimport-missing', className: 'note', textContent: `This thing could not be downloaded, so a plain box stands in its place. ${why.get(item.model.hash) ?? ''}` }), el('div', { className: 'bar' }, b));
     } else if (entry.state === 'missing') {

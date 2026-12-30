@@ -3,14 +3,14 @@
 // The pure parts (shoot from world, starter shoot, frame states, camera-path file, depth range, zip) are in ./src/recorder-ui.mjs.
 import * as THREE from 'three';
 import { shootFromWorld, shotFrames, starterShootOps, frameStates, frameSize, cameraPathFile, depthRangeFor, codecMessage, frameFileName, zipStore, CLIP_NAME, DEPTH_NAME, PATH_NAME, CODEC_LADDER } from './src/recorder-ui.mjs';
-import { creditsFileText, sketchfabCredits } from './src/sketchfab-refs.mjs';
+import { creditsFileText, modelCredits } from './src/model-credits.mjs';
 import { photoShown, AERIAL_CREDIT } from './src/groundphoto.mjs';
 
 const $ = (id) => document.getElementById(id);
-// A video or picture cannot hold a credit, so a world with Sketchfab models or the aerial photo gets a file beside it, and the line says so.
+// A video or picture cannot hold a credit, so a world with Sketchfab or Syok Community models or the aerial photo gets a file beside it, and the line says so.
 const CREDITS_NAME = 'Credits.txt';
 const photoCredits = (world) => (photoShown(world) ? [AERIAL_CREDIT] : []);
-const creditWords = (world) => { const lines = [...sketchfabCredits(world), ...photoCredits(world)]; return lines.length ? ` Keep this credit with it: ${lines.join('; ')}` : ''; };
+const creditWords = (world) => { const lines = [...modelCredits(world), ...photoCredits(world)]; return lines.length ? ` Keep this credit with it: ${lines.join('; ')}` : ''; };
 const creditsText = (world) => creditsFileText(world) + photoCredits(world).map((line) => `${line}\n`).join('');
 const nextTurn = () => new Promise((r) => setTimeout(r, 0));
 const MEDIABUNNY = '../vendor/mediabunny/mediabunny.min.mjs';

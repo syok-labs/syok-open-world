@@ -2,12 +2,12 @@
 //   manifest.json  { format:'syok-open-world-bundle', version:1, files:[{ path, kind:'model'|'scan', name, size, sha256 }], missing:[names] }
 //   world.json     the world text, exactly as Save writes it
 //   models/<sha256>.glb, scan/<sha256>.<ply|splat|spz>
-//   credits.txt, only when the world has Sketchfab models: who to credit, for a person who opens the zip by hand (this page does not read it)
+//   credits.txt, only when the world has Sketchfab or Syok Community models: who to credit, for a person who opens the zip by hand (this page does not read it)
 // A file that came from somebody else is not trusted: only the paths named in the manifest are read, each one is checked against its size and
 // hash, and the world is checked like any other world.
 import { zipStore } from './zip.mjs';
 import { saveWorld, loadWorld } from './world.mjs';
-import { creditsFileText } from './sketchfab-refs.mjs';
+import { creditsFileText } from './model-credits.mjs';
 import { usedModels, MAX_MODEL_BYTES, readModel } from './glbimport.mjs';
 import { MAX_BYTES as MAX_SCAN_BYTES, SPLAT_KIND, FORMATS } from './splatlayer.mjs';
 

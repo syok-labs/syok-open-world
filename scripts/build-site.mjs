@@ -119,6 +119,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'polyhaven.mjs',
   // Free models from Sketchfab (the saved names and credit lines are in sketchfab-refs.mjs)
   'sketchfab.mjs',
+  // things from the Syok Community: the sentences and the service (the saved names and credit lines: community-refs.mjs, model-credits.mjs)
+  'community.mjs', 'community-words.mjs', 'model-stamp.mjs',
   // sentences that ask for a real thing from Poly Haven
   'thingwords.mjs',
   // "Walk the camera down a street" (pulls in streetroute.mjs)

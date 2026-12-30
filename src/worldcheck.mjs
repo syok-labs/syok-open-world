@@ -17,7 +17,8 @@ import { depthEngine } from './filmsend-depth.mjs';
 import { usedModels } from './glbimport.mjs';
 import { saveVersion, createVersions } from './versions.mjs';
 import { textureId } from './polyhaven-refs.mjs';
-import { sketchfabCredits, PROVIDED_LINE } from './sketchfab-refs.mjs';
+import { PROVIDED_LINE } from './sketchfab-refs.mjs';
+import { creditsBySource } from './model-credits.mjs';
 import { fabModels } from './leaving.mjs';
 import { FAB_SENTENCE } from './fab-refs.mjs';
 import { findPlaces } from './director.mjs';
@@ -138,11 +139,12 @@ export function checkWorld(world, facts = {}) {
       : row('models', 'Model files', PASSED, 'Every placed model has its file in this browser.', panel('glbimport-panel')));
   }
 
-  const credits = sketchfabCredits(world), free = freeAssetRow(world);
+  const { sketchfab: credits, syok } = creditsBySource(world), free = freeAssetRow(world);
   const fabs = [...new Set(fabModels(world).values())];
-  if (!(credits.length || fabs.length) || free.verdict !== PASSED) rows.push(free);   // "uses no free assets" would be wrong beside Sketchfab or Fab models
+  if (!(credits.length || syok.length || fabs.length) || free.verdict !== PASSED) rows.push(free);   // "uses no free assets" would be wrong beside Sketchfab, Community or Fab models
   if (fabs.length) rows.push(row('fab', 'Fab models', PASSED, `From Fab: ${fabs.join(', ')}. ${FAB_SENTENCE}`, panel('glbimport-panel')));
   if (credits.length) rows.push(row('sketchfab', 'Sketchfab credits', PASSED, `${PROVIDED_LINE}. Keep the credit with anything you share: ${credits.join('; ')}`, panel('glbimport-panel')));
+  if (syok.length) rows.push(row('community', 'Syok Community credits', PASSED, `Keep the credit with anything you share: ${syok.join('; ')}`, panel('glbimport-panel')));
 
   try {
     const fake = checkLook(world, { level: facts.level ?? null });

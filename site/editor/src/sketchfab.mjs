@@ -2,9 +2,11 @@
 // Pure: no DOM, no storage and no network of its own. createSketchfab is handed the function that gets an address and the ones that keep the
 // sign-in, so tests stand in for the service. Every message below is made here from fixed words: none can carry the sign-in token.
 import { SKETCHFAB, isModelId, cleanText, modelPage, checkSketchfabOrigin, creditLine, MAX_AUTHOR, MAX_TITLE } from './sketchfab-refs.mjs';
-import { parseGlb, writeGlb, readModel, tooBigText, MAX_MODEL_BYTES, MAX_TRIANGLES } from './glbimport.mjs';
+import { readModel, tooBigText, MAX_MODEL_BYTES, MAX_TRIANGLES } from './glbimport.mjs';
+import { stampCredit } from './model-stamp.mjs';
 
 export * from './sketchfab-refs.mjs';
+export { stampCredit, readStamp } from './model-stamp.mjs';   // the credit inside the model file
 
 // THE ONE VALUE TO FILL IN: the client ID Sketchfab gives for this app (docs/sketchfab.md). While it is empty, the page shows no Sketchfab tab.
 export const CLIENT_ID = '';
@@ -106,16 +108,6 @@ export function readReturn(fragment, state, now = Date.now()) {
   const token = p.get('access_token') ?? '', seconds = Number(p.get('expires_in'));
   if (p.get('state') !== state || p.has('error') || !TOKEN.test(token) || !(seconds > 0)) return no;
   return { ok: true, token, expires: now + Math.min(seconds, 400 * 86400) * 1000 };
-}
-
-// ---- the credit inside the model file, so it stays with the file wherever that goes (the Library, a world file, a download) ----
-export function stampCredit(glb, origin) {
-  const { json, bin } = parseGlb(glb), extras = isObject(json.asset?.extras) ? json.asset.extras : {};
-  json.asset = { ...json.asset, copyright: creditLine(origin), extras: { ...extras, syokCredit: origin } };
-  return writeGlb(json, bin);
-}
-export function readStamp(glb) {
-  try { const o = parseGlb(glb).json.asset?.extras?.syokCredit; return o && !checkSketchfabOrigin(o) ? structuredClone(o) : null; } catch { return null; }
 }
 
 // ---- the service ----

@@ -4,18 +4,18 @@
 // Deliberately shy: one thing, no place ("by the house"), and never a building, a road, weather, a person or anything else the world itself makes.
 
 const MAX_CHARS = 80;
-const START = /^(?:(?:please|can you|could you|would you|now) )*(?:add|put|place|give me|bring in|i want|i need) (?:a|an|one|another) (.+?)(?: (?:from|off) (?:poly ?haven|the free assets|free assets))?(?: please)?$/;
-const REAL = /^(?:real|realistic|real[- ]life|photo[- ]?real(?:istic)?|lifelike)$/;
+export const START = /^(?:(?:please|can you|could you|would you|now) )*(?:add|put|place|give me|bring in|i want|i need) (?:a|an|one|another) (.+?)(?: (?:from|off) (?:poly ?haven|the free assets|free assets))?(?: please)?$/;
+export const REAL = /^(?:real|realistic|real[- ]life|photo[- ]?real(?:istic)?|lifelike)$/;
 // words that say what it is made of or how it looks, which the drawn kinds cannot show
-const LOOKS = { wooden: 'wood', wood: 'wood', metal: 'metal', metallic: 'metal', steel: 'metal', iron: 'metal', brass: 'brass', leather: 'leather', plastic: 'plastic', ceramic: 'ceramic', stone: 'stone', marble: 'marble', glass: 'glass', wicker: 'wicker', antique: 'antique', vintage: 'vintage', old: 'old', rusty: 'rust' };
-const NOT_OURS = new Set(('house cottage cabin home building tower shop wall road street path fence gate bridge ground floor roof stairs door window sky sun cloud weather ' +
+export const LOOKS = { wooden: 'wood', wood: 'wood', metal: 'metal', metallic: 'metal', steel: 'metal', iron: 'metal', brass: 'brass', leather: 'leather', plastic: 'plastic', ceramic: 'ceramic', stone: 'stone', marble: 'marble', glass: 'glass', wicker: 'wicker', antique: 'antique', vintage: 'vintage', old: 'old', rusty: 'rust' };
+export const NOT_OURS = new Set(('house cottage cabin home building tower shop wall road street path fence gate bridge ground floor roof stairs door window sky sun cloud weather ' +
   'tree bush forest hill mountain rock cliff cave tunnel water pond river lake sea beach field grass flower ' +
   'person man woman people child boy girl figure character crowd animal dog cat horse bird car truck van vehicle bus boat ' +
   'camera shot scene world place city town village block area map template ' +
   'model thing object item asset prop one look shadow video film photo picture image clip sound music voice light fire smoke').split(' '));
-const JOINS = new Set(('by near next beside behind in on at around along to with and or of under over above below between front left right for from into onto where that which ' +
+export const JOINS = new Set(('by near next beside behind in on at around along to with and or of under over above below between front left right for from into onto where that which ' +
   'facing against inside outside').split(' '));
-const single = (w) => (w.length > 3 && w.endsWith('ies') ? `${w.slice(0, -3)}y` : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+export const single = (w) => (w.length > 3 && w.endsWith('ies') ? `${w.slice(0, -3)}y` : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
 const words = (s) => String(s).toLowerCase().match(/[a-z]+/g) ?? [];
 
 export function parseThing(sentence) {

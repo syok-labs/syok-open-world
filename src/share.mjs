@@ -4,7 +4,7 @@
 //   "1." is the format number. DEFLATE is RFC 1951 (the same compression as zip and gzip); we write fixed-Huffman blocks and read all three block kinds.
 // Limits: the packed text is at most 100 KB (102400 characters); the unpacked world at most 8 MB (a guard against "zip bombs").
 import { validateWorld } from './world.mjs';
-import { sketchfabCredits, PROVIDED_LINE } from './sketchfab-refs.mjs';
+import { creditNotice } from './model-credits.mjs';
 import { usedModels, personModelItems } from './glbimport.mjs';
 import { FAB, FAB_SENTENCE } from './fab-refs.mjs';
 
@@ -39,10 +39,11 @@ const fabNotice = (world) => {
   const names = usedModels(world).filter((it) => it.origin?.from === FAB).map((it) => it.model.name);
   return names.length ? `Fab models in this world: ${[...new Set(names)].join(', ')}. ${FAB_SENTENCE.replace(/\.$/, '')}` : null;
 };
-// Models from Sketchfab: their credit goes in the link. The file does not, so whoever opens it downloads them with their own sign-in.
-export const sketchfabNotice = (world) => { const lines = sketchfabCredits(world); return lines.length ? `${PROVIDED_LINE}: ${lines.join('; ')}` : null; };
+// Models from Sketchfab and the Syok Community: their credit goes in the link (./model-credits.mjs). The file does not: whoever opens it
+// downloads it again (from Sketchfab with their own sign-in; from the Community without one).
+export { creditNotice };
 // The one notice text for a world (map reminder, captured note, models note), or null when none applies. Map-only worlds get exactly MAP_NOTICE, as before.
-export const noticeFor = (world) => [hasMapData(world) ? MAP_NOTICE : null, hasCaptured(world) ? CAPTURED_NOTICE : null, hasModels(world) ? MODEL_NOTICE + (personModelItems(world).some((it) => !it.origin || it.origin.from === FAB) ? ' (a person shows as the simple figure until then)' : '') : null, fabNotice(world), sketchfabNotice(world)].filter(Boolean).join('. ') || null;
+export const noticeFor = (world) => [hasMapData(world) ? MAP_NOTICE : null, hasCaptured(world) ? CAPTURED_NOTICE : null, hasModels(world) ? MODEL_NOTICE + (personModelItems(world).some((it) => !it.origin || it.origin.from === FAB) ? ' (a person shows as the simple figure until then)' : '') : null, fabNotice(world), creditNotice(world)].filter(Boolean).join('. ') || null;
 
 export class ShareError extends Error { constructor(code, message) { super(message); this.name = 'ShareError'; this.code = code; } }
 

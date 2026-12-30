@@ -346,7 +346,8 @@ jobs:
         with:
           name: e2e-programs-screenshots
           path: test/e2e/out/*.png
-  # Free materials on surfaces (site/editor/assets-material.js) and free models from Sketchfab (sketchfab-*.js): a job with stand-ins for both.
+  # Free materials on surfaces (site/editor/assets-material.js), free models from Sketchfab (sketchfab-*.js) and things from the Syok Community
+  # (community-things.js): a job with stand-ins for all three.
   e2e-assets-d:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -369,6 +370,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node sketchfab.mjs
+      - name: Run Syok Community e2e (a good match placed with its maker's credit in check, saved world, exports and share link, downloaded again, changed, close only, wrong fingerprint, too big, closed, switch off, use counted; stand-in service, software GL)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node community.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

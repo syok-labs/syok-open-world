@@ -1,6 +1,8 @@
 // What the words box does with things that are not a change to the world: "find a wooden table", a pasted web link, an attached file.
 // Pure: no DOM, no network, no model. Nothing here ever opens or reads a web link.
 
+import { parseCommunity } from './community-words.mjs';
+
 const MAX_CHARS = 80;
 const FIND = /^(?:(?:please|can you|could you|would you|now) )*(?:find|search(?: for)?|look for|browse for)(?: me)? (.+?)( (?:in|on|from) (?:the )?(?:free assets|free shelf|poly ?haven))?(?: please)?$/;
 const FROM_SHELF = /^(?:(?:please|can you|could you) )*search (?:the )?(?:free assets|poly ?haven) for (.+?)(?: please)?$/;
@@ -13,6 +15,7 @@ const JOINS = new Set('by near next beside behind in on at around along to with 
 // It needs "a", "an", "some", "any", "free" or "real" (or the shelf named), so "find the bench" and "find Mei" are left alone.
 export function assetQuery(sentence) {
   if (typeof sentence !== 'string' || sentence.length > MAX_CHARS) return null;
+  if (parseCommunity(sentence)?.explicit) return null;   // "find a shared boat" is the Syok Community's (./community-words.mjs)
   const s = sentence.toLowerCase().replace(/[.!?,]+(?=\s|$)/g, '').replace(/\s+/g, ' ').trim();
   const fab = fabQuery(s);
   if (fab) return fab;
