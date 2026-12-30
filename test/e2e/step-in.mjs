@@ -191,11 +191,22 @@ const steps = [
     await page.waitForTimeout(500);
     assert.equal((await paid(page)).length, 1);
     assert.equal(await points(page), n);
+    // the other connected engine is offered at once, with its price, and nothing goes out without a new tick and press
+    await says(page, /Alibaba qwen-image-2\.0 .*is chosen now instead/);
+    assert.equal(await page.inputValue("#vm-step-engine"), "alibaba");
+    assert.match(await page.innerText("#vm-step"), /US\$0\.035/);
+    assert.equal(await page.isChecked("#vm-step-tick"), false); assert.equal(await page.locator("#vm-step-send").isDisabled(), true);
+    await shot(page, "step-3b-other-engine.png");
+    await force(page, "vm-step-send"); await page.waitForTimeout(300);
+    assert.equal((await paid(page)).length, 1);
+    await step(page, "left"); await step(page, "right");   // moving takes the offer away
+    await fill(page); assert.equal(await page.inputValue("#vm-step-engine"), "alibaba", "the engine that said no is not chosen first again");
+    await step(page, "left"); await step(page, "right");
   } },
   { name: "an answer that redrew the picture is not used (data picture, and a web link)", async run({ page, assert }) {
     const n = await points(page);
     await page.evaluate(() => { window.__answer = "redraw"; });
-    await fill(page); await send(page);
+    await fill(page); await page.selectOption("#vm-step-engine", "providers"); await send(page);
     await says(page, /drew a different picture.*nothing was added/);
     assert.equal(await page.isHidden("#vm-step-show"), true);
     await page.click("#vm-step-refused"); await openDialog(page);
