@@ -88,7 +88,7 @@ const result = await runPage([
     await page.fill("#shoot-scrub", "0");
     await open(page, "tan");
     await page.evaluate(() => { document.getElementById("act-pick").open = true; document.getElementById("act-group-sit").open = true; });
-    assert.match(await page.getAttribute("#act-pick-sit-down", "data-tip"), /nearest seat.*“sits on the bench”/);
+    assert.match(await page.getAttribute("#act-pick-sit-down", "data-tip"), /nearest free seat.*“sits on the bench”/);
     await page.click("#act-pick-sit-down");
     const list = await rows(page);
     assert.ok(list.some((r) => /Sit down \(chair\)$/.test(r)), JSON.stringify(list));

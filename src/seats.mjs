@@ -53,7 +53,7 @@ export const seatWords = (kind) => WORDS[kind] ?? [kind];
 const turn = ([x, z], deg) => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return [x * c + z * s, -x * s + z * c]; };
 // One spot in the world: { hips: [x, z], y: top of the seat, floor: height of the feet, foot?: height of a foot rest, heading } or null when the thing or the spot is gone.
 export function seatAt(item, spot = 0) {
-  const s = seatOf(item)?.spots[spot];
+  const s = Number.isInteger(spot) ? seatOf(item)?.spots[spot] : null;
   if (!s) return null;
   const rot = Number(item.rotationY) || 0, [dx, dz] = turn([s.x, s.z], rot), base = item.position[1] || 0;
   return { hips: [item.position[0] + dx, item.position[2] + dz], y: base + s.y, floor: base + (s.floor ?? 0), ...(s.foot === undefined ? {} : { foot: base + s.foot }), heading: (((rot + s.face) % 360) + 360) % 360 };

@@ -141,7 +141,7 @@ function hold(out, frames, rest, travel, i, run) {
     const { R, P, sole } = frames[r.f];
     const w = sole[i].map((p) => Math.max(0, DOWN - p[1]) + 1e-4), by = [0, 1].map((n) => sub(anchor[n], world(r, n)));
     const move = [0, 1, 2].map((k) => (k === 1 ? 0 : (by[0][k] * w[0] + by[1][k] * w[1]) / (w[0] + w[1])));
-    const { hip, knee } = reach(R, P, rest, LEGS[i], add(P[LEGS[i][2]], move));
+    const { hip, knee } = reach(R, P, rest, LEGS[i], add(P[LEGS[i][2]], move), false);
     const [h, kn, a] = LEGS[i], p = R[PARENT[h]];
     out.rot.set(qNorm(qMul(back(p), hip)), (r.f * JN + h) * 4);
     out.rot.set(qNorm(qMul(back(hip), knee)), (r.f * JN + kn) * 4);
@@ -150,10 +150,11 @@ function hold(out, frames, rest, travel, i, run) {
 }
 const back = (q) => [-q[0], -q[1], -q[2], q[3]];
 // Two-bone reach: how the thigh and the shin turn (in the world) for the ankle to come to `ankle`, the knee staying on the side it is.
-function reach(R, P, rest, [h, kn, a], ankle) {
+// exact = false: the knee side as the held feet of walks have always had it (the ankle may miss by some millimetres), so saved films stay the same.
+function reach(R, P, rest, [h, kn, a], ankle, exact = true) {
   const l1 = size(sub(rest[kn].pos, rest[h].pos)), l2 = size(sub(rest[a].pos, rest[kn].pos)), H = P[h];
   const to = sub(ankle, H), dist = Math.min(Math.max(size(to), Math.abs(l1 - l2) + 1e-6), (l1 + l2) * 0.9999), dir = unit(to);
-  const side = add(sub(P[kn], H), [0, 0, 0.02]), bend = unit(sub(side, times(dir, dot(side, dir))));   // square to the way there, or the ankle misses its place
+  const square = (v) => sub(v, times(dir, dot(v, dir))), side = sub(P[kn], H), bend = unit(exact ? square(add(side, [0, 0, 0.02])) : add(square(side), [0, 0, 0.02]));
   const x = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), y = Math.sqrt(Math.max(0, l1 * l1 - x * x)), K = add(H, add(times(dir, x), times(bend, y))), E = add(H, times(dir, dist));
   return { hip: qNorm(qMul(qBetween(sub(P[kn], H), sub(K, H)), R[h])), knee: qNorm(qMul(qBetween(sub(P[a], P[kn]), sub(E, K)), R[kn])) };
 }
@@ -288,6 +289,7 @@ export function seatedAt(entry, t, base) {
     const seat = seatFor(entry, a), from = Math.max(0, a.at - TURN);
     if (!seat) continue;
     if (from > t) break;
+    if (last && entry.route?.start > last.at && entry.route.start < a.at) p = join(p, base, smooth(clamp((t - entry.route.start) / TURN, 0, 1)));   // they left the seat before this one on their route
     const [x, z] = standBy(entry, seat), gone = travelAt(entry, t), then = travelAt(entry, a.at), on = t > a.at, there = { position: [x + (on ? gone[0] - then[0] : 0), seat.floor, z + (on ? gone[1] - then[1] : 0)], heading: seat.heading };
     const w = a.at > 0 ? clamp((t - from) / (a.at - from), 0, 1) : 1;
     if (w < 1 && turnsFor(entry, a)) {   // round first, a little in front of the seat; then one step back

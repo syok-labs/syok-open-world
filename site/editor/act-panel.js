@@ -52,7 +52,7 @@ export function createActPanel({ app, tell, time }) {
   const missingBox = el('div', { id: 'act-missing', className: 'bar' });
   function doSentence() {
     const m = person(who); if (!m) return;
-    const w = world(), had = m.acts ?? [], plan = planSentence(sentence.value, { from: time(), had, moves: w.moves, walk: walkOf(w, who), seat: (words, at) => planSeat(w, who, { from: at, word: seatNamed(words), loose: seatLoose(words), boxes: thingBoxes }) });
+    const w = world(), had = m.acts ?? [], plan = planSentence(sentence.value, { from: time(), had, moves: w.moves, walk: walkOf(w, who), seat: (words, at, acts) => planSeat(w, who, { from: at, acts, word: seatNamed(words), loose: seatLoose(words), boxes: thingBoxes }) });
     let line = plan.line;
     missingBox.replaceChildren();
     if (plan.acts.length) {
@@ -108,7 +108,7 @@ export function createActPanel({ app, tell, time }) {
   const none = el('p', { id: 'act-none', className: 'note', textContent: 'No ready movement has that name. Describe a new one below.', hidden: true });
   const groups = [...new Set(CATALOG.map((e) => e.group))].map((group) => {
     const rows = CATALOG.filter((e) => e.group === group);
-    const buttons = rows.map((e) => { const b = btn(`act-pick-${e.id}`, e.name, SITS.includes(e.id) ? 'They go to the nearest seat; you can also type “sits on the bench”.' : 'They do this from the moment the preview shows.'); b.addEventListener('click', () => choose(e.id, e.name)); return b; });
+    const buttons = rows.map((e) => { const b = btn(`act-pick-${e.id}`, e.name, SITS.includes(e.id) ? 'They go to the nearest free seat within 4 metres; you can also type “sits on the bench”.' : 'They do this from the moment the preview shows.'); b.addEventListener('click', () => choose(e.id, e.name)); return b; });
     return { rows, buttons, node: el('details', { id: `act-group-${group}` }, el('summary', { textContent: `${rows[0].groupLabel} (${rows.length})`, tip: 'Opens or closes this group of movements.' }), el('div', { className: 'bar' }, ...buttons)) };
   });
   search.addEventListener('input', () => {

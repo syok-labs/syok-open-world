@@ -222,7 +222,7 @@ export const TOOLS_BOOK = Object.freeze([
   tool('person-act', 'Movements', scene('shoot-panel'), 'Make a person sit, talk, dance, pick things up and more.',
     ['person movements', 'ready made movements', 'make my person sit', 'make someone do a movement'],
     `Operation act_person gives a person movements at chosen seconds: ${CATALOG.map((m) => m.id).join(', ')}, or a movement of the world's own (my:KEY). With sit-down, sit or sit-talk, "on" is the id of a bench, chair, sofa, stool or bed to sit on, and "spot" the place on it (0 first).`,
-    { auto: 'A sentence such as \u201csits on the bench\u201d walks them to the nearest free seat; the director takes \u201cshe walks to the bench and sits down\u201d.', effect: 'changes' }),
+    { auto: 'A sentence such as \u201csits on the bench\u201d walks them to the nearest free bench; the button takes any seat within 4 metres; the director takes \u201cshe walks to the bench and sits down\u201d.', effect: 'changes' }),
   tool('person-make-move', 'Describe a new movement', scene('shoot-panel'), 'Make a new movement from your words when no ready one fits.',
     ['describe a new movement', 'make a new movement with ai', 'invent a movement for my person', 'movement that is not in the list'],
     'Only when none of the ready movements (tool person-act) fits: "Describe a new movement" in a person\u2019s card makes one from words with NVIDIA Kimodo on your own Modal account, after your tick and press.',

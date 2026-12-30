@@ -297,3 +297,44 @@ test('a place is not a seat: "in the sun", "by the window", "and waits at the do
   }
   for (const words of ['sits on the trampoline', 'sits in the armchair', 'sits at the table', 'sits']) assert.equal(seatLoose(words), false, words);
 });
+
+// ---- a second wish (found by the final review) ----
+const typed = (w, text, from) => {
+  const had = w.layers.cast.items[0].acts ?? [], plan = planSentence(text, { from, had, moves: w.moves, seat: (words, at, acts) => planSeat(w, 'p', { from: at, acts, word: seatNamed(words), loose: seatLoose(words), boxes: thingBoxes }) });
+  return { plan, world: plan.acts.length ? apply(w, [...(plan.ops ?? []), { op: 'act_person', id: 'p', acts: [...had, ...plan.acts].sort((a, b) => a.at - b.at) }]) : w };
+};
+const pair = (at) => room([thing('bench'), thing('chair', 'chair-1', [8, 0, 0])], { at });
+test('from one seat to another: they walk there, no leap back to the first', () => {
+  let w = pair([-0.35, 0, 0.6]);
+  const a = sitOps(w, 'p', { boxes: thingBoxes }); assert.equal(a.on, 'bench-1'); w = apply(w, a.ops);
+  const b = sitOps(w, 'p', { from: 5, word: 'chair', boxes: thingBoxes }); assert.ok(!b.problem, b.problem); w = apply(w, b.ops);
+  smoothOver(w, b.at + 3, 'bench, then chair');
+  assert.ok(Math.abs(poseAt(entryOf(w), b.at + 2).position[0] - 8) < 0.1);
+});
+test('another seat chosen while on the way: only the new one is left', () => {
+  for (const from of [0, 1]) {
+    let w = room([thing('bench', 'bench-1', [-5, 0, 0]), thing('chair', 'chair-1', [5, 0, 0])], { at: [0, 0, 6] });
+    w = apply(w, sitOps(w, 'p', { word: 'chair', boxes: thingBoxes }).ops);
+    const b = sitOps(w, 'p', { from, word: 'bench', boxes: thingBoxes }); w = apply(w, b.ops);
+    assert.deepEqual([...new Set(w.layers.cast.items[0].acts.map((a) => a.on))], ['bench-1']);
+    assert.ok(b.distance < 8.5, `straight there, not past the chair: ${b.distance}`);
+    smoothOver(w, b.at + 3, `changed at ${from}`);
+  }
+});
+test('a wish that cannot be met is said, not dropped; they do not count as seated after standing up', () => {
+  const first = typed(pair([0, 0, 1.4]), 'sits on the bench', 0), chair = typed(first.world, 'walks to the chair and sits', 5);
+  assert.equal(chair.plan.acts.length, 0); assert.match(chair.plan.line, /already walks a path/);
+  const up = typed(first.world, 'stands up, walks, sits', 5);
+  assert.doesNotMatch(up.plan.line, /stays sitting/); assert.match(up.plan.line, /sits down on the bench/);
+});
+test('nobody sits before the asked time', () => {
+  let w = room([thing('bench')], { at: [0, 0, 8] });
+  for (const v of [[0, 8], [0, 5]]) w = apply(w, addWaypointOps(w, 'p', v));
+  const plan = sitOps(w, 'p', { from: 20, boxes: thingBoxes, word: 'bench' });
+  assert.ok(plan.at >= 20, `${plan.at}`);
+  smoothOver(apply(w, plan.ops), 24, 'late');
+  assert.match(typed(w, 'dances, then sits on the bench', 10).plan.line, /already walks a path/);
+});
+test('a movement keeps its own name with an "and" in it', () => {
+  for (const [words, id] of [['Stand and talk', 'talk'], ['Sit and talk', 'sit-talk'], ['Crouch and wait', 'crouch'], ['sit and chat', 'sit-talk']]) assert.deepEqual(planSentence(words).acts.map((a) => a.do), [id], words);
+});
