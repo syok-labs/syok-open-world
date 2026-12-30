@@ -1,7 +1,8 @@
 // Where people can sit: the sitting places of the things in a world, and how a sitting body meets them. PURE: no DOM, no network, no clock.
 // A spot is measured from its thing, in metres, with the thing's front at +z:
 //   { x, z: where the hips come, y: the top of the seat above the thing's foot, face: degrees the person looks away from the thing's front,
-//     floor?: how high the floor in front of the seat is above the thing's foot }
+//     floor?: how high the floor in front of the seat is above the thing's foot,
+//     foot?: how high what the feet rest on while sitting is above the thing's foot: a foot rest, or 0 for a high soft seat where they stay down }
 import { isModelItem } from './glbimport.mjs';
 import { clampParams } from './kinds.mjs';
 
@@ -11,20 +12,21 @@ export const SIT_BACK = 0.26, SIT_TOP = 0.385;
 const SHIN = 0.32;       // from the hips to the back of the shins of somebody sitting: a seat closed to the floor may not stand further forward
 const PLACE = 0.6;       // room for one person on a long seat
 const BACK = 0.17;       // from the backrest to the middle of the hips
+const FORE = 0.23;       // from the front edge of a seat that stands above the knee to the hips: further back, the thighs sink into the edge
 
 const row = (length, make) => { const n = Math.max(1, Math.floor(length / PLACE + 1e-9)); return Array.from({ length: n }, (_, i) => make((i - (n - 1) / 2) * (length / n))); };
 const SEATS = {
-  bench: (p) => row(p.length - 0.2, (x) => ({ x, z: -0.23 + BACK, y: 0.515, face: 0 })),
-  chair: (p) => [{ x: 0, z: -p.size / 2 + 0.05 + BACK, y: 0.48, face: 0 }],
+  bench: (p) => row(p.length - 0.2, (x) => ({ x, z: 0.25 - FORE, y: 0.515, face: 0 })),
+  chair: (p) => [{ x: 0, z: Math.max(-p.size / 2 + 0.05 + BACK, p.size / 2 - FORE), y: 0.48, face: 0 }],
   sofa: (p) => row(p.width - 0.4, (x) => ({ x, z: Math.max(-p.depth / 2 + 0.2 + BACK, p.depth / 2 - SHIN), y: 0.4, face: 0 })),
   stool: (p) => [{ x: 0, z: 0, y: p.height, face: 0 }],
-  barber_chair: () => [{ x: 0, z: -0.22 + BACK, y: 0.58, face: 0 }],
+  barber_chair: () => [{ x: 0, z: 0.03, y: 0.58, face: 0, foot: 0.22 }],   // the feet rest on the step in front
   toilet: () => [{ x: 0, z: 0, y: 0.44, face: 0 }],
-  seat_row: (p) => { const n = Math.round(p.seats); return Array.from({ length: n }, (_, i) => ({ x: (i + 0.5 - n / 2) * 0.55, z: -0.19 + BACK, y: 0.48, face: 0 })); },
-  picnic_table: (p) => [0, 180].flatMap((face) => row(p.length, (x) => ({ x, z: face ? -0.65 : 0.65, y: 0.48, face }))),
+  seat_row: (p) => { const n = Math.round(p.seats); return Array.from({ length: n }, (_, i) => ({ x: (i + 0.5 - n / 2) * 0.55, z: 0.255 - FORE, y: 0.48, face: 0 })); },
+  picnic_table: (p) => [0, 180].flatMap((face) => row(p.length - 0.48, (x) => ({ x, z: face ? -0.65 : 0.65, y: 0.48, face }))),
   bus_stop: (p) => row(p.length * 0.6, (x) => ({ x, z: -0.4, y: 0.53, face: 0 })),
-  tram_stop: (p) => row(p.length * 0.4, (x) => ({ x, z: -0.45, y: 0.53, face: 0, floor: 0.3 })),
-  bed: (p) => [90, -90].map((face) => ({ x: Math.sign(face) * (p.width / 2 - SHIN), z: 0.1, y: p.height + 0.18, face })),
+  tram_stop: (p) => row(p.length * 0.4, (x) => ({ x, z: -0.45, y: 0.83, face: 0, floor: 0.3 })),
+  bed: (p) => [90, -90].map((face) => ({ x: Math.sign(face) * (p.width / 2 - 0.15), z: 0.1, y: p.height + 0.09, face, foot: 0 })),
 };
 // What people call them. The first word of a list is the name used in messages.
 const WORDS = { bench: ['bench'], chair: ['chair', 'armchair', 'seat'], sofa: ['sofa', 'couch', 'settee', 'seat'], stool: ['stool'], barber_chair: ['barber chair', 'chair', 'seat'], toilet: ['toilet'],
@@ -48,12 +50,12 @@ export function seatOf(item) {
 }
 export const seatWords = (kind) => WORDS[kind] ?? [kind];
 const turn = ([x, z], deg) => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return [x * c + z * s, -x * s + z * c]; };
-// One spot in the world: { hips: [x, z], y: top of the seat, floor: height of the feet, heading } or null when the thing or the spot is gone.
+// One spot in the world: { hips: [x, z], y: top of the seat, floor: height of the feet, foot?: height of a foot rest, heading } or null when the thing or the spot is gone.
 export function seatAt(item, spot = 0) {
   const s = seatOf(item)?.spots[spot];
   if (!s) return null;
   const rot = Number(item.rotationY) || 0, [dx, dz] = turn([s.x, s.z], rot), base = item.position[1] || 0;
-  return { hips: [item.position[0] + dx, item.position[2] + dz], y: base + s.y, floor: base + (s.floor ?? 0), heading: (((rot + s.face) % 360) + 360) % 360 };
+  return { hips: [item.position[0] + dx, item.position[2] + dz], y: base + s.y, floor: base + (s.floor ?? 0), ...(s.foot === undefined ? {} : { foot: base + s.foot }), heading: (((rot + s.face) % 360) + 360) % 360 };
 }
 // Where somebody stands to sit down there: their hips go back by `back` metres from it.
 export function standFor(seat, back) { const [dx, dz] = turn([0, back], seat.heading); return [seat.hips[0] + dx, seat.hips[1] + dz]; }
