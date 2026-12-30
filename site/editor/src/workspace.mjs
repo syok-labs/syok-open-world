@@ -86,6 +86,7 @@ export const DOCS = Object.freeze([
   ['file-sizes.md', 'How big a file can be'],
   ['fab.md', 'Free Megascans scans from Fab'],
   ['recorder.md', 'The recorder'],
+  ['community.md', 'Things from the Syok Community'],
   // listed only once the Sketchfab tab exists (src/sketchfab.mjs has its client ID)
   ...(sketchfabReady() ? [['sketchfab.md', 'Free models from Sketchfab']] : []),
   ['threshold-measurements.md', 'Measured thresholds'],

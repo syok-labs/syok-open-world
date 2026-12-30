@@ -1,7 +1,7 @@
 // Geo: pure maths for Phase 3 (real neighbourhood). No network, no DOM, no dependencies.
 // Coordinates: lat/lon in degrees (WGS84). Local metres are "east, north" from the box centre;
 // scene coordinates are x = east, z = -north (z grows southwards, y is up).
-import { sketchfabCredits } from './sketchfab-refs.mjs';
+import { modelCredits } from './model-credits.mjs';
 import { LAYERS } from './world.mjs';
 
 export const EARTH_RADIUS = 6371008.8;           // metres, IUGG mean radius
@@ -189,10 +189,10 @@ export function checkMapCredits(world) {
   }
   return errors;
 }
-// Every distinct credit line in the world, in layer order, then one for each Sketchfab model (for the credits screen and export extras).
+// Every distinct credit line in the world, in layer order, then one for each model that asks for a credit (for the credits screen and export extras).
 export function collectCredits(world) {
   const seen = new Set();
   for (const l of Object.values(world?.layers ?? {})) if (l && typeof l.credit === 'string' && l.credit.trim()) seen.add(l.credit.trim());
-  for (const line of sketchfabCredits(world)) seen.add(line);
+  for (const line of modelCredits(world)) seen.add(line);
   return [...seen];
 }

@@ -60,8 +60,9 @@ import { reportWords, trackStore, changeNote, aiInput } from './ai-changes.js';
 import { mountClarify } from './clarify-panel.js';
 import { mountTalk } from './talk-panel.js';
 import { createToolOpener } from './toolopen.js';
-import { withPicker } from './src/toolpick.mjs';
+import { withPicker, pickTool } from './src/toolpick.mjs';
 import { withThings } from './assets-things.js';
+import { withCommunity } from './community-things.js';
 import { publicTools } from './src/toolbook.mjs';
 import { localStorageAdapter, memoryAdapter } from './src/storage.mjs';
 import { heightRange } from './src/terrain.mjs';
@@ -274,7 +275,9 @@ goTo = ({ route, panel, shot }) => {
   if (shot) $(`film-select-${shot}`)?.click();
 };
 // outermost: a sentence with a web link is explained and goes nowhere (./src/wordsinput.mjs)
-const nlCtl = withLinks(withStreetWalk(withPicker(withThings(directorCtl, { app }), { route: () => appFrame.api.current().route, open: openTool }), { walk: streetCam.walk }));
+// "add a wooden boat": a shared work of the Syok Community (./community-things.js), asked before Poly Haven and the words box
+const communityCtl = withCommunity(withThings(directorCtl, { app }), { app, taken: (s) => directorCtl.handles(s) || !!pickTool(s, { route: appFrame.api.current().route }) });
+const nlCtl = withLinks(withStreetWalk(withPicker(communityCtl, { route: () => appFrame.api.current().route, open: openTool }), { walk: streetCam.walk }));
 mountWordsAttach(); // Attach: a picture or a document goes to the tool that takes it
 const nlInput = $('nl-input'), nlBuild = $('nl-build'), nlMic = $('nl-mic'), nlStatus = $('nl-status');
 nlMic.hidden = !nlCtl.voiceSupported;

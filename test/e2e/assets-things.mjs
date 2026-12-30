@@ -22,8 +22,13 @@ const LIST = {
 const INCLUDE = { gltf: { "1k": { gltf: { ...file("/file/table.gltf"), include: { "table.bin": file("/file/table.bin"), "textures/table.png": file("/file/table.png") } } } } };
 
 const asked = [];
+const community = [];   // updated: "add a wooden …" asks the Syok Community first (docs/community.md); a stand-in with no match answers, then Poly Haven as before
 let down = false;
 async function standIn(context) {
+  await context.route(/^https:\/\/syok-ai-router\.hosehmanagement\.workers\.dev\/v1\/community3d\//, (route) => {
+    community.push(new URL(route.request().url()).searchParams.get("q"));
+    return route.fulfill({ status: 200, body: JSON.stringify({ ok: true, open: true, items: [] }), contentType: "application/json", headers: { "access-control-allow-origin": "*" } });
+  });
   const send = (route, body, contentType) => route.fulfill({ status: 200, body, contentType, headers: { "access-control-allow-origin": "*" } });
   await context.route(/^https:\/\/(api\.polyhaven\.com|dl\.polyhaven\.org|cdn\.polyhaven\.com)\//, (route) => {
     const u = new URL(route.request().url());
@@ -85,6 +90,7 @@ const steps = [
     assert.equal(items.length, 1);
     [placed] = items;
     assert.deepEqual(placed.origin, { from: "polyhaven", id: "wooden_picnic_table", size: "1k" });
+    assert.deepEqual(community, ["wooden picnic table"]);   // updated: asked once, before Poly Haven
     assert.equal(placed.model.name, "Wooden Picnic Table");
     assert.deepEqual(placed.model.bounds, [1.8, 0.8, 1]);
     assert.equal(placed.scale, undefined, "real size");

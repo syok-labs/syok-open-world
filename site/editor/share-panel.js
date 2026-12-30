@@ -6,7 +6,7 @@ import { bundleOf, download, missingWords } from './bundle-actions.js';
 import { worldFileName } from './src/viewmaker.mjs';
 import { fabModels } from './src/leaving.mjs';
 import { FAB_SENTENCE, TEAM_LABEL } from './src/fab-refs.mjs';
-import { worldToFragment, fragmentToWorld, hasShare, noticeFor, hasCaptured, hasMapData, sketchfabNotice, MAP_NOTICE, MAX_FRAGMENT_CHARS } from './src/share.mjs';
+import { worldToFragment, fragmentToWorld, hasShare, noticeFor, hasCaptured, hasMapData, creditNotice, MAP_NOTICE, MAX_FRAGMENT_CHARS } from './src/share.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
@@ -44,7 +44,7 @@ export function mountSharePanel({ app, say, storage }) {
     if (r) {
       out.value = r.url; copy.disabled = false;
       // this link does carry the files, so the warnings that the short link leaves them out would be wrong now; the map credit stays
-      const w = app.nlStore().getWorld(), kept = [hasMapData(w) ? MAP_NOTICE : null, sketchfabNotice(w)].filter(Boolean).join('. ');
+      const w = app.nlStore().getWorld(), kept = [hasMapData(w) ? MAP_NOTICE : null, creditNotice(w)].filter(Boolean).join('. ');
       noticeText.textContent = kept || MAP_NOTICE; notice.hidden = !kept;
       tell(true, `Link ready: it carries the world${r.words ? ` and ${r.words}` : ''} (${sizeWords(r.size)}, kept in your storage).${missingWords(r.missing)}${r.note}`);
       team.checked = false;

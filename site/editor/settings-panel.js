@@ -71,7 +71,7 @@ export function mountSettingsPanel({ say } = {}) {
 
   const box = el('details', { id: 'adv-box', className: 'panel' }, el('summary', { tip: 'Opens settings for connecting your own services.', textContent: 'Advanced' }),
     el('p', { className: 'note', textContent: 'For technical users. These choices can cost credits or tokens, break things, or send your work somewhere you did not mean. Nothing changes until you tick the box and press Apply. Keys are never typed here: keep them in your own Syok account.' }),
-    el('div', { className: 'bar' }, el('label', {}, off, ' Turn off the connection to Syok (the page\'s own words, voice, upload, film sending, map downloads and free assets stop; background sign-in renewal to the router may continue)')), state,
+    el('div', { className: 'bar' }, el('label', {}, off, ' Turn off the connection to Syok (the page\'s own words, voice, upload, film sending, map downloads, free assets and the Syok Community stop; background sign-in renewal to the router may continue)')), state,
     el('p', { className: 'note', textContent: 'Your own endpoints: AI provider, cloud GPU, API or MCP server. They are saved on this device only. This page does not call them yet; today only the switch above changes what the page does.' }),
     list,
     el('div', { className: 'bar' }, name, kind, url, add),

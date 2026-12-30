@@ -1,7 +1,7 @@
 // How a saved world names a model from Sketchfab (sketchfab.com), and the credit line that goes with it. Pure: no imports, so the world checks,
 // the credit list and the share link can use it without a loop. What the whole part does: docs/sketchfab.md.
 //   an imported-model item's origin = { from: 'sketchfab', id, author, licence: 'by'|'cc0', name }
-// The licence says the credit goes wherever the model goes, so everything that carries a model out of the page asks sketchfabCredits(world).
+// The licence says the credit goes wherever the model goes, so everything that carries a model out of the page asks ./model-credits.mjs.
 export const SKETCHFAB = 'sketchfab';
 export const PROVIDED_LINE = 'Models are provided by Sketchfab';
 export const LICENCE_NAMES = Object.freeze({ by: 'CC BY 4.0', cc0: 'CC0 1.0' });
@@ -34,7 +34,8 @@ export function checkSketchfabOrigin(o) {
 }
 export const creditLine = (o) => (checkSketchfabOrigin(o) ? null : `${o.name} by ${o.author}, ${LICENCE_NAMES[o.licence]}, ${modelPage(o.id)}`);
 
-// One line for each different Sketchfab model in the world, in layer order.
+// One line for each different Sketchfab model in the world, in layer order. What carries a model out of the page asks ./model-credits.mjs,
+// which puts these with the Syok Community's.
 export function sketchfabCredits(world) {
   const seen = new Set();
   for (const layer of Object.values(world?.layers ?? {})) for (const it of Array.isArray(layer?.items) ? layer.items : []) {
@@ -44,4 +45,3 @@ export function sketchfabCredits(world) {
   }
   return [...seen];
 }
-export const creditsFileText = (world) => { const lines = sketchfabCredits(world); return lines.length ? `${PROVIDED_LINE}.\n${lines.join('\n')}\n` : ''; };
