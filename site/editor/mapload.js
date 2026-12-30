@@ -119,7 +119,7 @@ let current = null;
 // input: { lat, lon, sideMetres, clearOthers?, name?, polygon?, resume?, onProgress?(text) }. Returns { op, report, notes }.
 // Throws a plain Error when the buildings and roads cannot be loaded; a failure of only the terrain gives flat ground and a note.
 // When only some building tiles fail, the Error has code "tiles_missing", missing (sentences) and loadWhatArrived(), which makes no request.
-export async function loadArea({ lat, lon, sideMetres, clearOthers = false, name = '', polygon = null, resume = false, onProgress = () => {} }) {
+export async function loadArea({ lat, lon, sideMetres, clearOthers = false, name = '', polygon = null, surroundings = false, resume = false, onProgress = () => {} }) {
   refuseIfOff();                                                    // the connection switch is OFF: nothing is requested
   const box = areaBox({ lat, lon, sideMetres });                    // refuses a bad box before any request
   let total = 0;
@@ -171,7 +171,7 @@ export async function loadArea({ lat, lon, sideMetres, clearOthers = false, name
   const build = () => {
     onProgress('Building the neighbourhood...');
     const built = buildMap({
-      lat, lon, sideMetres, clearOthers, polygon,
+      lat, lon, sideMetres, clearOthers, polygon, surroundings, detail: true,
       vectorTiles: vplan.tiles.flatMap((t, i) => (vres[i].ok ? [{ ...t, bytes: vres[i].value }] : [])),
       terrainTiles: terrain ? terrain.tiles : null, terrainProvider: terrain ? terrain.provider : 'mapterhorn',
     });

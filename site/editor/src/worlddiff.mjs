@@ -28,7 +28,7 @@ function plural(noun) {
 }
 const words = (s) => String(s).replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
 const short = (s) => { const t = words(s); return t.length > 30 ? `${t.slice(0, 29)}…` : t; };
-const SPECIAL = { camera: 'camera', extrusion: 'map building', ribbon: 'map road', dig_block: 'rock block', heightgrid: 'ground', action_row: 'written action',
+const SPECIAL = { camera: 'camera', extrusion: 'map building', ribbon: 'map road', area: 'map water or green', dig_block: 'rock block', heightgrid: 'ground', action_row: 'written action',
   route_point: 'walking route', sound_dialogue: 'spoken line', sound_music: 'music cue', sound_ambience: 'background sound', lamp_post: 'lamp post', hill_marker: 'hill marker' };
 
 /* { noun, proper, one }: what to call an item. proper = its own name; one = there is only one of its sort, so it takes "the". */

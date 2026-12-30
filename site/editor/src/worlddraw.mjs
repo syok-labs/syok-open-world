@@ -49,12 +49,18 @@ export function createWorldDraw(THREE) {
       g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(t.positions, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(t.normals, 3));
+      if (t.uvs) g.setAttribute('uv', new THREE.Float32BufferAttribute(t.uvs, 2));
+      if (t.tint) g.setAttribute('color', new THREE.Float32BufferAttribute(t.tint, 3));
       g.setIndex(t.indices);
       g.computeBoundingSphere();
       trimeshGeos.set(t.positions, g);
     }
     return g;
   }
+  const AREA_SURFACES = {
+    water: { kind: 'water', texture: 'pond', roughness: 0.12 }, grass: { kind: 'groundpatch', texture: 'lawn' },
+    wood: { kind: 'groundpatch', texture: 'soil' }, pavement: { kind: 'groundpatch', texture: 'paving' },
+  };
   // ---- the Look: detailed shapes ----
   const isRich = (finish) => !!finish && !!finish.level && finish.level !== 'plain';
   const lookOf = (finish) => ({ level: finish.level, style: finish.style ?? DEFAULT_STYLE, wear: finish.wear ?? DEFAULT_WEAR });
@@ -77,10 +83,12 @@ export function createWorldDraw(THREE) {
       made(item, finish) {
         const drawer = richFor(item.kind);
         if (!drawer) return null;
-        const look = lookOf(finish), key = JSON.stringify([item.layer, item.id, item.kind, keyOfParams(item), item.material ?? null, item.pictures ?? null, look]);
+        // the up to 200 trees of a loaded map: always the lighter detail, so a whole wood stays quick to draw
+        const mapTree = item.kind === 'tree' && /^map-t-\d+$/.test(item.id);
+        const look = mapTree ? { ...lookOf(finish), level: 'good' } : lookOf(finish), key = JSON.stringify([item.layer, item.id, item.kind, keyOfParams(item), item.material ?? null, item.pictures ?? null, look]);
         let entry = used.get(key) ?? kept.get(key);
         if (!entry || entry.drawer !== drawer) {
-          const out = drawer.build(item, { ...look, seed: seedOf(item.id) });
+          const out = drawer.build(item, { ...look, seed: seedOf(mapTree ? `map-tree-${Number(item.id.slice(6)) % 5}` : item.id) });
           entry = { drawer, look, meshes: out ? out.meshes.map((r) => ({ ...r, geometry: richGeometry(r) })) : null };
         }
         used.set(key, entry);
@@ -141,12 +149,19 @@ export function createWorldDraw(THREE) {
       if (m.type === 'terrain') continue;
       if (isPanelItem(m.layer, m)) continue;
       if (m.type === 'trimesh') { // a loaded building or road
-        const road = m.kind === 'ribbon';
-        const tm = new THREE.Mesh(trimeshGeometry(m.trimesh), new THREE.MeshStandardMaterial({ color: m.colour, roughness: m.material?.roughness ?? 0.9, metalness: Math.min(m.material?.metalness ?? 0, 0.35), polygonOffset: road, polygonOffsetFactor: -1, polygonOffsetUnits: -1, flatShading: !!m.flat }));
+        const road = m.kind === 'ribbon' || m.kind === 'area';
+        // water, lawns, wood floors and pavements take the Look's own surfaces above 'plain'
+        const made = rich && m.kind === 'area' && !m.selected ? surfaceMaterial(THREE, { colour: m.colour, ...AREA_SURFACES[m.cover] }, { ...lookOf(finish), seed: seedOf(m.id), vertexColors: false, instanced: false, sway: false }) : null;
+        const material = made?.material ?? new THREE.MeshStandardMaterial({ color: m.colour, roughness: m.material?.roughness ?? 0.9, metalness: Math.min(m.material?.metalness ?? 0, 0.35), flatShading: !!m.flat, vertexColors: !!m.trimesh.tint });
+        const front = m.cover === 'water' || m.cover === 'pavement' ? -3 : -1;   // water and pavements win over the lawn they lie on
+        if (road) Object.assign(material, { polygonOffset: true, polygonOffsetFactor: front, polygonOffsetUnits: front });
+        const tm = new THREE.Mesh(trimeshGeometry(m.trimesh), material);
         tm.position.set(...m.position);
         if (m.rotation) tm.rotation.set(m.rotation[0] * Math.PI / 180, m.rotation[1] * Math.PI / 180, m.rotation[2] * Math.PI / 180);
-        tm.userData = { layer: m.layer, id: m.id };
-        tm.castShadow = tm.receiveShadow = true;
+        tm.userData = { layer: m.layer, id: m.id, ...(made?.tick ? { tick: made.tick } : {}) };
+        tm.receiveShadow = true;
+        tm.castShadow = m.kind !== 'area';
+        if (m.kind === 'area' && m.photo && heldPhoto(m.photo)) Object.assign(tm, { visible: false, raycast: () => {} });   // the aerial photo already shows what lies there, and what is hidden is not clicked
         group.add(tm);
         if (rich && m.pictures && !m.selected) pictureTrimesh(tm, m, used);
         continue;

@@ -213,7 +213,7 @@ export function compileGround(world, it, { find, centre = [0, 0], selected = nul
     const [x, y, z] = thing.item.position, dy = r3(change(mid));
     if (dy) { ops.push({ op: 'move_item', layer: thing.layer, id: thing.id, position: [x, r3(y + dy), z] }); moved = thing.id; }
   }
-  const stuck = things.filter((p) => p.id !== moved && p.item.kind !== 'ribbon' && p.item.kind !== 'dig_block' && Math.abs(change(p.at)) > 0.3).length;
+  const stuck = things.filter((p) => p.id !== moved && p.item.kind !== 'ribbon' && p.item.kind !== 'area' && p.item.kind !== 'dig_block' && Math.abs(change(p.at)) > 0.3).length;
 
   const where = it.all || it.act === 'path' ? '' : thing ? ` ${prep} the ${thing.label}`.replace(/ (?:near to|close to) /, ' near ') : ' in the middle of your view';
   const whole = it.all ? 'all the ground' : 'the ground';

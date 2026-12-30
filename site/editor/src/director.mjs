@@ -125,7 +125,7 @@ const turn = ([x, z], deg) => { const a = (deg * Math.PI) / 180, c = Math.cos(a)
 export function places(world) {
   const out = [];
   for (const layer of ['build', 'ground']) for (const it of world.layers[layer]?.items ?? []) {
-    if (!Array.isArray(it.position) || it.kind === 'terrain' || it.kind === 'splat') continue;
+    if (!Array.isArray(it.position) || it.kind === 'terrain' || it.kind === 'splat' || it.kind === 'area') continue;
     const model = it.model?.name ? String(it.model.name).replace(/\.[a-z0-9]+$/i, '') : null;
     const full = norm(it.id), stem = full.replace(/(?: \d+)+$/, '');
     const name = it.name || model || null;

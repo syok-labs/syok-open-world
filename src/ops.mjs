@@ -16,7 +16,7 @@ import { createTerrain, applyBrush, checkBrush, validateTerrain, TERRAIN_ID, TER
 import { validateSoundItem, MAX_CUES } from './soundplan.mjs';
 import { checkBible, normalizeBible } from './bible.mjs';
 import { checkPlace } from './place.mjs';
-import { checkExtrusion, checkRibbon, EXTRUSION_KIND, RIBBON_KIND } from './mapitems.mjs';
+import { checkExtrusion, checkRibbon, checkArea, EXTRUSION_KIND, RIBBON_KIND, AREA_KIND } from './mapitems.mjs';
 import { CREDIT_SOURCES, checkCreditCovers } from './mapplan.mjs';
 import { checkRoom, roomItems, PREFIX_RE } from './interiors.mjs';
 import { checkSetCaptured, SPLAT_KIND } from './splatlayer.mjs';
@@ -231,13 +231,16 @@ const isStr = (s) => typeof s === 'string' && s.length > 0;
 
 // load_map: the one operation of the map loader (src/mapbuild.mjs makes it from downloaded tiles). It is NOT in OP_NAMES, so the words
 // feature never offers it, and checkOperation refuses it unless the caller passes { internal: true } (the editor app does; words do not).
-// Shape: { op, sources: [source names of src/mapplan.mjs], credit, terrain?: height grid item, buildings: [extrusion items], roads: [ribbon items], clearOthers?: bool }
+// Shape: { op, sources: [source names of src/mapplan.mjs], credit, terrain?: height grid item, buildings: [extrusion items], roads: [ribbon items],
+// areas?: [area items: water, green, pavements], trees?: [tree items with label map_data], clearOthers?: bool }
 // One apply is one undo step. It replaces every earlier map_data item in the ground and build layers, saves `credit` on the layers that
 // hold map data (checkMapCredits then passes), sets world.place from `place` (without one, the old record goes), and with clearOthers also empties those two layers first.
 export const MAX_LOAD_BUILDINGS = 3000;
 export const MAX_LOAD_ROADS = 3000;
+export const MAX_LOAD_AREAS = 60;
+export const MAX_LOAD_TREES = 200;
 const MAP_LAYERS = ['ground', 'build'];
-const LOAD_FIELDS = ['sources', 'credit', 'terrain', 'buildings', 'roads', 'clearOthers', 'place', 'aerialPhoto'];
+const LOAD_FIELDS = ['sources', 'credit', 'terrain', 'buildings', 'roads', 'areas', 'trees', 'clearOthers', 'place', 'aerialPhoto'];
 const idOk = (id, prefix) => typeof id === 'string' && new RegExp(`^${prefix}-\\d{1,6}$`).test(id);
 function checkLoadMap(o) {
   const u = unknownMsg(o, LOAD_FIELDS); if (u) return u;
@@ -252,7 +255,10 @@ function checkLoadMap(o) {
   const B = o.buildings ?? [], R = o.roads ?? [];
   if (!Array.isArray(B) || !Array.isArray(R)) return 'buildings and roads must be lists';
   if (B.length > MAX_LOAD_BUILDINGS || R.length > MAX_LOAD_ROADS) return `at most ${MAX_LOAD_BUILDINGS} buildings and ${MAX_LOAD_ROADS} road pieces`;
-  if (!o.terrain && !B.length && !R.length) return 'load_map has nothing to load';
+  const A = o.areas ?? [], T = o.trees ?? [];
+  if (!Array.isArray(A) || !Array.isArray(T)) return 'areas and trees must be lists';
+  if (A.length > MAX_LOAD_AREAS || T.length > MAX_LOAD_TREES) return `at most ${MAX_LOAD_AREAS} areas and ${MAX_LOAD_TREES} trees`;
+  if (!o.terrain && !B.length && !R.length && !A.length) return 'load_map has nothing to load';
   if (o.terrain) {
     const t = o.terrain;
     if (t.id !== TERRAIN_ID || t.label !== 'map_data') return `terrain must have id "${TERRAIN_ID}" and label "map_data"`;
@@ -260,7 +266,9 @@ function checkLoadMap(o) {
     if (!(Array.isArray(t.position) && t.position.length === 3 && t.position.every(Number.isFinite))) return 'terrain position must be [x, y, z] numbers';
   }
   const ids = new Set();
-  for (const [list, kind, prefix, check] of [[B, EXTRUSION_KIND, 'map-b', checkExtrusion], [R, RIBBON_KIND, 'map-r', checkRibbon]]) {
+  const checkTree = (t) => (t.kind !== 'tree' ? 'kind must be "tree"' : !(Array.isArray(t.position) && t.position.length === 3 && t.position.every(Number.isFinite)) ? 'position must be [x, y, z] numbers'
+    : !(t.params && typeof t.params === 'object' && Object.values(t.params).every(Number.isFinite)) ? 'params must be numbers' : null);
+  for (const [list, kind, prefix, check] of [[B, EXTRUSION_KIND, 'map-b', checkExtrusion], [R, RIBBON_KIND, 'map-r', checkRibbon], [A, AREA_KIND, 'map-a', checkArea], [T, 'tree', 'map-t', checkTree]]) {
     for (const it of list) {
       if (!it || typeof it !== 'object') return `a ${kind} is not an object`;
       if (!idOk(it.id, prefix)) return `${kind} id must look like ${prefix}-0`;
@@ -391,6 +399,8 @@ function applyAll(world, ops, opts, at) {
       if (o.terrain) w.layers.ground.items.push(structuredClone(o.terrain));
       w.layers.ground.items.push(...structuredClone(o.roads ?? []));
       w.layers.build.items.push(...structuredClone(o.buildings ?? []));
+      w.layers.ground.items.push(...structuredClone(o.areas ?? []));
+      w.layers.build.items.push(...structuredClone(o.trees ?? []));
       if (o.place) w.place = structuredClone(o.place); else delete w.place;
       if (o.aerialPhoto === false) w.aerialPhoto = false; else delete w.aerialPhoto;
       for (const name of MAP_LAYERS) {

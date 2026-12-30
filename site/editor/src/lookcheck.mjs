@@ -39,7 +39,7 @@ const WATER = ['pond', 'sea_water', 'fountain', 'stream', 'lily_pads'];
 const ROADS = ['road', 'ribbon', 'railway_track', 'rail_track'];
 // things that are meant to be above or below the ground beside them
 const AIRY = new Set([...WATER, ...ROADS, 'roof', 'window_frame', 'bridge', 'pier', 'boat', 'aeroplane', 'sign', 'flag', 'screen', 'wall_board', 'curtain',
-  'floor_slab', 'city_ground', 'zebra_crossing', 'dig_block', 'model', 'extrusion', 'splat', TERRAIN_KIND]);
+  'floor_slab', 'city_ground', 'zebra_crossing', 'dig_block', 'model', 'extrusion', 'area', 'splat', TERRAIN_KIND]);
 const FLAT = new Set([...ROADS, ...WATER, 'city_ground', 'floor_slab', 'zebra_crossing']);   // looked at by their whole area, or walked on
 const ROOM = [...INDOOR_KIND_NAMES, 'bed', 'sofa', 'desk', 'shelf', 'counter'];   // things that say the ground here is a room's floor
 const SIZE_PARAMS = ['height', 'crownRadius', 'radius'];
@@ -49,7 +49,7 @@ const r2 = (v) => Math.round(v * 100) / 100 || 0;
 const turn = ([x, z], deg) => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return [x * c + z * s, -x * s + z * c]; };
 const seeded = (text) => phaseOf(`look-check:${text}`);
 const listed = (world) => ['ground', 'build'].flatMap((layer) => (world.layers[layer]?.items ?? []).map((item) => ({ layer, item })));
-const standing = (world) => listed(world).filter(({ item }) => Array.isArray(item.position));
+const standing = (world) => listed(world).filter(({ item }) => Array.isArray(item.position) && item.kind !== 'area');   // water and lawns are part of the ground
 const terrainOf = (world) => (world.layers.ground?.items ?? []).find((i) => i.id === TERRAIN_ID && i.kind === TERRAIN_KIND && !validateTerrain(i)) ?? null;
 const skyOf = (world) => world.sky ?? DEFAULT_SKY;
 
@@ -86,7 +86,7 @@ const segment = ([px, pz], [ax, az], [bx, bz]) => {
 
 // ---- floating or sunk ----
 // Real scans and map data have ground of their own that we do not know well enough to move things onto.
-const foreignGround = (world) => listed(world).some(({ layer, item }) => ['splat', 'ribbon', 'extrusion'].includes(item.kind) || ['map_data', 'captured'].includes(item.label ?? world.layers[layer].label));
+const foreignGround = (world) => listed(world).some(({ layer, item }) => ['splat', 'ribbon', 'extrusion', 'area'].includes(item.kind) || ['map_data', 'captured'].includes(item.label ?? world.layers[layer].label));
 
 function floating(world) {
   if (foreignGround(world)) return [];
