@@ -1042,6 +1042,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node viewstarts.mjs
+      - name: Run Step in e2e (a place from one picture - gaps counted, estimate and tick, one send, redrawn answer refused, Keep and Throw away; fake bridge, software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node step-in.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

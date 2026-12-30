@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { markAi } from './ai-mark.js';
 import { inspectSplat, HEADER_BYTES } from './src/splatlayer.mjs';
 import { createStarts } from './viewmaker-starts.js';
+import { createStepIn, W as STEP_W, H as STEP_H } from './step-in.js';
 import { pictureView } from './src/scanjob.mjs';
 import { readSplatCentres, flipCentres } from './src/meshmaker.mjs';
 import { findUpFor, firstPhotoView, levelCentres, standingView, turnView } from './src/scanview.mjs';
@@ -101,7 +102,9 @@ export function mountPage({ root, frame }) {
   const worldNote = el('small', { id: 'vm-world-note', hidden: true });
   const viewNote = el('small', { id: 'vm-view-note' });
   const allBtn = button('vm-all', 'Download all views', 'Saves a picture from every camera.');
-  const camPanel = el('aside', { className: 'vm-panel', id: 'vm-panel', hidden: true }, el('h2', { textContent: 'Cameras' }), camCount, camList, allBtn, viewNote, worldNote);
+  const stepBox = el('section', { id: 'vm-step', className: 'vm-step', hidden: true });   // filled by ./step-in.js, for a place made from one picture
+  stepBox.setAttribute('aria-label', 'Step in');
+  const camPanel = el('aside', { className: 'vm-panel', id: 'vm-panel', hidden: true }, stepBox, el('h2', { textContent: 'Cameras' }), camCount, camList, allBtn, viewNote, worldNote);
 
   const how = el('dialog', { id: 'vm-how-dialog', className: 'vm-dialog' });
   how.setAttribute('aria-labelledby', 'vm-how-title');
@@ -118,6 +121,12 @@ export function mountPage({ root, frame }) {
   start.querySelector('.vm-opts').after(starts.madeBox);
   canvasBox.append(view, start, ...starts.cards, tools, camPanel, full, status);
   root.append(canvasBox, fileInput, worldInput, how);
+  const step = createStepIn({
+    frame, box: stepBox, root, log: (task, state, detail) => log(task, state, detail), keep: (bytes, entry) => starts.keepMade(bytes, entry),
+    busy: () => busy, pose: () => ({ position: camera.position.toArray(), target: camera.position.clone().add(new THREE.Vector3(...directionOf(yaw, pitch))).toArray() }),
+    poseKey: () => poseKey(), goTo: (position, target) => goTo(position, target), viewCam: () => fileCam(), capture: () => captureGaps(), centres: () => placeCentres(),
+    open: (bytes, entry, pose) => openStepped(bytes, entry, pose),
+  });
 
   // ---------- small helpers ----------
   const tell = (ok, message) => { status.textContent = message; status.dataset.ok = String(ok); frame.say(message); };
@@ -130,6 +139,7 @@ export function mountPage({ root, frame }) {
     view.hidden = !open3d; tools.hidden = !open3d; camPanel.hidden = !open3d;
     canvasBox.dataset.screen = which; status.textContent = '';
     if (!open3d) { placing = false; stop(); }
+    if (which !== 'splat') step.show(null);
   };
 
   // ---------- 3D ----------
@@ -209,7 +219,9 @@ export function mountPage({ root, frame }) {
     if (current.kind === 'splat' || alive || state !== drawn) { if (current.kind === 'world') worldStage.pipe.render(scene, camera); else renderer.render(scene, camera); drawn = state; }
     view.dataset.eye = camera.position.toArray().map((v) => v.toFixed(4)).join(',');
     view.dataset.look = `${yaw.toFixed(4)},${pitch.toFixed(4)}`;
+    if (current.kind === 'splat') step.seen(poseKey());
   }
+  const poseKey = () => [...camera.position.toArray(), yaw, pitch, Number(flipped)].map((v) => v.toFixed(3)).join(',');
   onPictures(() => { drawn = ''; });   // a free material has arrived: draw again
   const run = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
   function stop() { cancelAnimationFrame(raf); raf = 0; keys.clear(); }
@@ -338,6 +350,59 @@ export function mountPage({ root, frame }) {
       for (const n of [setBtn, flipBtn, toScene, another, closeBtn]) n.disabled = false;
       drawList();
     }
+  }
+
+  // ---------- for Step in ----------
+  // The camera as the FILE sees it: the turn the page gave the scan (level, "Turn upright") is taken back.
+  function fileCam() {
+    const back = mesh.quaternion.clone().invert(), at = (v) => v.applyQuaternion(back).toArray().map((x) => x || 0);
+    const d = new THREE.Vector3(...directionOf(yaw, pitch));
+    return { position: at(camera.position.clone()), target: at(camera.position.clone().add(d)), fov: camera.fov, up: at(new THREE.Vector3(0, 1, 0)) };
+  }
+  // The view drawn twice at 1280x720, on black and on white, after the splats have sorted: where the two differ, something shows through.
+  async function captureGaps() {
+    if (busy || current?.kind !== 'splat') return null;
+    busy = true; drawList();
+    const run0 = loadRun, colour = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha(), back = scene.background;
+    const read = document.createElement('canvas'); read.width = STEP_W; read.height = STEP_H;
+    const g = read.getContext('2d', { willReadFrequently: true });
+    const shoot = (hex) => {
+      renderer.setClearColor(hex, 1); if (back) scene.background = new THREE.Color(hex);
+      renderer.render(scene, camera);
+      g.drawImage(renderer.domElement, 0, 0, STEP_W, STEP_H);   // read at once, before the screen is refreshed
+      return g.getImageData(0, 0, STEP_W, STEP_H).data;
+    };
+    try {
+      renderer.setPixelRatio(1); renderer.setSize(STEP_W, STEP_H, false);
+      camera.aspect = STEP_W / STEP_H; camera.updateProjectionMatrix();
+      markers.visible = false; aim();
+      if (!(await settle())) throw new Error('the splats did not finish sorting.');
+      if (run0 !== loadRun) return null;
+      return { onBlack: shoot(0x000000), onWhite: shoot(0xffffff), cam: fileCam() };
+    } finally {
+      busy = false; markers.visible = true;
+      renderer.setClearColor(colour, alpha); scene.background = back;
+      resize(); if (run0 === loadRun && current?.kind === 'splat') renderer.render(scene, camera);
+      drawList();
+    }
+  }
+  // Where the splats of the open place are, in the file's own space; read once for each place.
+  function placeCentres() {
+    const of = current;
+    of.centres ??= (async () => {
+      const read = await readSplatCentres({ fileName: of.file.name, bytes: new Uint8Array(await of.file.arrayBuffer()), format: of.format });
+      if (!read.ok) throw new Error(read.message);
+      return read.centres;
+    })();
+    return of.centres;
+  }
+  // The bigger place takes the old one's spot: same eye, same direction, same way up.
+  async function openStepped(file, entry, pose) {
+    const turned = flipped;
+    if (!(await openMade(file, entry))) return false;
+    if (flipped !== turned) flipBtn.click();
+    goTo(pose.position, pose.target);
+    return true;
   }
 
   // Map data must keep its credit, so it is written along the bottom of each picture.
@@ -548,11 +613,12 @@ export function mountPage({ root, frame }) {
       const centre = box.getCenter(new THREE.Vector3());
       if (placed.level) centre.applyQuaternion(placed.level);
       if (flipped) centre.fromArray(flipPoint(centre.toArray()));
-      current = { kind: 'splat', file, name: r.fileName, count: r.count, key, centre, radius: Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.5), level: placed.level, stand: placed.stand, ai: made?.mode === 'picture', up: !made ? '' : made.mode === 'picture' || made.upright ? 'keep' : 'yup' };
+      current = { kind: 'splat', made, format: r.format, file, name: r.fileName, count: r.count, key, centre, radius: Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.5), level: placed.level, stand: placed.stand, ai: made?.mode === 'picture', up: !made ? '' : made.mode === 'picture' || made.upright ? 'keep' : 'yup' };
       use(splatStage);
       camera.near = current.radius / 500; camera.far = current.radius * 100; camera.updateProjectionMatrix();
       nameOut.textContent = r.fileName; infoOut.textContent = `${r.count.toLocaleString('en-US')} points`;
       showOpen('splat');
+      step.show(current);
       log('Open splat', 'Succeeded', `${r.fileName}, ${r.count.toLocaleString('en-US')} points`);
       tell(true, cameras.length ? `Opened ${r.fileName}. Your ${cameras.length} saved camera${cameras.length === 1 ? ' is' : 's are'} back.` : `Opened ${r.fileName}.`);
       return true;
@@ -634,7 +700,7 @@ export function mountPage({ root, frame }) {
 
   // Keys count only while this page is showing and nothing is being typed.
   window.addEventListener('keydown', (e) => {
-    if (!shown() || !current || view.hidden || how.open || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
+    if (!shown() || !current || view.hidden || root.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
     const key = e.key.toLowerCase();
     if ('wasdqe'.includes(key) && key.length === 1) { keys.add(key); e.preventDefault(); e.stopPropagation(); }
   }, { capture: true });
