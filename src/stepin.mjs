@@ -507,8 +507,8 @@ export function lineUp(sent, answer, mask, w, h) {
 // Which gap pixels were not painted: outside the answer, or still the green mark. They stay gaps; nothing is made up for them.
 export function unpainted(answer, outside, mask, w, h) {
   checkSize(w, h); checkLength(answer, w * h * 4, 'answer picture'); checkLength(outside, w * h, 'edge'); checkLength(mask, w * h, 'mask');
-  const green = new Uint8Array(w * h);   // the mark, also a dulled one; a sunlit leaf is less pure
-  for (let i = 0; i < w * h; i++) { const a = i * 4, r = answer[a], g = answer[a + 1], b = answer[a + 2]; if (mask[i] && g > 110 && g - Math.max(r, b) > 60 && Math.max(r, b) < g * 0.6) green[i] = 1; }
+  const green = new Uint8Array(w * h);   // the mark, also a dulled one; a leaf is darker or less pure
+  for (let i = 0; i < w * h; i++) { const a = i * 4, r = answer[a], g = answer[a + 1], b = answer[a + 2]; if (mask[i] && g > 130 && g - Math.max(r, b) > 90) green[i] = 1; }
   const near = dilate(green, w, h, 6), left = new Uint8Array(w * h);
   let count = 0, all = 0;
   for (let i = 0; i < w * h; i++) if (mask[i]) { all++; if (outside[i] || near[i]) { left[i] = 1; count++; } }

@@ -288,7 +288,7 @@ test('markGaps: big gaps are green, small ones take the colours around them, the
 });
 test('unpainted: green left over and what lay outside stay gaps; a leaf does not', () => {
   const w = 20, h = 10, a = new Uint8ClampedArray(w * h * 4).fill(120), mask = new Uint8Array(w * h).fill(1), outside = new Uint8Array(w * h);
-  a.set([20, 230, 30, 255], 0); a.set([95, 150, 60, 255], (9 * w + 10) * 4); a.set([80, 190, 70, 255], 5 * 4); outside[w * h - 1] = 1;
+  a.set([20, 230, 30, 255], 0); a.set([60, 140, 40, 255], (9 * w + 10) * 4); a.set([80, 190, 70, 255], 5 * 4); outside[w * h - 1] = 1;
   const { left, share } = S.unpainted(a, outside, mask, w, h);
   assert.equal(left[0], 1); assert.equal(left[5], 1, 'a dulled mark is still the mark'); assert.equal(left[9 * w + 10], 0, 'a leaf'); assert.equal(left[w * h - 1], 1); assert.ok(share > 0.2 && share < 0.5, String(share));
   mask[0] = 0; assert.equal(S.unpainted(a, outside, mask, w, h).left[0], 0, 'only gaps are looked at');
