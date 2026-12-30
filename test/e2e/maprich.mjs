@@ -3,7 +3,10 @@
 // and takes pictures from above and at eye height into test/e2e/out/.
 import fs from "node:fs"; import { fileURLToPath } from "node:url"; import path from "node:path";
 import { main } from "./page.mjs";
-import { unpackArea } from "../../src/mapitems.mjs";
+import { decodeArea } from "../../src/mapitems.mjs";
+import { ringArea } from "../../src/areamesh.mjs";
+import { saveWorld, loadWorld } from "../../src/world.mjs";
+import { worldToFragment } from "../../src/share.mjs";
 import { groundHeight } from "../../src/walkgrid.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -62,12 +65,17 @@ const steps = [
     assert.equal(build.filter((i) => i.kind === "extrusion").length, 43);
     const drawn = await hook(page, () => window.SyokOpenWorldFinishTest.objects().filter((o) => /^map-a-/.test(o.userData.id)).length);
     assert.equal(drawn, ground.filter((i) => i.kind === "area").length);
+    const saved = saveWorld(loadWorld(JSON.stringify(world))).length, link = worldToFragment(world).length;
+    console.log(`  saved world ${saved} characters, share link ${link}`);
+    assert.ok(link < 60 * 1024, `link ${link}`);
   } },
   { name: "pictures: from above, over the lake, and at eye height on a street and by the trees", async run({ page, assert }) {
     await picture(page, "maprich-above.png", [0, 560, 190], [0, 0, 0]);
     const ground = world.layers.ground.items;
-    const centre = (cover) => { const a = ground.filter((i) => i.cover === cover).sort((p, q) => q.points.length - p.points.length)[0];
-      const pts = unpackArea(a).points; return pts[pts.length >> 1]; };
+    const terrain = ground.find((i) => i.kind === "heightgrid");
+    const centre = (cover) => { const ring = ground.filter((i) => i.cover === cover).flatMap((i) => decodeArea(i).rings).sort((p, q) => ringArea(q) - ringArea(p))[0];
+      const x = ring.reduce((n, p) => n + p[0], 0) / ring.length, z = ring.reduce((n, p) => n + p[1], 0) / ring.length;
+      return [x, terrain.position[1] + groundHeight(terrain, x - terrain.position[0], z - terrain.position[2]), z]; };
     for (const cover of ["water", "wood"]) { const [x, y, z] = centre(cover); await picture(page, `maprich-${cover}.png`, [x + 45, y + 30, z + 45], [x, y, z]); }
     // eye height: 1.7 m above a long minor street, looking along it
     const road = ground.filter((i) => i.kind === "ribbon" && i.roadClass === "minor" && i.path.length > 3).sort((a, b) => b.path.length - a.path.length)[0];
@@ -77,7 +85,7 @@ const steps = [
     const tree = world.layers.build.items.filter((i) => i.kind === "tree").sort((p, q) => Math.hypot(...p.position) - Math.hypot(...q.position))[0];
     await picture(page, "maprich-trees.png", [tree.position[0] + 14, tree.position[1] + 1.7, tree.position[2] + 14], [tree.position[0], tree.position[1] + 2.5, tree.position[2]]);
     // at eye height on open ground, looking down to the lake
-    const t = ground.find((i) => i.kind === "heightgrid"), g = (x, z) => t.position[1] + groundHeight(t, x - t.position[0], z - t.position[2]);
+    const t = terrain, g = (x, z) => t.position[1] + groundHeight(t, x - t.position[0], z - t.position[2]);
     await picture(page, "maprich-eye.png", [-30, g(-30, -100) + 1.7, -100], [-80, g(-80, -143) + 1, -143]);
     const pix = await hook(page, () => window.SyokOpenWorldFinishTest.objects().length);
     assert.ok(pix > 300);

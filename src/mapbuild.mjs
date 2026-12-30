@@ -9,7 +9,9 @@ import { createStreetCollector } from './streetsearch.mjs';
 import { latLonShapeProblem, pointInShape, cutLineToShape } from './polygon.mjs';
 import { creditFor, checkCreditCovers, TERRAIN_PROVIDERS } from './mapplan.mjs';
 import { EXTRUSION_KIND, RIBBON_KIND, MAX_RING_POINTS, MAX_PATH_POINTS, checkExtrusion, checkRibbon, bridgeHoles, roofBox, triangulate } from './mapitems.mjs';
-import { newSurroundings, collectTile, levelWater, makeAreas, makePavements, makeTrees, SURROUNDING_LAYERS } from './maparea.mjs';
+import { newSurroundings, collectTile, outlines, waterRings, levelWater, makeAreas, makeTrees, SURROUNDING_LAYERS } from './maparea.mjs';
+import { pavementRings } from './areamesh.mjs';
+import { blockerIndex } from './groundcover.mjs';
 
 export const MIN_SIDE_METRES = 100;
 export const MAX_SIDE_METRES = 1000;
@@ -137,7 +139,7 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
   if (!Array.isArray(vectorTiles) || vectorTiles.length === 0) throw new Error('no vector tiles to build from');
   const sceneOf = (tile) => (extent, p) => { const ll = tileToLatLon(tile.x + p[0] / extent, tile.y + p[1] / extent, tile.z); return proj.toScene(ll.lat, ll.lon); };
   // water and green first: the ground under water is levelled before anything is stood on it
-  let terrain = terrainItem, around = null, rivers = [];
+  let terrain = terrainItem, around = null;
   if (surroundings) {
     around = newSurroundings();
     for (const tile of vectorTiles) {
@@ -147,7 +149,8 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
       const tileRect = [Math.max(nw[0], -hw), Math.max(nw[1], -hh), Math.min(se[0], hw), Math.min(se[1], hh)];
       collectTile(around, dec.layers, { toScene, tileRect, runs: (line) => clipLineToRect(line, ...tileRect).flatMap(inShape) });
     }
-    ({ terrain, rivers } = levelWater(around, terrainItem));
+    around = outlines(around, { shape });
+    terrain = levelWater(around, terrainItem);
   }
   const groundAt = terrain ? (x, z) => sampleHeight(terrain, x - terrain.position[0], z - terrain.position[2]) : () => 0;
   const step = Math.max(ROAD_STEP_MIN, terrain ? terrain.cell : 10);
@@ -272,13 +275,13 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
   }
   let extra = null;
   if (around) {
-    const made = makeAreas(around, rivers, { terrain, shape });
-    const water = [...around.water, ...rivers];
-    const pave = makePavements(roads, { terrain, buildings, water, half: [hw, hh], startId: made.items.length });
-    const trees = makeTrees(around, { terrain, buildings, roads, rivers, shape });
-    extra = { areas: [...made.items, ...pave.items], trees: trees.items,
-      report: { ...made.counts, trees: trees.items.length, pavedStreets: pave.streets, triangles: made.triangles + pave.triangles,
-        areasLeft: made.left + around.dropped, treesLeft: trees.left, streetsLeft: pave.left, narrowWaterways: around.narrow } };
+    const world = (it, p) => [it.position[0] + p[0], it.position[2] + p[p.length - 1]];
+    const pave = pavementRings(roads.map((r) => ({ pts: r.path.map((p) => world(r, p)), width: r.width, roadClass: r.roadClass })),
+      { buildings: buildings.map((b) => b.ring.map((p) => world(b, p))), water: waterRings(around) }, blockerIndex);
+    const made = makeAreas(around, { box: [-hw, -hh, hw, hh], shape, paved: pave.streets > 0 });
+    const trees = makeTrees(around, { terrain, buildings, roads, shape });
+    extra = { areas: made.items, trees: trees.items,
+      report: { ...made.counts, trees: trees.items.length, pavedStreets: pave.streets, areasLeft: around.left, treesLeft: trees.left, narrowWaterways: around.narrow } };
   }
   const streetList = streets.list().map((s) => ({ ...s, y: r2(groundAt(s.x, s.z)), x: r2(s.x), z: r2(s.z) }));
   const report = { tiles: vectorTiles.length, buildings: buildings.length, roads: roads.length, holesIgnored, ...(detail ? { courtyards, roofs, coloured } : {}), truncated, skipped: Object.fromEntries([...skipped].sort()) };

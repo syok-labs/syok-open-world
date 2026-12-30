@@ -1,14 +1,16 @@
 // Map items: the three shapes a loaded neighbourhood is made of, with their checks and their triangle meshes.
-// Pure: no network, no DOM, no dependencies. Coordinates are scene metres (x east, y up, z south), as in src/geo.mjs.
+// Pure: no network, no DOM, no outside dependencies. Coordinates are scene metres (x east, y up, z south), as in src/geo.mjs.
 //   extrusion: a building. { id, kind: 'extrusion', label: 'map_data', position: [x, 0, z], ring: [[dx, dz], ...], y0, y1, bottom?, colour? }
 //     ring is open (the last corner is not repeated) and relative to position; y0 and y1 are absolute heights (metres) of the
 //     lowest and highest point; bottom: true also draws the underside (parts that start above the ground); roof: metres of a pitched roof
 //     at the top of y0..y1 (our guess for a small house, not map data). A courtyard is part of the ring itself: the ring goes in to the
 //     courtyard, round it the other way and back out along the same line (bridgeHoles), so "inside the ring" is false in the courtyard.
-//   area: water, grass, wood floor or pavement lying on the ground. { id, kind: 'area', cover, label: 'map_data', position, points: [[dx, y, dz], ...],
-//     triangles: [a, b, c, ...] (seen from above), edge?: [[metres from the water's edge, depth], ...] and rings?: [[[dx, dz], ...], ...] (water only) }
+//   area: water, grass, wood floor or pavement lying on the ground. { id, kind: 'area', cover, label: 'map_data', position: [0, 0, 0],
+//     shapes?: [outline text], lines?: [outline text] with widths?: [metres] (rivers), frame?: [x0, z0, x1, z1] (the loaded box, water only),
+//     within?: outline text (the shape the person drew) }. Only outlines are saved (src/areamesh.mjs); a pavement saves none at all.
 //   ribbon: a flat road. { id, kind: 'ribbon', label: 'map_data', position: [x, 0, z], path: [[dx, y, dz], ...], width, roadClass?, colour? }
 //     path is relative to position in x and z, and absolute in y (the height of the road surface).
+import { decodeRing, areaSurface } from './areamesh.mjs';
 export const EXTRUSION_KIND = 'extrusion';
 export const RIBBON_KIND = 'ribbon';
 export const AREA_KIND = 'area';
@@ -16,8 +18,7 @@ export const MAP_KINDS = [EXTRUSION_KIND, RIBBON_KIND, AREA_KIND];
 export const AREA_COVERS = ['water', 'grass', 'wood', 'pavement'];
 export const AREA_COLOURS = Object.freeze({ water: '#3a78b5', grass: '#66a04a', wood: '#46703a', pavement: '#b8b3a8' });
 export const ROOF_COLOUR = '#96503c';
-export const MAX_AREA_POINTS = 24000;      // corners in one area item
-export const MAX_AREA_TRIANGLES = 24000;
+export const MAX_AREA_RINGS = 20000;       // outlines in one area item
 export const MAX_RING_POINTS = 200;
 export const MAX_PATH_POINTS = 400;
 export const MAX_COORD = 20000;      // metres from the origin; a 25 km2 box is at most 5 km across
@@ -59,51 +60,25 @@ export function checkRibbon(it) {
   if (it.roadClass !== undefined && typeof it.roadClass !== 'string') return 'roadClass must be text';
   return null;
 }
-// An area item holds thousands of numbers, so they are written as text (a saved world puts every number of a list on its own line, which would
-// make one loaded lake fill the browser's storage): whole centimetres, each given as the step from the one before it.
-//   points "dx dy dz ..." (metres from the item's position), triangles "i ..." (point numbers), edge "metres-from-the-edge depth ..." per point
-//   (water only), rings ["dx dz ..."] (water only: its outline, holes joined in).
-const NUMBERS = /^-?\d{1,9}( -?\d{1,9})*$/;
-function packRows(rows, scale) {
-  const out = [], last = [];
-  for (const row of rows) row.forEach((v, k) => { const n = Math.round(v * scale); out.push(n - (last[k] ?? 0)); last[k] = n; });
-  return out.join(' ');
-}
-function unpackRows(text, stride, scale, max) {
-  if (typeof text !== 'string' || text.length > max * stride * 11 || !NUMBERS.test(text)) return null;
-  const n = text.split(' ').map(Number);
-  if (n.length % stride || n.length / stride > max) return null;
-  const sum = new Array(stride).fill(0);
-  return Array.from({ length: n.length / stride }, (_, i) => sum.map((_, k) => (sum[k] += n[i * stride + k]) / scale));
-}
-export const packArea = ({ points, triangles, edge, rings }) => ({ points: packRows(points, 100), triangles: packRows(triangles.map((i) => [i]), 1),
-  ...(edge ? { edge: packRows(edge, 100) } : {}), ...(rings ? { rings: rings.map((r) => packRows(r, 100)) } : {}) });
-// The numbers of a saved area item: { points: [[dx, y, dz]], triangles: [i...], edge?, rings? }, or an error sentence.
-export function unpackArea(it) {
-  const points = unpackRows(it.points, 3, 100, MAX_AREA_POINTS);
-  if (!points || points.length < 3) return `points must hold 3..${MAX_AREA_POINTS} corners`;
-  if (!points.every((p) => pt(p, 3) && Math.abs(p[1]) <= MAX_Y)) return 'every point must be [dx, y, dz] within range';
-  const tris = unpackRows(it.triangles, 1, 1, MAX_AREA_TRIANGLES * 3)?.map((r) => r[0]);
-  if (!tris || tris.length < 3 || tris.length % 3) return `triangles must hold 1..${MAX_AREA_TRIANGLES} triples`;
-  if (!tris.every((i) => i >= 0 && i < points.length)) return 'a triangle names a point that is not there';
-  const edge = it.edge === undefined ? undefined : unpackRows(it.edge, 2, 100, MAX_AREA_POINTS);
-  if (edge !== undefined && !(edge && edge.length === points.length)) return 'edge needs metres and depth for every point';
-  let rings;
-  if (it.rings !== undefined) {
-    if (!Array.isArray(it.rings) || it.rings.length > 1000) return 'rings must be a list';
-    rings = it.rings.map((r) => unpackRows(r, 2, 100, MAX_AREA_POINTS));
-    if (!rings.every((r) => r && r.length >= 3 && r.every((p) => pt(p, 2)))) return 'rings must be lists of dx, dz';
-  }
-  return { points, triangles: tris, ...(edge ? { edge } : {}), ...(rings ? { rings } : {}) };
-}
-function checkAreaBase(it) {
-  const e = checkCommon(it); if (e) return e;
-  if (it.kind !== AREA_KIND) return `kind must be "${AREA_KIND}"`;
-  return AREA_COVERS.includes(it.cover) ? null : `cover must be one of ${AREA_COVERS.join(', ')}`;
+// An area item holds only outlines (src/areamesh.mjs); the surface is built from them and the ground when it is drawn.
+// -> { cover, rings, lines: [{ pts, half }], frame?, within? } in metres, or an error sentence.
+export function decodeArea(it) {
+  const list = (v) => v === undefined || (Array.isArray(v) && v.length <= MAX_AREA_RINGS);
+  if (!list(it.shapes) || !list(it.lines)) return `shapes and lines must be lists of at most ${MAX_AREA_RINGS} outlines`;
+  const rings = (it.shapes ?? []).map((t) => decodeRing(t)), lines = (it.lines ?? []).map((t) => decodeRing(t, 2));
+  if (rings.includes(null) || lines.includes(null)) return 'an outline is damaged';
+  if (lines.length && !(Array.isArray(it.widths) && it.widths.length === lines.length && it.widths.every((w) => fin(w) && w >= MIN_WIDTH && w <= MAX_WIDTH))) return `every line needs a width of ${MIN_WIDTH}..${MAX_WIDTH} m`;
+  if (it.cover !== 'pavement' && !rings.length && !lines.length) return 'the area has no outline';
+  if (it.frame !== undefined && !pt(it.frame, 4)) return 'frame must be [x0, z0, x1, z1]';
+  const within = it.within === undefined ? undefined : decodeRing(it.within);
+  if (within === null) return 'the drawn outline is damaged';
+  return { cover: it.cover, rings, lines: lines.map((pts, i) => ({ pts, half: it.widths[i] / 2 })), ...(it.frame ? { frame: it.frame } : {}), ...(within ? { within } : {}) };
 }
 export function checkArea(it) {
-  const e = checkAreaBase(it); if (e) return e;
-  const u = unpackArea(it);
+  const e = checkCommon(it); if (e) return e;
+  if (it.kind !== AREA_KIND) return `kind must be "${AREA_KIND}"`;
+  if (!AREA_COVERS.includes(it.cover)) return `cover must be one of ${AREA_COVERS.join(', ')}`;
+  const u = decodeArea(it);
   return typeof u === 'string' ? u : null;
 }
 export const isMapItem = (it) => !!it && MAP_KINDS.includes(it.kind);
@@ -242,10 +217,13 @@ export function extrusionMesh(it) {
   return { positions: positions.map(r4), normals, indices, ...(slopes.length ? { slopes } : {}) };
 }
 
-// An area lying on the ground: the triangles as they are saved, facing up.
-export function areaMesh(it) {
-  const e = checkAreaBase(it), u = e ?? unpackArea(it); if (typeof u === 'string') throw new Error(`area "${it?.id}": ${u}`);
-  return { positions: u.points.flat(), normals: u.points.flatMap(() => [0, 1, 0]), indices: u.triangles, ...(u.edge ? { uvs: u.edge.flat() } : {}) };
+// An area lying on the ground, built from its outlines. context: { terrain, minus: water rings, pavement: rings worked out from the roads }.
+export function areaMesh(it, { terrain = null, minus = [], pavement = [] } = {}) {
+  const e = checkArea(it); if (e) throw new Error(`area "${it?.id}": ${e}`);
+  const area = decodeArea(it);
+  if (it.cover === 'pavement') area.rings = pavement;
+  const green = it.cover === 'grass' || it.cover === 'wood';
+  return areaSurface(area, { terrain, minus: green ? minus : [] });
 }
 
 // A flat strip along path with `width` metres, mitred at corners (limited), facing up.
@@ -270,4 +248,4 @@ export function ribbonMesh(it) {
   for (let i = 0; i < n - 1; i++) { const l0 = i * 2, r0 = l0 + 1, l1 = l0 + 2, r1 = l0 + 3; indices.push(l0, r0, l1, r0, r1, l1); }
   return { positions: positions.map(r4), normals, indices };
 }
-export function mapItemMesh(it) { return it.kind === EXTRUSION_KIND ? extrusionMesh(it) : it.kind === AREA_KIND ? areaMesh(it) : ribbonMesh(it); }
+export function mapItemMesh(it, context) { return it.kind === EXTRUSION_KIND ? extrusionMesh(it) : it.kind === AREA_KIND ? areaMesh(it, context) : ribbonMesh(it); }

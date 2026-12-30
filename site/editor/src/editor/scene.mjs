@@ -22,11 +22,12 @@ import { castLooks, figureParts, figureScale } from '../look.mjs';
 import { validateFace, makeFace, headPlacement, headBoxCentre, headGlbParts } from '../face.mjs';
 import { materialFor } from '../materials.mjs';
 import { SPLAT_KIND } from '../splatlayer.mjs';
-import { isMapItem, checkMapItem, mapItemMesh, DEFAULT_COLOURS, AREA_COLOURS, ROOF_COLOUR } from '../mapitems.mjs';
+import { isMapItem, checkMapItem, mapItemMesh, decodeArea, DEFAULT_COLOURS, AREA_COLOURS, ROOF_COLOUR } from '../mapitems.mjs';
+import { pavementRings, stripRing } from '../areamesh.mjs';
 import { isActionRow } from '../actions.mjs';
 import { isModelItem } from '../glbimport.mjs';
 import { isEffectItem } from '../effects.mjs';
-import { keepOut } from '../groundcover.mjs';
+import { keepOut, blockerIndex } from '../groundcover.mjs';
 import { picturesOf } from '../assetsurfaces.mjs';
 import { isBuilding } from '../sitefit.mjs';
 
@@ -48,11 +49,31 @@ export const SELECTED_COLOUR = '#ff2d55';
 // for an unchanged item, which lets the page keep its GPU geometry too.
 const MESH_CACHE_LIMIT = 8000;
 const meshCache = new Map();
-function cachedMesh(item) {
-  const key = JSON.stringify(item);
+function cachedMesh(item, context) {
+  const key = context ? `${JSON.stringify(item)}|${context.stamp}` : JSON.stringify(item);
   let m = meshCache.get(key);
-  if (!m) { m = mapItemMesh(item); if (meshCache.size >= MESH_CACHE_LIMIT) meshCache.delete(meshCache.keys().next().value); meshCache.set(key, m); }
+  if (!m) { m = mapItemMesh(item, context); if (meshCache.size >= MESH_CACHE_LIMIT) meshCache.delete(meshCache.keys().next().value); meshCache.set(key, m); }
   return m;
+}
+// What the loaded map's water, green and pavements are drawn from (they save only outlines): the ground as it is now, the water, and
+// for pavements the roads and buildings. `stamp` changes when any of those do, so a built surface is kept only while it still fits.
+const stampOf = (text) => { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0; return `${text.length}:${h}`; };
+function areaContext(world) {
+  const list = (layer) => world.layers[layer].items;
+  const terrain = list('ground').find((i) => i.kind === TERRAIN_KIND && !validateTerrain(i)) ?? null;
+  const areas = list('ground').filter((i) => i.kind === 'area' && !checkMapItem(i));
+  const minus = areas.filter((i) => i.cover === 'water').flatMap((i) => { const a = decodeArea(i); return [...a.rings, ...a.lines.map((l) => stripRing(l.pts, l.half))]; });
+  let pavement = [], streets = '';
+  if (areas.some((i) => i.cover === 'pavement')) {
+    const at = (it, p) => [it.position[0] + p[0], it.position[2] + p[p.length - 1]];
+    const roads = list('ground').filter((i) => i.kind === 'ribbon' && i.label === 'map_data' && !checkMapItem(i));
+    const buildings = list('build').filter((i) => i.kind === 'extrusion' && !checkMapItem(i));
+    pavement = pavementRings(roads.map((r) => ({ pts: r.path.map((p) => at(r, p)), width: r.width, roadClass: r.roadClass })),
+      { buildings: buildings.map((b) => b.ring.map((p) => at(b, p))), water: minus }, blockerIndex).rings;
+    streets = JSON.stringify([roads, buildings]);
+  }
+  const stamp = stampOf(JSON.stringify([terrain && [terrain.position, terrain.cell, terrain.heights], minus]) + streets);
+  return { terrain, minus, pavement, stamp };
 }
 // the material preset of a thing drawn as one triangle mesh (a rock block, a loaded building)
 // a guessed pitched roof is its own colour: per corner, what the walls' colour is multiplied by to give it (in the light's own numbers)
@@ -72,6 +93,7 @@ const r6 = (n) => { const v = Math.round(n * 1e6) / 1e6; return v === 0 ? 0 : v;
 export function buildScene(world, selected = null) {
   const meshes = [];
   const looks = castLooks(world.layers.cast.items), ground = shapedGround(world);
+  let under;  // what the map's areas are drawn from, worked out once when there is one
   let keep;   // what stands on the ground, in world places: the Look grows no grass there (../groundcover.mjs)
   let air = 1;
   for (const layerName of LAYERS) {
@@ -134,7 +156,9 @@ export function buildScene(world, selected = null) {
       }
       if (isMapItem(item) && !checkMapItem(item)) {
         // A loaded building or road: one triangle mesh, drawn by the page and written to the GLB as a trimesh.
-        const mesh = cachedMesh(item), own = materialFor(item.material)?.colour ?? item.colour ?? (item.kind === 'area' ? AREA_COLOURS[item.cover] : DEFAULT_COLOURS[item.kind]);
+        const mesh = cachedMesh(item, item.kind === 'area' ? (under ??= areaContext(world)) : null);
+        if (!mesh.indices.length) continue;   // an outline that covers no ground
+        const own = materialFor(item.material)?.colour ?? item.colour ?? (item.kind === 'area' ? AREA_COLOURS[item.cover] : DEFAULT_COLOURS[item.kind]);
         meshes.push({
           key: `${layerName}/${item.id}#0`, layer: layerName, id: item.id, kind: item.kind, type: 'trimesh', size: [1, 1, 1],
           position: [r6(base[0]), r6(base[1]), r6(base[2])], rotation: [0, 0, 0], scale: [1, 1, 1],

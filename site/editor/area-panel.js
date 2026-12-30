@@ -23,8 +23,8 @@ export function saysMore(report) {
   if (s) {
     const added = [s.water && n(s.water, 'water surface'), s.grass && n(s.grass, 'grass area'), s.wood && n(s.wood, 'wooded area'), s.trees && n(s.trees, 'tree'), s.pavedStreets && `pavements along ${n(s.pavedStreets, 'road piece')}`].filter(Boolean);
     out.push(added.length ? `Also added: ${added.join(', ')}. Where trees stand and how big they are is our guess.` : 'The map has no water, parks, trees or pavements to add here.');
-    const left = [s.areasLeft && n(s.areasLeft, 'water or green shape'), s.treesLeft && n(s.treesLeft, 'tree'), s.streetsLeft && `pavements of ${n(s.streetsLeft, 'road piece')}`].filter(Boolean);
-    if (left.length) out.push(`Left out to keep it quick: ${left.join(', ')}.`);
+    if (s.treesLeft) out.push(`Left out to keep it quick: ${n(s.treesLeft, 'tree')}.`);
+    if (s.areasLeft) out.push(`The smallest water and green pieces were left out to keep the world small: ${s.areasLeft}.`);
     if (s.narrowWaterways) out.push('Streams and drains are not drawn.');
   }
   if (report.roofs) out.push(`${n(report.roofs, 'small house', 'small houses')} got a pitched roof, which is our guess.`);

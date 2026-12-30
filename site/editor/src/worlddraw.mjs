@@ -161,7 +161,7 @@ export function createWorldDraw(THREE) {
         tm.userData = { layer: m.layer, id: m.id, ...(made?.tick ? { tick: made.tick } : {}) };
         tm.receiveShadow = true;
         tm.castShadow = m.kind !== 'area';
-        if (m.kind === 'area' && m.photo && heldPhoto(m.photo)) tm.visible = false;   // the aerial photo already shows what lies there
+        if (m.kind === 'area' && m.photo && heldPhoto(m.photo)) Object.assign(tm, { visible: false, raycast: () => {} });   // the aerial photo already shows what lies there, and what is hidden is not clicked
         group.add(tm);
         if (rich && m.pictures && !m.selected) pictureTrimesh(tm, m, used);
         continue;
