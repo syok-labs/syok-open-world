@@ -1,14 +1,15 @@
 // Map build: turns downloaded OpenFreeMap vector tiles and decoded elevation tiles into a world "load_map" operation.
 // Pure: no network, no DOM, no dependencies. The page code (site/editor/mapload.js) fetches and decodes the images; this file
 // does everything else, so it is tested on recorded tiles. See docs/phase3-map-loading.md for where the data comes from.
-import { validateBbox, bboxCentre, bboxSizeMetres, makeProjection, extrudeFootprint, MAX_PROJECTION_LAT } from './geo.mjs';
+import { validateBbox, bboxCentre, bboxSizeMetres, makeProjection, extrudeFootprint, normaliseFootprint, MAX_PROJECTION_LAT } from './geo.mjs';
 import { areaBounds, tileToLatLon, resampleToTerrain } from './elevation.mjs';
 import { sampleHeight } from './terrain.mjs';
 import { decodeTile, groupRings } from './mvt.mjs';
 import { createStreetCollector } from './streetsearch.mjs';
 import { latLonShapeProblem, pointInShape, cutLineToShape } from './polygon.mjs';
 import { creditFor, checkCreditCovers, TERRAIN_PROVIDERS } from './mapplan.mjs';
-import { EXTRUSION_KIND, RIBBON_KIND, MAX_RING_POINTS, MAX_PATH_POINTS, checkExtrusion, checkRibbon } from './mapitems.mjs';
+import { EXTRUSION_KIND, RIBBON_KIND, MAX_RING_POINTS, MAX_PATH_POINTS, checkExtrusion, checkRibbon, bridgeHoles, roofBox, triangulate } from './mapitems.mjs';
+import { newSurroundings, collectTile, levelWater, makeAreas, makePavements, makeTrees, SURROUNDING_LAYERS } from './maparea.mjs';
 
 export const MIN_SIDE_METRES = 100;
 export const MAX_SIDE_METRES = 1000;
@@ -22,6 +23,21 @@ export const SINK = 1;                        // a building with no floating par
 export const ROAD_WIDTHS = Object.freeze({ motorway: 14, trunk: 12, primary: 10, secondary: 8, tertiary: 7, minor: 6, service: 4, track: 3, path: 2 });
 const ROAD_ORDER = Object.keys(ROAD_WIDTHS);  // wide roads first; narrower ones are lifted slightly higher so a crossing is not z-fighting
 const PATH_COLOUR = '#8a8577';
+const MIN_HOLE_AREA = 6;                       // square metres; a smaller courtyard stays filled
+// A pitched roof is OUR GUESS (the tiles say nothing about roof shapes): small, low, near-rectangular buildings get one, everything else is flat.
+export const ROOF_RULE = Object.freeze({ maxHeight: 10, minArea: 25, maxArea: 400, minFill: 0.92, minEave: 2.6 });
+// Colour names OpenStreetMap mappers use, for a tile `colour` that is not written as #rrggbb.
+const COLOUR_NAMES = Object.freeze({ white: '#ffffff', black: '#202020', grey: '#808080', gray: '#808080', silver: '#c0c0c0', lightgrey: '#d3d3d3', lightgray: '#d3d3d3',
+  darkgrey: '#606060', darkgray: '#606060', red: '#b03a2e', darkred: '#8b0000', maroon: '#800000', orange: '#d9822b', yellow: '#e8c94a', beige: '#e8dcc0', cream: '#f3ead0',
+  ivory: '#f7f4e4', tan: '#d2b48c', brown: '#8b5a2b', green: '#4f8a4a', lightgreen: '#a8d5a0', darkgreen: '#2f5d34', olive: '#808000', teal: '#2a7f7f', blue: '#3f6fa8',
+  lightblue: '#add8e6', navy: '#22355c', purple: '#6f4a8e', pink: '#e8a0b4' });
+export function tileColour(v) {
+  if (typeof v !== 'string') return null;
+  const t = v.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(t)) return t;
+  if (/^#[0-9a-f]{3}$/.test(t)) return '#' + [...t.slice(1)].map((c) => c + c).join('');
+  return Object.hasOwn(COLOUR_NAMES, t) ? COLOUR_NAMES[t] : null;
+}
 export const ROAD_STEP_MIN = 2;               // metres: roads are cut into pieces no longer than the terrain cell (at least this)
 const r2 = (n) => { const v = Math.round(n * 100) / 100; return v === 0 ? 0 : v; };
 
@@ -71,6 +87,15 @@ export function clipLineToRect(line, x0, y0, x1, y1) {
   }
   return runs.filter((r) => r.length >= 2);
 }
+// Distance from a point to the edge of an open ring.
+function nearest(x, z, ring) {
+  let best = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length], dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz, t = l ? Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / l)) : 0;
+    best = Math.min(best, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t));
+  }
+  return best;
+}
 // Points no more than `step` apart along a polyline (keeps every original point).
 function densify(path, step) {
   const out = [path[0]];
@@ -97,8 +122,10 @@ export function buildTerrain(tiles, { lat, lon, sideMetres, size = TERRAIN_SIZE 
 /* ---------- buildings and roads ---------- */
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 // vectorTiles: [{ z, x, y, bytes }]. terrainItem: the item from buildTerrain, or null for flat ground.
-// Returns { buildings, roads, report }.
-export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem = null, polygon = null }) {
+// Returns { buildings, roads, streets, report }. detail: true (the page asks for it) opens courtyards, takes the tile's building colours
+// and guesses pitched roofs on small houses; without it the buildings are plain flat-topped blocks, as before. With surroundings: true also { areas, trees, terrain (levelled under water, or the one given) };
+// the pavements are among the areas.
+export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem = null, polygon = null, surroundings = false, detail = false }) {
   const box = areaBox({ lat, lon, sideMetres });
   const c = bboxCentre(box), proj = makeProjection(c.lat, c.lon), size = bboxSizeMetres(box);
   const hw = size.width / 2, hh = size.height / 2;
@@ -107,23 +134,37 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
   if (badShape) throw new Error(badShape);
   const shape = polygon ? polygon.map(([a, o]) => { const p = proj.toScene(a, o); return [p.x, p.z]; }) : null;
   const inShape = (line) => (shape ? cutLineToShape(line, shape) : [line]);
-  const groundAt = terrainItem ? (x, z) => sampleHeight(terrainItem, x - terrainItem.position[0], z - terrainItem.position[2]) : () => 0;
-  const step = Math.max(ROAD_STEP_MIN, terrainItem ? terrainItem.cell : 10);
+  if (!Array.isArray(vectorTiles) || vectorTiles.length === 0) throw new Error('no vector tiles to build from');
+  const sceneOf = (tile) => (extent, p) => { const ll = tileToLatLon(tile.x + p[0] / extent, tile.y + p[1] / extent, tile.z); return proj.toScene(ll.lat, ll.lon); };
+  // water and green first: the ground under water is levelled before anything is stood on it
+  let terrain = terrainItem, around = null, rivers = [];
+  if (surroundings) {
+    around = newSurroundings();
+    for (const tile of vectorTiles) {
+      const dec = decodeTile(tile.bytes, { layers: SURROUNDING_LAYERS }), at = sceneOf(tile);
+      const toScene = (extent, p) => { const q = at(extent, p); return [q.x, q.z]; };
+      const nw = toScene(1, [0, 0]), se = toScene(1, [1, 1]);
+      const tileRect = [Math.max(nw[0], -hw), Math.max(nw[1], -hh), Math.min(se[0], hw), Math.min(se[1], hh)];
+      collectTile(around, dec.layers, { toScene, tileRect, runs: (line) => clipLineToRect(line, ...tileRect).flatMap(inShape) });
+    }
+    ({ terrain, rivers } = levelWater(around, terrainItem));
+  }
+  const groundAt = terrain ? (x, z) => sampleHeight(terrain, x - terrain.position[0], z - terrain.position[2]) : () => 0;
+  const step = Math.max(ROAD_STEP_MIN, terrain ? terrain.cell : 10);
   const buildings = [], roads = [], skipped = new Map(), streets = createStreetCollector();
   const skip = (why, n = 1) => skipped.set(why, (skipped.get(why) ?? 0) + n);
-  let holesIgnored = 0, truncated = false;
+  let holesIgnored = 0, courtyards = 0, roofs = 0, coloured = 0, truncated = false;
   const seen = new Set();
-  if (!Array.isArray(vectorTiles) || vectorTiles.length === 0) throw new Error('no vector tiles to build from');
   for (const tile of vectorTiles) {
     const dec = decodeTile(tile.bytes, { layers: ['building', 'transportation', 'transportation_name'] });
-    const toScene = (extent, p) => { const ll = tileToLatLon(tile.x + p[0] / extent, tile.y + p[1] / extent, tile.z); return proj.toScene(ll.lat, ll.lon); };
+    const toScene = sceneOf(tile);
     const B = dec.layers.building;
     if (B) for (const f of B.features) {
       if (f.type !== 'polygon') continue;
       if (f.props.hide_3d === true) { skip('hidden from 3D by the map data', Math.max(1, groupRings(f.geometry).polygons.length)); continue; }
       const { polygons } = groupRings(f.geometry);
       for (const poly of polygons) {
-        holesIgnored += poly.holes.length;
+        if (!detail) holesIgnored += poly.holes.length;
         if (buildings.length >= MAX_BUILDINGS) { truncated = true; break; }
         const clipped = clipRingToSquare(poly.exterior, B.extent);
         if (clipped.length < 3) { skip('outside this tile'); continue; }
@@ -142,17 +183,48 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
         const ground = Math.min(...sc.map((p) => groundAt(p[0], p[1])), groundAt(cx, cz));
         if (shape && !pointInShape(cx, cz, shape)) { skip('outside the drawn shape'); continue; }
         const floating = fp.base > 0;
+        // courtyards: each hole that lies wholly inside is joined into the ring; one that cannot be is left filled, and counted
+        let ring = sc, opened = 0;
+        const open = [];
+        for (const hole of detail ? poly.holes : []) {
+          const part = clipRingToSquare(hole, B.extent).map((p) => toScene(B.extent, p));
+          try {
+            if (part.length < 3) continue;                     // the courtyard is in the neighbouring tile
+            const h = [...part.map((p) => [p.x, -p.z]), [part[0].x, -part[0].z]];
+            const n = normaliseFootprint(h);
+            if (n.area < MIN_HOLE_AREA || !n.ring.every(([e, nn]) => pointInShape(e, -nn, sc) && nearest(e, -nn, sc) > 0.2)) { holesIgnored++; continue; }
+            open.push(n.ring.map(([e, nn]) => [e, -nn]));
+          } catch { holesIgnored++; }
+        }
+        if (open.length) {
+          const joined = bridgeHoles(sc, open);
+          if (joined && joined.length <= MAX_RING_POINTS && triangulate(joined)) { ring = joined; opened = open.length; } else holesIgnored += open.length;
+        }
+        const colour = detail ? tileColour(f.props.colour) : null;
+        let y1 = ground + fp.top, rise = 0;
+        const height = fp.top;
+        if (detail && !floating && !poly.holes.length && height <= ROOF_RULE.maxHeight) {
+          const box = roofBox(sc);
+          if (box && fp.area >= ROOF_RULE.minArea && fp.area < ROOF_RULE.maxArea && box.fill >= ROOF_RULE.minFill) {
+            rise = Math.min(2.2, Math.max(0.8, box.hw * 0.65));
+            const eave = Math.max(ROOF_RULE.minEave, height - rise);
+            y1 = ground + eave + rise;
+          }
+        }
         const item = {
           id: `map-b-${buildings.length}`, kind: EXTRUSION_KIND, label: 'map_data', position: [r2(cx), 0, r2(cz)],
-          ring: sc.map(([x, z]) => [r2(x - cx), r2(z - cz)]),
-          y0: r2(floating ? ground + fp.base : ground - SINK), y1: r2(ground + fp.top),
+          ring: ring.map(([x, z]) => [r2(x - cx), r2(z - cz)]),
+          y0: r2(floating ? ground + fp.base : ground - SINK), y1: r2(y1),
         };
         if (floating) item.bottom = true;
+        if (rise) item.roof = r2(rise);
+        if (colour) item.colour = colour;
         const err = checkExtrusion(item);
         if (err) { skip(reasonKey(err)); continue; }
         const key = item.position.join(',') + '|' + item.y1 + '|' + item.ring.length;
         if (seen.has(key)) { skip('duplicate'); continue; }
         seen.add(key); buildings.push(item);
+        courtyards += opened; if (rise) roofs++; if (colour) coloured++;
       }
     }
     const T = dec.layers.transportation;
@@ -198,14 +270,26 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
       }
     }
   }
+  let extra = null;
+  if (around) {
+    const made = makeAreas(around, rivers, { terrain, shape });
+    const water = [...around.water, ...rivers];
+    const pave = makePavements(roads, { terrain, buildings, water, half: [hw, hh], startId: made.items.length });
+    const trees = makeTrees(around, { terrain, buildings, roads, rivers, shape });
+    extra = { areas: [...made.items, ...pave.items], trees: trees.items,
+      report: { ...made.counts, trees: trees.items.length, pavedStreets: pave.streets, triangles: made.triangles + pave.triangles,
+        areasLeft: made.left + around.dropped, treesLeft: trees.left, streetsLeft: pave.left, narrowWaterways: around.narrow } };
+  }
   const streetList = streets.list().map((s) => ({ ...s, y: r2(groundAt(s.x, s.z)), x: r2(s.x), z: r2(s.z) }));
-  return { buildings, roads, streets: streetList, report: { tiles: vectorTiles.length, buildings: buildings.length, roads: roads.length, holesIgnored, truncated, skipped: Object.fromEntries([...skipped].sort()) } };
+  const report = { tiles: vectorTiles.length, buildings: buildings.length, roads: roads.length, holesIgnored, ...(detail ? { courtyards, roofs, coloured } : {}), truncated, skipped: Object.fromEntries([...skipped].sort()) };
+  if (!extra) return { buildings, roads, streets: streetList, report };
+  return { buildings, roads, streets: streetList, areas: extra.areas, trees: extra.trees, terrain, report: { ...report, surroundings: extra.report } };
 }
 
 /* ---------- the whole import ---------- */
 // input: { lat, lon, sideMetres, vectorTiles, terrainTiles (or null), terrainProvider ('mapterhorn' | 'aws', needed with terrainTiles), clearOthers }
 // Returns { op, report }: op is a "load_map" operation for the editor store; report counts what went in and what was left out.
-export function buildMap({ lat, lon, sideMetres, vectorTiles, terrainTiles = null, terrainProvider = 'mapterhorn', clearOthers = false, polygon = null }) {
+export function buildMap({ lat, lon, sideMetres, vectorTiles, terrainTiles = null, terrainProvider = 'mapterhorn', clearOthers = false, polygon = null, surroundings = false, detail = false }) {
   const sources = ['osm_ofm'];
   let terrain = null, terrainReport = null;
   if (terrainTiles) {
@@ -214,12 +298,15 @@ export function buildMap({ lat, lon, sideMetres, vectorTiles, terrainTiles = nul
     const t = buildTerrain(terrainTiles, { lat, lon, sideMetres });
     terrain = t.item; terrainReport = t.report; sources.push(p.creditSource);
   }
-  const f = buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem: terrain, polygon });
-  if (!f.buildings.length && !f.roads.length && !terrain) throw new Error('the map data holds no buildings, roads or terrain for this area');
+  const f = buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem: terrain, polygon, surroundings, detail });
+  if (f.terrain) terrain = f.terrain;
+  if (!f.buildings.length && !f.roads.length && !f.areas?.length && !terrain) throw new Error('the map data holds no buildings, roads or terrain for this area');
   const credit = creditFor(sources);
   const bad = checkCreditCovers(credit, sources);
   if (bad.length) throw new Error('internal: ' + bad.join('; '));
   const op = { op: 'load_map', sources, credit, buildings: f.buildings, roads: f.roads, clearOthers: !!clearOthers };
   if (terrain) op.terrain = terrain;
+  if (f.areas?.length) op.areas = f.areas;
+  if (f.trees?.length) op.trees = f.trees;
   return { op, streets: f.streets, report: { ...f.report, terrain: terrainReport, credit, sources } };
 }

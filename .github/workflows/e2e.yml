@@ -104,6 +104,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node mapload.mjs
+      - name: Run richer map loading e2e (water, parks, trees, pavements from recorded tiles, pictures; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node maprich.mjs
       - name: Run Aerial photo e2e (Dutch ground photo with stubbed tiles; software GL, no network)
         working-directory: test/e2e
         env:

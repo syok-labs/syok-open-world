@@ -14,7 +14,7 @@ const turn = (x, z, deg) => { const a = (deg * Math.PI) / 180, c = Math.cos(a), 
 
 // The ground itself (hills, a captured place) and the lines of a plan (walking routes, spoken lines, written actions) are not copied.
 export function copyable(layer, it) {
-  if (!it || !Array.isArray(it.position) || it.kind === 'terrain' || it.kind === TERRAIN_KIND || it.kind === 'splat') return false;
+  if (!it || !Array.isArray(it.position) || it.kind === 'terrain' || it.kind === TERRAIN_KIND || it.kind === 'splat' || it.kind === 'area') return false;
   return layer !== 'events' || it.kind === 'effect';
 }
 // the same words the Outline and the Inspector show
