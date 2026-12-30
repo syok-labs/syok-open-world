@@ -235,7 +235,7 @@ export function createStepIn(host) {
     }
     const rgba = S.blend(shot.onBlack, pixels, shot.mask, same.shift, W, H);
     const depth = S.fillDepth(S.depthOf(centres, shot.cam, W, H), shot.mask, W, H);
-    const splats = S.newSplats({ rgba, mask: shot.mask, depth, cam: shot.cam, w: W, h: H });
+    const splats = S.newSplats({ rgba, mask: shot.mask, depth, cam: shot.cam, w: W, h: H, behind: centres });   // never in front of what the picture showed
     const after = canvas(rgba);
     result = { splats, after, before: before.toDataURL('image/png'), picture: after.toDataURL('image/png'), name: place.made.name };
     host.log('Fill the gaps', 'Succeeded', `${splats.count.toLocaleString('en-US')} new points ready to keep`);
