@@ -5,7 +5,7 @@
 import { findMovement, BY_ID, GAITS, FPS, MY_FPS, SOURCE_REST, SOURCE_LEG, ALIGNED, legLength, encodeClip, clipToBase64, farOf, qMul, qInv, qNorm, qRot, qBetween } from './movements.mjs';
 import { JOINTS, PARENT, restOf } from './skeleton.mjs';
 import { MAX_FRAMES } from './acts.mjs';
-import { seatActs, seatLine, SETTLED } from './sit.mjs';
+import { seatActs, seatLine, seatNamed, onFloor, SETTLED } from './sit.mjs';
 import { figureScale } from './look.mjs';
 import { sampleRoute } from './routes.mjs';
 
@@ -26,10 +26,10 @@ export function actSeconds(act, moves) {
 export function readParts(text) {
   const parts = String(text ?? '').split(/\s*(?:[,;!?]|\.(?=\s|$)|\band\s+then\b|\bthen\b)\s*/i).map((s) => s.replace(/^(?:and|then)\s+/i, '').trim()).filter((s) => s && !/^(?:and|then)$/i.test(s));
   return parts.flatMap((words) => {
+    const both = words.split(/\s+and\s+/i);   // first, or "walks to the chair and sits" is only a walk
+    if (both.length > 1 && both.every((w) => findMovement(w))) return both.map((w) => ({ words: w, id: findMovement(w).id }));
     const whole = findMovement(words);
     if (whole) return [{ words, id: whole.id }];
-    const both = words.split(/\s+and\s+/i);
-    if (both.length > 1 && both.every((w) => findMovement(w))) return both.map((w) => ({ words: w, id: findMovement(w).id }));
     return [{ words, id: null }];
   });
 }
@@ -63,11 +63,16 @@ export function planSentence(text, { from = 0, had = [], moves = {}, walk = null
   if (walk && at < walk.end && !(parts[0].id && GAITS.includes(parts[0].id))) { at = walk.end; afterWalk = true; }
   at = Math.ceil(at * 10 - 1e-6) / 10 || 0;
   const acts = [], missing = [], said = [];
-  let sat = null, seated = SITTING.has(last?.do);
+  let sat = null, seated = SITTING.has(last?.do), towards = null;
   for (const [n, p] of parts.entries()) {
-    const when = r2(at);
-    if (SITTING.has(p.id) && !seated && seat) {
-      const found = sat ? { ...sat, ops: [], at: when, walkFrom: undefined } : seat(p.words, when);
+    const when = r2(at), next = parts[n + 1], goal = seat && GAITS.includes(p.id) && SITTING.has(next?.id) && !seatNamed(next.words) && !onFloor(next.words) && /\b(?:to|towards?|over to|up to)\s+((?:a|an|the)\s+.+)$/i.exec(p.words)?.[1];
+    if (goal && !sat && !seat(`sits on ${goal}`, when)?.problem) { towards = `sits on ${goal}`; continue; }   // "walks to the chair and sits": one thing, the walk belongs to the sitting
+    const asked = towards ?? p.words; towards = null;
+    if (SITTING.has(p.id) && !seated && seat && !onFloor(p.words)) {
+      const other = sat && seatNamed(p.words) ? seat(p.words, when) : null;
+      if (other?.problem) return { acts: [], missing: [], line: other.problem };
+      if (other && other.on !== sat.on) return { acts: [], missing: [], line: `A person can walk to one seat in a clip: ${sat.label} or ${other.label}. Nothing was added.` };
+      const found = sat ? { ...sat, ops: [], at: when, walkFrom: undefined } : seat(asked, when);
       if (found?.problem) return { acts: [], missing: [], line: found.problem };
       if (found) {
         const rest = p.id === 'sit' || n === parts.length - 1;

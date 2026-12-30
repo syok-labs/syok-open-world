@@ -10,11 +10,13 @@ import { poseAt, routeOf, addWaypointOps, setSpeedOps } from '../src/editor/shoo
 import { planSentence } from '../src/motionjob.mjs';
 import { thingBoxes } from '../src/director.mjs';
 import { sampleRoute } from '../src/routes.mjs';
+import { restOf, JOINT } from '../src/skeleton.mjs';
 import { loadAll } from './movements-help.mjs';
 import { SEAT_KINDS, turn, partsOver, drawnTop, room, thing, apply, entryOf, itemOf, sit, bodyInWorld } from './sit-help.mjs';
 
 loadAll();
 const cm = (v) => `${(v * 100).toFixed(1)} cm`;
+const SHIN_UP = restOf({ height: 1.7, build: 'average', bottom: 'trousers' }).joints[JOINT.knee_L].pos[1];   // sole to knee of the standard figure
 const PEOPLE = [['1.5 m', { height: 1.5 }], ['1.7 m', {}], ['1.9 m', { height: 1.9 }], ['1.7 m scaled 1.2', { scale: 1.2 }], ['1.7 m scaled 0.8', { scale: 0.8 }]];
 const THIGH_R = 0.08, LEG = 0.76, ANKLE = 0.08;   // the figure in trousers (skeleton.mjs), metres at 1.7
 
@@ -45,16 +47,19 @@ for (const kind of SEAT_KINDS) {
     assert.deepEqual(off, [], kind);
   });
   // what the feet rest on: the floor in front, or the foot rest where the seat has one (the barber chair's step)
-  test(`${kind}: no foot goes below what it rests on, and feet are on it when the legs can reach`, () => {
+  test(`${kind}: no foot goes below what it rests on, and feet are on it unless the shin is shorter than the seat is high`, () => {
     const off = [];
     for (const [who, person] of PEOPLE) {
-      const { b, seat } = sat(kind, person), rest = seat.foot ?? seat.floor;
+      // Feet of somebody whose shin (sole to knee) is clearly shorter than the seat is high hang a little, as in life: reaching the floor would push the
+      // thighs through the seat. They hang no lower than the seat minus the shin allows.
+      const { b, seat } = sat(kind, person), rest = seat.foot ?? seat.floor, shin = SHIN_UP * b.size, high = seat.y - rest, hangs = high > shin * 1.15;
       for (let i = 0; i < 2; i++) {
         const low = b.soles[i] - rest, ankle = b.ankle[i];
         const need = Math.hypot(ankle[0] - b.hip[i][0], rest + ANKLE * b.size - b.hip[i][1], ankle[2] - b.hip[i][2]);
         if (b.soles[i] - seat.floor < -0.01) off.push(`${who}: foot ${cm(seat.floor - b.soles[i])} under the floor`);
         else if (low < -0.01) off.push(`${who}: foot ${cm(-low)} under the foot rest`);
-        else if (need <= LEG * b.size * 0.98 && low > 0.02) off.push(`${who}: foot ${cm(low)} in the air, though its rest is ${need.toFixed(3)} m from the hip and the leg is ${(LEG * b.size).toFixed(3)} m`);
+        else if (hangs && low > high - shin + 0.02) off.push(`${who}: foot ${cm(low)} in the air, more than the ${cm(high - shin)} a short shin explains`);
+        else if (!hangs && need <= LEG * b.size * 0.98 && low > 0.02) off.push(`${who}: foot ${cm(low)} in the air, though its rest is ${need.toFixed(3)} m from the hip and the leg is ${(LEG * b.size).toFixed(3)} m`);
         else continue;
         break;
       }
@@ -64,7 +69,7 @@ for (const kind of SEAT_KINDS) {
 }
 
 test('barber chair: the feet rest on the drawn step in front, not beside or behind it', () => {
-  for (const [who, person] of PEOPLE) {
+  for (const [who, person] of PEOPLE.filter(([, q]) => (q.height ?? 1.7) * (q.scale ?? 1) >= 1.45)) {   // a child's legs are too short to come out as far as the step
     const { b, item } = sat('barber_chair', person);
     for (const ankle of b.ankle) assert.ok(partsOver(item, [ankle[0], ankle[2]]).some(([, top]) => Math.abs(top - 0.22) < 1e-6), `${who}: ankle at ${ankle.map((v) => v.toFixed(2))} is not over the step`);
   }
@@ -258,4 +263,14 @@ test('"sits on the floor" and "on the ground" beside a bench stay off the bench'
     const p = say(text, [thing('bench')], [0, 0, 2]);
     assert.ok(p.acts.every((a) => !a.on), `"${text}" -> ${p.line}`);
   }
+});
+
+test('the walk and the seat named in it are one thing, and one clip has one seat', () => {
+  const things = [thing('bench', 'bench-1', [0, 0, 0]), thing('chair', 'chair-1', [5, 0, 0])], at = [0, 0, 3];
+  const chair = say('walks to the chair and sits', things, at);
+  assert.equal(chair.acts.find((a) => a.on)?.on, 'chair-1', chair.line);
+  const two = say('sits on the bench, stands up, then sits on the chair', things, at);
+  assert.equal(two.acts.length, 0); assert.match(two.line, /one seat in a clip/);
+  const again = say('sits on the bench, stands up, then sits down', things, at);
+  assert.deepEqual([...new Set(again.acts.filter((a) => a.on).map((a) => a.on))], ['bench-1'], again.line);
 });

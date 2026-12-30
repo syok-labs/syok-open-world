@@ -20,6 +20,8 @@ export function seatNamed(words) {
   const w = m && plain(m[1]).replace(/ (?:quietly|slowly|now|again|there|and .*)$/, '');
   return w && !/^(?:floor|ground|grass|sand|it|there)$/.test(w) ? w : null;
 }
+// "sits on the floor": beside a bench they still sit down where they stand.
+export const onFloor = (words) => /\b(?:sit|sits|sitting|seated|down)\b.*\b(?:on|onto|in)\s+(?:the\s+|a\s+)?(?:bare\s+|wet\s+|green\s+)?(?:floor|ground|grass|sand|carpet|rug|lawn)\b/i.test(String(words ?? ''));
 const nameOf = (s) => s.item.name || (s.item.kind === 'model' ? String(s.item.model?.name ?? '').replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ') : seatWords(s.kind)[0]);
 // The free seats the words mean: by the name of the thing, by what it is, or standing beside a named thing ("at the table").
 function meant(world, free, word) {
@@ -45,8 +47,10 @@ export function planSeat(world, id, { from = 0, word = null, walk = null, boxes 
   const on = !!entry.route && (end >= from || !between), when = on ? Math.max(from, end) : from;   // the seat becomes the end of the walk they have
   const p = poseAt(entry, when), here = [p.position[0], p.position[2]];
   let list = word ? meant(world, free, word) : free.filter((s) => gap(s.seat.hips, here) <= NEARBY);
-  if (!list?.length) return word ? { problem: free.length ? `There is no free “${word}” to sit on in this world.` : 'There is nothing to sit on in this world yet. Type “add a bench” first.' } : null;
-  if (!word) list = list.filter((s) => Math.abs(s.seat.floor - p.position[1]) < 1);
+  if (!list?.length) return word ? { problem: free.length || freeSeats(world, id, true).length ? `There is no free “${word}” to sit on in this world.` : 'There is nothing to sit on in this world yet. Type “add a bench” first.' } : null;
+  const level = list.filter((s) => Math.abs(s.seat.floor - p.position[1]) < 1);   // nobody climbs or flies to a seat
+  if (word && !level.length) return { problem: `The “${word}” is much higher or lower than ${m.name ?? m.id}. Put the person on the same level first.` };
+  list = level;
   const back = SIT_BACK * m.scale * (entry.look ? figureScale(entry.look) : 1);
   const best = list.map((s) => ({ s, stand: standFor(s.seat, back + OUT) })).sort((a, b) => gap(a.stand, here) - gap(b.stand, here) || a.s.spot - b.s.spot)[0];
   if (!best) return null;
@@ -74,7 +78,7 @@ export function planSeat(world, id, { from = 0, word = null, walk = null, boxes 
   if (route) run(clearRouteOps(w, id));
   for (const v of ways) run(addWaypointOps(w, id, v));
   run(setSpeedOps(w, id, speed, begin));
-  return { ...out, ops, at: Math.ceil((begin + secs + TURN) * 100) / 100, ...(on ? {} : { walkFrom: begin }) };
+  return { ...out, distance: ways.slice(1).reduce((n, v, i) => n + gap(v, ways[i]), 0), ops, at: Math.ceil((begin + secs + TURN) * 100) / 100, ...(on ? {} : { walkFrom: begin }) };
 }
 // The acts for it: walking there when something else was going on before, and sitting down. SETTLED seconds later they are down.
 export const SETTLED = 1.33;

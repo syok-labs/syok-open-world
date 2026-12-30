@@ -16,7 +16,7 @@ const FORE = 0.23;       // from the front edge of a seat that stands above the 
 
 const row = (length, make) => { const n = Math.max(1, Math.floor(length / PLACE + 1e-9)); return Array.from({ length: n }, (_, i) => make((i - (n - 1) / 2) * (length / n))); };
 const SEATS = {
-  bench: (p) => row(p.length - 0.2, (x) => ({ x, z: 0.25 - FORE, y: 0.515, face: 0 })),
+  bench: (p) => row(p.length - 0.2, (x) => ({ x, z: 0.25 - FORE, y: 0.55, face: 0 })),
   chair: (p) => [{ x: 0, z: Math.max(-p.size / 2 + 0.05 + BACK, p.size / 2 - FORE), y: 0.48, face: 0 }],
   sofa: (p) => row(p.width - 0.4, (x) => ({ x, z: Math.max(-p.depth / 2 + 0.2 + BACK, p.depth / 2 - SHIN), y: 0.4, face: 0 })),
   stool: (p) => [{ x: 0, z: 0, y: p.height, face: 0 }],
@@ -32,9 +32,10 @@ const SEATS = {
 const WORDS = { bench: ['bench'], chair: ['chair', 'armchair', 'seat'], sofa: ['sofa', 'couch', 'settee', 'seat'], stool: ['stool'], barber_chair: ['barber chair', 'chair', 'seat'], toilet: ['toilet'],
   seat_row: ['row of seats', 'seat', 'seats'], picnic_table: ['picnic table', 'bench', 'table'], bus_stop: ['bus stop', 'bench', 'bus shelter'], tram_stop: ['tram stop', 'bench'], bed: ['bed'] };
 // Brought-in 3D models say what they are only by their name ("Wooden Chair 02"). Their front is +z, the rule of the glTF format.
-const MODEL = [[/bench/i, 'bench'], [/sofa|couch|settee/i, 'sofa'], [/stool|ottoman|pouf/i, 'stool'], [/chair|\bseat/i, 'chair']];
+const MODEL = [[/\b(?:park ?|garden ?)?bench(?:es)?\b/, 'bench'], [/\b(?:sofa|couch|settee)s?\b/, 'sofa'], [/\b(?:bar ?)?stools?\b|\bottomans?\b|\bpouf\w*/, 'stool'], [/\b(?:arm|desk|office|garden|rocking)? ?chairs?\b|\bseats?\b/, 'chair']];
+const wordsOf = (name) => String(name ?? '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[^\p{L}]+/gu, ' ').toLowerCase();   // "WoodenChair_02" -> "wooden chair "
 function modelSeat(it) {
-  const b = it.model?.bounds, kind = b && MODEL.find(([re]) => re.test(String(it.name ?? '') + ' ' + String(it.model.name ?? '').replace(/_/g, ' ')))?.[1];
+  const b = it.model?.bounds, kind = b && MODEL.find(([re]) => re.test(`${wordsOf(it.name)} ${wordsOf(it.model.name)}`))?.[1];
   if (!kind) return null;
   const k = it.scale ?? 1, [w, h, d] = b.map((v) => v * k);
   if (!(w > 0.25 && w < 8 && d > 0.2 && d < 3 && h > 0.25 && h < 2.5)) return null;   // a toy chair or a chair lift is not a seat
@@ -61,11 +62,11 @@ export function seatAt(item, spot = 0) {
 export function standFor(seat, back) { const [dx, dz] = turn([0, back], seat.heading); return [seat.hips[0] + dx, seat.hips[1] + dz]; }
 const itemsOf = (world) => ['build', 'ground'].flatMap((l) => world?.layers?.[l]?.items ?? []);
 export const seatItem = (world, id) => itemsOf(world).find((it) => it.id === id) ?? null;
-// Every free spot: { id, spot, kind, item, seat }. Taken = another person sits there at some time (by).
-export function freeSeats(world, by) {
+// Every free spot: { id, spot, kind, item, seat }. Taken = another person sits there at some time (by). all: the taken ones too.
+export function freeSeats(world, by, all = false) {
   const taken = new Set((world?.layers?.cast?.items ?? []).filter((c) => c.id !== by).flatMap((c) => (c.acts ?? []).filter((a) => a.on).map((a) => `${a.on} ${a.spot ?? 0}`)));
   const out = [];
-  for (const item of itemsOf(world)) seatOf(item)?.spots.forEach((_, spot) => { if (!taken.has(`${item.id} ${spot}`)) out.push({ id: item.id, spot, kind: seatOf(item).kind, item, seat: seatAt(item, spot) }); });
+  for (const item of itemsOf(world)) seatOf(item)?.spots.forEach((_, spot) => { if (all || !taken.has(`${item.id} ${spot}`)) out.push({ id: item.id, spot, kind: seatOf(item).kind, item, seat: seatAt(item, spot) }); });
   return out;
 }
 // The seats the acts of one person use, for the cast plan: { "id spot": seat }, or null.

@@ -29,7 +29,7 @@ import { rerouteAroundBoxes, MAX_COORD, MAX_SPEED } from './routes.mjs';
 import { driveLeg } from './drive.mjs';
 import { extractJson } from './words.mjs';
 import { addActionOp, actPersonOp } from './actions.mjs';
-import { sitOps, seatNamed, seatLine } from './sit.mjs';
+import { sitOps, seatNamed, seatLine, onFloor } from './sit.mjs';
 import { findMovement } from './movements.mjs';
 import { MAX_ACTS, SITS } from './acts.mjs';
 import { rigPose } from './camrig.mjs';
@@ -1075,7 +1075,7 @@ export function compileIntents(world, intents, context = {}) {
           const e = buildCastPlan(w).find((c) => c.id === m.id);
           let at = start;
           if (e.route && it.start === undefined) { let len = 0; for (let n = 1; n < e.route.points.length; n++) len += Math.hypot(e.route.points[n][0] - e.route.points[n - 1][0], e.route.points[n][1] - e.route.points[n - 1][1]); at = Math.ceil(((e.route.start ?? 0) + len / e.route.speed) * 100) / 100; }
-          const seat = SITS.includes(moving.id) ? sitOps(w, m.id, { from: at, word: seatNamed(text), walk: context.walk, boxes: thingBoxes }, moving.id) : null;
+          const seat = SITS.includes(moving.id) && !onFloor(text) ? sitOps(w, m.id, { from: at, word: seatNamed(text), walk: context.walk, boxes: thingBoxes }, moving.id) : null;
           if (seat?.problem) throw new Refuse(seat.problem);
           if (seat) {
             const way = seat.ops.filter((o) => o.op !== 'act_person');
