@@ -44,15 +44,17 @@ for (const kind of SEAT_KINDS) {
     }
     assert.deepEqual(off, [], kind);
   });
-  test(`${kind}: no foot goes below the floor, and feet are on it when the legs can reach`, () => {
+  // what the feet rest on: the floor in front, or the foot rest where the seat has one (the barber chair's step)
+  test(`${kind}: no foot goes below what it rests on, and feet are on it when the legs can reach`, () => {
     const off = [];
     for (const [who, person] of PEOPLE) {
-      const { b, seat } = sat(kind, person);
+      const { b, seat } = sat(kind, person), rest = seat.foot ?? seat.floor;
       for (let i = 0; i < 2; i++) {
-        const low = b.soles[i] - seat.floor, ankle = b.ankle[i];
-        const need = Math.hypot(ankle[0] - b.hip[i][0], seat.floor + ANKLE * b.size - b.hip[i][1], ankle[2] - b.hip[i][2]);
-        if (low < -0.01) off.push(`${who}: foot ${cm(-low)} under the floor`);
-        else if (need <= LEG * b.size * 0.98 && low > 0.02) off.push(`${who}: foot ${cm(low)} in the air, though the floor is ${need.toFixed(3)} m from the hip and the leg is ${(LEG * b.size).toFixed(3)} m`);
+        const low = b.soles[i] - rest, ankle = b.ankle[i];
+        const need = Math.hypot(ankle[0] - b.hip[i][0], rest + ANKLE * b.size - b.hip[i][1], ankle[2] - b.hip[i][2]);
+        if (b.soles[i] - seat.floor < -0.01) off.push(`${who}: foot ${cm(seat.floor - b.soles[i])} under the floor`);
+        else if (low < -0.01) off.push(`${who}: foot ${cm(-low)} under the foot rest`);
+        else if (need <= LEG * b.size * 0.98 && low > 0.02) off.push(`${who}: foot ${cm(low)} in the air, though its rest is ${need.toFixed(3)} m from the hip and the leg is ${(LEG * b.size).toFixed(3)} m`);
         else continue;
         break;
       }
@@ -60,6 +62,13 @@ for (const kind of SEAT_KINDS) {
     assert.deepEqual(off, [], kind);
   });
 }
+
+test('barber chair: the feet rest on the drawn step in front, not beside or behind it', () => {
+  for (const [who, person] of PEOPLE) {
+    const { b, item } = sat('barber_chair', person);
+    for (const ankle of b.ankle) assert.ok(partsOver(item, [ankle[0], ankle[2]]).some(([, top]) => Math.abs(top - 0.22) < 1e-6), `${who}: ankle at ${ankle.map((v) => v.toFixed(2))} is not over the step`);
+  }
+});
 
 // ---- no jumps ----
 // Per 1/30 s: the person's place moves at most 8 cm (a walk is 4.3), hips and head at most 10 cm. A path's own corners turn a walker at once
@@ -89,7 +98,8 @@ test('walking there, turning round and sitting down has no jumps, from any side'
 });
 
 test('already in front of the seat: they turn round, sit, stand up and walk off without a jump', () => {
-  const made = sit(room([thing('bench')], { at: [-0.35, 0, 0.2] }), { from: 1, word: 'bench' });
+  // 0.3 m in front of the sitting place is where they turn, before stepping back
+  const made = sit(room([thing('bench')], { at: [-0.35, 0, 0.6] }), { from: 1, word: 'bench' });
   assert.deepEqual(made.plan.ops.map((o) => o.op), ['act_person'], 'no path is needed');
   const acts = [...made.world.layers.cast.items[0].acts, { do: 'stand-up', at: 6 }, { do: 'walk', at: 8 }];
   let w = apply(made.world, [{ op: 'act_person', id: 'p', acts }]);
@@ -217,7 +227,7 @@ test('one Undo step, and save and load keep what they sit on', () => {
 });
 
 test('the bench taken away afterwards: they sit where they stand and nothing throws', () => {
-  for (const at of [[0, 0, 4], [-0.35, 0, 0.2]]) {
+  for (const at of [[0, 0, 4], [-0.35, 0, 0.6]]) {
     const made = sit(room([thing('bench')], { at }), { word: 'bench' });
     const w = apply(made.world, [{ op: 'remove_item', layer: 'build', id: 'bench-1' }]);
     assert.deepEqual(validateWorld(w), []);

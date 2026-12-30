@@ -20,9 +20,11 @@ export function partsOver(item, [x, z]) {
     .map((p) => [p.offset[1] - p.size[1] / 2, p.offset[1] + p.size[1] / 2]);
 }
 // World height of the top of what somebody sits on there: the highest drawn part under the hips, roofs (above 1.2 m) left out.
+// A bed's mattress gives: the design sits people 9 cm into it (seats.mjs), so that is the surface the body is measured against.
+export const GIVES = { bed: 0.09 };
 export function drawnTop(item, xz) {
   const tops = partsOver(item, xz).map((p) => p[1]).filter((t) => t < 1.2);
-  return tops.length ? item.position[1] + Math.max(...tops) : null;
+  return tops.length ? item.position[1] + Math.max(...tops) - (GIVES[item.kind] ?? 0) : null;
 }
 
 export const room = (things, { at = [0, 0, 3], heading = 0, height = 1.7, scale = 1 } = {}) => applyOperations(applyOperations(createWorld('w'), [
