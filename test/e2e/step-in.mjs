@@ -35,12 +35,12 @@ const PNG = (() => {
 const fakeBridge = ({ job, host, png }) => {
   window.__calls = []; window.__in = true; window.__keys = true; window.__answer = "paint"; let polls = 0;
   const fail = (status, data) => Object.assign(new Error(data.message || data.error), { status, code: data.error, data });
-  // Paints every dark pixel of the sent picture and leaves the rest as it was, which is what a good engine does.
+  // Paints every green pixel of the sent picture and leaves the rest as it was, which is what a good engine does.
   const paint = async (sent) => {
     const img = new Image(); img.src = sent; await img.decode();
     const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; const g = c.getContext("2d"); g.drawImage(img, 0, 0);
     const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
-    for (let i = 0; i < px.length; i += 4) if (window.__answer === "same") continue; else if (window.__answer === "redraw") { px[i] = 240; px[i + 1] = 30; px[i + 2] = 200; } else if (px[i] + px[i + 1] + px[i + 2] < 60) { px[i] = 120; px[i + 1] = 165; px[i + 2] = 110; }
+    for (let i = 0; i < px.length; i += 4) if (window.__answer === "same") continue; else if (window.__answer === "redraw") { px[i] = 240; px[i + 1] = 30; px[i + 2] = 200; } else if (px[i + 1] > 150 && px[i] < 110 && px[i + 2] < 110) { px[i] = 120; px[i + 1] = 165; px[i + 2] = 110; }
     g.putImageData(d, 0, 0);
     return c.toDataURL("image/png");
   };
@@ -162,7 +162,7 @@ const steps = [
     await page.evaluate(() => { window.__free = true; });
     await fill(page);
     assert.equal(await page.inputValue("#vm-step-engine"), "free");
-    assert.match(await page.innerText("#vm-step-estimate"), /^1 picture: free\. No key of yours is used/);
+    assert.match(await page.innerText("#vm-step-estimate"), /^Free\. No key of yours is used/);
     assert.equal(await page.isHidden("#vm-step-tick"), true); assert.equal(await page.locator("#vm-step-send").isDisabled(), false);
     assert.equal((await all()).length, 0, "choosing it sends nothing");
     await shot(page, "step-2b-free.png");
@@ -172,8 +172,8 @@ const steps = [
     await page.selectOption("#vm-step-engine", "free");
     await page.click("#vm-step-send"); await openDialog(page);
     const sent = await all();
-    assert.equal(sent.length, 1);
-    assert.equal(sent[0].body.freeOnly, true); assert.equal("chatKeys" in sent[0].body, false);
+    assert.equal(sent.length, 3, "one press: three free tries");
+    assert.ok(sent.every((c) => c.body.freeOnly === true && !("chatKeys" in c.body)));
     const [w, h] = await page.evaluate(async (src) => { const i = new Image(); i.src = src; await i.decode(); return [i.naturalWidth, i.naturalHeight]; }, sent[0].body.lite[0]);
     assert.ok(w < 512 && h < 512 && Math.abs(w / h - 16 / 9) < 0.01, `${w} x ${h}`);
     assert.match(await page.innerText("#vm-step-dialog"), /painted by AI \(Built-in Cloudflare AI\)/);
@@ -297,7 +297,7 @@ const steps = [
     await openDialog(page);
     const all = await paid(page), body = all.at(-1).body;
     assert.equal(all.length, 7, "exactly one more send");
-    assert.equal(body.kind, "image"); assert.equal(body.images.length, 1); assert.match(body.images[0], /^data:image\/jpeg/); assert.match(body.prompt, /black/i);
+    assert.equal(body.kind, "image"); assert.equal(body.images.length, 1); assert.match(body.images[0], /^data:image\/jpeg/); assert.match(body.prompt, /bright green/i);
     for (const id of ["vm-step-before", "vm-step-after"]) assert.deepEqual(await page.evaluate((i) => { const n = document.getElementById(i); return [n.naturalWidth, n.naturalHeight]; }, id), [1280, 720]);
     await shot(page, "step-5-before-after.png");
     await shot(page, "step-6-before-after-700.png", 700);
