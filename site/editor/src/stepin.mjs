@@ -352,14 +352,14 @@ export const MARK = Object.freeze([0, 255, 0]);
 export function askFor(share) {
   if (!(share >= 0 && share <= 1)) fail('The missing share is not a number from 0 to 1.');
   const much = share > 0.99 ? 'all' : `about ${Math.max(1, Math.round(share * 100))} percent`;
-  return `Replace every bright green area (${much} of the photo) with the missing part of this photo. Continue the walls, windows, floor, plants and furniture `
-    + 'beside it naturally into it, in the same light and camera view. Keep everything else exactly the same: do not move, crop, zoom or restyle it. '
+  return `Replace every bright green area (${much} of the photo) with the missing part of this photo. Continue what is beside it naturally into it (such as walls, windows, `
+    + 'floor and furniture indoors, or ground, buildings, plants and sky outdoors), in the same light and camera view. Keep everything else exactly the same: do not move, crop, zoom or restyle it. '
     + 'No text, no people, no green left.';
 }
 
 // ---------- the picture that is sent ----------
 // Small holes are closed here with the colours around them (an engine tends to leave them); big ones are marked bright green.
-const BIG = 0.001;   // of the picture
+const BIG = 0.01;   // of the picture: seen live, the free editor left a hole of 0.4% green
 export function markGaps(picture, mask, w, h) {
   checkSize(w, h); checkLength(picture, w * h * 4, 'picture'); checkLength(mask, w * h, 'mask');
   const n = w * h, big = new Uint8Array(n), seen = new Uint8Array(n), list = new Int32Array(n);
@@ -507,9 +507,9 @@ export function lineUp(sent, answer, mask, w, h) {
 // Which gap pixels were not painted: outside the answer, or still the green mark. They stay gaps; nothing is made up for them.
 export function unpainted(answer, outside, mask, w, h) {
   checkSize(w, h); checkLength(answer, w * h * 4, 'answer picture'); checkLength(outside, w * h, 'edge'); checkLength(mask, w * h, 'mask');
-  const green = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) { const a = i * 4, r = answer[a], g = answer[a + 1], b = answer[a + 2]; if (mask[i] && g > 130 && g - Math.max(r, b) > 90) green[i] = 1; }
-  const near = dilate(green, w, h, 3), left = new Uint8Array(w * h);
+  const green = new Uint8Array(w * h);   // the mark, also a dulled one; a sunlit leaf is less pure
+  for (let i = 0; i < w * h; i++) { const a = i * 4, r = answer[a], g = answer[a + 1], b = answer[a + 2]; if (mask[i] && g > 110 && g - Math.max(r, b) > 60 && Math.max(r, b) < g * 0.6) green[i] = 1; }
+  const near = dilate(green, w, h, 6), left = new Uint8Array(w * h);
   let count = 0, all = 0;
   for (let i = 0; i < w * h; i++) if (mask[i]) { all++; if (outside[i] || near[i]) { left[i] = 1; count++; } }
   return { left, share: all ? count / all : 0 };
