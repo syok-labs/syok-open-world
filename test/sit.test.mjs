@@ -1,7 +1,7 @@
 // "Sits on the bench" (src/sit.mjs, src/acts.mjs): the posed body measured against the drawn seat, no jumps, sentences, and keeping.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planSeat, sitOps, seatActs, seatLine, seatNamed, SETTLED } from '../src/sit.mjs';
+import { planSeat, sitOps, seatActs, seatLine, seatNamed, seatLoose, SETTLED } from '../src/sit.mjs';
 import { validateActs, bodyAt, TURN } from '../src/acts.mjs';
 import { seatAt, seatOf } from '../src/seats.mjs';
 import { validateWorld, saveWorld, loadWorld } from '../src/world.mjs';
@@ -273,4 +273,27 @@ test('the walk and the seat named in it are one thing, and one clip has one seat
   assert.equal(two.acts.length, 0); assert.match(two.line, /one seat in a clip/);
   const again = say('sits on the bench, stands up, then sits down', things, at);
   assert.deepEqual([...new Set(again.acts.filter((a) => a.on).map((a) => a.on))], ['bench-1'], again.line);
+});
+
+test('somebody who sits already stays there, without a second path or sitting down again', () => {
+  let w = room([thing('bench'), thing('chair', 'chair-1', [6, 0, 0])], { at: [0, 0, 3] });
+  const first = sitOps(w, 'p', { word: 'bench' }); w = apply(w, first.ops);
+  for (const [what, options] of [['sit-talk', {}], ['sit-down', {}], ['sit-talk', { word: 'bench' }]]) {
+    const next = sitOps(w, 'p', { from: first.at + 4, ...options }, what);
+    assert.ok(next && !next.problem, next?.problem);
+    assert.deepEqual(next.ops.map((o) => o.op), ['act_person']);
+    const last = next.ops[0].acts.at(-1);
+    assert.deepEqual([last.do, last.on], [what === 'sit-talk' ? 'sit-talk' : 'sit', 'bench-1']);
+    smoothOver(apply(w, next.ops), first.at + 6, what);
+  }
+  assert.ok(sitOps(w, 'p', { from: first.at + 4, word: 'chair' }).problem, 'one walk in a clip');
+});
+test('a place is not a seat: "in the sun", "by the window", "and waits at the door"', () => {
+  assert.equal(seatNamed('Mei sits down and waits at the door'), null);
+  const w = room([thing('bench')], { at: [0, 0, 2] });
+  for (const words of ['sits down in the sun', 'sits by the window']) {
+    assert.equal(seatLoose(words), true, words);
+    assert.equal(planSeat(w, 'p', { word: seatNamed(words), loose: true }).on, 'bench-1', words);
+  }
+  for (const words of ['sits on the trampoline', 'sits in the armchair', 'sits at the table', 'sits']) assert.equal(seatLoose(words), false, words);
 });

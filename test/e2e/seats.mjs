@@ -50,7 +50,7 @@ const result = await runPage([
     assert.ok(mid.stood.mei[0] < 18.5 && mid.stood.mei[0] > 16.5 && mid.head.mei[1] > 1.45, `walking, standing up: ${mid.stood.mei} head ${mid.head.mei}`);
     assert.ok(late.stood.mei[0] < mid.stood.mei[0] - 0.8, `still walking: ${mid.stood.mei} -> ${late.stood.mei}`);
     assert.ok(turned(mid.stood.mei[3], 0) > 45, `walking they face the way they go, not the way the bench does: ${mid.stood.mei[3]}`);
-    // on the bench: seat top 0.515 m at z about 16.02, facing +z as the bench does
+    // on the bench: seat top 0.55 m at z about 16.02, facing +z as the bench does
     assert.ok(turned(sat.stood.mei[3], 0) < 1, `turned their back to the bench: ${sat.stood.mei[3]}`);
     assert.ok(near(sat.stood.mei[0], 16, 0.8) && sat.stood.mei[2] > 16.1 && sat.stood.mei[2] < 16.6, `in front of the bench: ${sat.stood.mei}`);
     assert.ok(sat.head.mei[1] > 0.95 && sat.head.mei[1] < 1.35, `head at sitting height: ${sat.head.mei[1]}`);
@@ -96,6 +96,26 @@ const result = await runPage([
     assert.ok(near(sat.stood.tan[0], 8, 0.1) && near(sat.stood.tan[2], 17.9, 0.4), `on the chair: ${sat.stood.tan}`);
     assert.ok(sat.head.tan[1] > 0.95 && sat.head.tan[1] < 1.35, `head at sitting height: ${sat.head.tan[1]}`);
     await picture(page, "seats-chair.png");
+  } },
+  { name: "already sitting: “Sit and talk” keeps them on the chair, with no new walk; “sits on the floor” is not a seat", async run({ page, assert }) {
+    await page.fill("#shoot-scrub", "8");
+    await open(page, "tan");
+    const route = await text(page, "#shoot-route-info"), before = await rows(page), was = await at(page, 8);
+    await page.evaluate(() => { document.getElementById("act-pick").open = true; document.getElementById("act-group-sit").open = true; });
+    await page.click("#act-pick-sit-talk");
+    const now = await rows(page);
+    assert.equal(now.length, before.length + 1, JSON.stringify(now));
+    assert.match(now.at(-1), /^8 s · Sit and talk \(chair\)$/);
+    assert.equal(await text(page, "#shoot-route-info"), route);
+    const later = await at(page, 10);
+    assert.ok(near(later.stood.tan[0], was.stood.tan[0], 0.05) && near(later.stood.tan[2], was.stood.tan[2], 0.05), `stays on the chair: ${was.stood.tan} -> ${later.stood.tan}`);
+    await undo(page);
+    await page.fill("#shoot-scrub", "0");
+    await open(page, "lee");
+    await page.fill("#act-sentence", "sits on the floor");
+    await page.click("#act-do");
+    assert.match(await text(page, "#act-understood"), /no ready movement for “sits on the floor”/);   // the ready one is as high as a chair; “Make it with AI” is offered
+    assert.deepEqual(await rows(page), []);
   } },
   { name: "no such seat, and no seat near: one plain line says so", async run({ page, assert }) {
     await page.fill("#shoot-scrub", "0");

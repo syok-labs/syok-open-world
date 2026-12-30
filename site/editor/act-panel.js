@@ -8,7 +8,7 @@ import { CATALOG, BY_ID } from './src/movements.mjs';
 import { MAX_ACTS, MAX_MOVES, MAX_AT, SITS } from './src/acts.mjs';
 import { seatItem, seatOf, seatWords } from './src/seats.mjs';
 import { actPersonOp } from './src/actions.mjs';
-import { planSeat, sitOps, seatNamed, seatLine, NEARBY } from './src/sit.mjs';
+import { planSeat, sitOps, seatNamed, seatLoose, seatLine, NEARBY } from './src/sit.mjs';
 import { thingBoxes } from './src/director.mjs';
 import { routeOf, clearRouteOps, previewDuration } from './src/editor/shoot-panel.mjs';
 import { planSentence, actSeconds, motionRequest, pathFromRoute, pathSentences, figureSize, keyCall, motionConnected, motionSend, motionStarted, motionPoll, motionResult, motionStatus, motionRefusal, readMotionJob, convertResult, motionEstimate, oneActionEach, MOTION_NOTE, MOTION_NOT_CONNECTED, MOTION_JOB_KEY, MOTION_POLL_FOR_MS, MAX_SENTENCES, NEW_SECONDS, MAX_TEXT } from './src/motionjob.mjs';
@@ -52,7 +52,7 @@ export function createActPanel({ app, tell, time }) {
   const missingBox = el('div', { id: 'act-missing', className: 'bar' });
   function doSentence() {
     const m = person(who); if (!m) return;
-    const w = world(), had = m.acts ?? [], plan = planSentence(sentence.value, { from: time(), had, moves: w.moves, walk: walkOf(w, who), seat: (words, at) => planSeat(w, who, { from: at, word: seatNamed(words), boxes: thingBoxes }) });
+    const w = world(), had = m.acts ?? [], plan = planSentence(sentence.value, { from: time(), had, moves: w.moves, walk: walkOf(w, who), seat: (words, at) => planSeat(w, who, { from: at, word: seatNamed(words), loose: seatLoose(words), boxes: thingBoxes }) });
     let line = plan.line;
     missingBox.replaceChildren();
     if (plan.acts.length) {

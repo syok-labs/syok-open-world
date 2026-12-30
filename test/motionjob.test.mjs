@@ -231,3 +231,8 @@ test('a second seat that is named is asked for, not swapped for the first one', 
   const last = p.acts.filter((a) => a.do === 'sit-down').at(-1);
   assert.ok(!last || last.on === 'chair-1', `sits again on ${last?.on}; line: ${p.line}`);
 });
+test('sitting on the floor is not the ready sitting, which is as high as a chair', () => {
+  const p = planSentence('waves, then sits on the floor and talks');
+  assert.deepEqual(p.acts.filter((a) => /^sit/.test(a.do)), []);
+  assert.equal(p.missing.length, 1); assert.match(p.missing[0].words, /floor/);
+});

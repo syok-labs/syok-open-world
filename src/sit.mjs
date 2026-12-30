@@ -15,11 +15,16 @@ const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const plain = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // "sits down on the old bench" -> "old bench"; "sits" -> null
-export function seatNamed(words) {
-  const m = /\b(?:sit|sits|sitting|seat|seated|takes?|down)\b.*?\b(?:on|onto|in|into|at|by)\s+(?:(?:a|an|the|that|this|his|her|their|its|some|one of the|nearest|closest)\s+)*(.+)$/i.exec(String(words ?? '').trim());
-  const w = m && plain(m[1]).replace(/ (?:quietly|slowly|now|again|there|and .*)$/, '');
-  return w && !/^(?:floor|ground|grass|sand|it|there)$/.test(w) ? w : null;
+function named(words) {
+  const said = /\b(?:sit|sits|sitting|seat|seated|takes?|down)\b.*/i.exec(String(words ?? ''))?.[0].split(/\s*(?:[,;.!?]|\band\b|\bthen\b)/i)[0].trim();   // what comes after "and" is another thing
+  const m = said && /\b(on|onto|in|into|at|by)\s+(?:(?:a|an|the|that|this|his|her|their|its|some|one of the|nearest|closest)\s+)*(.+)$/i.exec(said);
+  const w = m && plain(m[2]).replace(/ (?:quietly|slowly|now|again|there)$/, '');
+  return w && !/^(?:floor|ground|grass|sand|it|there)$/.test(w) ? { word: w, on: /^on/i.test(m[1]) } : null;
 }
+export const seatNamed = (words) => named(words)?.word ?? null;
+// "Sits in the sun", "sits by the window": a place, not a seat. When no seat answers to it, any seat near by will do.
+const SEAT_WORD = new RegExp(`\\b(?:${['bench', 'chair', 'armchair', 'seat', 'sofa', 'couch', 'settee', 'stool', 'toilet', 'bed', 'table'].join('|')})s?$`);
+export const seatLoose = (words) => { const n = named(words); return !!n && !n.on && !SEAT_WORD.test(n.word); };
 // "sits on the floor": beside a bench they still sit down where they stand.
 export const onFloor = (words) => /\b(?:sit|sits|sitting|seated|down)\b.*\b(?:on|onto|in)\s+(?:the\s+|a\s+)?(?:bare\s+|wet\s+|green\s+)?(?:floor|ground|grass|sand|carpet|rug|lawn)\b/i.test(String(words ?? ''));
 const nameOf = (s) => s.item.name || (s.item.kind === 'model' ? String(s.item.model?.name ?? '').replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ') : seatWords(s.kind)[0]);
@@ -33,15 +38,25 @@ function meant(world, free, word) {
       return by((s) => things.some((it) => gap(s.seat.hips, [it.position[0], it.position[2]]) < 2.5));
     })();
 }
+// The seat somebody is sitting on at a time: the act that put them there, or null.
+function seatNow(acts = [], t) {
+  let n = acts.length - 1;
+  while (n >= 0 && acts[n].at > t) n--;
+  while (n >= 0 && SITS.includes(acts[n].do) && !acts[n].on) n--;
+  return n >= 0 && SITS.includes(acts[n].do) ? acts[n] : null;
+}
 // Where the person `id` sits when told so at `from` seconds.
-//   word: what they sit on, in the user's words, or null for whatever is near. walk(world, [a, b]) -> { points }: the page's walking map, if there is one.
+//   word: what they sit on, in the user's words, or null for whatever is near. loose: the word may be a place (seatLoose), then it is never refused. walk(world, [a, b]) -> { points }: the page's walking map, if there is one.
 //   boxes(world) -> [{ id, minX, maxX, minZ, maxZ, h }]: the things that stand around, for the way there.
 // -> null (nothing named and nothing near: they sit where they are), { problem } or
 //    { ops, on, spot, at, walkFrom?: seconds, label, distance } : ops change the route only; `at` = when the sitting starts.
-export function planSeat(world, id, { from = 0, word = null, walk = null, boxes = () => [] } = {}) {
+export function planSeat(world, id, { from = 0, word = null, loose = false, walk = null, boxes = () => [] } = {}) {
   const m = castList(world).find((c) => c.id === id);
   if (!m || m.kind !== 'person') return null;
-  const free = freeSeats(world, id), entry = buildCastPlan(world).find((e) => e.id === id), route = routeOf(world, id);
+  const all = freeSeats(world, id), sitsAt = seatNow(m.acts, from), here0 = sitsAt && all.find((s) => s.id === sitsAt.on && s.spot === (sitsAt.spot ?? 0));
+  if (here0 && (!word || loose || (meant(world, all, word) ?? []).some((s) => s.id === here0.id))) return { on: here0.id, spot: here0.spot, label: `the ${nameOf(here0)}`, distance: 0, ops: [], at: r2(from), seated: true };
+  if (word && loose && !meant(world, all, word)) word = null;
+  const free = all, entry = buildCastPlan(world).find((e) => e.id === id), route = routeOf(world, id);
   const end = entry.route ? (route.start ?? 0) + route.points.slice(1).reduce((n, p, i) => n + gap(p, route.points[i]), 0) / route.speed : 0;
   const between = (m.acts ?? []).some((a) => a.at > end && a.at < from - 1e-6 && a.do !== 'stand');
   const on = !!entry.route && (end >= from || !between), when = on ? Math.max(from, end) : from;   // the seat becomes the end of the walk they have
@@ -84,6 +99,7 @@ export function planSeat(world, id, { from = 0, word = null, walk = null, boxes 
 export const SETTLED = 1.33;
 export function seatActs(plan, had = [], what = 'sit-down', settle = true) {
   const at = plan.at, first = SITS.includes(what) && what !== 'sit' ? what : 'sit-down', on = { on: plan.on, ...(plan.spot ? { spot: plan.spot } : {}) };
+  if (plan.seated) return [{ do: what === 'sit-talk' ? what : 'sit', at, ...on }];   // already down
   const kept = had.filter((a) => a.at < (plan.walkFrom ?? at) - 1e-9);
   return [...(plan.walkFrom !== undefined && kept.length ? [{ do: 'walk', at: plan.walkFrom }] : []), { do: first, at, ...on }, ...(settle && first === 'sit-down' ? [{ do: 'sit', at: r2(at + SETTLED), ...on }] : [])];
 }
@@ -92,9 +108,9 @@ export function sitOps(world, id, options = {}, what = 'sit-down') {
   const plan = planSeat(world, id, options);
   if (!plan || plan.problem) return plan;
   const had = castList(world).find((c) => c.id === id).acts ?? [], add = seatActs(plan, had, what), times = new Set(add.map((a) => a.at)), from = plan.walkFrom ?? plan.at;
-  const acts = [...had.filter((a) => !times.has(a.at) && !(a.at >= from - 1e-9 && a.at < plan.at + SETTLED)), ...add].sort((a, b) => a.at - b.at);
+  const acts = [...had.filter((a) => !times.has(a.at) && !(a.at >= from - 1e-9 && a.at < plan.at + (plan.seated ? 0 : SETTLED))), ...add].sort((a, b) => a.at - b.at);
   if (acts.length > MAX_ACTS) return { problem: `A person can do at most ${MAX_ACTS} things. Remove some first.` };
   return { ...plan, ops: [...plan.ops, { op: 'act_person', id, acts }] };
 }
 // What was planned, in words: "walks 3.2 m to the bench and sits down at 4.1 s"
-export const seatLine = (plan) => (plan.ops.some((o) => o.op !== 'act_person') ? `walks ${plan.distance.toFixed(1)} m to ${plan.label} and sits down at ${plan.at} s` : `sits down on ${plan.label} at ${plan.at} s`);
+export const seatLine = (plan) => (plan.seated ? `stays sitting on ${plan.label} from ${plan.at} s` : plan.ops.some((o) => o.op !== 'act_person') ? `walks ${plan.distance.toFixed(1)} m to ${plan.label} and sits down at ${plan.at} s` : `sits down on ${plan.label} at ${plan.at} s`);

@@ -27,8 +27,8 @@ export function readParts(text) {
   const parts = String(text ?? '').split(/\s*(?:[,;!?]|\.(?=\s|$)|\band\s+then\b|\bthen\b)\s*/i).map((s) => s.replace(/^(?:and|then)\s+/i, '').trim()).filter((s) => s && !/^(?:and|then)$/i.test(s));
   return parts.flatMap((words) => {
     const both = words.split(/\s+and\s+/i);   // first, or "walks to the chair and sits" is only a walk
-    if (both.length > 1 && both.every((w) => findMovement(w))) return both.map((w) => ({ words: w, id: findMovement(w).id }));
-    const whole = findMovement(words);
+    if (both.length > 1 && both.every((w) => findMovement(w))) return both.map((w) => ({ words: w, id: onFloor(w) ? null : findMovement(w).id }));
+    const whole = onFloor(words) ? null : findMovement(words);   // the ready sitting is as high as a chair
     if (whole) return [{ words, id: whole.id }];
     return [{ words, id: null }];
   });
