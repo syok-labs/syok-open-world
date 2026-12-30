@@ -12,7 +12,7 @@ import { markAi, lineWanted } from './ai-mark.js';
 import { drawAiLine } from './film-draw.js';
 
 export const W = 1280, H = 720;
-const PAYING = ['providers', 'alibaba'];   // the engines that can take a picture to work from
+const PAINTERS = ['free', 'providers', 'alibaba'];   // the engines that can take a picture to work from; all but `free` can cost money
 const NOTHING = 0.003;                     // under this share of the view there is nothing worth painting
 const NOTHING_LINE = 'There is nothing to fill yet. Take a step to the side or back.';
 // Lets the page draw its "Working..." line before a second or two of counting.
@@ -36,6 +36,12 @@ function sendable(c) {
     c = small; src = c.toDataURL('image/jpeg', 0.92);
   }
   return src;
+}
+// The small copy the free editor works from.
+function smaller(c) {
+  const s = el('canvas', { width: S.LITE[0], height: S.LITE[1] }), g = s.getContext('2d');
+  g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, s.width, s.height);
+  return s.toDataURL('image/jpeg', 0.92);
 }
 // The view as it is sent: what nothing covers is solid black.
 function blackened(onBlack, mask) {
@@ -95,14 +101,15 @@ export function createStepIn(host) {
   const moves = S.MOVES.map((m) => { const b = button(`vm-step-${m.id}`, m.label, m.tip, 'vm-mini'); b.addEventListener('click', () => move(m.id)); return b; });
   const gap = live(el('p', { id: 'vm-step-gap', className: 'vm-step-gap' }));
   const fill = button('vm-step-fill', 'Fill the gaps', 'Shows what painting them costs; nothing is sent yet.', 'vm-btn');
-  const engine = el('select', { id: 'vm-step-engine', tip: 'Choose who paints the gaps and who pays.' }, ...PAYING.map((id) => el('option', { value: id, textContent: P.ENGINES[id].label })));
+  const engine = el('select', { id: 'vm-step-engine', tip: 'Choose who paints the gaps and who pays.' }, ...PAINTERS.map((id) => el('option', { value: id, textContent: S.PAINTERS[id] })));
   const engineNote = el('small', { id: 'vm-step-engine-note' });
   const price = el('p', { id: 'vm-step-estimate', className: 'vm-estimate' });
   const tick = el('input', { id: 'vm-step-tick', type: 'checkbox', autocomplete: 'off', tip: 'Tick to agree to the cost shown above.' });
   const tickText = el('span');
+  const agree = el('label', { className: 'vm-step-agree' }, tick, tickText);
   const send = button('vm-step-send', 'Send', 'Sends this view once to be painted.', 'vm-btn');
   const ask = el('div', { id: 'vm-step-ask', className: 'vm-step-ask', hidden: true },
-    el('label', { className: 'vm-step-engine' }, 'Painted by', engine), engineNote, price, el('label', { className: 'vm-step-agree' }, tick, tickText), send);
+    el('label', { className: 'vm-step-engine' }, 'Painted by', engine), engineNote, price, agree, send);
   const signIn = el('a', { id: 'vm-step-signin', tip: 'Sign in so a picture can be made.', textContent: 'Sign in', hidden: true });
   const show = button('vm-step-show', 'Look at the result', 'Shows the before and after pictures again.', 'vm-btn');
   const look = button('vm-step-refused', 'Look at that picture', 'Shows what the engine drew; nothing was added.');
@@ -144,7 +151,9 @@ export function createStepIn(host) {
     moves.forEach((b) => offTip(b, !!busy, why));
     offTip(fill, !!busy || held || !!staged, why || (held ? 'Keep or throw away the last picture first.' : 'Answer the price question below first.'));
     ask.hidden = !staged;
-    offTip(send, !!busy || !staged || !tick.checked, why || 'Tick the box to agree first.');
+    const free = staged?.engine === 'free';
+    agree.hidden = free;
+    offTip(send, !!busy || !staged || !(free || tick.checked), why || 'Tick the box to agree first.');
     engine.disabled = tick.disabled = !!busy;
     show.hidden = !result; again.hidden = !unread; offTip(again, !!busy, why);
     look.hidden = !refused || refused.web; link.hidden = !refused?.web; if (refused?.web) link.href = refused.address;
@@ -198,16 +207,19 @@ export function createStepIn(host) {
 
   // What has to be true before an engine may be offered: which ones are connected. null means the account could not be asked.
   async function connected() {
-    const out = { providers: null, alibaba: null, keys: null };
+    const out = { free: null, providers: null, alibaba: null, keys: null, plan: true };
+    // Only a router that says it has the free photo editor is offered one: an older one could reach for a paid key instead.
+    try { const a = await bridge().api(P.FREE_ROUTE); out.plan = a?.pictures !== false; out.free = a?.photoEdits === true && out.plan; } catch (e) { out.free = e?.status === 404 ? false : null; }
     try { out.keys = P.pictureKeys(await bridge().api(P.KEYS_ROUTE), { edit: true }); out.providers = out.keys.length > 0; } catch { /* not known */ }
     try { out.alibaba = (await bridge().api(P.STATUS_ROUTE))?.hasKey !== false; } catch { /* not known */ }
     return out;
   }
-  const FREE_LINE = 'The free picture maker cannot fill gaps: it cannot work from your picture.';
+  const FREE_COST = '1 picture: free. No key of yours is used. It takes a little of today\'s free Cloudflare allowance, which starts again each day. It works from a small copy, so the painted part can look softer than the rest.';
+  const PLAN_LINE = 'Painting needs a paid Syok plan or free trial: Menu, Account, Plan & billing.';
   function priceFor(shot, has) {
     const id = engine.value, usd = id === 'alibaba' ? P.PRICE.usd : null;
-    price.textContent = [id === 'alibaba' ? P.estimateText(1) : P.providersEstimateText(1, has.keys, { edit: true }), spendNote(usd)].filter(Boolean).join(' ');
-    tickText.textContent = ` ${P.TICK_TEXT[id]}`;
+    price.textContent = [id === 'free' ? FREE_COST : id === 'alibaba' ? P.estimateText(1) : P.providersEstimateText(1, has.keys, { edit: true, free: has.free === true }), id === 'free' ? '' : spendNote(usd)].filter(Boolean).join(' ');
+    tickText.textContent = ` ${P.TICK_TEXT[id] ?? ''}`;
     staged = { shot, has, engine: id }; tick.checked = false;
   }
   const review = () => work('look', async (here) => {
@@ -223,17 +235,21 @@ export function createStepIn(host) {
     if (!bridge()) { say(false, 'The Syok connection is not available on this page.'); return; }
     if (!signedIn()) { say(false, 'Please sign in to Syok AI first. Painting uses your own picture keys.'); return; }
     say(true, 'Checking which picture engines you have connected...');
-    const [has, chosen] = await Promise.all([connected(), Promise.resolve(frame.keep.get(P.ENGINE_KEY)).catch(() => null)]);
+    const has = await connected();
     if (!here()) return;
     if (host.poseKey() !== shot.key) { say(true, ''); gapLine(MOVE_AGAIN, 'stale'); return; }
-    if (has.providers === false && has.alibaba === false) { say(false, `No picture engine is connected. Add a picture key in Syok (Menu, Providers), such as Qwen. ${FREE_LINE}`); return; }
+    if (!has.plan) { say(false, PLAN_LINE); return; }
+    if (PAINTERS.every((id) => has[id] === false)) { say(false, 'No picture engine can be used. Reload this page for the free photo editor, or add a picture key in Syok (Menu, Providers), such as Google Gemini.'); return; }
     for (const o of engine.options) o.disabled = has[o.value] === false;
-    const usable = PAYING.filter((id) => has[id] !== false);
+    // The free one first; an engine that could not be checked is never `free`, so a price is always shown for what may cost money.
+    if (has.free !== true) engine.options[0].disabled = true;
+    const usable = PAINTERS.filter((id) => (id === 'free' ? has.free === true : has[id] !== false));
     const fresh = usable.filter((id) => !saidNo.has(id)), first = fresh.length ? fresh : usable;
-    engine.value = first.includes(chosen) ? chosen : first.find((id) => has[id]) ?? first[0];
-    engineNote.textContent = FREE_LINE;
+    engine.value = first.find((id) => has[id]) ?? first[0];
+    if (!usable.length) { say(false, 'Your account could not be checked, so nothing was sent. Try again in a minute.'); return; }
+    engineNote.textContent = '';
     priceFor(shot, has);
-    say(true, 'Read the cost, tick the box, then press Send. Nothing has been sent.');
+    say(true, engine.value === 'free' ? 'This one is free. Press Send to paint the gaps. Nothing has been sent.' : 'Read the cost, tick the box, then press Send. Nothing has been sent.');
     draw(); ask.hidden = false; status.scrollIntoView({ block: 'nearest' });   // the price, the tick and Send come into view together
   });
 
@@ -255,25 +271,27 @@ export function createStepIn(host) {
   // The engine said no (out of credit, for example). When the other one is connected its price is shown at once, for the same view.
   // Nothing is sent: the box is not ticked, so it takes the person's own tick and press again.
   function offerOther(job, from, line) {
-    const other = PAYING.find((id) => id !== job.engine && job.has[id] === true && !saidNo.has(id));
+    const other = PAINTERS.find((id) => id !== job.engine && job.has[id] === true && !saidNo.has(id));
     if (!other || place !== from || busy || result || unread || host.poseKey() !== job.shot.key) return;
     engine.value = other; priceFor(job.shot, job.has);
-    say(false, `${line} ${P.ENGINES[other].label} is chosen now instead: read its cost, tick the box and press Send to use it.`);
+    say(false, `${line} ${S.PAINTERS[other]} is chosen now instead: ${other === 'free' ? 'press Send to use it.' : 'read its cost, tick the box and press Send to use it.'}`);
     draw(); ask.hidden = false; status.scrollIntoView({ block: 'nearest' });
   }
   async function painted({ shot, engine: by }, from) {
-    const usd = by === 'alibaba' ? P.PRICE.usd : null, over = spendBlock(usd);
+    const usd = by === 'alibaba' ? P.PRICE.usd : null, over = by === 'free' ? '' : spendBlock(usd);
     if (over) return { line: over };
-    const before = canvas(shot.onBlack), body = P.buildBody({ prompt: S.askFor(shot.share), engine: by, refs: [sendable(before)] });
+    const before = canvas(shot.onBlack), prompt = S.askFor(shot.share), picture = sendable(before);
+    const body = by === 'alibaba' ? P.buildBody({ prompt, engine: by, refs: [picture] }) : S.paintBody(by, { prompt, picture, lite: smaller(before) });
     const centres = await host.centres();
     if (place !== from) return { line: 'The place was closed, so nothing was sent.' };
-    const paid = spend(usd);
+    const paid = by === 'free' ? { ok: true, back() {} } : spend(usd);
     if (!paid.ok) return { line: paid.line };
     say(true, 'Painting the gaps. This can take a minute.');
-    let address;
+    let address, who = P.providerLabel('alibaba');
     try {
       const answer = await bridge().api(P.routeOf(by), { method: 'POST', body: JSON.stringify(body) });
-      address = by === 'alibaba' ? P.parseAnswer(answer) : P.parseMedia(answer).url;
+      if (by === 'alibaba') address = P.parseAnswer(answer);
+      else { const got = P.parseMedia(answer); address = got.url; who = P.providerLabel(got.provider); }
     } catch (e) {
       if (e?.status >= 400 && e.status < 500) paid.back();   // a clear no: nothing was made
       host.log('Fill the gaps', 'Failed', P.errorText(e));
@@ -281,11 +299,11 @@ export function createStepIn(host) {
       if (no) saidNo.add(by);
       return { no, line: `${P.errorText(e)} Nothing was added, and nothing more was sent.` };
     }
-    return used({ address, shot, centres, name: from.made.name });
+    return used({ address, shot, centres, who, free: by === 'free', name: from.made.name });
   }
   // From the engine's answer to new points. It can be done again for the same answer without paying.
   async function used(answer) {
-    const { address, shot, centres, name } = answer, web = !P.isData(address);
+    const { address, shot, centres, name, who, free } = answer, web = !P.isData(address);
     let pixels;
     try { pixels = await pixelsOf(address, bridge()); }
     catch (e) {
@@ -305,7 +323,7 @@ export function createStepIn(host) {
     const splats = S.newSplats({ rgba, mask: shot.sealed, depth, cam: shot.cam, w: W, h: H, behind: centres });   // never in front of what the picture showed
     const after = canvas(rgba);
     host.log('Fill the gaps', 'Succeeded', `${splats.count.toLocaleString('en-US')} new points ready to keep`);
-    return { result: { splats, after, before: canvas(shot.onBlack).toDataURL('image/png'), picture: after.toDataURL('image/png'), name }, line: READY };
+    return { result: { splats, after, before: canvas(shot.onBlack).toDataURL('image/png'), picture: after.toDataURL('image/png'), name, who, free }, line: READY };
   }
 
   function deliver(from, out) {
@@ -333,7 +351,7 @@ export function createStepIn(host) {
   function open() {
     if (!result || !host.visible()) return;   // on another page "Look at the result" waits here
     dialogTitle.textContent = 'Keep the painted parts?';
-    beforeImg.src = result.before; afterImg.src = result.picture; afterTitle.textContent = 'After: gaps painted by AI';
+    beforeImg.src = result.before; afterImg.src = result.picture; afterTitle.textContent = `After: gaps painted by AI (${result.who})`;
     dialogNote.textContent = 'Only the black parts were painted. Keep makes a new, bigger place; the one you have stays under Places you made.';
     dialogStatus.textContent = ''; beforeFig.hidden = false; pair.classList.remove('vm-step-one');
     for (const b of [keep, toss, save]) b.hidden = false;
@@ -372,7 +390,7 @@ export function createStepIn(host) {
       host.log('Keep the painted parts', 'Failed', String(e?.message ?? e));
     }
   }));
-  toss.addEventListener('click', () => { result = null; dialog.close(); say(true, 'Thrown away. Nothing was added. The engine may still charge for that picture.'); draw(); });
+  toss.addEventListener('click', () => { const free = result?.free; result = null; dialog.close(); say(true, `Thrown away. Nothing was added.${free ? '' : ' The engine may still charge for that picture.'}`); draw(); });
   save.addEventListener('click', async () => {
     if (!result) return;
     const c = canvas(); c.getContext('2d').drawImage(result.after, 0, 0);
@@ -391,9 +409,9 @@ export function createStepIn(host) {
   // Leaving would lose a picture that was paid for: the browser asks first.
   addEventListener('beforeunload', (e) => { if (sending.size || result || unread || [...waiting.values()].some((o) => o.result || o.unread)) e.preventDefault(); });
   fill.addEventListener('click', review);
-  send.addEventListener('click', () => { if (tick.checked) paint(); });
+  send.addEventListener('click', () => { if (staged && (staged.engine === 'free' || tick.checked)) paint(); });
   tick.addEventListener('change', draw);
-  engine.addEventListener('change', () => { if (!staged) return; priceFor(staged.shot, staged.has); say(true, 'The engine changed, so read the cost and tick the box again.'); draw(); });
+  engine.addEventListener('change', () => { if (!staged) return; priceFor(staged.shot, staged.has); say(true, staged.engine === 'free' ? 'This one is free. Press Send to paint the gaps.' : 'The engine changed, so read the cost and tick the box again.'); draw(); });
 
   return {
     // Which place is open now (null or one not made from a single picture: the box is absent).

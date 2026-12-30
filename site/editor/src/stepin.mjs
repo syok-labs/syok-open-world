@@ -334,6 +334,18 @@ function smooth(values, mask, list, w, h, r) {
 }
 
 // ---------- the request, and checking the answer ----------
+// The engines that can paint from the view. `free` is the router's own free photo editor; the other two spend and need the tick.
+export const PAINTERS = Object.freeze({ free: 'Free photo editor (no key needed)', providers: 'My connected providers', alibaba: 'Alibaba qwen-image-2.0 (my own key)' });
+export const LITE = Object.freeze([504, 284]);   // the free editor takes pictures under 512 px
+// The body for /v1/media (free, providers). `lite` is the small copy the free editor works from; `chatKeys` says the person agreed that
+// their chat keys may be charged for this picture, so it is only ever sent for the engine whose tick says exactly that.
+export function paintBody(engine, { prompt, picture, lite }) {
+  const base = { kind: 'image', prompt, images: [picture], lite: [lite], aspect: '16:9' };
+  if (engine === 'free') return { ...base, freeOnly: true };
+  if (engine === 'providers') return { ...base, chatKeys: true };
+  fail('That engine has no body here.');
+}
+
 export function askFor(share) {
   if (!(share >= 0 && share <= 1)) fail('The missing share is not a number from 0 to 1.');
   const much = share > 0.99 ? 'all' : `about ${Math.max(1, Math.round(share * 100))} percent`;

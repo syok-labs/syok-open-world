@@ -53,10 +53,11 @@ const fakeBridge = ({ job, host, png }) => {
     if (path === `/v1/effects/modal/scan/status/${job}`) { polls += 1; return { job, kind: "scan", swap: { state: polls < 2 ? "queued" : "done" } }; }
     if (path === `/v1/effects/modal/scan/save/${job}`) return { file: { url: `${host}place.spz`, name: "place.spz" } };
     if (path === "/v1/keys") return { providers: window.__keys ? [{ provider: "gemini", status: "active" }] : [] };
+    if (path === "/v1/keys/free-only") { if (window.__free === "old") throw fail(404, { error: "not found" }); return { ok: true, pictures: window.__free !== "noplan", photoEdits: !!window.__free }; }
     if (path === "/v1/qwen/status") return { hasKey: window.__keys };
     if (path === "/v1/media") {
       if (window.__answer === "error") throw fail(429, { error: "quota", message: "Your Gemini key has no credit left." });
-      return { url: await paint(call.body.images[0]), provider: "gemini", model: "stand-in" };
+      return { url: await paint(call.body.images[0]), provider: call.body.freeOnly ? "builtin" : "gemini", model: "stand-in" };
     }
     if (path === "/v1/qwen/image") { window.__sent = call.body.images[0]; if (window.__hold) await new Promise((go) => { window.__go = go; }); return { url: window.__ali ? "https://dash.oss.aliyuncs.com/a.png?Expires=1&Signature=x" : `${host}other.png` }; }
     if (/^\/v1\/(me|usage)/.test(path)) return {};
@@ -146,16 +147,46 @@ const steps = [
     assert.equal(await page.isHidden("#vm-step-ask"), true);
     await page.evaluate(() => { window.__in = true; window.__keys = false; });
     await page.click("#vm-step-fill");
-    await says(page, /^No picture engine is connected\..*free picture maker cannot fill gaps/);
+    await says(page, /^No picture engine can be used\..*add a picture key/);
     assert.equal(await page.isHidden("#vm-step-ask"), true);
+    await page.evaluate(() => { window.__free = "noplan"; });
+    await page.click("#vm-step-fill");
+    await says(page, /needs a paid Syok plan or free trial/);
+    assert.equal(await page.isHidden("#vm-step-ask"), true);
+    await page.evaluate(() => { window.__free = "old"; });   // a router that does not know the question is never offered the free one
     await page.evaluate(() => { window.__keys = true; });
     assert.equal((await paid(page)).length, 0);
+  } },
+  { name: "the free photo editor comes first: no price, no tick, one press, and no key of the person's is offered to the router", async run({ page, assert }) {
+    const n = await points(page), all = () => page.evaluate(() => window.__calls.filter((c) => c.path === "/v1/media" || c.path === "/v1/qwen/image"));
+    await page.evaluate(() => { window.__free = true; });
+    await fill(page);
+    assert.equal(await page.inputValue("#vm-step-engine"), "free");
+    assert.match(await page.innerText("#vm-step-estimate"), /^1 picture: free\. No key of yours is used/);
+    assert.equal(await page.isHidden("#vm-step-tick"), true); assert.equal(await page.locator("#vm-step-send").isDisabled(), false);
+    assert.equal((await all()).length, 0, "choosing it sends nothing");
+    await shot(page, "step-2b-free.png");
+    await page.selectOption("#vm-step-engine", "providers");
+    assert.equal(await page.isVisible("#vm-step-tick"), true); assert.equal(await page.locator("#vm-step-send").isDisabled(), true);
+    assert.match(await page.innerText("#vm-step-estimate"), /then the free photo editor if none of them can/);
+    await page.selectOption("#vm-step-engine", "free");
+    await page.click("#vm-step-send"); await openDialog(page);
+    const sent = await all();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].body.freeOnly, true); assert.equal("chatKeys" in sent[0].body, false);
+    const [w, h] = await page.evaluate(async (src) => { const i = new Image(); i.src = src; await i.decode(); return [i.naturalWidth, i.naturalHeight]; }, sent[0].body.lite[0]);
+    assert.ok(w < 512 && h < 512 && Math.abs(w / h - 16 / 9) < 0.01, `${w} x ${h}`);
+    assert.match(await page.innerText("#vm-step-dialog"), /painted by AI \(Built-in Cloudflare AI\)/);
+    await page.click("#vm-step-toss");
+    assert.doesNotMatch(await page.innerText("#vm-step"), /may still charge/);
+    assert.equal(await points(page), n);
+    await page.evaluate(() => { window.__free = false; window.__calls.length = 0; });
   } },
   { name: "the estimate needs the tick; moving or changing the engine takes it away", async run({ page, assert }) {
     await fill(page);
     assert.match(await page.locator("#vm-step-estimate").innerText(), /price not known to this page.*Gemini/);
-    assert.deepEqual(await page.$$eval("#vm-step-engine option", (o) => o.map((x) => x.value)), ["providers", "alibaba"]);
-    assert.match(await page.locator("#vm-step-engine-note").innerText(), /free picture maker cannot fill gaps/);
+    assert.deepEqual(await page.$$eval("#vm-step-engine option", (o) => o.map((x) => x.value)), ["free", "providers", "alibaba"]);
+    assert.equal(await page.$eval("#vm-step-engine option[value=free]", (o) => o.disabled), true, "this router did not promise a free one");
     assert.equal(await page.isChecked("#vm-step-tick"), false);
     assert.equal(await page.locator("#vm-step-send").isDisabled(), true);
     await size(page, 1366, 768);

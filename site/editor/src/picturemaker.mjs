@@ -29,15 +29,18 @@ export const TICK_TEXT = Object.freeze({
   alibaba: 'I understand this uses my own Alibaba key and may cost money',
 });
 // The names the router uses, in plain words.
-const LABELS = Object.freeze({ builtin: 'Built-in Cloudflare AI', nvidia: 'NVIDIA (your NVIDIA key)', pollinations: 'Pollinations', gemini: 'Gemini', stability: 'Stability AI', leonardo: 'Leonardo', luma: 'Luma', byteplus: 'Seedream 4.0', byteplus45: 'Seedream 4.5', runware: 'Runware', viggle: 'Viggle', vercel: 'Vercel AI Gateway', fal: 'fal.ai', wavespeed: 'WaveSpeed AI', replicate: 'Replicate', alibaba: 'Alibaba' });
+const LABELS = Object.freeze({ openrouter: 'OpenRouter', openai: 'OpenAI', grok: 'xAI Grok', builtin: 'Built-in Cloudflare AI', nvidia: 'NVIDIA (your NVIDIA key)', pollinations: 'Pollinations', gemini: 'Gemini', stability: 'Stability AI', leonardo: 'Leonardo', luma: 'Luma', byteplus: 'Seedream 4.0', byteplus45: 'Seedream 4.5', runware: 'Runware', viggle: 'Viggle', vercel: 'Vercel AI Gateway', fal: 'fal.ai', wavespeed: 'WaveSpeed AI', replicate: 'Replicate', alibaba: 'Alibaba' });
 export const providerLabel = (id) => LABELS[id] ?? (String(id ?? '').slice(0, 40) || 'an unnamed provider');
 const PICTURE_KEYS = ['gemini', 'pollinations', 'stability', 'leonardo', 'byteplus', 'byteplus45', 'runware', 'vercel', 'fal', 'wavespeed', 'replicate'];
 // The answer of /v1/keys -> the names of the saved picture keys, in the router's order.
-// `edit`: only the ones that can paint from the person's own picture (the router's own list).
-const EDIT_KEYS = ['gemini', 'byteplus', 'byteplus45', 'vercel'];
+// `edit`: only the ones that can paint from the person's own picture, in the order the router asks them: the picture keys in the person's
+// saved order, then the chat keys that can also do it (sent only with `chatKeys: true`, after the tick), cheapest first.
+const EDIT_KEYS = ['gemini', 'byteplus', 'byteplus45', 'vercel'], EDIT_CHAT_KEYS = ['openrouter', 'openai', 'grok'];
 export function pictureKeys(answer, { edit = false } = {}) {
   const rows = Array.isArray(answer?.providers) ? answer.providers : [];
-  return rows.filter((r) => r && (edit ? EDIT_KEYS : PICTURE_KEYS).includes(r.provider) && !r.off && (r.status ?? 'active') === 'active').map((r) => providerLabel(r.provider));
+  const names = (list) => rows.filter((r) => r && list.includes(r.provider) && !r.off && (r.status ?? 'active') === 'active').map((r) => r.provider);
+  const chat = edit ? names(EDIT_CHAT_KEYS) : [];
+  return (edit ? [...names(EDIT_KEYS), ...EDIT_CHAT_KEYS.filter((id) => chat.includes(id))] : names(PICTURE_KEYS)).map(providerLabel);
 }
 // Alibaba Model Studio, Singapore (International), from the qwen-image-2.0 page on alibabacloud.com/help. Set to null if it cannot be confirmed.
 export const PRICE = Object.freeze({ usd: 0.035, pageDate: '4 December 2026', checked: '25 December 2026' });
@@ -105,11 +108,11 @@ export function estimateText(count, price = PRICE) {
 }
 
 // The words shown before the tick for the connected providers. The page cannot know who will answer, so it does not guess a price.
-// `edit`: the picture is painted from the person's own picture. The router then never falls back to a free maker, so none is promised.
-export function providersEstimateText(count, keys = null, { edit = false } = {}) {
+// `edit`: the picture is painted from the person's own picture. The router falls back to its free photo editor only when it has one (`free`).
+export function providersEstimateText(count, keys = null, { edit = false, free = false } = {}) {
   const n = COUNTS.includes(count) ? count : 1;
   const who = keys === null ? 'Your router tries your saved picture keys in your saved order' : keys.length ? `Your router tries your saved picture keys in your saved order (${keys.join(', ')})` : 'No picture key is saved, so your router should use a free maker';
-  const then = edit || (keys !== null && !keys.length) ? '' : ', then a free maker if none of them can';
+  const then = edit ? (free ? ', then the free photo editor if none of them can' : '') : keys !== null && !keys.length ? '' : ', then a free maker if none of them can';
   return `${n} picture${n > 1 ? 's' : ''}: price not known to this page. ${who}${then}. Each answer names who made it; that provider charges your own account.`;
 }
 
