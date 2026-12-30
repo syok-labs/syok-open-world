@@ -8,7 +8,7 @@ import { markAi } from './ai-mark.js';
 import { inspectSplat, HEADER_BYTES } from './src/splatlayer.mjs';
 import { createStarts } from './viewmaker-starts.js';
 import { createStepIn, W as STEP_W, H as STEP_H } from './step-in.js';
-import { pictureView } from './src/scanjob.mjs';
+import { pictureView, pictureLens } from './src/scanjob.mjs';
 import { readSplatCentres, flipCentres } from './src/meshmaker.mjs';
 import { findUpFor, firstPhotoView, levelCentres, standingView, turnView } from './src/scanview.mjs';
 import { rotationFromTo } from './src/splatlevel.mjs';
@@ -33,6 +33,7 @@ import { createWorld } from './src/world.mjs';
 const SPARK = '../vendor/spark/spark.module.min.js';
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const attr = (n, map) => { for (const [k, v] of Object.entries(map)) n.setAttribute(k, v); return n; };
+const FOV = 60;   // degrees, for everything but a place made from one picture
 const ICONS = {
   view: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   photos: 'M8 8h12v12H8zM16 8V4H4v12h4',
@@ -145,7 +146,7 @@ export function mountPage({ root, frame }) {
   // ---------- 3D ----------
   function ensureCamera() {
     if (camera) return;
-    camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 5000);
+    camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.05, 5000);
     markers = new THREE.Group();
     new ResizeObserver(resize).observe(view);
   }
@@ -480,7 +481,7 @@ export function mountPage({ root, frame }) {
       current = { kind: 'world', world, desc, plan, heads, name, key, centre, radius, boxes, lone, credits: [...collectCredits(world), ...(desc.meshes.some((m) => m.photo && heldPhoto(m.photo)) ? [AERIAL_CREDIT] : [])] };
       use(worldStage);
       for (const f of moving) f();
-      camera.near = Math.max(radius / 500, 0.05); camera.far = Math.max(radius * 100, 2000); camera.updateProjectionMatrix();
+      camera.near = Math.max(radius / 500, 0.05); camera.far = Math.max(radius * 100, 2000); camera.fov = FOV; camera.updateProjectionMatrix();
       ({ cameras } = readKept(kept, key)); flipped = false;
       const things = countThings(world);
       nameOut.textContent = name; infoOut.textContent = `${things} object${things === 1 ? '' : 's'}`;
@@ -571,7 +572,10 @@ export function mountPage({ root, frame }) {
   async function standIn(file, made, format) {
     const read = await readSplatCentres({ fileName: file.name, bytes: new Uint8Array(await file.arrayBuffer()), format });
     if (!read.ok) return { level: null, stand: null };
-    if (made.mode === 'picture') return { level: null, stand: pictureView(read.centres) ?? standingView(read.centres) };
+    if (made.mode === 'picture') {   // through the picture's own lens, so that it fills the view; a place that was stepped into keeps the first one's
+      const lens = pictureLens(read.centres), stand = made.fov ? pictureView(read.centres) : lens ? { position: [0, 0, 0], target: lens.target } : pictureView(read.centres);
+      return { level: null, stand: stand ?? standingView(read.centres), fov: made.fov ?? lens?.fov };
+    }
     const up = made.upright ? { flat: false } : findUpFor(read.centres, { yUp: true });
     const first = firstPhotoView(read.centres);   // where the first photo was taken; only without it is a spot guessed from the points
     if (!up.flat) return { level: null, stand: first ?? standingView(read.centres) };
@@ -615,7 +619,7 @@ export function mountPage({ root, frame }) {
       if (flipped) centre.fromArray(flipPoint(centre.toArray()));
       current = { kind: 'splat', made, format: r.format, file, name: r.fileName, count: r.count, key, centre, radius: Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.5), level: placed.level, stand: placed.stand, ai: made?.mode === 'picture', up: !made ? '' : made.mode === 'picture' || made.upright ? 'keep' : 'yup' };
       use(splatStage);
-      camera.near = current.radius / 500; camera.far = current.radius * 100; camera.updateProjectionMatrix();
+      camera.near = current.radius / 500; camera.far = current.radius * 100; camera.fov = current.fov = placed.fov ?? FOV; camera.updateProjectionMatrix();
       nameOut.textContent = r.fileName; infoOut.textContent = `${r.count.toLocaleString('en-US')} points`;
       showOpen('splat');
       step.show(current);

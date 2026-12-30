@@ -83,6 +83,7 @@ const says = (page, re, id = "vm-step-status") => page.waitForFunction(([r, i]) 
 const paid = (page) => page.evaluate(() => window.__calls.filter((c) => c.path === "/v1/media" || c.path === "/v1/qwen/image"));
 const points = async (page) => Number((await page.locator("#vm-info").innerText()).split(" points")[0].replace(/,/g, ""));
 const holes = async (page) => Number(await page.getAttribute("#vm-step", "data-holes"));
+const adds = async (page) => Number(await page.getAttribute("#vm-step", "data-adds"));
 const eye = async (page) => { await page.evaluate(() => new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go)))); return (await page.getAttribute("#vm-view", "data-eye")).split(",").map(Number); };
 const step = async (page, id) => { await page.click(`#vm-step-${id}`); await state(page, "idle"); };
 const fill = async (page) => { await page.click("#vm-step-fill"); await state(page, "staged"); };
@@ -122,10 +123,11 @@ const steps = [
     await step(page, "forward");
     const to = await eye(page);
     assert.ok(to[2] < from[2] - 0.15, `forward went from ${from} to ${to}`);
-    assert.ok((await holes(page)) > 1000, "gaps round the wall");
-    assert.match(await page.locator("#vm-step-gap").innerText(), /of the view is missing/);
     await step(page, "left");
     assert.ok((await eye(page))[0] < to[0] - 0.15);
+    await step(page, "left");   // the picture fills the view through its own lens, so the wall's end comes into view only from further to the side
+    assert.ok((await holes(page)) > 1000, "gaps at the side of the wall");
+    assert.match(await page.locator("#vm-step-gap").innerText(), /of the view is missing/);
     assert.equal((await paid(page)).length, 0);
   } },
   { name: "signed out, and with no engine connected, one plain line and no price", async run({ page, assert }) {
@@ -221,16 +223,16 @@ const steps = [
     assert.equal((await page.$$("#vm-made li")).length, 1);
   } },
   { name: "Keep adds the painted points, opens the bigger place at the same spot and keeps the first one", async run({ page, assert }) {
-    // back to where the picture was taken and one step ahead, so the gaps are the thin ones a person would fill first
+    // back to where the picture was taken and a little to the side: the gaps a person would fill first
     await page.click("#vm-close"); await page.click("#vm-made-0"); await page.waitForSelector("#vm-step:not([hidden])");
-    await step(page, "forward");
+    await step(page, "left"); await step(page, "left");
     const n = await points(page), at = await eye(page);
-    await fill(page); const gaps = await holes(page); await send(page); await openDialog(page);
+    await fill(page); const gaps = await holes(page), more = await adds(page); assert.ok(more >= gaps); await send(page); await openDialog(page);
     await page.click("#vm-step-keep");
     await says(page, /^Kept\. The bigger place is open/);
     await page.waitForFunction(() => /stepped in\.spz/.test(document.getElementById("vm-name").textContent));
-    assert.equal(await points(page), n + gaps);
-    assert.match(await page.locator("#vm-info").innerText(), /painted by AI/);
+    assert.equal(await points(page), n + more);
+    assert.match(await page.locator("#vm-info").innerText(), /added by Step in/);
     assert.ok((await eye(page)).every((v, i) => Math.abs(v - at[i]) < 0.01), "same spot");
     assert.equal(await page.isVisible("#vm-step"), true, "it can be done again from here");
     await page.click("#vm-step-fill");
@@ -242,12 +244,12 @@ const steps = [
     const n = await points(page), sends = (await paid(page)).length;
     await step(page, "left");
     assert.match(await page.locator("#vm-step-gap").innerText(), /of the view is missing/);
-    await fill(page); const gaps = await holes(page); await send(page); await openDialog(page);
+    await fill(page); const gaps = await holes(page), more = await adds(page); assert.ok(more >= gaps); await send(page); await openDialog(page);
     assert.equal((await paid(page)).length, sends + 1);
     await page.click("#vm-step-keep");
     await says(page, /^Kept\. The bigger place is open/);
     await page.waitForFunction(() => /stepped in 2\.spz/.test(document.getElementById("vm-name").textContent));
-    assert.equal(await points(page), n + gaps);
+    assert.equal(await points(page), n + more);
   } },
   { name: "both places are under Places you made; the box is there when one is reopened and absent for a file from disk", async run({ page, assert }) {
     await page.click("#vm-close");

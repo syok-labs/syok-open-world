@@ -141,10 +141,14 @@ export function createStepIn(host) {
     if (!shot) { gapLine('', 'new'); return null; }
     seenKey = host.poseKey();
     await breathe();
-    const found = S.holes(S.seeThrough(shot.onBlack, shot.onWhite), W, H), some = found.share >= NOTHING;
+    // painted: where (almost) nothing is. sealed: also the thin cracks between dots, whose own colour is known, so nobody has to paint them.
+    const cover = S.seeThrough(shot.onBlack, shot.onWhite), found = S.holes(cover, W, H, { under: S.MEND_FROM }), sealed = S.holes(cover, W, H, { under: 240, grow: 1 }).mask, some = found.share >= NOTHING;
     gapLine(some ? `From here, ${percent(found.share)} of the view is missing (${found.count.toLocaleString('en-US')} dots of the picture).` : NOTHING_LINE, some ? 'found' : 'none');
     box.dataset.holes = String(found.count);
-    return { onBlack: blackened(shot.onBlack, found.mask), cam: shot.cam, ...found, key: seenKey };
+    let adds = 0;
+    for (let i = 0; i < sealed.length; i++) adds += sealed[i] |= found.mask[i];
+    box.dataset.adds = String(adds);
+    return { onBlack: blackened(S.mend(shot.onBlack, cover), found.mask), sealed, adds, cam: shot.cam, ...found, key: seenKey };
   }
   async function work(kind, job) {
     if (busy) return;
@@ -190,7 +194,10 @@ export function createStepIn(host) {
     if (!here() || !shot) return;
     if (shot.share < NOTHING) return;
     // checked before anything can be paid for: the new points must still fit
-    if (place.count + shot.count > MAX_POINTS) { say(false, `These gaps would take the place past ${MAX_POINTS.toLocaleString('en-US')} points, so nothing was sent. Move closer to fill less.`); return; }
+    if (place.count + shot.adds > MAX_POINTS) { say(false, `These gaps would take the place past ${MAX_POINTS.toLocaleString('en-US')} points, so nothing was sent. Move closer to fill less.`); return; }
+    try { place.grows ??= !!(await grown(place.file, { centres: new Float32Array([0, 0, -1]), colours: new Uint8Array(3), sizes: new Float32Array([0.01]), count: 1 })); }
+    catch (e) { say(false, `This place's file cannot take new parts: ${String(e?.message ?? e).replace(/\.$/, '')}. Nothing was sent.`); return; }
+    if (!here()) return;
     if (!bridge()) { say(false, 'The Syok connection is not available on this page.'); return; }
     if (!signedIn()) { say(false, 'Please sign in to Syok AI first. Painting uses your own picture keys.'); return; }
     say(true, 'Checking which picture engines you have connected...');
@@ -254,8 +261,8 @@ export function createStepIn(host) {
     }
     await breathe();
     const rgba = S.blend(shot.onBlack, pixels, shot.mask, same.shift, W, H);
-    const depth = S.fillDepth(S.depthOf(centres, shot.cam, W, H), shot.mask, W, H);
-    const splats = S.newSplats({ rgba, mask: shot.mask, depth, cam: shot.cam, w: W, h: H, behind: centres });   // never in front of what the picture showed
+    const depth = S.fillDepth(S.depthOf(centres, shot.cam, W, H), shot.sealed, W, H);
+    const splats = S.newSplats({ rgba, mask: shot.sealed, depth, cam: shot.cam, w: W, h: H, behind: centres });   // never in front of what the picture showed
     const after = canvas(rgba);
     result = { splats, after, before: before.toDataURL('image/png'), picture: after.toDataURL('image/png'), name: place.made.name };
     host.log('Fill the gaps', 'Succeeded', `${splats.count.toLocaleString('en-US')} new points ready to keep`);
@@ -291,7 +298,7 @@ export function createStepIn(host) {
       await breathe();
       const { splats } = result, made = await grown(place.file, splats);
       if (!here()) return;
-      const entry = { job: freshCode(), name: nextName(place.made.name), format: made.format, mode: 'picture', note: `${splats.count.toLocaleString('en-US')} of them were painted by AI`, upright: place.made.upright === true };
+      const entry = { job: freshCode(), name: nextName(place.made.name), format: made.format, mode: 'picture', note: `${splats.count.toLocaleString('en-US')} of them were added by Step in`, upright: place.made.upright === true, fov: place.fov };
       const stored = await host.keep(made.bytes, entry);
       if (!here()) return;
       const pose = host.pose();

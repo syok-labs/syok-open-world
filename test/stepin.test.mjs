@@ -348,3 +348,10 @@ test('speed: the whole chain at 1280 x 720 in under 1.5 s', () => {
   console.log(`1280 x 720, ${(hole.share * 100).toFixed(1)}% missing, ${place.count} splats: ${ms.toFixed(0)} ms`);
   assert.ok(ms < 1500, `${ms} ms`);
 });
+
+test('half-covered pixels get their own colour back; nearly empty and whole ones stay as drawn', () => {
+  const black = Uint8ClampedArray.from([100, 50, 25, 255, 60, 60, 60, 255, 200, 10, 0, 255]), out = S.mend(black, Uint8Array.from([128, 40, 255]));
+  assert.deepEqual([...out.slice(0, 3)].map((v, i) => Math.abs(v - [199, 100, 50][i]) <= 1), [true, true, true]);
+  assert.deepEqual([...out.slice(4)], [...black.slice(4)]);
+  assert.throws(() => S.mend(black, new Uint8Array(2)), /not the same size/);
+});

@@ -72,6 +72,16 @@ export function seeThrough(onBlack, onWhite) {
   return out;
 }
 
+// The colours of half-covered pixels as they really are: a drawing on black shows them darker by exactly what is not covered. Under `from` too little
+// is there to tell, and the pixel stays as drawn.
+export const MEND_FROM = 96;
+export function mend(onBlack, coverage, from = MEND_FROM) {
+  if (!onBlack || !coverage || onBlack.length !== coverage.length * 4) fail('The drawing and its coverage are not the same size.');
+  const out = new Uint8ClampedArray(onBlack);
+  for (let i = 0; i < coverage.length; i++) if (coverage[i] >= from && coverage[i] < 255) for (let k = 0; k < 3; k++) out[i * 4 + k] = Math.round((onBlack[i * 4 + k] * 255) / coverage[i]);
+  return out;
+}
+
 // Square dilation by n pixels, two passes of running distance.
 function dilate(mask, w, h, n) {
   if (n < 1) return mask;
