@@ -164,11 +164,12 @@ export function readScanJob(text) {
     return { job: j.job, mode: j.mode, name: String(j.name || '3D place').slice(0, 80), startedAt: j.startedAt };
   } catch { return null; }
 }
+export const LENS_MIN = 15, LENS_MAX = 90;            // degrees, the view of a place made from one picture
 export function readMade(text) {
   try {
     const list = JSON.parse(text);
     return Array.isArray(list) ? list.filter((m) => m && isScanJob(m.job) && typeof m.name === 'string' && ['spz', 'ply'].includes(m.format) && ['photos', 'picture'].includes(m.mode))
-      .map((m) => ({ job: m.job, name: m.name.slice(0, 80), format: m.format, mode: m.mode, note: String(m.note || '').slice(0, 200), upright: m.upright === true })) : [];
+      .map((m) => ({ job: m.job, name: m.name.slice(0, 80), format: m.format, mode: m.mode, note: String(m.note || '').slice(0, 200), upright: m.upright === true, ...(m.fov >= LENS_MIN && m.fov <= LENS_MAX ? { fov: m.fov } : {}) })) : [];
   } catch { return []; }
 }
 export const addMade = (list, entry) => [entry, ...list.filter((m) => m.job !== entry.job)];
@@ -188,4 +189,21 @@ export function pictureView(centres, share = 0.95) {
     if ((p[0] * target[0] + p[1] * target[1] + p[2] * target[2]) > Math.cos((70 * Math.PI) / 180) * len * Math.hypot(...p)) inside++;
   }
   return inside / n >= share ? { position: [0, 0, 0], target } : null;
+}
+
+// The lens of that picture: a place made from one picture fills exactly the picture seen from 0,0,0 straight ahead (-z). -> { fov: degrees from
+// top to bottom of the view, target } or null when the points do not look like that.
+export function pictureLens(centres, aspect = 16 / 9) {
+  const n = Math.floor((centres?.length ?? 0) / 3);
+  if (n < 100) return null;
+  const x = new Float64Array(n), y = new Float64Array(n), z = new Float64Array(n);
+  let front = 0;
+  for (let i = 0; i < n; i++) { const d = -centres[i * 3 + 2]; if (!(d > 0)) continue; x[front] = centres[i * 3] / d; y[front] = centres[i * 3 + 1] / d; z[front++] = d; }
+  if (front < n * 0.99) return null;
+  const at = (a, p) => a[Math.floor(p * (front - 1))], sorted = [x, y, z].map((a) => a.subarray(0, front).sort());
+  const [left, right, low, high] = [-at(sorted[0], 0.002), at(sorted[0], 0.998), -at(sorted[1], 0.002), at(sorted[1], 0.998)];
+  if (!(Math.min(left, right, low, high) > 0) || Math.max(left, right) > 1.2 * Math.min(left, right) || Math.max(low, high) > 1.2 * Math.min(low, high)) return null;
+  // A wide picture fills the whole view (its top and bottom run a little over). A square or tall one is shown whole, with the sides empty.
+  const tall = Math.min(low, high), wide = Math.min(left, right), fov = (2 * Math.atan((wide < tall * 1.2 ? tall : Math.min(tall, wide / aspect)) * 0.99) * 180) / Math.PI;
+  return fov >= LENS_MIN && fov <= LENS_MAX ? { fov: Math.round(fov * 100) / 100, target: [0, 0, -at(sorted[2], 0.5)] } : null;
 }

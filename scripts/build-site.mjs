@@ -56,6 +56,8 @@ export const ENTRY = ['toolbook.mjs', 'toolpick.mjs', 'mapbuild.mjs', 'mvt.mjs',
   'motionjob.mjs',
   // View Maker's three starts: a 3D place made on the person's own account
   'scanjob.mjs',
+  // walking further into a place made from one picture (site/editor/step-in.js)
+  'stepin.mjs',
   'glbmerge.mjs',
   'modelfiles.mjs',
   'weather.mjs',

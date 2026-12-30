@@ -123,3 +123,21 @@ test('one picture: stand where it was taken only when everything is on one side 
   assert.equal(S.pictureView(Float32Array.from(around)), null);
   assert.equal(S.pictureView(new Float32Array(0)), null);
 });
+
+test('the lens of a place made from one picture: found from its points, kept with a stepped-in one, refused for other places', () => {
+  const c = [];
+  for (let y = -36; y <= 36; y++) for (let x = -54; x <= 54; x++) { const d = 3 + ((x * 7 + y * 13) % 5 + 5) % 5; c.push((x / 54) * 0.73 * d, (y / 36) * 0.47 * d, -d); }
+  const lens = S.pictureLens(Float32Array.from(c));
+  assert.ok(Math.abs(lens.fov - (2 * Math.atan((0.73 / (16 / 9)) * 0.99) * 180) / Math.PI) < 1.5, String(lens.fov));
+  assert.deepEqual(lens.target.slice(0, 2), [0, 0]); assert.ok(lens.target[2] < 0);
+  assert.equal(S.pictureLens(Float32Array.from(c.map((v, i) => (i % 3 === 2 ? v + 5 : v)))), null);   // points behind the eye
+  assert.equal(S.pictureLens(Float32Array.from(c.map((v, i) => (i % 3 === 0 ? v + 3 : v)))), null);   // all to one side
+  assert.equal(S.pictureLens(new Float32Array(9)), null);
+  // a tall or square photo is shown whole from top to bottom, not cut down to a slice
+  for (const [w, h] of [[0.394, 0.7], [0.478, 0.637], [0.52, 0.52]]) {
+    const p = []; for (let y = -30; y <= 30; y++) for (let x = -30; x <= 30; x++) p.push((x / 30) * w * 4, (y / 30) * h * 4, -4);
+    assert.ok(Math.abs(S.pictureLens(Float32Array.from(p)).fov - (2 * Math.atan(h) * 180) / Math.PI) < 2, `${w} by ${h}`);
+  }
+  const kept = (fov) => S.readMade(JSON.stringify([{ job: '00aa11bb22cc33dd', name: 'A', format: 'spz', mode: 'picture', fov }]))[0].fov;
+  assert.equal(kept(45.2), 45.2); for (const bad of [0, 400, 'x', null]) assert.equal(kept(bad), undefined);
+});

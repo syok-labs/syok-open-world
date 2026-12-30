@@ -57,6 +57,7 @@ const REACH = [
   ['open the view maker', 'view-maker'], ['get new views of a place', 'view-maker'],
   ['turn photos into a 3D place', 'place-from-photos'], ['turn my photos into 3d', 'place-from-photos'], ['make a 3d place from a video', 'place-from-photos'],
   ['make a 3d place from one picture', 'place-from-picture'], ['walk into my picture', 'place-from-picture'],
+  ['step into my photo', 'step-in'], ['walk into this picture', 'step-in'], ['fill the gaps in my photo place', 'step-in'],
   ['make a 3d place from words', 'place-from-words'], ['describe a place and walk into it', 'place-from-words'],
   ['see my world from above', 'layout-builder'], ['draw a floor plan', 'layout-builder'], ['open layout builder', 'layout-builder'],
   ['make a picture of this', 'picture-maker'], ['draw me a picture', 'picture-maker'], ['Can you make an image?', 'picture-maker'],

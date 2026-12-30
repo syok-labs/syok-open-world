@@ -153,21 +153,28 @@ export function createStarts({ frame, open, showStart, log }) {
       const format = S.scanFormat(bytes);
       if (!format) throw new Error('the file is not a 3D scan.');
       const entry = { job: rec.job, name: rec.name, format, mode: rec.mode, note, upright: done.upright };
-      let stored = true;
-      try { await putAsset(S.ASSET_PREFIX + rec.job, bytes); stored = await put(S.MADE_KEY, JSON.stringify(S.addMade(S.readMade(await read(S.MADE_KEY)), entry))); }
-      catch { stored = false; }
+      const stored = await keepMade(bytes, entry);
       const opened = await open(new File([bytes], `${entry.name}.${format}`), entry);
       if (!opened) throw new Error('the file could not be opened.');
       if (stored) await remember(null);
       tell(stored, stored ? `${rec.name} is open and kept in this browser.` : `${rec.name} is open, but this browser would not keep it. Press Open the saved file to download it.`);
       log('Make 3D place', 'Succeeded', `${rec.name}${note ? `: ${note}` : ''}`);
-      if (stored) drawMade();
     } catch (e) {
       if (!here()) return;
       url = '';
       tell(false, `The place is made but is not here yet: ${e.message} Press Check again; that sends nothing new.`);
       log('Make 3D place', 'Failed', `${rec.name}: ${e.message}`);
     }
+  }
+
+  // A place kept under "Places you made" (also one that "Step in" made bigger). False when this browser would not keep it.
+  async function keepMade(bytes, entry) {
+    try {
+      await putAsset(S.ASSET_PREFIX + entry.job, bytes);
+      if (!(await put(S.MADE_KEY, JSON.stringify(S.addMade(S.readMade(await read(S.MADE_KEY)), entry))))) return false;
+    } catch { return false; }
+    drawMade();
+    return true;
   }
 
   // One press at a time.
@@ -457,5 +464,5 @@ export function createStarts({ frame, open, showStart, log }) {
     kept = j; tell(true, `${j.name} from an earlier press is not here yet. Press Check again.`); draw();
   });
   drawText();
-  return { cards: Object.values(cards), madeBox, screen, focus: (which) => ({ photos: files, image: imageFile, text: words })[which]?.focus() };
+  return { cards: Object.values(cards), madeBox, keepMade, screen, focus: (which) => ({ photos: files, image: imageFile, text: words })[which]?.focus() };
 }
