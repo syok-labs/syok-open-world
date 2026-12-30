@@ -238,12 +238,23 @@ const steps = [
     assert.ok((await holes(page)) < gaps / 4, `the gaps are filled: ${await holes(page)} left of ${gaps}`);
     await shot(page, "step-7-kept.png");
   } },
+  { name: "a second step from the new spot works: more gaps, one more picture, Keep adds again", async run({ page, assert }) {
+    const n = await points(page), sends = (await paid(page)).length;
+    await step(page, "left");
+    assert.match(await page.locator("#vm-step-gap").innerText(), /of the view is missing/);
+    await fill(page); const gaps = await holes(page); await send(page); await openDialog(page);
+    assert.equal((await paid(page)).length, sends + 1);
+    await page.click("#vm-step-keep");
+    await says(page, /^Kept\. The bigger place is open/);
+    await page.waitForFunction(() => /stepped in 2\.spz/.test(document.getElementById("vm-name").textContent));
+    assert.equal(await points(page), n + gaps);
+  } },
   { name: "both places are under Places you made; the box is there when one is reopened and absent for a file from disk", async run({ page, assert }) {
     await page.click("#vm-close");
     assert.equal(await page.evaluate(() => document.getElementById("vm-step").hidden), true);
     const names = await page.$$eval("#vm-made li span", (all) => all.map((x) => x.textContent));
-    assert.deepEqual(names, ["Kitchen (from a picture), stepped in", "Kitchen (from a picture)"]);
-    await page.click("#vm-made-1");
+    assert.deepEqual(names, ["Kitchen (from a picture), stepped in 2", "Kitchen (from a picture), stepped in", "Kitchen (from a picture)"]);
+    await page.click("#vm-made-2");
     await page.waitForSelector("#vm-step:not([hidden])");
     assert.equal(await points(page), SPZ.n);
     await page.click("#vm-close");

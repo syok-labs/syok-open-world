@@ -5,12 +5,18 @@
 import { offTip } from './src/editor/shell.mjs';
 import * as P from './src/picturemaker.mjs';
 import * as S from './src/stepin.mjs';
+import { zip, unzip } from './src/splatsave.mjs';
+import { MAX_POINTS } from './src/splatlayer.mjs';
 import { spend, spendBlock, spendNote } from './spend-gate.js';
 import { markAi, lineWanted } from './ai-mark.js';
 import { drawAiLine } from './film-draw.js';
 
 export const W = 1280, H = 720;
 const PAYING = ['providers', 'alibaba'];   // the engines that can take a picture to work from
+const NOTHING = 0.003;                     // under this share of the view there is nothing worth painting
+const NOTHING_LINE = 'There is nothing to fill yet. Take a step to the side or back.';
+// Lets the page draw its "Working..." line before a second or two of counting.
+const breathe = () => new Promise((go) => { requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 300); });
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const button = (id, label, tip, cls = 'vm-btn vm-quiet') => el('button', { id, tip, type: 'button', className: cls, textContent: label });
 const live = (n) => { n.setAttribute('role', 'status'); n.setAttribute('aria-live', 'polite'); return n; };
@@ -31,21 +37,28 @@ function sendable(c) {
   }
   return src;
 }
-// The engine's answer as pixels of our size. A data address is decoded here; a web link is read only if its host allows it.
+// The view as it is sent: what nothing covers is solid black.
+function blackened(onBlack, mask) {
+  const out = new Uint8ClampedArray(onBlack);
+  for (let i = 0; i < mask.length; i++) if (mask[i]) { out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = 0; out[i * 4 + 3] = 255; }
+  return out;
+}
+// The engine's answer as pixels of our size; a picture of another shape is cut at its edges, never stretched. A data address is decoded
+// here; a web link is read only if its host allows it.
 async function pixelsOf(address) {
   const img = new Image();
   if (!P.isData(address)) img.crossOrigin = 'anonymous';
   img.referrerPolicy = 'no-referrer'; img.src = address;
   await img.decode();
   const c = canvas(), g = c.getContext('2d', { willReadFrequently: true });
-  g.drawImage(img, 0, 0, W, H);
+  const k = Math.max(W / img.naturalWidth, H / img.naturalHeight), dw = img.naturalWidth * k, dh = img.naturalHeight * k;
+  g.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
   return g.getImageData(0, 0, W, H).data;
 }
-const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 // The place's file with the new splats added; the old ones stay as they were.
 async function grown(file, splats) {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b) return { format: 'spz', bytes: await pipe(S.addToSpz(await pipe(bytes, new DecompressionStream('gzip')), splats), new CompressionStream('gzip')) };
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) return { format: 'spz', bytes: await zip(S.addToSpz(await unzip(bytes), splats)) };
   if (bytes[0] === 0x70 && bytes[1] === 0x6c && bytes[2] === 0x79) return { format: 'ply', bytes: S.addToPly(bytes, splats) };
   throw new Error('Gaps can only be filled in a .spz or .ply place.');
 }
@@ -122,13 +135,16 @@ export function createStepIn(host) {
 
   // Looks at the view as it is now: which pixels does nothing cover? Free, and nothing leaves the browser.
   async function measure() {
+    gapLine('Working...', 'looking');
+    await breathe();
     const shot = await host.capture();
-    if (!shot) return null;
+    if (!shot) { gapLine('', 'new'); return null; }
     seenKey = host.poseKey();
-    const found = S.holes(S.seeThrough(shot.onBlack, shot.onWhite), W, H);
-    gapLine(found.count ? `From here, ${percent(found.share)} of the view is missing (${found.count.toLocaleString('en-US')} dots of the picture).` : 'Nothing is missing from here.', found.count ? 'found' : 'none');
+    await breathe();
+    const found = S.holes(S.seeThrough(shot.onBlack, shot.onWhite), W, H), some = found.share >= NOTHING;
+    gapLine(some ? `From here, ${percent(found.share)} of the view is missing (${found.count.toLocaleString('en-US')} dots of the picture).` : NOTHING_LINE, some ? 'found' : 'none');
     box.dataset.holes = String(found.count);
-    return { ...shot, ...found, key: seenKey };
+    return { onBlack: blackened(shot.onBlack, found.mask), cam: shot.cam, ...found, key: seenKey };
   }
   async function work(kind, job) {
     if (busy) return;
@@ -172,7 +188,9 @@ export function createStepIn(host) {
     unstage(); refused = null; say(true, '');
     const shot = await measure();
     if (!here() || !shot) return;
-    if (!shot.count) { say(true, 'There are no gaps to fill from this spot. Step further first.'); return; }
+    if (shot.share < NOTHING) return;
+    // checked before anything can be paid for: the new points must still fit
+    if (place.count + shot.count > MAX_POINTS) { say(false, `These gaps would take the place past ${MAX_POINTS.toLocaleString('en-US')} points, so nothing was sent. Move closer to fill less.`); return; }
     if (!bridge()) { say(false, 'The Syok connection is not available on this page.'); return; }
     if (!signedIn()) { say(false, 'Please sign in to Syok AI first. Painting uses your own picture keys.'); return; }
     say(true, 'Checking which picture engines you have connected...');
@@ -226,6 +244,7 @@ export function createStepIn(host) {
       return;
     }
     if (!here()) return;
+    say(true, 'Working...'); await breathe();
     const same = S.matches(shot.onBlack, pixels, shot.mask, W, H);
     if (!same.ok) {
       refused = { address, web };
@@ -233,6 +252,7 @@ export function createStepIn(host) {
       say(false, 'The engine drew a different picture instead of only filling the gaps, so it was not used and nothing was added.');
       return;
     }
+    await breathe();
     const rgba = S.blend(shot.onBlack, pixels, shot.mask, same.shift, W, H);
     const depth = S.fillDepth(S.depthOf(centres, shot.cam, W, H), shot.mask, W, H);
     const splats = S.newSplats({ rgba, mask: shot.mask, depth, cam: shot.cam, w: W, h: H, behind: centres });   // never in front of what the picture showed
@@ -266,8 +286,9 @@ export function createStepIn(host) {
   }
   keep.addEventListener('click', () => work('keep', async (here) => {
     if (!result || !place) return;
-    dialogStatus.textContent = 'Adding the painted parts...';
+    dialogStatus.textContent = 'Working... adding the painted parts.'; dialogStatus.dataset.ok = 'true';
     try {
+      await breathe();
       const { splats } = result, made = await grown(place.file, splats);
       if (!here()) return;
       const entry = { job: freshCode(), name: nextName(place.made.name), format: made.format, mode: 'picture', note: `${splats.count.toLocaleString('en-US')} of them were painted by AI`, upright: place.made.upright === true };
