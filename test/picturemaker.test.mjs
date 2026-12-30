@@ -90,8 +90,12 @@ test('the estimate for connected providers gives no price and names the saved pi
 test('painting from the own picture: only keys that can do it count, and no free maker is promised', () => {
   const keys = P.pictureKeys({ providers: ['fal', 'gemini', 'vercel', 'pollinations', 'byteplus'].map((provider) => ({ provider, status: 'active' })) }, { edit: true });
   assert.equal(keys.length, 3); assert.equal(keys[0], 'Gemini');
-  for (const k of [keys, null, []]) assert.doesNotMatch(P.providersEstimateText(1, k, { edit: true }), /then a free maker/);
-  assert.match(P.providersEstimateText(1, keys, { edit: true }), /saved order \(Gemini, .*names who made it/);
+  for (const k of [keys, null, []]) assert.doesNotMatch(P.providersEstimateText(1, k, { edit: true }), /then a free maker|free photo editor/);
+  assert.match(P.providersEstimateText(1, keys, { edit: true, free: true }), /then the free photo editor if none of them can/);
+  // the order the router asks them: picture keys in the saved order, then chat keys, cheapest first
+  assert.deepEqual(P.pictureKeys({ providers: ['grok', 'openai', 'vercel', 'openrouter', 'gemini'].map((provider) => ({ provider, status: 'active' })) }, { edit: true }).map((k) => k.split(' ')[0]), ['Vercel', 'Gemini', 'OpenRouter', 'OpenAI', 'xAI']);
+  assert.deepEqual(P.pictureKeys({ providers: [{ provider: 'openai', status: 'active' }] }), [], 'elsewhere a chat key is not a picture key');
+  assert.match(P.providersEstimateText(1, keys, { edit: true }), /in this order \(Gemini, .*names who made it/);
 });
 test('the answer: a web link or a data picture, with who made it', () => {
   const data = 'data:image/jpeg;base64,AAAA';

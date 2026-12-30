@@ -249,6 +249,14 @@ test('the request says what is missing and what not to do', () => {
   assert.match(S.askFor(0.12), /continuing[\s\S]*Change nothing else[\s\S]*No text, no people/);
   assert.throws(() => S.askFor(NaN), /share/);
 });
+test('the body: the free editor never says a chat key may be charged, and the paid route never claims to be free', () => {
+  const job = { prompt: 'x', picture: 'data:image/jpeg;base64,AA', lite: 'data:image/jpeg;base64,BB' };
+  assert.deepEqual(S.paintBody('free', job), { kind: 'image', prompt: 'x', images: [job.picture], lite: [job.lite], aspect: '16:9', freeOnly: true });
+  assert.deepEqual(S.paintBody('providers', job), { kind: 'image', prompt: 'x', images: [job.picture], lite: [job.lite], aspect: '16:9', chatKeys: true });
+  for (const bad of ['alibaba', '', undefined, 'toString']) assert.throws(() => S.paintBody(bad, job));
+  assert.ok(S.LITE.every((n) => n < 512), 'the free editor takes pictures under 512 px');
+  assert.deepEqual(Object.keys(S.PAINTERS), ['free', 'providers', 'alibaba'], 'the free one first');
+});
 
 // ---------- files, in the layout syok-swap scan_core.py writes ----------
 const PLY_FIELDS = ['x', 'y', 'z', 'f_dc_0', 'f_dc_1', 'f_dc_2', 'opacity', 'scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3'];
