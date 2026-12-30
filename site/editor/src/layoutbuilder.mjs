@@ -87,7 +87,7 @@ export function listLayoutItems(world) {
   const out = [];
   for (const layer of ITEM_LAYERS) {
     for (const it of world?.layers?.[layer]?.items ?? []) {
-      if (!it || typeof it.id !== 'string' || it.kind === 'heightgrid' || it.kind === 'splat') continue;
+      if (!it || typeof it.id !== 'string' || it.kind === 'heightgrid' || it.kind === 'splat' || it.kind === 'area') continue;
       if (layer === 'events' && (isPanelItem(layer, it) || String(it.kind).startsWith('sound_') || String(it.kind).startsWith('library_'))) continue;
       const position = isPoint(it.position) ? [...it.position] : [0, 0, 0];
       const name = typeof it.name === 'string' && it.name.trim() ? it.name.trim() : it.id;

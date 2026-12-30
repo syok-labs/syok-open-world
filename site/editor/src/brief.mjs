@@ -32,7 +32,7 @@ const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // `words` stand as whole words in `text` (a plural "s" or "es" counts). notNumbered: not when a number follows ("boat 2" names one boat, not every boat).
 const has = (text, words, notNumbered = false) => !!words && new RegExp(`(?:^| )${escape(words)}(?:e?s)?(?=$| )${notNumbered ? '(?! \\d)' : ''}`, 'u').test(text);
 const bare = (line) => norm(line).replace(/^(?:(?:please|keep|the|a|an|my|our|this|that) )+/, '');
-const GENERIC = /^(?:g|b|c|m|e|p|item|obj|person|vehicle|crowd|cam|camera|pic|model|extrusion|ribbon|heightgrid|splat)$/;
+const GENERIC = /^(?:g|b|c|m|e|p|item|obj|person|vehicle|crowd|cam|camera|pic|model|extrusion|ribbon|area|heightgrid|splat)$/;
 
 // Every thing that has a name or an id a person could write: things on the ground, people, vehicles, crowds, cameras and effects.
 export function namedThings(world) {

@@ -17,6 +17,20 @@ const parseNum = (text, name) => {
   return Number(t);
 };
 
+// What the load added besides buildings and roads, and what had to be left out.
+export function saysMore(report) {
+  const out = [], s = report.surroundings, n = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+  if (s) {
+    const added = [s.water && n(s.water, 'water surface'), s.grass && n(s.grass, 'grass area'), s.wood && n(s.wood, 'wooded area'), s.trees && n(s.trees, 'tree'), s.pavedStreets && `pavements along ${n(s.pavedStreets, 'road piece')}`].filter(Boolean);
+    out.push(added.length ? `Also added: ${added.join(', ')}. Where trees stand and how big they are is our guess.` : 'The map has no water, parks, trees or pavements to add here.');
+    const left = [s.areasLeft && n(s.areasLeft, 'water or green shape'), s.treesLeft && n(s.treesLeft, 'tree'), s.streetsLeft && `pavements of ${n(s.streetsLeft, 'road piece')}`].filter(Boolean);
+    if (left.length) out.push(`Left out to keep it quick: ${left.join(', ')}.`);
+    if (s.narrowWaterways) out.push('Streams and drains are not drawn.');
+  }
+  if (report.roofs) out.push(`${n(report.roofs, 'small house', 'small houses')} got a pitched roof, which is our guess.`);
+  return out;
+}
+
 export function mountAreaPanel({ app, say }) {
   const root = document.getElementById('area-panel');
   if (!root) return;
@@ -24,6 +38,7 @@ export function mountAreaPanel({ app, say }) {
   const lon = el('input', { tip: 'Type how far east or west the area is.', id: 'area-lon', type: 'text', inputMode: 'decimal', value: EXAMPLE.lon, size: 10 });
   const side = el('input', { tip: 'Set how wide the square area is, in metres.', id: 'area-side', type: 'number', min: MIN_SIDE_METRES, max: MAX_SIDE_METRES, step: 50, value: EXAMPLE.side });
   const clear = el('input', { tip: 'Removes what is in the scene before loading.', id: 'area-clear', type: 'checkbox', checked: true });
+  const around = el('input', { tip: 'Adds mapped water, parks, trees and pavements.', id: 'area-surroundings', type: 'checkbox', checked: true });
   const go = el('button', { tip: 'Builds the real streets and buildings of that area.', id: 'area-load', type: 'button', textContent: 'Load this area' });
   const status = el('p', { id: 'area-status', className: 'note', role: 'status', textContent: `Example: ${EXAMPLE.name}, ${EXAMPLE.side} m box. Pressing the button downloads map data from OpenFreeMap and Mapterhorn.` });
   status.setAttribute('aria-live', 'polite');
@@ -42,7 +57,7 @@ export function mountAreaPanel({ app, say }) {
   const box = el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Area' }),
     el('p', { className: 'note', textContent: 'Load the real buildings, roads and ground height around a point, in metres. The credit lines of the map data are saved in the project and written into the exported GLB.' }),
     el('div', { className: 'bar' }, field('Latitude', lat), field('Longitude', lon), field('Box side (metres)', side)),
-    el('div', { className: 'bar' }, field('Replace the ground and buildings now in the world', clear), go), status, choice, credit, streetBox);
+    el('div', { className: 'bar' }, field('Replace the ground and buildings now in the world', clear), field('Water, parks, trees and pavements', around), go), status, choice, credit, streetBox);
   root.append(box);
 
   // The city search box (cities-box.js) announces a picked city; only the two fields are filled, nothing is loaded until the button is pressed.
@@ -134,7 +149,7 @@ export function mountAreaPanel({ app, say }) {
     if (busy) return;
     let input;
     try {
-      input = { lat: parseNum(lat.value, 'Latitude'), lon: parseNum(lon.value, 'Longitude'), sideMetres: parseNum(side.value, 'Box side'), clearOthers: clear.checked, name: nameFor() };
+      input = { lat: parseNum(lat.value, 'Latitude'), lon: parseNum(lon.value, 'Longitude'), sideMetres: parseNum(side.value, 'Box side'), clearOthers: clear.checked, surroundings: around.checked, name: nameFor() };
     } catch (e) { show('error', e.message); return; }
     input.polygon = drawn && drawn.fields === fieldsNow() ? drawn.polygon : null;
     input.aerialOff = !!root.querySelector('#aerial-row:not([hidden]) #aerial-on:not(:checked)');   // the box of aerial.js
@@ -157,7 +172,7 @@ export function mountAreaPanel({ app, say }) {
     try { done = app.loadMap(r.op); } finally { loading = false; }
     const left = Object.entries(r.report.skipped).filter(([k]) => !/outside/.test(k)).reduce((n, [, v]) => n + v, 0);
     const gone = r.op.place.missing.filter((t) => /did not load for|more than the limit/.test(t));
-    show(done.ok ? 'done' : 'error', [done.message, ...gone, ...r.notes, done.ok && input.polygon ? 'Only what lies inside your drawn shape was kept.' : '', left ? `${left} map features were left out (tunnels, rail, hidden or unusable shapes).` : '', r.report.holesIgnored ? `${r.report.holesIgnored} courtyards are filled in.` : ''].filter(Boolean).join(' '));
+    show(done.ok ? 'done' : 'error', [done.message, ...gone, ...r.notes, done.ok && input.polygon ? 'Only what lies inside your drawn shape was kept.' : '', left ? `${left} map features were left out (tunnels, rail, hidden or unusable shapes).` : '', r.report.holesIgnored ? `${r.report.holesIgnored} courtyards are filled in.` : '', ...(done.ok ? saysMore(r.report) : [])].filter(Boolean).join(' '));
     if (done.ok) {
       const info = { streets: Array.isArray(r.streets) ? r.streets : [], credit: r.report.credit };
       shown = markNow(); loads.set(shown, info); showLoad(info);

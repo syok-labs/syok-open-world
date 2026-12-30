@@ -5,6 +5,7 @@ import { MATERIALS, TERRAIN_KIND } from './terrain.mjs';
 import { groundHeight, triangleSlope, triangleAt } from './walkgrid.mjs';
 import { buildKind } from './kinds.mjs';
 import { routeOf, castList } from './editor/shoot-panel.mjs';
+import { unpackArea } from './mapitems.mjs';
 
 // perM2 = copies per square metre where that thing grows; max = the most in one ground (both thinned evenly on a larger ground).
 export const COVER = Object.freeze({
@@ -43,12 +44,16 @@ export function noise2(x, z, seed) {
 export function keepOut(world) {
   const out = [];
   const num = Number.isFinite;
+  const paved = (world?.layers?.ground?.items ?? []).some((it) => it?.kind === 'area' && it.cover === 'pavement');   // then a street's blades stop further out
   for (const layer of ['ground', 'build']) {
     for (const it of world?.layers?.[layer]?.items ?? []) {
       if (!it || it.kind === TERRAIN_KIND || !Array.isArray(it.position) || !it.position.every(num)) continue;
       const [x, , z] = it.position, rot = num(it.rotationY) ? it.rotationY : 0, a = (rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
       if (it.kind === 'ribbon' && Array.isArray(it.path)) {
-        for (let i = 1; i < it.path.length; i++) out.push({ line: [x + it.path[i - 1][0], z + it.path[i - 1][2], x + it.path[i][0], z + it.path[i][2], (it.width ?? 4) / 2 + MARGIN] });
+        for (let i = 1; i < it.path.length; i++) out.push({ line: [x + it.path[i - 1][0], z + it.path[i - 1][2], x + it.path[i][0], z + it.path[i][2], (it.width ?? 4) / 2 + MARGIN + (paved && ['primary', 'secondary', 'tertiary', 'minor'].includes(it.roadClass) ? 1.8 : 0)] });
+      } else if (it.kind === 'area') {   // only water: a lawn or wood floor has grass on it, and a pavement lies higher than the blades
+        const u = it.rings?.length ? unpackArea(it) : null;
+        for (const ring of u?.rings ?? []) out.push({ poly: ring.map(([dx, dz]) => [x + dx, z + dz]) });
       } else if (it.kind === 'extrusion' && Array.isArray(it.ring)) {
         out.push({ poly: it.ring.map(([dx, dz]) => [x + dx, z + dz]) });
       } else if (it.kind === 'dig_block' && Array.isArray(it.size)) {

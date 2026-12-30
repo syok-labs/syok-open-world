@@ -95,7 +95,7 @@ function seat(before, after, ops) {
     if (!(cast ? Array.isArray(o.position) : (o.op === 'add_item' || o.op === 'move_item') && (o.layer === 'build' || o.layer === 'ground'))) continue;
     const layer = cast ? 'cast' : o.layer;
     const it = after.layers[layer].items.find((i) => i.id === o.id), was = before.layers[layer].items.find((i) => i.id === o.id);
-    if (!it || !Array.isArray(it.position) || it.ring || it.points || it.kind === TERRAIN_KIND) continue;
+    if (!it || !Array.isArray(it.position) || it.ring || it.points || it.kind === 'area' || it.kind === TERRAIN_KIND) continue;
     if (!cast && (NOT_SEATED.includes(it.kind) || isBuilding(it) || isRock(it))) continue;
     if (was && was.position?.[0] === it.position[0] && was.position?.[2] === it.position[2]) continue;   // only up or down: the person chose the height
     old ??= shapedGround(before) ?? (() => 0);
@@ -133,7 +133,7 @@ export function fitSites(before, after, ops) {
     const next = levelled(t, it, f, h, others);
     // what stood on the ground that moved goes with it
     for (const name of ['ground', 'build', 'cast']) for (const o of after.layers[name].items) {
-      if (o === it || o === t || isBuilding(o) || !Array.isArray(o.position) || o.kind === 'splat') continue;
+      if (o === it || o === t || isBuilding(o) || !Array.isArray(o.position) || o.kind === 'splat' || o.kind === 'area') continue;
       const was = heightAt(t, o.position[0], o.position[2]);
       if (Math.abs(o.position[1] - was) > 0.3) continue;
       const d = heightAt(next, o.position[0], o.position[2]) - was;

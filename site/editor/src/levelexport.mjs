@@ -172,6 +172,7 @@ export function levelManifest(world) {
         obstacles.push({ source: `ground/${it.id}`, polygon: rectPoly(b[0], b[2], w, d, isNum(it.rotationY) ? it.rotationY : 0) });
       } else if (it.kind === 'hill_marker') hill = true;
     }
+    if (items(world, 'ground').some((it) => it?.kind === 'area')) warnings.push('Water, parks and pavements from the map are left out of this file, and mapped water is not a hole in the walkable ground.');
     for (const layer of ['build', 'ground']) for (const it of items(world, layer)) {
       if (!it || typeof it.id !== 'string' || it.kind === TERRAIN_KIND) continue;
       if (layer === 'ground' && it.kind !== 'extrusion') continue;

@@ -15,4 +15,8 @@ tiles by OpenFreeMap (openfreemap.org), (c) OpenMapTiles; terrain (c) Mapterhorn
 extract of OpenStreetMap data kept as test input. They are not shipped on the site. Whether a test extract in this repository needs anything more
 under the ODbL is an open question for the owner (docs/phase3-map-loading.md, "ODbL fit").
 
-`make-fixtures.mjs` is run by hand, not by the tests.
+`rich14-12819-8048.mvt` and `rich14-12819-8049.mvt` are cut from the same two recorded `.pbf` tiles by `make-rich-fixtures.mjs`: they keep the
+`water`, `waterway`, `landcover`, `landuse` and `park` layers as well (for water, green areas, trees and pavements), and are checked to build the
+same things as the full tiles.
+
+`make-fixtures.mjs` and `make-rich-fixtures.mjs` are run by hand, not by the tests.

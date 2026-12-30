@@ -473,6 +473,8 @@ if (!renderer) {
       clear() { resetRich(); resetSurfaces(); }, // takes away every detailed shape and special surface, so the test says exactly what is plugged in
       recordAt(level) { testRecordLevel = level; }, // a test machine would otherwise record at 'plain'
       objects: () => group.children,
+      // puts the camera at `from`, looking at `to` (test/e2e/maprich.mjs takes its pictures with this)
+      look(from, to) { camera.position.set(...from); controls.target.set(...to); controls.update(); invalidate(); },
       programs: () => renderer.info.programs.map((p) => { const k = String(p.cacheKey).split(","); return `${k[0]}:${k.at(-1).slice(0, 40)}#${p.id}`; }), // the shader programs alive now (test/e2e/programs.mjs names the ones built again)
       // where an object's middle is on the page, in CSS pixels
       screenOf(object) {
@@ -557,7 +559,8 @@ if (!renderer) {
   walking.attachView({ scene, invalidate });
   controls.addEventListener('change', invalidate);
   app.subscribe(invalidate);
-  document.addEventListener('syok:ground-photo', () => { scene.userData.redrawTerrain?.(); invalidate(); }); // the aerial photo arrived (aerial.js)
+  // the aerial photo arrived (aerial.js): the ground is drawn again, and so is everything else when the map's water and green must give way to it
+  document.addEventListener('syok:ground-photo', () => { if (app.getScene().meshes.some((m) => m.kind === 'area')) rebuild(); scene.userData.redrawTerrain?.(); invalidate(); });
   for (const type of ['pointerdown', 'pointerup', 'wheel', 'keydown', 'input', 'change', 'click', 'syok:fly-to', 'syok-film-changed', 'syok:route']) document.addEventListener(type, invalidate, { capture: true, passive: true });
   faces.on(invalidate);
   // ready movements for people (movements.js): fetched when the world has people; the cast is posed again once they are here
