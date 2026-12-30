@@ -1581,6 +1581,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node act-panel.mjs
+      - name: Run Real seats e2e (types "sits on the bench", walks, turns and sits; chair button; the seat moves and they follow; no seat said in words; one Undo; software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node seats.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

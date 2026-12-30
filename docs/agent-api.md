@@ -24,7 +24,7 @@ It cannot, by construction:
 - `speed` (optional): 0.25 to 4.
 - `on` (optional, only with `sit down`, `sit`, `sit and talk`): the id of the thing to sit on: a bench, chair, sofa, stool, bed, toilet, row of seats, picnic table, bus or tram stop, or an imported model named as a seat. They turn round in front of it and sit at its height.
 - `spot` (optional, with `on`): which place on it, a whole number from 0 (a long bench has several).
-- `on` does not make them walk: they are moved to the seat over 0.7 seconds, so from further off give them a walk there first. If the thing is deleted they sit where they stand; if it is moved they follow it.
+- `on` does not make them walk: they are moved to the seat over 1.1 seconds, so from further off give them a walk there first. If the thing is deleted they sit where they stand; if it is moved they follow it.
 - At most 20 per person. One call is one undo step.
 
 It is not part of the typed-words operations (that prompt is at its size limit); in the page, "sits on the bench" in a person's card, or a director sentence such as "Mei walks to the bench and sits down", walks them to a free seat.

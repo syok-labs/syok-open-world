@@ -618,7 +618,7 @@ export function applyOperations(world, ops, opts = {}) {
 
 // Operations an outside agent may use besides OP_NAMES (agentapi.mjs). They are not in the typed-words prompt.
 export const AGENT_OPS = Object.freeze({
-  act_person: '{"op":"act_person","id":existing cast person id,"acts":[{"do":movement id or plain name ("walk","sit-down","sit","stand-up","talk","dance","pick-up",...) or "my:KEY","at":seconds,"speed"?:0.25..4,"on"?:id of the bench, chair, sofa, stool or bed to sit on (sit-down, sit, sit-talk only),"spot"?:which place on it, 0 first}]} (replaces their list; [] takes it away. "on" moves them to the seat in 0.7 s: from far off, give them a walk there first)',
+  act_person: '{"op":"act_person","id":existing cast person id,"acts":[{"do":movement id or plain name ("walk","sit-down","sit","stand-up","talk","dance","pick-up",...) or "my:KEY","at":seconds,"speed"?:0.25..4,"on"?:id of the bench, chair, sofa, stool or bed to sit on (sit-down, sit, sit-talk only),"spot"?:which place on it, 0 first}]} (replaces their list; [] takes it away. "on" moves them to the seat in 1.1 s: from far off, give them a walk there first)',
   set_person_model: '{"op":"set_person_model","id":existing cast person id,"model":hash of a 3D model already imported into this browser, or null for the simple figure,"facing"?:0|90|180|270 (the side its face is turned to, only if asked)}',
   add_move: '{"op":"add_move","key":8 small letters or digits,"move":{"name","text","fps":15,"frames":2..450,"loop":false,"data":base64 movement clip}} (keeps a movement of the world\'s own; use it with act_person as "my:KEY")',
   remove_move: '{"op":"remove_move","key":key of the movement} (removes it and every use of it)',

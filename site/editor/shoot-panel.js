@@ -138,13 +138,14 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
   function placeCast(time) {
     let posed = false;
     heads = {};
-    const swung = {}, stepped = {}, worn = {};
+    const swung = {}, stepped = {}, worn = {}, seated = {};
     for (const { entry: e, object, rig, name } of objs.values()) {
       const { position, anim, sway, gait, head, feet } = draw.poseCast(e, object, rig, time);
       if (e.model) worn[e.id] = { state: models.get(e).state, ...(feet ? { feet: feet.map((v) => Math.round(v * 1000) / 1000) } : {}) };
       if (gait) stepped[e.id] = gait;
       if (head) heads[e.id] = head.map((v) => Math.round(v * 1000) / 1000);
       if (sway) swung[e.id] = sway;
+      if (e.seats) { const p = poseAt(e, time); seated[e.id] = [...position.map((v) => Math.round(v * 1000) / 1000), Math.round((((p.heading % 360) + 360) % 360) * 10) / 10]; }
       if (e.walk) root.dataset.crowd = JSON.stringify({ id: e.id, t: time, people: e.walk(time).map((c) => [Math.round(c.x * 100) / 100, Math.round(c.z * 100) / 100]) });
       if (!name) continue;
       if (e.kind === 'person' && !posed) { posed = true; root.dataset.pose = JSON.stringify({ id: e.id, t: time, ...anim }); } // first person only: lets a test read the pose
@@ -152,6 +153,7 @@ export function mountShootPanel({ app, scene, camera, controls, renderer, host, 
       else name.position.set(position[0], position[1] + (e.kind === 'person' ? (FIGURE_HEIGHT + 0.32) * object.scale.y : (e.height + 0.25) * e.scale), position[2]);
     }
     root.dataset.acting = JSON.stringify({ t: time, items: heads });
+    root.dataset.seated = JSON.stringify({ t: time, items: seated });   // people with a seat: where they stand (x, y, z) and the way they face
     root.dataset.own = JSON.stringify({ t: time, items: worn });   // people drawn as their own 3D model: loaded or not, and where the ankles are
     root.dataset.gait = JSON.stringify({ t: time, items: stepped });   // the same for animals' legs, wings and tails
     root.dataset.sway = JSON.stringify({ t: time, items: swung });   // lets a test read how far the loose parts have turned, in degrees
