@@ -4,7 +4,7 @@ import { applyOperations } from './ops.mjs';
 import { rerouteAroundBoxes, MAX_POINTS } from './routes.mjs';
 import { MAX_DURATION } from './shoot.mjs';
 import { figureScale } from './look.mjs';
-import { TURN, SITS, MAX_ACTS } from './acts.mjs';
+import { TURN, OUT, SITS, MAX_ACTS } from './acts.mjs';
 import { freeSeats, seatWords, standFor, SIT_BACK } from './seats.mjs';
 
 export const WALK = 1.3;        // metres a second, an easy walk
@@ -48,7 +48,7 @@ export function planSeat(world, id, { from = 0, word = null, walk = null, boxes 
   if (!list?.length) return word ? { problem: free.length ? `There is no free “${word}” to sit on in this world.` : 'There is nothing to sit on in this world yet. Type “add a bench” first.' } : null;
   if (!word) list = list.filter((s) => Math.abs(s.seat.floor - p.position[1]) < 1);
   const back = SIT_BACK * m.scale * (entry.look ? figureScale(entry.look) : 1);
-  const best = list.map((s) => ({ s, stand: standFor(s.seat, back) })).sort((a, b) => gap(a.stand, here) - gap(b.stand, here) || a.s.spot - b.s.spot)[0];
+  const best = list.map((s) => ({ s, stand: standFor(s.seat, back + OUT) })).sort((a, b) => gap(a.stand, here) - gap(b.stand, here) || a.s.spot - b.s.spot)[0];
   if (!best) return null;
   const { s, stand } = best, label = `the ${nameOf(s)}`, distance = gap(stand, here), out = { on: s.id, spot: s.spot, label, distance };
   if (distance < 0.35) return { ...out, ops: [], at: r2(when > 0 ? when + TURN : 0) };
@@ -56,7 +56,7 @@ export function planSeat(world, id, { from = 0, word = null, walk = null, boxes 
   // round the things in the way to just in front of the seat (beside it when a table stands there), then the last steps up to it
   const around = boxes(world), h = (s.seat.heading * Math.PI) / 180, side = (d) => [stand[0] + Math.cos(h) * d, stand[1] - Math.sin(h) * d];
   const clear = ([x, z]) => !around.some((b) => b.id !== s.id && x > b.minX - 0.15 && x < b.maxX + 0.15 && z > b.minZ - 0.15 && z < b.maxZ + 0.15);
-  const doors = [standFor(s.seat, back + STEP), ...[side(STEP + 0.1), side(-STEP - 0.1)].sort((a, b) => gap(a, here) - gap(b, here))], front = doors.find(clear) ?? doors[0], start = on ? route.points.at(-2) ?? here : here;
+  const doors = [standFor(s.seat, back + OUT + STEP), ...[side(STEP + 0.1), side(-STEP - 0.1)].sort((a, b) => gap(a, here) - gap(b, here))], front = doors.find(clear) ?? doors[0], start = on ? route.points.at(-2) ?? here : here;
   const leg = (a, b) => {
     if (gap(a, b) < 0.05) return [a];
     const way = walk?.(world, [a, b]);

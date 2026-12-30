@@ -14,7 +14,9 @@ import { SIT_BACK, standFor } from './seats.mjs';
 export const MAX_ACTS = 20, MAX_MOVES = 20, MIN_SPEED = 0.25, MAX_SPEED = 4, MAX_AT = 3600, BLEND = 0.3;
 export const MIN_FRAMES = 2, MAX_FRAMES = 450;
 export const MY_ID = /^my:[a-z0-9]{8}$/;
-export const TURN = 0.7;   // seconds to turn round in front of a seat, before the sitting starts
+export const TURN = 1.1;   // seconds to turn round in front of a seat and step back to it, before the sitting starts
+export const OUT = 0.3;    // metres in front of that place where they turn, so that no leg goes through the seat
+const ROUND = 0.6;         // the part of TURN that is the turning; the rest is the step back
 export const SITS = Object.freeze(['sit-down', 'sit', 'sit-talk']);
 const KEY = /^[a-z0-9]{8}$/, JN = JOINTS.length;
 const WALK_UP_TO = 2.2, JOG_UP_TO = 4.6; // metres a second, for a figure of the standard height
@@ -260,9 +262,9 @@ export function bodyAt(entry, t) {
 // entry.seats = { "id spot": seat } (seats.mjs seatsUsed): the seats this person's acts use.
 const seatFor = (entry, a) => (a.on ? entry.seats?.[`${a.on} ${a.spot ?? 0}`] ?? null : null);
 const metres = (entry) => (entry.own ? (entry.scale ?? 1) : sizeOf(entry));   // world metres for one metre of the body as it is posed
-function standBy(entry, seat) {
+function standBy(entry, seat, out = 0) {
   const f = fit(entry, 'sit');
-  return standFor(seat, (f ? -f.root[2] : SIT_BACK) * metres(entry));
+  return standFor(seat, (f ? -f.root[2] : SIT_BACK) * metres(entry) + out);
 }
 const away = (from, to) => ((((to - from) % 360) + 540) % 360) - 180;   // the shorter way round, -180..180
 // Where they are before any seat: on their route or where they were put.
@@ -286,8 +288,12 @@ export function seatedAt(entry, t, base) {
     const seat = seatFor(entry, a), from = Math.max(0, a.at - TURN);
     if (!seat) continue;
     if (from > t) break;
-    const [x, z] = standBy(entry, seat), gone = travelAt(entry, t), then = travelAt(entry, a.at), on = t > a.at;
-    p = join(p, { position: [x + (on ? gone[0] - then[0] : 0), seat.floor, z + (on ? gone[1] - then[1] : 0)], heading: seat.heading }, a.at > 0 ? smooth(clamp((t - from) / (a.at - from), 0, 1)) : 1);
+    const [x, z] = standBy(entry, seat), gone = travelAt(entry, t), then = travelAt(entry, a.at), on = t > a.at, there = { position: [x + (on ? gone[0] - then[0] : 0), seat.floor, z + (on ? gone[1] - then[1] : 0)], heading: seat.heading };
+    const w = a.at > 0 ? clamp((t - from) / (a.at - from), 0, 1) : 1;
+    if (w < 1 && turnsFor(entry, a)) {   // round first, a little in front of the seat; then one step back
+      const [ox, oz] = standBy(entry, seat, OUT);
+      p = join(join(p, { position: [ox, seat.floor, oz], heading: seat.heading }, smooth(clamp(w / ROUND, 0, 1))), there, smooth(clamp((w - ROUND) / (1 - ROUND), 0, 1)));
+    } else p = join(p, there, smooth(w));
     last = a;
   }
   const off = entry.route?.start ?? 0;
