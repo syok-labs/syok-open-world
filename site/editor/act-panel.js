@@ -8,7 +8,7 @@ import { CATALOG, BY_ID } from './src/movements.mjs';
 import { MAX_ACTS, MAX_MOVES, MAX_AT, SITS } from './src/acts.mjs';
 import { seatItem, seatOf, seatWords } from './src/seats.mjs';
 import { actPersonOp } from './src/actions.mjs';
-import { planSeat, sitOps, seatNamed, seatLine } from './src/sit.mjs';
+import { planSeat, sitOps, seatNamed, seatLine, NEARBY } from './src/sit.mjs';
 import { thingBoxes } from './src/director.mjs';
 import { routeOf, clearRouteOps, previewDuration } from './src/editor/shoot-panel.mjs';
 import { planSentence, actSeconds, motionRequest, pathFromRoute, pathSentences, figureSize, keyCall, motionConnected, motionSend, motionStarted, motionPoll, motionResult, motionStatus, motionRefusal, readMotionJob, convertResult, motionEstimate, oneActionEach, MOTION_NOTE, MOTION_NOT_CONNECTED, MOTION_JOB_KEY, MOTION_POLL_FOR_MS, MAX_SENTENCES, NEW_SECONDS, MAX_TEXT } from './src/motionjob.mjs';
@@ -40,7 +40,13 @@ export function createActPanel({ app, tell, time }) {
   }
 
   // ---- 1. one sentence ----
-  const sentence = el('input', { id: 'act-sentence', type: 'text', maxLength: 300, placeholder: 'sits down, waits, then dances', tip: 'Type what they do, one thing after another.' });
+  const NO_SEAT = `No free seat within ${NEARBY} m, so they sit where they stand.`;
+  const seatUnder = (acts, act) => {   // the thing under a sitting act: its own, or the one they were already on
+    let i = acts.indexOf(act);
+    while (i >= 0 && (SITS.includes(acts[i].do) || acts[i].do === 'stand-up') && !acts[i].on) i--;
+    return (i >= 0 && acts[i].on) || null;
+  };
+  const sentence = el('input', { id: 'act-sentence', type: 'text', maxLength: 300, placeholder: 'sits on the bench, then talks', tip: 'Type what they do; “sits on the bench” takes the nearest free place.' });
   const doIt = btn('act-do', 'Do it', 'Matches your words to ready movements; free, no account.');
   const understood = el('p', { id: 'act-understood', className: 'note', role: 'status' });
   const missingBox = el('div', { id: 'act-missing', className: 'bar' });
@@ -52,7 +58,7 @@ export function createActPanel({ app, tell, time }) {
     if (plan.acts.length) {
       const taken = new Set(plan.acts.map((a) => a.at)), acts = [...had.filter((a) => !taken.has(a.at)), ...plan.acts].sort((a, b) => a.at - b.at);
       if (acts.length > MAX_ACTS) line = `A person can do at most ${MAX_ACTS} things. Remove some first; nothing was added.`;
-      else if (apply([...(plan.ops ?? []), { op: 'act_person', id: who, acts }], line)) line += late(plan.end);
+      else if (apply([...(plan.ops ?? []), { op: 'act_person', id: who, acts }], line)) line += `${plan.acts.some((a) => SITS.includes(a.do) && !seatUnder(acts, a)) ? ` ${NO_SEAT}` : ''}${late(plan.end)}`;
       else line = 'Nothing was added.';
     }
     plan.missing.forEach((p, i) => {
@@ -94,14 +100,15 @@ export function createActPanel({ app, tell, time }) {
     try {
       const op = actPersonOp(world(), who, id, at);
       if (op.acts.length > MAX_ACTS) { tell(false, `A person can do at most ${MAX_ACTS} things. Remove some first.`); return; }
-      apply([op], `${name} from ${at} s.${late(at + actSeconds({ do: id }, world().moves))}`);
+      const floor = SITS.includes(id) && !seatUnder(op.acts, op.acts.find((a) => a.at === at)) ? ` ${NO_SEAT}` : '';
+      apply([op], `${name} from ${at} s.${floor}${late(at + actSeconds({ do: id }, world().moves))}`);
     } catch (e) { tell(false, plain(e)); }
   }
   const search = el('input', { id: 'act-search', type: 'search', placeholder: 'for example: sit', tip: 'Type part of a name to find a movement.' });
   const none = el('p', { id: 'act-none', className: 'note', textContent: 'No ready movement has that name. Describe a new one below.', hidden: true });
   const groups = [...new Set(CATALOG.map((e) => e.group))].map((group) => {
     const rows = CATALOG.filter((e) => e.group === group);
-    const buttons = rows.map((e) => { const b = btn(`act-pick-${e.id}`, e.name, 'They do this from the moment the preview shows.'); b.addEventListener('click', () => choose(e.id, e.name)); return b; });
+    const buttons = rows.map((e) => { const b = btn(`act-pick-${e.id}`, e.name, SITS.includes(e.id) ? 'They go to the nearest seat; you can also type “sits on the bench”.' : 'They do this from the moment the preview shows.'); b.addEventListener('click', () => choose(e.id, e.name)); return b; });
     return { rows, buttons, node: el('details', { id: `act-group-${group}` }, el('summary', { textContent: `${rows[0].groupLabel} (${rows.length})`, tip: 'Opens or closes this group of movements.' }), el('div', { className: 'bar' }, ...buttons)) };
   });
   search.addEventListener('input', () => {

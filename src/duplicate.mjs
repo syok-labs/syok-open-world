@@ -40,6 +40,8 @@ export function applyCopy(world, o, i) {
   next.position = [...o.position];
   if (o.name !== undefined) next.name = o.name.trim();
   delete next.stand;   // a model standing in for a person stays theirs; the copy is scenery
+  // the seat stays with the original: a copy sent to the same spot of the same bench would sit inside them
+  if (next.acts) next.acts = next.acts.map(({ on, spot, ...act }) => act);
   if (Array.isArray(next.keyframes)) {   // a camera: every point of its move goes the same way, and its position stays its first point
     const d = next.position.map((v, k) => v - it.position[k]);
     const shift = (p) => (Array.isArray(p) ? p.map((v, k) => r2(v + d[k])) : p);
@@ -157,6 +159,6 @@ export function planCopy(world, layer, id) {
   const newId = freeId(world, id), name = typeof it.name === 'string' && it.name.trim() ? freeName(world, layer, it.name.trim()) : undefined;
   const route = layer === 'cast' && world.layers.events.items.some((e) => e.id.startsWith(`route~${id}~`) || e.cast === id);
   const message = [`Made a copy of ${label(it)}: ${name ?? itemName({ id: newId })}, ${clear ? 'beside it on clear ground' : 'beside it (there was no clear ground, so they may touch)'}.`,
-    route ? 'Its walking path and spoken lines stay with the original.' : '', 'Undo takes it back.'].filter(Boolean).join(' ');
+    route ? 'Its walking path and spoken lines stay with the original.' : '', it.acts?.some((a) => a.on) ? 'The seat stays with the original.' : '', 'Undo takes it back.'].filter(Boolean).join(' ');
   return { op: { op: COPY_OP, layer, id, newId, position: [x, y, z], ...(name === undefined ? {} : { name }) }, layer, id: newId, name: name ?? itemName({ id: newId }), message };
 }

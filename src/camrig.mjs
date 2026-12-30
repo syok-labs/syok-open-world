@@ -3,7 +3,8 @@
 // and the shot checks all use it, so they agree exactly. Pure: no DOM, no three.js, no network, no clock and no random numbers.
 // World file: an optional `rig` on a camera item: { follow?: cast person, animal or vehicle id, size?, side?, mode?, shake?, shakeSpeed?, smoothing?, seed? }.
 // A camera without `rig` behaves as before. This module must not import shoot.mjs or ops.mjs (both import it).
-import { travelAt } from './acts.mjs';
+import { travelAt, seatedAt } from './acts.mjs';
+import { seatsUsed } from './seats.mjs';
 import { checkRoute, sampleRoute, headingOf, MAX_SPEED } from './routes.mjs';
 import { castLooks, FIGURE_HEIGHT } from './look.mjs';
 import { faceScale } from './face.mjs';
@@ -143,16 +144,21 @@ export function followed(world, id) {
   const person = m.kind === 'person';
   const tall = !person ? (m.kind === 'vehicle' ? VEHICLE_HEIGHT : animalHeight(m.kind)) : m.face ? FIGURE_HEIGHT * faceScale(m) : castLooks(cast).get(id).height;
   // a movement of the world's own that travels carries the followed person too (the same as poseAt)
-  const acting = person && m.acts?.length ? { kind: 'person', acts: m.acts, moves: world.moves ?? {}, route, scale: m.scale ?? 1, look: { ...castLooks(cast).get(id), height: tall }, base: { heading: m.heading ?? 0 } } : null;
+  const seats = person && m.acts?.length ? seatsUsed(world, m.acts) : null;
+  const acting = person && m.acts?.length ? { kind: 'person', acts: m.acts, moves: world.moves ?? {}, route, scale: m.scale ?? 1, look: { ...castLooks(cast).get(id), height: tall }, base: { position: [m.position[0], standY(ground, m.position), m.position[2]], heading: m.heading ?? 0 }, ...(seats ? { seats } : {}) } : null;
   const moved = (t, p) => {
     if (!acting) return p;
     const [dx, dz] = travelAt(acting, t);
     if (!dx && !dz) return p;
     return [p[0] + dx, ground ? ground(p[0] + dx, p[2] + dz) : p[1], p[2] + dz];
   };
+  const standing = (t) => { if (!route) return moved(t, [m.position[0], standY(ground, m.position), m.position[2]]); const s = sampleRoute(route.points, route.speed, t - route.start); return moved(t, [s.position[0], ground ? ground(s.position[0], s.position[1]) : m.position[1], s.position[1]]); };
+  const facing = (t, half) => (route ? headingAround(route, t - route.start, half) : (m.heading ?? 0));
+  // sitting on something turns them and takes them to the seat (acts.mjs), so the camera goes with them
+  const sat = (t, half) => seatedAt(acting, t, { position: standing(t), heading: facing(t, half) });
   return { id, kind: m.kind, height: tall * (m.scale ?? 1), ...(person ? {} : { length: lengthOf(m.kind) * (m.scale ?? 1) }),
-    position: (t) => { if (!route) return moved(t, [m.position[0], standY(ground, m.position), m.position[2]]); const s = sampleRoute(route.points, route.speed, t - route.start); return moved(t, [s.position[0], ground ? ground(s.position[0], s.position[1]) : m.position[1], s.position[1]]); },
-    heading: (t, half = TURN_SECONDS) => (route ? headingAround(route, t - route.start, half) : (m.heading ?? 0)) };
+    position: (t) => (seats ? sat(t, TURN_SECONDS).position : standing(t)),
+    heading: (t, half = TURN_SECONDS) => (seats ? sat(t, half).heading : facing(t, half)) };
 }
 
 // ---- handheld: a few sine waves whose phases and speeds come from the seed ----

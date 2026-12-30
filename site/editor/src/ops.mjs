@@ -118,7 +118,7 @@ const checkSetLook = (o) => {
   return clear ? null : validateLook(fields);
 };
 // act_person (acts.mjs): INTERNAL to the typed-words prompt (it is at its size cap), but open to outside agents (AGENT_OPS below).
-// { op, id: cast person, acts: [{ do: movement id, plain name or "my:KEY", at: seconds, speed?: 0.25..4 }] } replaces their whole list; [] takes it away.
+// { op, id: cast person, acts: [{ do: movement id, plain name or "my:KEY", at: seconds, speed?: 0.25..4, on?, spot? }] } replaces their whole list; [] takes it away.
 const actsOf = (list) => list.map((a) => {
   if (!a || typeof a !== 'object') return a;
   const found = typeof a.do === 'string' && !a.do.startsWith('my:') ? findMovement(a.do) : null;
@@ -127,7 +127,7 @@ const actsOf = (list) => list.map((a) => {
 const checkActPerson = (o) => {
   if (!isStr(o.id)) return 'act_person needs id (a cast person) and acts';
   const u = unknownMsg(o, ['acts']); if (u) return u;
-  if (!Array.isArray(o.acts)) return 'act_person needs acts: a list of { do, at, speed? }; an empty list takes them away';
+  if (!Array.isArray(o.acts)) return 'act_person needs acts: a list of { do, at, speed?, on?, spot? }; an empty list takes them away';
   return validateActs(actsOf(o.acts));
 };
 // set_person_model: INTERNAL to the typed-words prompt, open to outside agents. { op, id: cast person, model: hash | null, name?, size?, facing?, origin? }
@@ -618,7 +618,7 @@ export function applyOperations(world, ops, opts = {}) {
 
 // Operations an outside agent may use besides OP_NAMES (agentapi.mjs). They are not in the typed-words prompt.
 export const AGENT_OPS = Object.freeze({
-  act_person: '{"op":"act_person","id":existing cast person id,"acts":[{"do":movement id or plain name ("walk","sit-down","sit","stand-up","talk","dance","pick-up",...) or "my:KEY","at":seconds,"speed"?:0.25..4}]} (replaces their list; [] takes it away)',
+  act_person: '{"op":"act_person","id":existing cast person id,"acts":[{"do":movement id or plain name ("walk","sit-down","sit","stand-up","talk","dance","pick-up",...) or "my:KEY","at":seconds,"speed"?:0.25..4,"on"?:id of the bench, chair, sofa, stool or bed to sit on (sit-down, sit, sit-talk only),"spot"?:which place on it, 0 first}]} (replaces their list; [] takes it away. "on" moves them to the seat in 0.7 s: from far off, give them a walk there first)',
   set_person_model: '{"op":"set_person_model","id":existing cast person id,"model":hash of a 3D model already imported into this browser, or null for the simple figure,"facing"?:0|90|180|270 (the side its face is turned to, only if asked)}',
   add_move: '{"op":"add_move","key":8 small letters or digits,"move":{"name","text","fps":15,"frames":2..450,"loop":false,"data":base64 movement clip}} (keeps a movement of the world\'s own; use it with act_person as "my:KEY")',
   remove_move: '{"op":"remove_move","key":key of the movement} (removes it and every use of it)',
