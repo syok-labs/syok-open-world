@@ -21,6 +21,7 @@ export const MESSAGES = Object.freeze({
   busy: 'The Syok Community is busy. Wait a minute and try again.',
   tooBig: 'That work is over 30 MB, so it was not added.',
   changed: 'The file of that work is not the one the Syok Community listed, so it was not added.',
+  unfit: 'That work cannot be used here: its file is not complete, is too detailed, or holds something this page cannot draw.',
   stopped: 'The download from the Syok Community stopped part way. Try again.',
 });
 const statusText = (status) => (status === 404 ? MESSAGES.gone : status === 429 ? MESSAGES.busy : MESSAGES.bad);
@@ -65,7 +66,14 @@ class Plain extends Error {}
 // ask(path, init) works like the bridge's apiRaw: it answers with the response. signedIn() -> true or false. blocked() -> the sentence that
 // says why nothing may be asked (the connection switch), or null.
 export function createCommunity({ ask, signedIn = () => false, blocked = () => null } = {}) {
-  const stopAfter = (ms, signal) => (signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms));
+  const stopAfter = (ms, signal) => {
+    const limit = AbortSignal.timeout(ms);
+    if (!signal) return limit;
+    if (AbortSignal.any) return AbortSignal.any([signal, limit]);
+    const both = new AbortController(), end = () => both.abort();   // an older browser
+    for (const s of [signal, limit]) if (s.aborted) end(); else s.addEventListener('abort', end, { once: true });
+    return both.signal;
+  };
   const check = () => { const why = blocked(); if (why) throw new Plain(why); };
 
   async function get(path, signal) {
@@ -83,13 +91,13 @@ export function createCommunity({ ask, signedIn = () => false, blocked = () => n
   };
 
   return {
-    // -> { ok, open, items } best first. It answers within `wait` whatever the server or the sign-in does.
-    find(words, { wait = PLAIN_WAIT_MS } = {}) {
+    // -> { ok, open, items } best first. It answers within `wait`, or as soon as `signal` stops it, whatever the server or the sign-in does.
+    find(words, { wait = PLAIN_WAIT_MS, signal } = {}) {
       let timer;
-      const late = new Promise((done) => { timer = setTimeout(() => done({ ok: false, message: MESSAGES.offline }), wait); });
+      const late = new Promise((done) => { const no = () => done({ ok: false, message: MESSAGES.offline }); timer = setTimeout(no, wait); if (signal?.aborted) no(); else signal?.addEventListener('abort', no, { once: true }); });
       const asked = safely(async () => {
         const q = encodeURIComponent(String(words ?? '').trim().slice(0, 60).toWellFormed());
-        const json = await readJson(await get(`/find?q=${q}&kind=thing`, stopAfter(wait)));
+        const json = await readJson(await get(`/find?q=${q}&kind=thing`, stopAfter(wait, signal)));
         if (!isObject(json) || json.ok !== true || typeof json.open !== 'boolean' || !Array.isArray(json.items)) throw new Plain(MESSAGES.bad);
         return { open: json.open, items: json.open ? json.items.slice(0, MAX_ITEMS).map(readCard).filter(Boolean) : [] };
       });
@@ -114,7 +122,7 @@ export function createCommunity({ ask, signedIn = () => false, blocked = () => n
       if (!bytes) throw new Plain(MESSAGES.tooBig);
       if (await sha256(bytes) !== card.sha256) throw new Plain(MESSAGES.changed);
       const read = readModel(bytes, 'model.glb');   // refuses a file that points outside itself, and one this page cannot draw
-      if (!read.ok) throw new Plain(read.message);
+      if (!read.ok) throw new Plain(MESSAGES.unfit);   // the import's own sentences are for a file one can change
       return { glb: stampCredit(read.glb, origin) };
     }),
     // counts that a signed-in person used it. Nothing waits for it and a failure says nothing.

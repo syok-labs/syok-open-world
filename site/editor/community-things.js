@@ -16,6 +16,7 @@ function community() {
   return service;
 }
 
+const QUIET_MS = 5 * 60_000;   // after no answer, plain sentences go straight on for this long
 const BIG = 10 * 1024 * 1024;
 const mb = (n) => `${Math.round(n / 1048576)} MB`;
 export const addedText = (origin) => `Added ${origin.name} by ${origin.author} from the Syok Community. Its credit goes with your world. Undo takes it back.`;
@@ -28,9 +29,7 @@ export function registerCommunityThings({ place }) {
     const got = await community().model(origin, { entry, signal: aiInput.signal(), onStart: (n) => { if (n > BIG) say(`Downloading ${origin.name} (${mb(n)}) from the Syok Community…`); } });
     if (!got.ok) return got;
     if (aiInput.stopped) return { ok: false, message: STOPPED };
-    const r = await place({ glb: got.glb, name: origin.name, origin, done: addedText(origin) });
-    if (r.ok) community().used(origin.id);
-    return r;
+    return place({ glb: got.glb, name: origin.name, origin, done: addedText(origin) });
   });
 }
 
@@ -43,12 +42,12 @@ export async function fetchCommunityAgain(item, say) {
 // taken(sentence) is true when a plain sentence belongs to another part of the page (the director, the tool picker).
 export function withCommunity(ctl, { app, taken }) {
   const listeners = new Set();
-  let own = null, busy = false, closed = false;   // closed: the server said so; plain sentences do not ask again during this visit
+  let own = null, busy = false, closed = false, quiet = 0;   // closed: the server said so; plain sentences do not ask again during this visit. quiet: it did not answer; not asked until then
   const tell = (phase, message, applied = 0, change = '') => { own = { phase, message, applied, ...(change ? { change } : {}) }; for (const f of listeners) f({ ...own }); };
   const wanted = (sentence) => {
     const ask = parseCommunity(sentence);
     if (!ask || !assetAction('community')) return null;
-    return ask.explicit || (!closed && !blocked() && !taken(sentence)) ? ask : null;
+    return ask.explicit || (!closed && Date.now() > quiet && !blocked() && !taken(sentence)) ? ask : null;
   };
   async function run(ask, sentence) {
     const on = () => { own = null; return ctl.submit(sentence); };   // a plain sentence goes on as it always did
@@ -57,8 +56,9 @@ export function withCommunity(ctl, { app, taken }) {
     aiInput.begin();
     try {
       tell('working', 'Looking in the Syok Community…');
-      const found = await community().find(ask.words, { wait: ask.explicit ? ASKED_WAIT_MS : PLAIN_WAIT_MS });
+      const found = await community().find(ask.words, { wait: ask.explicit ? ASKED_WAIT_MS : PLAIN_WAIT_MS, signal: aiInput.signal() });
       if (aiInput.stopped) return fail(STOPPED);
+      if (!found.ok) quiet = Date.now() + QUIET_MS;
       if (found.ok && !found.open) { closed = true; return ask.explicit ? fail(MESSAGES.closed) : await on(); }
       const entry = found.ok ? found.items.find((i) => i.match === 'good') : null;
       if (!entry) {
@@ -70,6 +70,7 @@ export function withCommunity(ctl, { app, taken }) {
       const r = await assetAction('community')(entry, { say: (text) => tell('working', text) });
       if (aiInput.stopped) { if (r.ok) app.undo(); return fail(STOPPED); }   // stopped while it downloaded: taken back
       if (!r.ok) return fail(r.message);
+      community().used(entry.id);
       const what = reportChange(app, { tool: 'community-thing', sentence, before: r.before, after: r.after });
       if (!what.changed) { tell('idle', what.line); return { ok: false, unchanged: true, applied: 0 }; }
       tell('done', r.message, 1, what.line);

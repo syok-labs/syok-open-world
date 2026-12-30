@@ -163,3 +163,18 @@ test('the Sketchfab line is only ever written by the shared place', () => {
   const src = readFileSync(new URL('../src/community.mjs', import.meta.url), 'utf8');
   assert.ok(!/localStorage|document\.|window\./.test(src));
 });
+
+test('the community is not asked for people, sky, places and page things, nor by "show me ... in the community"; a castle or a dragon is asked', () => {
+  for (const s of ['add a soldier', 'can you add a zombie', 'add a character named mei', 'add a girl called lily', 'add a storm', 'add a moon', 'add a kitchen', 'add a waterfall', 'add a layer', 'add a note', 'show me the people in the community', 'look for mei in the community', 'i want a shared kitchen']) assert.equal(parseCommunity(s), null, s);
+  for (const s of ['add a dragon', 'add a castle', 'add a wooden boat', 'find a boat in the community']) assert.ok(parseCommunity(s), s);
+});
+
+test('a search ends at once when it is stopped; a browser without AbortSignal.any still downloads and stops', async () => {
+  const ctl = new AbortController(), at = Date.now(), hang = createCommunity({ ask: () => new Promise(() => {}) }).find('boat', { wait: 20_000, signal: ctl.signal });
+  setTimeout(() => ctl.abort(), 30); assert.equal((await hang).ok, false); assert.ok(Date.now() - at < 2000);
+  const any = AbortSignal.any; AbortSignal.any = undefined;
+  try {
+    let seen; const stop = new AbortController(), c = createCommunity({ ask: async (path, init) => { seen = init.signal; throw new Error('x'); } });
+    await c.model({ from: 'syok', id: 'a'.repeat(24), author: 'Ann', licence: 'by', name: 'Boat' }, { signal: stop.signal }); assert.equal(seen.aborted, false); stop.abort(); assert.equal(seen.aborted, true);
+  } finally { AbortSignal.any = any; }
+});

@@ -25,13 +25,19 @@ const PORTABLE = new Set(['boat', 'car', 'truck', 'van', 'vehicle', 'bus']);
 const WORLD = new Set([...NOT_OURS].filter((w) => !PORTABLE.has(w)));
 // words that are not the name of a thing, or that ask the words box for something it does with a drawn thing
 const VAGUE = new Set(('something anything thing things there here somewhere anywhere wherever bigger smaller larger taller shorter wider longer ' +
-  'it them one ones more new shared').split(' '));
-const NOT_A_WORK = new Set(['world', 'worlds', 'link', 'links', 'scene', 'file', 'map', 'something', 'anything', 'thing', 'things', 'model', 'models', 'object', 'objects', 'asset', 'assets', 'work', 'works']);
+  'it them one ones more new shared named called').split(' '));
+// people, sky, places and page things: the world's own, though no drawn kind has the name
+const MORE_WORLD = new Set(('soldier policeman policewoman zombie king queen princess prince knight pirate farmer doctor nurse teacher chef guard dancer singer baby kid friend player villager ' +
+  'storm rainbow sunset sunrise moon star thunder lightning wind aurora room kitchen bedroom bathroom garden park playground sidewalk pavement parking lot market harbour harbor island meadow ' +
+  'waterfall volcano desert jungle farm school layer note title level caption label story act take cut frame').split(' '));
+const NOT_A_WORK = new Set(['kitchen', 'room', 'house', 'space', 'world', 'worlds', 'link', 'links', 'scene', 'file', 'map', 'something', 'anything', 'thing', 'things', 'model', 'models', 'object', 'objects', 'asset', 'assets', 'work', 'works']);
 
 const VERB = '(?:add|put|place|give me|bring in|i want|i need|get|find(?: me)?|search for|look for|show me)';
 const POLITE = '^(?:(?:please|can you|could you|would you|now) )*';
 const AN = '(?:(?:a|an|one|another|some|the) )?';
-const IN_COMMUNITY = new RegExp(`${POLITE}${VERB} ${AN}(.+?) (?:from|in|on) (?:the )?(?:syok )?community(?: please)?$`);
+// "show me the people in the community" and "look for mei in the community" are not about a thing
+const GET = VERB.replace('|look for|show me', '');
+const IN_COMMUNITY = new RegExp(`${POLITE}${GET} ${AN}(.+?) (?:from|in|on) (?:the )?(?:syok )?community(?: please)?$`);
 const SEARCH_COMMUNITY = new RegExp(`${POLITE}search (?:the )?(?:syok )?community for ${AN}(.+?)(?: please)?$`);
 const SHARED = new RegExp(`${POLITE}${VERB} (?:a|an|one|another|some) shared (.+?)(?: please)?$`);
 
@@ -63,6 +69,7 @@ function plain(s) {
   const noun = said.slice(at).flatMap((w) => w.split('-')).map(single);
   const last = noun.at(-1);
   if (noun.some((w) => w.length < 2) || Object.hasOwn(LOOKS, last)) return null;
+  if (MORE_WORLD.has(last) || noun.some((w) => /^(?:man|woman|person|people|girl|boy|character)$/.test(w))) return null;
   if (described ? WORLD.has(last) : DRAWN.has(noun.join(' ')) || DRAWN.has(last) || NOT_OURS.has(last)) return null;
   const words = cut(said);
   return words && !drawnElsewhere(s) ? { words, explicit: false } : null;
