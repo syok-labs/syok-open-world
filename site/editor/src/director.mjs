@@ -29,8 +29,9 @@ import { rerouteAroundBoxes, MAX_COORD, MAX_SPEED } from './routes.mjs';
 import { driveLeg } from './drive.mjs';
 import { extractJson } from './words.mjs';
 import { addActionOp, actPersonOp } from './actions.mjs';
+import { sitOps, seatNamed, seatLine } from './sit.mjs';
 import { findMovement } from './movements.mjs';
-import { MAX_ACTS } from './acts.mjs';
+import { MAX_ACTS, SITS } from './acts.mjs';
 import { rigPose } from './camrig.mjs';
 import { filmWorld } from './filmworld.mjs';
 import { parseFall, compileFall } from './falling.mjs';
@@ -413,6 +414,11 @@ function blocked(boxes, from, to) {
   }
   return n;
 }
+// The things around as boxes along the axes, for a way round them. h = how high they are.
+export const thingBoxes = (world) => places(world).filter((p) => p.box.h > 0.3 && p.item.kind !== 'ribbon' && !NOT_BUILDINGS.has(p.item.kind)).map((p) => {
+  const c = [[p.box.x0, p.box.z0], [p.box.x1, p.box.z0], [p.box.x1, p.box.z1], [p.box.x0, p.box.z1]].map((v) => add(p.at, turn(v, p.rot)));
+  return { id: p.id, h: p.box.h, minX: Math.min(...c.map((v) => v[0])), maxX: Math.max(...c.map((v) => v[0])), minZ: Math.min(...c.map((v) => v[1])), maxZ: Math.max(...c.map((v) => v[1])) };
+}).filter((b) => b.maxX - b.minX < 40 && b.maxZ - b.minZ < 40).slice(0, 200);
 const solids = (world) => places(world).filter((p) => p.box.h > 0.9 && p.item.kind !== 'ribbon');
 
 // A spot near `centre` that is not inside a building or a room: { at: [x, z], moved: the label of what was in the way, or null }.
@@ -1069,8 +1075,17 @@ export function compileIntents(world, intents, context = {}) {
           const e = buildCastPlan(w).find((c) => c.id === m.id);
           let at = start;
           if (e.route && it.start === undefined) { let len = 0; for (let n = 1; n < e.route.points.length; n++) len += Math.hypot(e.route.points[n][0] - e.route.points[n - 1][0], e.route.points[n][1] - e.route.points[n - 1][1]); at = Math.ceil(((e.route.start ?? 0) + len / e.route.speed) * 100) / 100; }
-          later([actPersonOp(w, m.id, moving.id, at)], 'Movements');
-          notes.push(`${shownName(m)} does “${moving.name}” from ${at} s.`);
+          const seat = SITS.includes(moving.id) ? sitOps(w, m.id, { from: at, word: seatNamed(text), walk: context.walk, boxes: thingBoxes }, moving.id) : null;
+          if (seat?.problem) throw new Refuse(seat.problem);
+          if (seat) {
+            const way = seat.ops.filter((o) => o.op !== 'act_person');
+            if (way.length) run(way);
+            later(seat.ops.filter((o) => o.op === 'act_person'), 'Movements');
+            notes.push(`${shownName(m)} ${seatLine(seat)}.`);
+          } else {
+            later([actPersonOp(w, m.id, moving.id, at)], 'Movements');
+            notes.push(`${shownName(m)} does “${moving.name}” from ${at} s.`);
+          }
         }
       } else throw new Refuse('The director cannot do that yet. It makes paths, shots, follow cameras and reverse shots.');
     });

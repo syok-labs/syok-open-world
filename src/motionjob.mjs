@@ -5,6 +5,7 @@
 import { findMovement, BY_ID, GAITS, FPS, MY_FPS, SOURCE_REST, SOURCE_LEG, ALIGNED, legLength, encodeClip, clipToBase64, farOf, qMul, qInv, qNorm, qRot, qBetween } from './movements.mjs';
 import { JOINTS, PARENT, restOf } from './skeleton.mjs';
 import { MAX_FRAMES } from './acts.mjs';
+import { seatActs, seatLine, SETTLED } from './sit.mjs';
 import { figureScale } from './look.mjs';
 import { sampleRoute } from './routes.mjs';
 
@@ -51,8 +52,9 @@ function seatedParts(parts, last) {
   });
 }
 // The acts a sentence asks for, one after another. from: the preview time; had: the person's acts; walk: { start, end } of their route or null.
+// seat(words, at): where they would sit (sit.mjs planSeat), or null for the spot they stand on. Its route operations come back as `ops`.
 // -> { acts: [{ do, at }], missing: [{ words, at }], line } (a missing part keeps its place in time for "Make it with AI")
-export function planSentence(text, { from = 0, had = [], moves = {}, walk = null } = {}) {
+export function planSentence(text, { from = 0, had = [], moves = {}, walk = null, seat = null } = {}) {
   const parts = seatedParts(readParts(text), had.at(-1));
   if (!parts.length) return { acts: [], missing: [], line: 'Type what the person should do, for example: sits down, waits, then dances.' };
   const last = had.at(-1);
@@ -61,12 +63,25 @@ export function planSentence(text, { from = 0, had = [], moves = {}, walk = null
   if (walk && at < walk.end && !(parts[0].id && GAITS.includes(parts[0].id))) { at = walk.end; afterWalk = true; }
   at = Math.ceil(at * 10 - 1e-6) / 10 || 0;
   const acts = [], missing = [], said = [];
-  for (const p of parts) {
+  let sat = null, seated = SITTING.has(last?.do);
+  for (const [n, p] of parts.entries()) {
     const when = r2(at);
+    if (SITTING.has(p.id) && !seated && seat) {
+      const found = sat ? { ...sat, ops: [], at: when, walkFrom: undefined } : seat(p.words, when);
+      if (found?.problem) return { acts: [], missing: [], line: found.problem };
+      if (found) {
+        const rest = p.id === 'sit' || n === parts.length - 1;
+        acts.push(...seatActs(found, [...had, ...acts], p.id, rest)); said.push(seatLine(found));
+        at = found.at + SETTLED + (p.id === 'sit' ? LOOP_SECONDS : 0); at = Math.ceil(at * 10 - 1e-6) / 10;
+        sat ??= found; seated = true; afterWalk = false;
+        continue;
+      }
+    }
+    seated = SITTING.has(p.id) || (seated && p.id === 'sit');
     if (p.id) { acts.push({ do: p.id, at: when }); said.push(`${BY_ID.get(p.id).name} at ${when} s`); at += readySeconds(p.id); }
     else { missing.push({ words: p.words.slice(0, 200), at: when }); said.push(`no ready movement for “${p.words.slice(0, 60)}” (place kept at ${when} s)`); at += NEW_SECONDS; }
   }
-  return { acts, missing, end: r2(at), line: `I understood: ${said.join(', ')}.${afterWalk ? ' This starts after they finish walking.' : ''}` };
+  return { acts, missing, end: r2(at), ...(sat?.ops.length ? { ops: sat.ops } : {}), line: `I understood: ${said.join(', ')}.${afterWalk ? ' This starts after they finish walking.' : ''}` };
 }
 
 // ---------- the job ----------

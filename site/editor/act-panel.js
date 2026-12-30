@@ -5,8 +5,11 @@
 // ever sent again by itself, and a paid run is remembered in this browser until its movement is in the world.
 // The card is built once and moved into each person's card, so typed words, open lists and a running job stay while the world changes.
 import { CATALOG, BY_ID } from './src/movements.mjs';
-import { MAX_ACTS, MAX_MOVES, MAX_AT } from './src/acts.mjs';
+import { MAX_ACTS, MAX_MOVES, MAX_AT, SITS } from './src/acts.mjs';
+import { seatItem, seatOf, seatWords } from './src/seats.mjs';
 import { actPersonOp } from './src/actions.mjs';
+import { planSeat, sitOps, seatNamed, seatLine } from './src/sit.mjs';
+import { thingBoxes } from './src/director.mjs';
 import { routeOf, clearRouteOps, previewDuration } from './src/editor/shoot-panel.mjs';
 import { planSentence, actSeconds, motionRequest, pathFromRoute, pathSentences, figureSize, keyCall, motionConnected, motionSend, motionStarted, motionPoll, motionResult, motionStatus, motionRefusal, readMotionJob, convertResult, motionEstimate, oneActionEach, MOTION_NOTE, MOTION_NOT_CONNECTED, MOTION_JOB_KEY, MOTION_POLL_FOR_MS, MAX_SENTENCES, NEW_SECONDS, MAX_TEXT } from './src/motionjob.mjs';
 import { spendBlock, spendNote } from './spend-gate.js';
@@ -43,13 +46,13 @@ export function createActPanel({ app, tell, time }) {
   const missingBox = el('div', { id: 'act-missing', className: 'bar' });
   function doSentence() {
     const m = person(who); if (!m) return;
-    const w = world(), had = m.acts ?? [], plan = planSentence(sentence.value, { from: time(), had, moves: w.moves, walk: walkOf(w, who) });
+    const w = world(), had = m.acts ?? [], plan = planSentence(sentence.value, { from: time(), had, moves: w.moves, walk: walkOf(w, who), seat: (words, at) => planSeat(w, who, { from: at, word: seatNamed(words), boxes: thingBoxes }) });
     let line = plan.line;
     missingBox.replaceChildren();
     if (plan.acts.length) {
       const taken = new Set(plan.acts.map((a) => a.at)), acts = [...had.filter((a) => !taken.has(a.at)), ...plan.acts].sort((a, b) => a.at - b.at);
       if (acts.length > MAX_ACTS) line = `A person can do at most ${MAX_ACTS} things. Remove some first; nothing was added.`;
-      else if (apply([{ op: 'act_person', id: who, acts }], line)) line += late(plan.end);
+      else if (apply([...(plan.ops ?? []), { op: 'act_person', id: who, acts }], line)) line += late(plan.end);
       else line = 'Nothing was added.';
     }
     plan.missing.forEach((p, i) => {
@@ -67,7 +70,7 @@ export function createActPanel({ app, tell, time }) {
   function drawList(w, m) {
     const acts = m.acts ?? [];
     list.replaceChildren(...(acts.length ? acts.map((a, i) => {
-      const name = moveName(w, a.do);
+      const on = a.on && seatItem(w, a.on), name = `${moveName(w, a.do)}${on ? ` (${on.name || seatWords(seatOf(on)?.kind)[0]})` : ''}`;
       const at = el('input', { id: `act-at-${i}`, type: 'number', min: 0, max: MAX_AT, step: 0.1, value: a.at, className: 'act-at', tip: 'Change when this starts, in seconds.' });
       at.setAttribute('aria-label', `${name} starts at, seconds`);
       at.addEventListener('change', () => {
@@ -83,6 +86,11 @@ export function createActPanel({ app, tell, time }) {
   function choose(id, name) {
     if (!person(who)) return;
     const at = r2(time());
+    if (SITS.includes(id)) {   // on the nearest seat, when one is near
+      const seat = sitOps(world(), who, { from: at, boxes: thingBoxes }, id);
+      if (seat?.problem) { tell(false, seat.problem); return; }
+      if (seat) { apply(seat.ops, `${person(who).name ?? who} ${seatLine(seat)}.${late(seat.at + actSeconds({ do: id }, world().moves))}`); return; }
+    }
     try {
       const op = actPersonOp(world(), who, id, at);
       if (op.acts.length > MAX_ACTS) { tell(false, `A person can do at most ${MAX_ACTS} things. Remove some first.`); return; }
