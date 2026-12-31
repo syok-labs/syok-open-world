@@ -712,6 +712,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node soundmake.mjs
+      - name: Run real sounds e2e (four sounds from the shipped files, not silent, not clipped, right length, fallback when a file is missing)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node soundreal.mjs
       # seam P8 end
       - name: Run later-list fixes e2e (light sliders, no scrollbars in a low window, Sound draft keeps a card edit, Film Editor frame; software GL, no network)
         working-directory: test/e2e

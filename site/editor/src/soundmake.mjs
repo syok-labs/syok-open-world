@@ -5,7 +5,7 @@
 export const MAKE_RATE = 48000;
 export const MAX_MAKE_SECONDS = 600;
 export const LOOP_SECONDS = 11;
-export const SURFACES = Object.freeze(['pavement', 'wood', 'grass', 'gravel', 'sand', 'snow']);
+export const SURFACES = Object.freeze(['pavement', 'wood', 'grass', 'gravel', 'sand', 'snow', 'tile', 'heels', 'leaves', 'puddle']);
 export const SOUNDS = Object.freeze({
   rain: 'Rain', wind: 'Wind', waves: 'Sea waves', water: 'Water lapping', crowd: 'Crowd murmur', city: 'City hum', room: 'Quiet room',
   footsteps: 'Footsteps', door: 'Door', whoosh: 'Whoosh',
@@ -69,6 +69,10 @@ const STEP = {
   gravel: [[0.05, 0.9, 'white', 'bandpass', 2600, 0.9, 0], [0.05, 0.7, 'white', 'bandpass', 3400, 1.4, 0.03], [0.06, 0.6, 'white', 'bandpass', 1900, 1.4, 0.07], [0.1, 0.5, 'brown', 'lowpass', 300, 0.7, 0]],
   sand: [[0.2, 0.6, 'pink', 'bandpass', 900, 0.6, 0]],
   snow: [[0.13, 0.7, 'white', 'lowpass', 2100, 1, 0], [0.13, 0.55, 'pink', 'bandpass', 700, 1.5, 0.06]],
+  tile: [[0.04, 1, 'white', 'bandpass', 2400, 2.5, 0], [0.07, 0.7, 'brown', 'lowpass', 400, 0.8, 0]],
+  heels: [[0.025, 1, 'white', 'bandpass', 3200, 4, 0], [0.04, 0.5, 'white', 'bandpass', 2000, 3, 0.09]],
+  leaves: [[0.08, 0.7, 'white', 'highpass', 2500, 0.8, 0], [0.09, 0.55, 'white', 'bandpass', 3800, 1.2, 0.05], [0.1, 0.4, 'pink', 'highpass', 1500, 0.7, 0.1]],
+  puddle: [[0.09, 0.8, 'white', 'bandpass', 1100, 0.8, 0], [0.18, 0.55, 'pink', 'highpass', 2000, 0.6, 0.03]],
 };
 function stepHits(next, times, surface, loud = 1) {
   const out = [];

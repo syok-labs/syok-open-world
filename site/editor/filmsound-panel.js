@@ -1,15 +1,17 @@
 // "Sound for this film" (browser layer, in the Film Editor): voices, ambience and sound effects, and a temp music track, put on the sound layers.
 // Voices go through the free routes of ./src/soundgen.mjs only: estimate, tick, press; one line at a time; nothing is ever sent again by itself.
-// Ambience, effects and the temp track are made on this device from numbers (./src/soundmake.mjs): free, nothing is sent. Each group is one Undo.
+// Ambience and effects are rebuilt on this device from this page's own public-domain recordings (./src/soundreal.mjs), or made from numbers
+// (./src/soundmake.mjs) when a recording cannot be read; the temp track is made from numbers. All free, nothing is sent. Each group is one Undo.
 import { VOICES, sceneLines, sceneLength, setVoiceOp, voiceById, ambienceFromScene, walkers } from './src/scenesound.mjs';
-import { SOUNDS, SURFACES, DEFAULT_BPM, MIN_BPM, MAX_BPM, MAX_MAKE_SECONDS, soundRecipe, scoreRecipe, wavBytes, SHORT_SECONDS } from './src/soundmake.mjs';
+import { SURFACES, DEFAULT_BPM, MIN_BPM, MAX_BPM, MAX_MAKE_SECONDS, scoreRecipe, wavBytes } from './src/soundmake.mjs';
+import { ALL_SOUNDS, GROUPS, GROUND_WORDS, groupOf, lasts, recipeFor } from './src/soundreal.mjs';
 import { placeSounds } from './src/soundfilm.mjs';
 import { planSound, confirmPlan, runSound, soundGate, UNVERIFIED, MAX_RUN_LINES, MAX_RUN_CHARS, MELO_NEURONS_PER_MINUTE, FREE_NEURONS_PER_DAY } from './src/soundgen.mjs';
 import { filmLength } from './src/timeline.mjs';
 import { decodeSeconds } from './audio-length.js';
 import { keepClip } from './clip-keeper.js';
 import { getClip } from './clipstore.js';
-import { renderRecipe } from './soundmake-render.js';
+import { renderRecipe, renderSound, soundManifest } from './soundmake-render.js';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 const btn = (id, text, tip, onclick, extra = {}) => el('button', { type: 'button', id, tip, textContent: text, onclick, ...extra });
@@ -40,8 +42,25 @@ export function mountFilmSound({ host, frame, adapter, film, apply, refresh }) {
     whole('sf-seed', 'Variation number (same number, same sound)', 1, (v) => { seed = Number.isInteger(v) && v >= 0 ? v : 1; }, { min: '0', step: '1' }, 'Change this number to get slightly different sounds.'));
   const box = el('details', { id: 'sf-panel', className: 'fe-box sf-panel' }, el('summary', { tip: 'Opens voices, background sounds and music for the film.', textContent: 'Sound for this film: voices, ambience and music' }),
     el('p', { className: 'fe-hint', textContent: 'Made from the scene open in the Scene Builder. Each group goes on its own sound layer at the right times, and one Undo takes a group back out. Every sound you make is also kept in your Library.' }),
-    top, el('div', { className: 'sf-grid' }, voices, effects, music), status);
+    top, el('div', { className: 'sf-grid' }, voices, effects, music), status, credits());
   host.append(box);
+
+  // ---- where the recordings come from ----
+  function credits() {
+    const list = el('ul', { id: 'sf-credits-list', className: 'sf-list' });
+    const more = el('details', { id: 'sf-credits' }, el('summary', { tip: 'Lists who made the recordings behind these sounds.', textContent: 'Where the sounds come from' }),
+      el('p', { className: 'fe-hint', textContent: 'Most sounds are rebuilt from public-domain recordings.' }), list);
+    const words = (c) => (typeof c === 'string' ? c : Object.values(c ?? {}).join(', '));
+    more.addEventListener('toggle', async () => {
+      if (!more.open || list.dataset.done) return;
+      try {
+        const { sounds } = await soundManifest();
+        list.replaceChildren(...Object.entries(sounds).map(([name, s]) => el('li', { textContent: `${name.replace(/-/g, ' ')}: ${(s.from ?? []).map(words).join('; ')}` })));
+        list.dataset.done = 'true';
+      } catch { list.replaceChildren(el('li', { textContent: 'The list could not be loaded. Close this and open it again.' })); }
+    });
+    return more;
+  }
 
   // ---- what has been made already (so nothing is made or sent twice) ----
   let made = {};
@@ -181,19 +200,27 @@ export function mountFilmSound({ host, frame, adapter, film, apply, refresh }) {
   }
 
   // ---- ambience and sound effects ----
-  async function makeFree(key, recipe, name, note, extension = 'wav') {
-    const have = await kept(key);
-    if (have?.duration) return { id: have.id, seconds: have.duration };
-    const samples = await renderRecipe(recipe);
-    const clip = (await keepClip(adapter, { blob: new Blob([wavBytes(samples)], { type: 'audio/wav' }), name: `${name}.${extension}`, title: name, note })).clip;
-    remember(key, clip.id);
+  async function saveMade(key, samples, name, note) {
+    const clip = (await keepClip(adapter, { blob: new Blob([wavBytes(samples)], { type: 'audio/wav' }), name: `${name}.wav`, title: name, note })).clip;
+    if (key) remember(key, clip.id);
     return { id: clip.id, seconds: clip.duration };
   }
+  // One sound, from its recording. A sound the computer had to make instead says so, and is not remembered, so the recording is tried again.
+  async function makeSound(kind, opts, name) {
+    const key = `fx2|${kind}|${opts.place ?? ''}|${opts.seconds ?? ''}|${opts.seed}|${opts.surface ?? ''}|${opts.times?.join(',') ?? ''}`;
+    const have = await kept(key);
+    if (have?.duration) return { id: have.id, seconds: have.duration, name: `${name} ${r2(have.duration)} s`, computer: false };
+    const { samples, computer } = await renderSound(kind, opts, recipeFor(kind, opts));
+    const title = `${name} ${r2(samples.length / 48000)} s${computer ? ' (made by the computer)' : ''}`;
+    const s = await saveMade(computer ? null : key, samples, title, computer ? `Made by the computer on this device, variation ${opts.seed}: the recording could not be read.` : `Rebuilt from a public-domain recording, variation ${opts.seed}.`);
+    return { ...s, name: title, computer };
+  }
+  const computerNote = (n) => (n ? ` ${plural(n, 'sound')} made by the computer, because the recording could not be loaded.` : '');
   function proposals() {
     const rest = restOfFilm();
     const beds = ambienceFromScene(world()).map((a) => {
       const start = Math.min(a.start, rest - 0.5), end = a.end === null ? rest : Math.min(a.end, rest);
-      return { key: a.key, sound: a.sound, at: start, seconds: r2(end - Math.max(0, start)), volume: a.volume, label: `${SOUNDS[a.sound]}, ${r2(Math.max(0, start))} to ${r2(end)} s`, why: a.why };
+      return { key: a.key, sound: a.sound, place: a.place, at: start, seconds: r2(end - Math.max(0, start)), volume: a.volume, label: `${ALL_SOUNDS[a.sound]}, ${r2(Math.max(0, start))} to ${r2(end)} s`, why: a.why };
     }).filter((a) => a.seconds > 0.2);
     let walk = walkers(world());
     if (walk.length > 4) walk = [{ id: 'all', who: 'everyone', walk: Math.max(...walk.map((w) => w.walk)), times: walk.flatMap((w) => w.times).sort((a, b) => a - b) }];
@@ -202,25 +229,33 @@ export function mountFilmSound({ host, frame, adapter, film, apply, refresh }) {
   }
   const makeEffects = () => work(async () => {
     const chosen = proposals().filter((p) => !skipped.has(p.key)), list = [];
+    let computer = 0;
     for (const p of chosen) {
       tell(`Making ${p.label}...`);
-      const recipe = soundRecipe(p.sound, { seconds: p.seconds, seed, ...(p.times ? { times: p.times, surface: p.surface } : {}) });
-      const key = `fx|${p.sound}|${p.seconds}|${seed}|${p.times ? `${p.surface}|${p.times.join(',')}` : ''}`;
-      const name = p.times ? `${p.label.split(',')[0]} on ${p.surface}` : `${SOUNDS[p.sound]} ${p.seconds} s`;
-      const s = await makeFree(key, recipe, name, `Made on this device, variation ${seed}.`);
-      const fade = p.times ? 0 : Math.min(0.5, p.seconds / 4);
-      list.push({ made: `fx:${p.key}`, asset: s.id, name, seconds: s.seconds, at: offset + Math.max(0, p.at), volume: p.volume, fadeIn: fade, fadeOut: fade });
+      const opts = { seconds: p.seconds, seed, ...(p.place ? { place: p.place } : {}), ...(p.times ? { times: p.times, surface: p.surface } : {}) };
+      const s = await makeSound(p.sound, opts, p.times ? `${p.label.split(',')[0]} on ${GROUND_WORDS[p.surface]}` : ALL_SOUNDS[p.sound]);
+      const fade = p.times || !lasts(p.sound) ? 0 : Math.min(0.5, p.seconds / 4);
+      computer += s.computer ? 1 : 0;
+      list.push({ made: `fx:${p.key}`, asset: s.id, name: s.name, seconds: s.seconds, at: offset + Math.max(0, p.at), volume: p.volume, fadeIn: fade, fadeOut: fade });
     }
-    if (list.length && await put('effects', list, `Put ${plural(list.length, 'sound')} on the Sound effects layer. Undo takes them out.`)) tell(`Put ${plural(list.length, 'sound')} on the Sound effects layer. Made on this device; nothing was sent.`);
+    if (list.length && await put('effects', list, `Put ${plural(list.length, 'sound')} on the Sound effects layer. Undo takes them out.`)) tell(`Put ${plural(list.length, 'sound')} on the Sound effects layer. Made on this device; nothing was sent.${computerNote(computer)}`);
     else if (!list.length) tell('Nothing is ticked.', false);
   });
-  const oneKind = el('select', { tip: 'Choose which single sound to add.', id: 'sf-one-kind' }, ...['door', 'whoosh', 'footsteps', 'rain', 'wind', 'waves', 'water', 'crowd', 'city', 'room', 'fire', 'blast', 'splash'].map((k) => el('option', { value: k, textContent: SOUNDS[k] })));
+  // the whole sound list, grouped. A value is "kind" or "kind:setting" (the ground of footsteps, or which rain, wind or fire).
+  const SETTINGS = { rain: [['window', 'Rain on a window'], ['umbrella', 'Rain on an umbrella']], wind: [['trees', 'Wind in trees'], ['gale', 'Strong gale']], fire: [['large', 'Big fire']] };
+  const choicesOf = (kind) => (kind === 'footsteps'
+    ? SURFACES.map((s) => [s === 'pavement' ? kind : `${kind}:${s}`, `Footsteps on ${GROUND_WORDS[s]}`])
+    : [[kind, ALL_SOUNDS[kind]], ...(SETTINGS[kind] ?? []).map(([v, words]) => [`${kind}:${v}`, words])]);
+  const oneKind = el('select', { tip: 'Choose which single sound to add.', id: 'sf-one-kind' }, ...GROUPS.map((g) => el('optgroup', { label: g },
+    ...Object.keys(ALL_SOUNDS).filter((k) => groupOf(k) === g).flatMap(choicesOf).map(([value, textContent]) => el('option', { value, textContent })))));
+  oneKind.value = 'door';
   const oneAt = el('input', { tip: 'Set when the sound plays, in seconds.', type: 'number', id: 'sf-one-at', value: '0', min: '0', step: '0.1' });
   const addOne = () => work(async () => {
-    const sound = oneKind.value, at = Math.max(0, Number(oneAt.value) || 0), seconds = Object.hasOwn(SHORT_SECONDS, sound) ? undefined : 5;
-    const recipe = soundRecipe(sound, { seconds, seed }), name = `${SOUNDS[sound]} ${recipe.seconds} s`;
-    const s = await makeFree(`fx|${sound}|${recipe.seconds}|${seed}|${recipe.surface ?? ''}`, recipe, name, `Made on this device, variation ${seed}.`);
-    if (await put('effects', [{ made: `fx:one-${sound}-${at}`, asset: s.id, name, seconds: s.seconds, at }], `Put ${name} at ${at} s. Undo takes it out.`)) tell(`Put ${SOUNDS[sound]} at ${at} s on the Sound effects layer. Made on this device; nothing was sent.`);
+    const [sound, setting] = oneKind.value.split(':'), at = Math.max(0, Number(oneAt.value) || 0), label = oneKind.selectedOptions[0].textContent;
+    const opts = { seed, ...(lasts(sound) ? { seconds: 5 } : {}), ...(sound === 'footsteps' ? { surface: setting ?? 'pavement' } : setting ? { place: setting } : {}) };
+    tell(`Making ${label}...`);
+    const s = await makeSound(sound, opts, label);
+    if (await put('effects', [{ made: `fx:one-${oneKind.value.replace(':', '-')}-${at}`, asset: s.id, name: s.name, seconds: s.seconds, at }], `Put ${s.name} at ${at} s. Undo takes it out.`)) tell(`Put ${label} at ${at} s on the Sound effects layer. Made on this device; nothing was sent.${computerNote(s.computer ? 1 : 0)}`);
   });
   function drawEffects() {
     const list = proposals();
@@ -229,7 +264,7 @@ export function mountFilmSound({ host, frame, adapter, film, apply, refresh }) {
       tick.addEventListener('change', () => { if (tick.checked) skipped.delete(p.key); else skipped.add(p.key); draw(); });
       const li = el('li', {}, el('label', { className: 'sf-check' }, tick, ` ${p.label}`), el('span', { className: 'fe-hint', textContent: ` because ${p.why}` }));
       if (p.walker) {
-        const ground = el('select', { tip: 'Choose what the footsteps sound like.', id: `sf-ground-${p.walker}`, disabled: busy, ariaLabel: `Ground under ${p.label.split(',')[0].replace('Footsteps of ', '')}` }, ...SURFACES.map((s) => el('option', { value: s, textContent: s })));
+        const ground = el('select', { tip: 'Choose what the footsteps sound like.', id: `sf-ground-${p.walker}`, disabled: busy, ariaLabel: `Ground under ${p.label.split(',')[0].replace('Footsteps of ', '')}` }, ...SURFACES.map((s) => el('option', { value: s, textContent: GROUND_WORDS[s] })));
         ground.value = p.surface; ground.addEventListener('change', () => { surfaces.set(p.walker, ground.value); draw(); });
         li.append(el('label', { className: 'sf-field' }, el('span', { textContent: 'Ground' }), ground));
       }
@@ -237,6 +272,7 @@ export function mountFilmSound({ host, frame, adapter, film, apply, refresh }) {
     });
     effects.replaceChildren(el('h2', { textContent: 'Ambience and sound effects' }),
       el('p', { id: 'sf-effects-estimate', className: 'sf-free', textContent: 'Free, made on this device. Nothing is sent.' }),
+      el('p', { className: 'fe-hint', textContent: 'Most sounds are rebuilt from public-domain recordings that come with this page.' }),
       el('ul', { id: 'sf-fx-list', className: 'sf-list' }, ...rows),
       el('div', { className: 'fe-row' }, btn('sf-fx-make', 'Ambience from the scene', 'Puts the ticked background sounds onto the film.', makeEffects, { className: 'fe-primary', disabled: busy || !list.some((p) => !skipped.has(p.key)) })),
       el('div', { className: 'fe-row' }, el('label', { className: 'sf-field' }, el('span', { textContent: 'One sound' }), oneKind), el('label', { className: 'sf-field' }, el('span', { textContent: 'At (seconds)' }), oneAt), btn('sf-one-add', 'Add it', 'Puts the chosen sound onto the film.', addOne, { disabled: busy })));
@@ -249,7 +285,8 @@ export function mountFilmSound({ host, frame, adapter, film, apply, refresh }) {
     const seconds = musicSeconds();
     tell('Making the temp track...');
     const recipe = scoreRecipe({ seconds, bpm, mode, seed }), name = `Temp track ${mode} ${bpm}`;
-    const s = await makeFree(`music|${seconds}|${bpm}|${mode}|${seed}`, recipe, name, `Temp track made on this device, variation ${seed}. A placeholder, not finished music.`);
+    const key = `music|${seconds}|${bpm}|${mode}|${seed}`, have = await kept(key);
+    const s = have?.duration ? { id: have.id, seconds: have.duration } : await saveMade(key, await renderRecipe(recipe), name, `Temp track made on this device, variation ${seed}. A placeholder, not finished music.`);
     const fade = Math.min(1.5, seconds / 4);
     if (await put('music', [{ made: 'music:temp', asset: s.id, name, seconds: s.seconds, at: 0, volume: 0.45, fadeIn: fade, fadeOut: fade }], 'Put a temp track on the Music layer. Undo takes it out.')) tell(`Put a ${seconds} s temp track on the Music layer. Made on this device; nothing was sent.`);
   });
