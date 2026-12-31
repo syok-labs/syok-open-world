@@ -65,7 +65,7 @@
 #route-view-maker .vm-tools{position:absolute;left:14px;top:14px;right:70px;z-index:2;display:flex;flex-wrap:wrap;gap:6px;align-items:center;pointer-events:none}
 #route-view-maker .vm-tools>*{pointer-events:auto;box-shadow:0 2px 10px rgba(20,20,19,.10)}
 #route-view-maker .vm-title{display:flex;gap:8px;align-items:baseline;max-width:100%;background:var(--surface,#FFFFFF);border:1px solid var(--line,#E5E3DA);border-radius:10px;padding:8px 12px;overflow-wrap:anywhere}
-#route-view-maker .vm-panel{position:absolute;right:14px;bottom:14px;z-index:2;width:250px;max-width:calc(100% - 28px);max-height:calc(100% - 140px);overflow:auto;display:flex;flex-direction:column;gap:8px;background:var(--surface,#FFFFFF);border:1px solid var(--line,#E5E3DA);border-radius:14px;padding:14px;box-shadow:0 2px 10px rgba(20,20,19,.10)}
+#route-view-maker .vm-panel{position:absolute;right:14px;bottom:14px;z-index:2;width:250px;max-width:calc(100% - 28px);max-height:calc(100% - var(--vm-under,140px));overflow:auto;display:flex;flex-direction:column;gap:8px;background:var(--surface,#FFFFFF);border:1px solid var(--line,#E5E3DA);border-radius:14px;padding:14px;box-shadow:0 2px 10px rgba(20,20,19,.10)}
 #route-view-maker .vm-panel h2{font-size:16px}
 #route-view-maker #vm-cameras{list-style:none;padding:0;display:flex;flex-direction:column;gap:5px}
 #route-view-maker #vm-cameras li{display:flex;gap:4px;align-items:center;background:var(--tile,#F5F4ED);border-radius:9px;padding:5px 6px 5px 10px}
@@ -107,7 +107,7 @@
 #route-view-maker .vm-step-dialog p{margin:10px 0 0}
 #route-view-maker .vm-step-dialog .vm-btn:disabled{opacity:.5}
 @media (max-width:700px){
-#route-view-maker .vm-panel:has(.vm-step:not([hidden])){width:auto;max-height:44%}
+#route-view-maker .vm-panel:has(.vm-step:not([hidden])){width:auto;max-height:min(44%,calc(100% - var(--vm-under,140px)))}
 #route-view-maker .vm-canvas:has(.vm-step:not([hidden])) .vm-status{bottom:calc(44% + 14px)}
 #route-view-maker .vm-step-pair{grid-template-columns:minmax(0,1fr)}
 }
@@ -123,7 +123,7 @@
 #route-view-maker .vm-tuts{flex-direction:column}
 #route-view-maker .vm-docs{width:auto}
 #route-view-maker .vm-tools{right:66px}
-#route-view-maker .vm-panel{left:8px;right:8px;bottom:8px;width:auto;max-height:36%}
+#route-view-maker .vm-panel{left:8px;right:8px;bottom:8px;width:auto;max-height:min(36%,calc(100% - var(--vm-under,140px)))}
 #route-view-maker .vm-status{left:8px;right:8px;bottom:calc(36% + 14px);max-width:none}
 }
 @media (min-width:701px){

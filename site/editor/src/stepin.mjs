@@ -515,6 +515,27 @@ export function unpainted(answer, outside, mask, w, h) {
   return { left, share: all ? count / all : 0 };
 }
 
+// lineUp moves the answer, so a strip a few pixels wide can be left unpainted along the picture's outer edge. A run of unpainted pixels (`left`,
+// which holds only places where the view was missing) that starts at an edge and is at most `part` of that side is closed with the colour of the
+// painted pixel next to it: row by row from the left and right, then column by column from the top and bottom (which also closes the corners).
+// Anything longer is a real gap and stays. -> { picture, left } (copies)
+export const EDGE_PART = 0.015;
+export function closeEdges(picture, left, w, h, part = EDGE_PART) {
+  checkSize(w, h); checkLength(picture, w * h * 4, 'painted picture'); checkLength(left, w * h, 'left gaps');
+  const out = new Uint8ClampedArray(picture), rest = Uint8Array.from(left);
+  const close = (start, step, side) => {   // one line of pixels, read from an edge inwards
+    const most = Math.floor(side * part);
+    let n = 0;
+    while (n <= most && n < side && rest[start + n * step]) n++;
+    if (!n || n > most) return;
+    const from = (start + n * step) * 4;
+    for (let k = 0; k < n; k++) { const i = start + k * step; for (let c = 0; c < 4; c++) out[i * 4 + c] = out[from + c]; rest[i] = 0; }
+  };
+  for (let y = 0; y < h; y++) { close(y * w, 1, w); close(y * w + w - 1, -1, w); }
+  for (let x = 0; x < w; x++) { close(x, w, h); close((h - 1) * w + x, -w, h); }
+  return { picture: out, left: rest };
+}
+
 const checkPictures = (a, b, mask, w, h) => {
   checkSize(w, h); checkLength(a, w * h * 4, 'sent picture'); checkLength(b, w * h * 4, 'answer picture'); checkLength(mask, w * h, 'mask');
 };

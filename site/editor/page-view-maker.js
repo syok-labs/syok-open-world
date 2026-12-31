@@ -121,6 +121,8 @@ export function mountPage({ root, frame }) {
   const starts = createStarts({ frame, open: openMade, showStart: () => screen('start'), log: (task, state, detail) => log(task, state, detail) });
   start.querySelector('.vm-opts').after(starts.madeBox);
   canvasBox.append(view, start, ...starts.cards, tools, camPanel, full, status);
+  // The tool buttons wrap into more rows in a narrow window or with a long name, so the side panel is told where they end and stays below them.
+  new ResizeObserver(() => canvasBox.style.setProperty('--vm-under', `${Math.max(140, tools.offsetTop + tools.offsetHeight + 22)}px`)).observe(tools);
   root.append(canvasBox, fileInput, worldInput, how);
   const step = createStepIn({
     frame, box: stepBox, root, log: (task, state, detail) => log(task, state, detail), keep: (bytes, entry) => starts.keepMade(bytes, entry),

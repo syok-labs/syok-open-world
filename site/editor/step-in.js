@@ -339,8 +339,9 @@ export function createStepIn(host) {
       return { refused: { address: canvas(best.pixels).toDataURL('image/jpeg', 0.9), web: false }, line: `${best.same ? 'The engine sent the picture back with its gaps still empty, so nothing was added.' : 'The engine drew a different picture instead of only filling the gaps, so it was not used and nothing was added.'}${free ? ' It is free, so you can try again.' : ''}` };
     }
     await breathe();
-    const rgba = S.blend(shot.onBlack, best.laid, shot.mask, best.shift, W, H), mask = new Uint8Array(shot.sealed);
-    for (let i = 0; i < mask.length; i++) if (best.left[i]) { mask[i] = 0; rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = 0; }   // not painted: it stays a gap
+    // thin unpainted strips along the outer edge (the answer was moved to line up) are closed from the paint beside them
+    const { picture: rgba, left } = S.closeEdges(S.blend(shot.onBlack, best.laid, shot.mask, best.shift, W, H), best.left, W, H), mask = new Uint8Array(shot.sealed);
+    for (let i = 0; i < mask.length; i++) if (left[i]) { mask[i] = 0; rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = 0; }   // not painted: it stays a gap
     const depth = S.fillDepth(S.depthOf(centres, shot.cam, W, H), mask, W, H);
     const splats = S.newSplats({ rgba, mask, depth, cam: shot.cam, w: W, h: H, behind: centres });   // never in front of what the picture showed
     const after = canvas(rgba);
