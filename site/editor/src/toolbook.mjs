@@ -264,7 +264,7 @@ export const TOOLS_BOOK = Object.freeze([
     'Keeps spoken lines, music mood and ambience for each shot.', { spends: false, effect: 'removes' }),
   tool('film-sound', 'Sound for this film', { route: 'film-editor', control: 'fe-sound' }, 'Add voices, background sounds and music to your film.',
     ['sound for this film', 'add voices to my film', 'add music to my video', 'add sound effects to the film', 'make voice overs'],
-    'Makes voices, ambience and a temporary music track on the film sound layers.', { effect: 'reads' }),
+    'Makes voices, ambience and temporary music; most sounds are rebuilt from public-domain recordings.', { effect: 'reads' }),
   tool('my-storage', 'My Syok storage', scene('storage-panel'), 'Keep worlds in your own Syok storage, not only here.',
     ['save my world to my storage', 'keep my world in the cloud', 'open a world from my storage', 'back up my world', 'my syok storage'],
     'Keeps copies of worlds, with their models and scan, in your own Syok storage.', { auto: 'Once you tick it, each Save world also keeps a copy there.', effect: 'removes' }),

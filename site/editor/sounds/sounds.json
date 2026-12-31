@@ -1,0 +1,1093 @@
+{
+ "v": 1,
+ "sounds": {
+  "rain-leaves": {
+   "file": "rain-leaves.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "rain-street": {
+   "file": "rain-street.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "rain-window": {
+   "file": "rain-window.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "rain-umbrella": {
+   "file": "rain-umbrella.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "wind-open": {
+   "file": "wind-open.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "wind-trees": {
+   "file": "wind-trees.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "wind-gale": {
+   "file": "wind-gale.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "waves-sand": {
+   "file": "waves-sand.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "waves-pebbles": {
+   "file": "waves-pebbles.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "waves-rocks": {
+   "file": "waves-rocks.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "stream": {
+   "file": "stream.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "river": {
+   "file": "river.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "cafe": {
+   "file": "cafe.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "street": {
+   "file": "street.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "city-far": {
+   "file": "city-far.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "room": {
+   "file": "room.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "fire": {
+   "file": "fire.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "fire-large": {
+   "file": "fire-large.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "night": {
+   "file": "night.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "jungle": {
+   "file": "jungle.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "forest": {
+   "file": "forest.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "workshop": {
+   "file": "workshop.mp3",
+   "loop": [
+    0.25,
+    2.25
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "step-concrete": {
+   "file": "step-concrete.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ],
+    [
+     1,
+     0.3
+    ],
+    [
+     1.5,
+     0.3
+    ],
+    [
+     2,
+     0.3
+    ],
+    [
+     2.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "step-tile": {
+   "file": "step-tile.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ],
+    [
+     1,
+     0.3
+    ],
+    [
+     1.5,
+     0.3
+    ],
+    [
+     2,
+     0.3
+    ],
+    [
+     2.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "step-heels": {
+   "file": "step-heels.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ],
+    [
+     1,
+     0.3
+    ],
+    [
+     1.5,
+     0.3
+    ],
+    [
+     2,
+     0.3
+    ],
+    [
+     2.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "step-floorboard": {
+   "file": "step-floorboard.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ],
+    [
+     1,
+     0.3
+    ],
+    [
+     1.5,
+     0.3
+    ],
+    [
+     2,
+     0.3
+    ],
+    [
+     2.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "step-lawn": {
+   "file": "step-lawn.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ],
+    [
+     1,
+     0.3
+    ],
+    [
+     1.5,
+     0.3
+    ],
+    [
+     2,
+     0.3
+    ],
+    [
+     2.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "step-gravel": {
+   "file": "step-gravel.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ],
+    [
+     1,
+     0.3
+    ],
+    [
+     1.5,
+     0.3
+    ],
+    [
+     2,
+     0.3
+    ],
+    [
+     2.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "step-sand": {
+   "file": "step-sand.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ],
+    [
+     1,
+     0.3
+    ],
+    [
+     1.5,
+     0.3
+    ],
+    [
+     2,
+     0.3
+    ],
+    [
+     2.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "step-snow": {
+   "file": "step-snow.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ],
+    [
+     1,
+     0.3
+    ],
+    [
+     1.5,
+     0.3
+    ],
+    [
+     2,
+     0.3
+    ],
+    [
+     2.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "step-leaves": {
+   "file": "step-leaves.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ],
+    [
+     1,
+     0.3
+    ],
+    [
+     1.5,
+     0.3
+    ],
+    [
+     2,
+     0.3
+    ],
+    [
+     2.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "step-puddle": {
+   "file": "step-puddle.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ],
+    [
+     1,
+     0.3
+    ],
+    [
+     1.5,
+     0.3
+    ],
+    [
+     2,
+     0.3
+    ],
+    [
+     2.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "door-shut": {
+   "file": "door-shut.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "door-open": {
+   "file": "door-open.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "door-creak": {
+   "file": "door-creak.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "door-knock": {
+   "file": "door-knock.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "door-slam": {
+   "file": "door-slam.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "doorbell": {
+   "file": "doorbell.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "window-open": {
+   "file": "window-open.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "glass-cheers": {
+   "file": "glass-cheers.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "glass-break": {
+   "file": "glass-break.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "cutlery": {
+   "file": "cutlery.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "plate": {
+   "file": "plate.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "coffee-machine": {
+   "file": "coffee-machine.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "drink-pour": {
+   "file": "drink-pour.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "phone-ring": {
+   "file": "phone-ring.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "car-pass": {
+   "file": "car-pass.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ],
+    [
+     1,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "car-door": {
+   "file": "car-door.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "car-start": {
+   "file": "car-start.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "car-horn": {
+   "file": "car-horn.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "motorcycle": {
+   "file": "motorcycle.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "bicycle-bell": {
+   "file": "bicycle-bell.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "train": {
+   "file": "train.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "siren": {
+   "file": "siren.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "jet": {
+   "file": "jet.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "dog": {
+   "file": "dog.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ],
+    [
+     1,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "cat": {
+   "file": "cat.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "bird": {
+   "file": "bird.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ],
+    [
+     1,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "crow": {
+   "file": "crow.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "cow": {
+   "file": "cow.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "rooster": {
+   "file": "rooster.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "thunder": {
+   "file": "thunder.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "splash": {
+   "file": "splash.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ],
+    [
+     1,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "explosion": {
+   "file": "explosion.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "applause": {
+   "file": "applause.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "cheer": {
+   "file": "cheer.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "whoosh": {
+   "file": "whoosh.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  },
+  "whoosh-fast": {
+   "file": "whoosh-fast.mp3",
+   "takes": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.5,
+     0.3
+    ]
+   ],
+   "from": [
+    "Test tone, not a recording yet"
+   ]
+  }
+ }
+}

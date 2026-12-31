@@ -49,10 +49,17 @@ export function walkers(world) {
 }
 
 // ---- ambience ----
-const WATER_WORDS = ['pond', 'pier', 'boat', 'lighthouse', 'fountain'];
-const STREET = ['road', 'ribbon', 'bus_stop', 'traffic_light', 'tram_stop', 'car'];
+const WATER_WORDS = ['stream', 'pond', 'pier', 'boat', 'lighthouse', 'fountain'];
 const INSIDE = ['bed', 'sofa', 'desk', 'counter', 'shelf'];
-const CUE_SOUND = { 'crowd murmur': 'crowd', traffic: 'city', street: 'city', wind: 'wind', rain: 'rain', 'room tone': 'room' };
+const ROADS = ['road', 'ribbon', 'bus_stop', 'traffic_light', 'tram_stop', 'zebra_crossing'];
+const VEHICLES = ['car', 'bus_vehicle', 'lorry'];
+const TREES = ['tree', 'blossom_tree', 'autumn_tree', 'jungle_tree', 'bamboo_clump'];
+const WOOD_TREES = 8;                        // this many trees sound like a wood
+const CAFE_WORDS = /\b(caf[eé]|coffee|restaurant|bakery|bar|barista|bartender|waiter|waitress|diner|canteen|kopitiam)\b/i;
+// rooms with a counter and tables that are not cafes
+const NOT_CAFE = /\b(library|librarian|court|courtroom|class|classroom|office|clinic|hospital|shop|meeting|lecture|working|reading|kitchen|waiting)\b/i;
+const FOREST_WORDS = /\b(forest|woods|woodland)\b/i, JUNGLE_WORDS = /\bjungle\b/i;
+const CUE_SOUND = { 'crowd murmur': 'crowd', traffic: 'city', street: 'street', wind: 'wind', rain: 'rain', 'room tone': 'room' };
 
 // ---- effects that make a noise. Fires and fountains are beds while they last; blasts and splashes sound each time they happen. ----
 export const EFFECT_SOUNDS = Object.freeze({ campfire: 'fire', torch: 'fire', explosion: 'blast', big_explosion: 'blast', splash: 'splash', fountain: 'water' });
@@ -76,29 +83,42 @@ export function effectSounds(world) {
   return [...beds.values(), ...shots];
 }
 
-// Each proposal: { key, sound (a kind of soundmake.mjs), start, end (null = to the end), volume, why }.
+// Each proposal: { key, sound (a kind of soundreal.mjs), start, end (null = to the end), volume, why, place? (which recording suits) }.
 export function ambienceFromScene(world) {
   const layers = world?.layers ?? {}, build = layers.build?.items ?? [], cast = layers.cast?.items ?? [];
   const all = [...build, ...(layers.ground?.items ?? [])], kinds = new Set(all.map((i) => i.kind));
   const has = (list) => list.find((k) => kinds.has(k));
-  const inside = build.some((i) => typeof i.role === 'string' && i.role.startsWith('wall ')) || !!has(INSIDE);
-  const out = [], add = (sound, why, volume = 0.8) => { if (!out.some((p) => p.sound === sound)) out.push({ key: `scene-${sound}`, sound, start: 0, end: null, volume, why }); };
+  const count = (list) => all.filter((i) => list.includes(i.kind)).length;
+  const inside = kinds.has('ceiling') || build.some((i) => typeof i.role === 'string' && i.role.startsWith('wall ')) || !!has(INSIDE);
+  const words = [world?.name, ...cast.flatMap((m) => [m.name, m.role])].filter(Boolean).join(' ');
+  const out = [], add = (sound, why, volume = 0.8, place) => { if (!out.some((p) => p.sound === sound)) out.push({ key: `scene-${sound}`, sound, start: 0, end: null, volume, why, ...(place ? { place } : {}) }); };
   // what the person wrote comes first, with its own times
   for (const c of (layers.events?.items ?? []).filter((i) => i.kind === 'sound_ambience')) {
     const sound = CUE_SOUND[c.what]; if (sound) out.push({ key: `cue-${c.id}`, sound, start: c.start, end: c.end, volume: 0.8, why: `your sound cue "${c.what}"` });
   }
   const sky = world?.sky, strength = Number.isFinite(sky?.amount) ? sky.amount : 1;
-  if (sky?.weather === 'rain' && strength > 0) add('rain', inside ? 'the weather is rain, heard from inside' : 'the weather is rain', inside ? 0.35 : Math.max(0.3, strength));
-  if (inside) add('room', 'the scene has an inside room', 0.8);
-  else {
-    if (['snow', 'fog', 'overcast'].includes(sky?.weather)) add('wind', `the weather is ${sky.weather}`, 0.5);
-    const sea = all.some((i) => i.kind === 'pond' && (i.params?.radius ?? 5) >= 15) || !!has(['pier', 'lighthouse']);
+  const jungle = !inside && (kinds.has('jungle_tree') || JUNGLE_WORDS.test(words)), wood = !inside && (jungle || count(TREES) >= WOOD_TREES || FOREST_WORDS.test(words));
+  const road = has(ROADS), vehicle = has(VEHICLES) ?? (cast.some((m) => m.kind === 'vehicle') ? 'vehicle' : null);
+  const raining = sky?.weather === 'rain' && strength > 0;
+  if (raining) add('rain', inside ? 'the weather is rain, heard from inside' : 'the weather is rain', inside ? 0.35 : Math.max(0.3, strength), inside ? 'window' : wood ? 'leaves' : road ? 'street' : undefined);
+  const windPlace = Math.abs(sky?.wind ?? 0) >= 0.75 ? 'gale' : wood ? 'trees' : undefined;
+  if (inside) {
+    if (CAFE_WORDS.test(words) || (kinds.has('counter') && count(['table']) >= 2 && count(['chair']) >= 4 && !NOT_CAFE.test(words))) add('cafe', 'the scene looks like a cafe inside', 0.6);
+    else add('room', 'the scene has an inside room', 0.8);
+  } else {
+    if (['snow', 'fog', 'overcast'].includes(sky?.weather)) add('wind', `the weather is ${sky.weather}`, 0.5, windPlace);
+    const sea = kinds.has('sea_water') || all.some((i) => i.kind === 'pond' && (i.params?.radius ?? 5) >= 15) || !!has(['pier', 'lighthouse']);
     const water = has(WATER_WORDS);
     if (sea) add('waves', 'the scene has a large stretch of water');
-    else if (water) add('water', `the scene has a ${water}`, 0.6);
-    const street = has(STREET) ?? (cast.some((m) => m.kind === 'vehicle') ? 'vehicle' : null);
-    if (street) add('city', `the scene has a ${street === 'ribbon' ? 'road' : street.replace(/_/g, ' ')}`, 0.6);
-    if (!out.length) add('wind', 'the scene is in the open air', 0.35);
+    else if (water) add('brook', `the scene has a ${water}`, 0.6);
+    if (road && vehicle) add('street', 'the scene has a road with vehicles', 0.6);
+    else if (road || vehicle) add('city', `the scene has a ${road === 'ribbon' ? 'road' : (road ?? vehicle).replace(/_/g, ' ')}`, 0.6);
+    // living things: not while rain or snow falls
+    const quiet = raining || (sky?.weather === 'snow' && strength > 0), night = Number.isFinite(sky?.hour) && (sky.hour >= 19 || sky.hour < 6);
+    if (!quiet && jungle && night) add('jungle', 'it is night in a jungle', 0.6);
+    else if (!quiet && night) add('night', 'it is night, outdoors', 0.5);
+    else if (!quiet && wood) add('forest', 'the scene has many trees', 0.6);
+    if (!out.length) add('wind', 'the scene is in the open air', 0.35, windPlace);
   }
   if (cast.some((m) => m.kind === 'crowd')) add('crowd', 'the scene has a crowd', 0.7);
   return [...out, ...effectSounds(world)];
