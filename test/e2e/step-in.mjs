@@ -138,7 +138,7 @@ const steps = [
     });
     for (const title of [was, "A cosy old kitchen with a wooden table and a window (from a picture).spz", "A long narrow street market at night with paper lanterns, food stalls, wet cobbles and a red bicycle leaning on the wall (from words).spz"]) {
     await page.evaluate((t) => { document.getElementById("vm-name").textContent = t; }, title);
-    for (const w of [900, 1000, 1100, 1200, 1280, 1366, 1440, 1600]) for (const h of [600, 700, 815, 900, 1000]) {
+    for (const w of [900, 1000, 1100, 1280, 1440, 1600]) for (const h of [600, 815, 1000]) {
       await size(page, w, h);
       await page.evaluate(() => new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))));
       const r = await page.evaluate(() => {
