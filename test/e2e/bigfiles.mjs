@@ -17,7 +17,10 @@ function bigPly(count) {
   const small = Buffer.from(ply(count, 8)), end = small.indexOf("end_header\n") + 11, n = (small.length - end) / 56;
   const rest = [...Array.from({ length: 45 }, (_, i) => `f_rest_${i}`), "nx", "ny", "nz"].map((p) => `property float ${p}`).join("\n");
   const out = Buffer.alloc(n * 248);
-  for (let i = 0; i < n; i++) small.copy(out, i * 248, end + i * 56, end + (i + 1) * 56);
+  for (let i = 0; i < n; i++) {
+    small.copy(out, i * 248, end + i * 56, end + (i + 1) * 56);
+    for (let k = 28; k < 40; k += 4) out.writeFloatLE(out.readFloatLE(i * 248 + k) - 2.5, i * 248 + k);   // smaller dots (scale_0 to 2): this test is about bytes, not about how much a test machine can paint
+  }
   return Buffer.concat([Buffer.from(small.subarray(0, end).toString("latin1").replace("end_header\n", `${rest}\nend_header\n`), "latin1"), out]);
 }
 const SCAN = { name: "yard.ply", mimeType: "application/octet-stream", buffer: bigPly(134000) };

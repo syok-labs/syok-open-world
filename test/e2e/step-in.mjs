@@ -127,6 +127,39 @@ const steps = [
     for (const [id, tip, label] of tips) { const n = tip.split(/\s+/).filter(Boolean).length; assert.ok(n >= 3 && n <= 20 && tip.endsWith(".") && tip !== label, `${id}: "${tip}"`); }
     await shot(page, "step-1-opened.png");
   } },
+  { name: "with the side bar open, the tool buttons never lie on the Step in panel, from 900 to 1600 wide and 600 to 1000 high", async run({ page, assert }) {
+    const bad = [];
+    // Real places have long names (the words they were made from), and the panel is full once a send is being set up: both are put in here.
+    const was = await page.evaluate(() => {
+      const name = document.getElementById("vm-name"), before = name.textContent;
+      document.getElementById("vm-gl").style.display = "none";   // only boxes are measured, and drawing big views here is very slow
+      const tall = document.createElement("div"); tall.id = "tall-for-test"; tall.style.cssText = "height:900px;flex:none"; document.getElementById("vm-step").append(tall);
+      return before;
+    });
+    for (const title of [was, "A cosy old kitchen with a wooden table and a window (from a picture).spz", "A long narrow street market at night with paper lanterns, food stalls, wet cobbles and a red bicycle leaning on the wall (from words).spz"]) {
+    await page.evaluate((t) => { document.getElementById("vm-name").textContent = t; }, title);
+    for (const w of [900, 1000, 1100, 1280, 1440, 1600]) for (const h of [600, 815, 1000]) {
+      await size(page, w, h);
+      await page.evaluate(() => new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))));
+      const r = await page.evaluate(() => {
+        const rect = (n) => n.getBoundingClientRect(), panel = rect(document.getElementById("vm-panel")), view = rect(document.getElementById("vm-canvas"));
+        const over = [...document.querySelectorAll("#vm-tools > *, #vm-full")].filter((n) => { const a = rect(n); return a.width && a.left < panel.right && a.right > panel.left && a.top < panel.bottom && a.bottom > panel.top; }).map((n) => n.id || n.className);
+        const head = document.querySelector("#vm-step h2") ?? document.querySelector("#vm-step > *"), h = rect(head);
+        const at = document.elementFromPoint(h.left + h.width / 2, h.top + h.height / 2);
+        return { over, seen: at === head || head.contains(at), inside: panel.top >= view.top && panel.bottom <= view.bottom + 0.5, tall: Math.round(panel.height), side: document.documentElement.dataset.sidebar ?? "open" };
+      });
+      assert.notEqual(r.side, "collapsed");
+      if (r.over.length || !r.seen || !r.inside || r.tall < 150) bad.push(`${title.length} letters ${w}x${h}: over=[${r.over}] heading seen=${r.seen} inside=${r.inside} panel=${r.tall}`);
+    }
+    }
+    await page.evaluate((t) => { document.getElementById("vm-name").textContent = t; document.getElementById("tall-for-test").remove(); document.getElementById("vm-gl").style.display = ""; }, was);
+    await size(page, 1280, 815);
+    await page.evaluate(() => { document.getElementById("vm-name").textContent = "A cosy old kitchen with a wooden table and a window (from a picture).spz"; });
+    await page.screenshot({ path: path.join(OUT, "step-panel-1280x815.png") });
+    await page.evaluate((t) => { document.getElementById("vm-name").textContent = t; }, was);
+    await size(page, 960, 640);
+    assert.deepEqual(bad, []);
+  } },
   { name: "a step forward moves the eye and counts the gaps; nothing is sent", async run({ page, assert }) {
     const from = await eye(page);
     await step(page, "forward");
