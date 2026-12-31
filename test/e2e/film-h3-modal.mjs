@@ -198,6 +198,26 @@ const steps = [
     assert.equal(await text(page, "#film-speeds"), "This clip holds the shot three ways, but the times could not be read. It is not known whether the shortcut in the third part ran.");
     await says(page, /It is in your Library/);
   } },
+  { name: "speed test refused while the files download: the choice stays, and the next press really sends the speed test", async run({ page, assert }) {
+    await page.evaluate(() => { window.__film = "downloading"; window.__speeds = []; });
+    await pick(page, 1);
+    await page.selectOption("#film-recipe", "compare");
+    await review(page);
+    await send(page);
+    await says(page, /model files are not on your Modal account yet/);
+    assert.equal(await page.inputValue("#film-recipe"), "compare");
+    assert.equal(await page.isDisabled("#film-h3-resolution"), true);
+    const before = (await calls(page, "/h3/film")).length;
+    await page.evaluate(() => { window.__film = "ok"; });
+    await review(page);
+    assert.match(await text(page, "#film-confirm-text"), /Speed test/);
+    await send(page);
+    await says(page, /It is in your Library/);
+    const film = await calls(page, "/h3/film");
+    assert.equal(film.length, before + 1);
+    assert.equal(film.at(-1).values.recipe, "compare");
+    assert.equal(await page.inputValue("#film-recipe"), "");
+  } },
   { name: "not available where you are: one plain sentence, and nothing more is sent", async run({ page, assert }) {
     await page.evaluate(() => { window.__film = "territory"; });
     await pick(page, 3);
