@@ -194,6 +194,7 @@ export function mountPage({ root, frame }) {
     worldStage.effects = mountEffectsView({ app, scene: s, invalidate, say, host: view });
   }
   let movedAt = 0;
+  let changedAt = 0, splatAt = 0;   // a scan is drawn on every frame for 3 s after a change (its dots are sorted and loaded in the background), then once a second: 800,000 dots 60 times a second is a lot of work for a picture that stands still
   function resize() {
     if (!renderer || busy || !view.clientWidth || !view.clientHeight) return;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -219,7 +220,10 @@ export function mountPage({ root, frame }) {
     // fire, smoke and falling rain or snow move, about thirty pictures a second
     const alive = current.kind === 'world' && (worldStage.effects.animating() || worldStage.weather.animating()) && t - movedAt >= 33;
     if (alive) movedAt = t;
-    if (current.kind === 'splat' || alive || state !== drawn) { if (current.kind === 'world') worldStage.pipe.render(scene, camera); else renderer.render(scene, camera); drawn = state; }
+    if (state !== drawn) changedAt = t;
+    const scan = current.kind === 'splat' && (t - changedAt < 3000 || t - splatAt >= 1000);
+    if (scan) splatAt = t;
+    if (scan || alive || state !== drawn) { if (current.kind === 'world') worldStage.pipe.render(scene, camera); else renderer.render(scene, camera); drawn = state; }
     view.dataset.eye = camera.position.toArray().map((v) => v.toFixed(4)).join(',');
     view.dataset.look = `${yaw.toFixed(4)},${pitch.toFixed(4)}`;
     if (current.kind === 'splat') step.seen(poseKey());

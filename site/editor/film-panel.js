@@ -639,8 +639,8 @@ export function mountFilmPanel({ app, say }) {
       const call = a.start(lent);
       paid = spend(usd); if (!paid.ok) throw new Error(paid.line);
       called = true;
-      h3Box.usual();   // the speed test is asked for one send at a time
       const started = a.parseStart(await b.api(call.path, call.init));
+      h3Box.usual();   // the speed test is asked for one send at a time; a send that was refused keeps the person's choice for the next press
       gate.started(); writeUsed(gate.state().used);
       sentWith(request.shotId, request.take, a.engine);
       if (keeps(a.id) && !started.done) await rememberJob({ engine: a.id, job: started.job, shotId: request.shotId, take: request.take, title: s.cameraName, prompt: request.prompt, resolution: request.resolution, aspect: request.aspect ?? '', duration: request.duration ?? 0, ...(request.recipe ? { recipe: request.recipe } : {}), startedAt: Date.now() });
@@ -657,7 +657,7 @@ export function mountFilmPanel({ app, say }) {
       const why = `${a.h3 ? `${a.provider}: ` : ''}${e.message || 'The send failed.'}`;
       // A clear "no" from the router (4xx) started nothing. A dropped connection, a server error or an answer with no job may have: it is never sent again by itself.
       const unsure = called && !(e.status >= 400 && e.status < 500) && !(a.h3 && h3Refused(e)) && !/may have started/.test(why);
-      if (unsure) sentWith(request.shotId, request.take, a.engine);
+      if (unsure) { sentWith(request.shotId, request.take, a.engine); h3Box.usual(); }
       else paid?.back();   // surely nothing started
       sending = false; announce('Failed', `${shownEstimate}. ${why}`);
       tell(false, `${why} This failed send is not counted.${unsure ? ` It may have started, so look in ${a.pollOptions.where ?? "Alibaba's console"} before you send again.` : ''}`); draw();
