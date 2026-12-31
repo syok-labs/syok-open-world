@@ -8,7 +8,7 @@ const CLIP = Buffer.from("AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAURbW9vdg
 const SAVED_URL = "https://me.stand-in.workers.dev/m/standin1.mp4", JOB = "0123456789abcdef";
 
 const fakeBridge = ({ saved, job }) => {
-  window.__calls = []; window.__key = false; window.__film = "ok"; window.__save = "ok"; let polls = 0;
+  window.__calls = []; window.__key = false; window.__film = "ok"; window.__save = "ok"; window.__speeds = null; window.__sparse = true; let polls = 0;
   const fail = (status, data) => Object.assign(new Error(data.message || data.error), { status, code: data.error, data });
   const api = async (path, o = {}) => {
     const call = { method: o.method || "GET", path };
@@ -24,7 +24,7 @@ const fakeBridge = ({ saved, job }) => {
       if (window.__film === "territory") throw fail(451, { error: "territory", message: "MiniMax H3 is not available where you are (US, EU, UK, South Korea)." });
       polls = 0; return { job, state: "queued", estimate: { approx: true } };
     }
-    if (path === `/v1/effects/modal/h3/status/${job}`) return { job, kind: "film", model: "fl2va", swap: { state: ++polls < 2 ? "queued" : polls < 3 ? "generating" : "done" }, check: { state: "idle" } };
+    if (path === `/v1/effects/modal/h3/status/${job}`) return { job, kind: "film", model: "fl2va", swap: { state: ++polls < 2 ? "queued" : polls < 3 ? "generating" : "done" }, check: { state: "idle" }, ...(window.__speeds && polls >= 3 ? { speeds: window.__speeds, sparse_ran: window.__sparse } : {}) };
     if (path === `/v1/effects/modal/h3/save/${job}`) {
       if (window.__save === "no-storage") throw fail(503, { error: "r2_off", message: "Your Cloudflare R2 isn't connected yet." });
       return { file: { url: saved, name: `syok-h3-film-${job}.mp4` } };
@@ -143,6 +143,60 @@ const steps = [
     await page.getByRole("button", { name: "Check again" }).click();
     await says(page, /It is in your Library/);
     assert.equal((await calls(page, "/h3/film")).length, before);
+  } },
+  { name: "speed test: held at 5 s and 480p, one send with recipe=compare, one plain line under the clip and in Activity, then back to Usual", async run({ page, assert }) {
+    await pick(page, 1);
+    assert.equal(await page.inputValue("#film-recipe"), "");
+    assert.deepEqual(await page.$$eval("#film-recipe option", (o) => o.map((x) => x.textContent)), ["Usual", "Speed test: the same shot three ways in one clip"]);
+    const words = (await page.getAttribute("#film-recipe", "data-tip")).split(" ").length;
+    assert.ok(words >= 3 && words <= 20);
+    await page.selectOption("#film-h3-resolution", "1080p");
+    await page.selectOption("#film-recipe", "compare");
+    assert.equal(await page.inputValue("#film-h3-resolution"), "480p");
+    assert.equal(await page.isDisabled("#film-h3-resolution"), true);
+    assert.match(await text(page, "#film-recipe-note"), /always 5 seconds at 480p/);
+    assert.match(await text(page, "#film-estimate"), /up to about US\$0\.40 and about 3 to 5 minutes: a guess, not measured/);
+    await page.selectOption("#film-recipe", "");
+    assert.equal(await page.inputValue("#film-h3-resolution"), "1080p");   // the person's own pick comes back
+    await page.selectOption("#film-recipe", "compare");
+    await page.evaluate(() => { window.__speeds = [{ name: "usual", steps: 8, seconds: 40.3 }, { name: "half", steps: 4, seconds: 21 }, { name: "sparse", steps: 8, seconds: 24.4 }]; });
+    await attach(page, "start");
+    const before = await writes(page);
+    await review(page);
+    assert.match(await text(page, "#film-confirm-text"), /Speed test: film this shot three ways in one clip[\s\S]*US\$0\.40/);
+    await force(page);
+    assert.equal(await writes(page), before, "nothing before the spend tick");
+    await send(page);
+    await taskIs(page, "done");
+    const film = (await calls(page, "/h3/film")).at(-1);
+    assert.deepEqual(film.fields, ["start", "prompt", "territory", "resolution", "length", "recipe"]);
+    assert.equal(film.values.recipe, "compare"); assert.equal(film.values.resolution, "480p"); assert.equal(film.values.length, "5");
+    await page.waitForSelector("#film-speeds:not([hidden])");
+    assert.equal(await text(page, "#film-speeds"), "Usual 40 s, half the steps 21 s, skipping far parts 24 s");
+    await page.waitForFunction(() => Object.values(localStorage).join("").includes("half the steps 21 s"));
+    assert.equal(await page.inputValue("#film-recipe"), "");
+    assert.equal(await page.isDisabled("#film-h3-resolution"), false);
+    await says(page, /It is in your Library/);
+  } },
+  { name: "speed test on an older Modal app (no times in the answer): it says the clip was filmed the usual way only", async run({ page, assert }) {
+    await page.evaluate(() => { window.__speeds = null; });
+    await pick(page, 1);
+    await page.selectOption("#film-recipe", "compare");
+    await review(page);
+    await send(page);
+    await page.waitForFunction(() => /older version/.test(document.getElementById("film-speeds").textContent));
+    assert.equal(await text(page, "#film-speeds"), "Your Modal app is an older version, so this clip was filmed the usual way only.");
+    await says(page, /It is in your Library/);
+  } },
+  { name: "speed test when the app could not read the times: it says so, not that the app is old", async run({ page, assert }) {
+    await page.evaluate(() => { window.__speeds = []; window.__sparse = null; });
+    await pick(page, 1);
+    await page.selectOption("#film-recipe", "compare");
+    await review(page);
+    await send(page);
+    await page.waitForFunction(() => /times could not be read/.test(document.getElementById("film-speeds").textContent));
+    assert.equal(await text(page, "#film-speeds"), "This clip holds the shot three ways, but the times could not be read. It is not known whether the shortcut in the third part ran.");
+    await says(page, /It is in your Library/);
   } },
   { name: "not available where you are: one plain sentence, and nothing more is sent", async run({ page, assert }) {
     await page.evaluate(() => { window.__film = "territory"; });

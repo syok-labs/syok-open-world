@@ -293,6 +293,23 @@ test('unpainted: green left over and what lay outside stay gaps; a leaf does not
   assert.equal(left[0], 1); assert.equal(left[5], 1, 'a dulled mark is still the mark'); assert.equal(left[9 * w + 10], 0, 'a leaf'); assert.equal(left[w * h - 1], 1); assert.ok(share > 0.2 && share < 0.5, String(share));
   mask[0] = 0; assert.equal(S.unpainted(a, outside, mask, w, h).left[0], 0, 'only gaps are looked at');
 });
+test('closeEdges: thin strips at the outer edge are closed from the paint beside them; wider ones and inner gaps stay', () => {
+  const w = 400, h = 200, p = new Uint8ClampedArray(w * h * 4), left = new Uint8Array(w * h);   // the limit is 6 across and 3 down
+  for (let i = 0; i < w * h; i++) p.set([150, 100, 50, 255], i * 4);
+  const hole = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { left[y * w + x] = 1; p.set([0, 0, 0, 255], (y * w + x) * 4); } };
+  hole(0, 0, 5, h); hole(0, h - 3, 120, h);   // left edge and bottom left, as seen live
+  hole(w - 7, 20, w, 60);                      // 7 wide at the right: too wide
+  hole(200, 0, 240, 4);                        // 4 deep at the top: too deep
+  hole(300, 0, 340, 3);                        // 3 deep: a strip
+  hole(150, 80, 154, 84);                      // small, but not at an edge
+  const before = [p.slice(), left.slice()], r = S.closeEdges(p, left, w, h);
+  assert.deepEqual([p, left], before, 'what came in is not changed');
+  const at = (x, y) => [r.left[y * w + x], ...r.picture.subarray((y * w + x) * 4, (y * w + x) * 4 + 3)], closed = [0, 150, 100, 50], gap = [1, 0, 0, 0];
+  for (const [x, y] of [[0, 0], [4, 100], [0, h - 1], [2, h - 2], [60, h - 1], [119, h - 3], [320, 0], [339, 2]]) assert.deepEqual(at(x, y), closed, `${x},${y}`);
+  for (const [x, y] of [[w - 1, 30], [w - 7, 40], [220, 0], [220, 3], [151, 81]]) assert.deepEqual(at(x, y), gap, `${x},${y}`);
+  assert.deepEqual(S.closeEdges(p, new Uint8Array(w * h).fill(1), w, h).left.reduce((a, v) => a + v, 0), w * h, 'nothing painted: nothing to close from');
+  assert.throws(() => S.closeEdges(p, left, w, h + 1), /does not match/);
+});
 test('the body: the free editor never says a chat key may be charged, and the paid route never claims to be free', () => {
   const job = { prompt: 'x', picture: 'data:image/jpeg;base64,AA', lite: 'data:image/jpeg;base64,BB' };
   assert.deepEqual(S.paintBody('free', job), { kind: 'image', prompt: 'x', images: [job.picture], lite: [job.lite], aspect: '16:9', freeOnly: true });

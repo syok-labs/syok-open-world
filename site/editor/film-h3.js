@@ -2,7 +2,7 @@
 // saved, the licence tick of the Modal engine, the Magic Hour picture upload through the person's router, the copy of a finished Modal video
 // into the person's storage, and the download of a finished video from its file host (or from that storage). The router paths and request shapes
 // are all in ./src/filmsend-h3.mjs. Nothing here starts a job: the panel makes the one start call after the estimate and the tick.
-import { H3_ENGINES, H3_TERRITORY_TICK, H3_TERRITORY_LICENCE, H3_TERRITORY_REFUSED, h3Engine, h3KeyCall, h3WhereCall, h3ModalStopped, parseH3Key, mhPicture, mhUploadUrlCall, parseMhUpload, mhPutCall, h3ModalSaveCall, parseH3ModalSave } from './src/filmsend-h3.mjs';
+import { H3_ENGINES, H3_TERRITORY_TICK, H3_TERRITORY_LICENCE, H3_TERRITORY_REFUSED, h3Engine, h3KeyCall, h3WhereCall, h3ModalStopped, parseH3Key, mhPicture, mhUploadUrlCall, parseMhUpload, mhPutCall, h3ModalSaveCall, parseH3ModalSave, H3_MODAL_ID, H3_COMPARE, H3_COMPARE_RESOLUTION, H3_COMPARE_LIMIT } from './src/filmsend-h3.mjs';
 
 const el = (tag, { tip, ...props } = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); if (tip) n.dataset.tip = tip; n.append(...kids); return n; };
 
@@ -20,14 +20,27 @@ export function createH3Box({ onChange }) {
   const keys = new Map(), picked = new Map(), asked = new Set();   // engine id -> true / false; engine id -> chosen quality; ids the router was asked about
   let shown = '', blocked = false;   // blocked: a "not available where you are" answer was seen on this page
   const resolution = el('select', { tip: 'Choose a cheaper or a sharper video.', id: 'film-h3-resolution' }); resolution.setAttribute('aria-label', 'MiniMax H3 quality');
+  // How the clip is filmed (own Modal app only). Never stored: it is back to Usual on every load and after every send.
+  const recipe = el('select', { tip: 'Usual clip, or a speed test of three ways.', id: 'film-recipe', autocomplete: 'off' });
+  recipe.append(el('option', { value: '', textContent: 'Usual' }), el('option', { value: H3_COMPARE, textContent: 'Speed test: the same shot three ways in one clip' }));
+  recipe.style.maxWidth = '100%';
+  const recipeRow = el('div', { className: 'bar', hidden: true }, el('label', { textContent: 'How to film it ' }, recipe));
+  const recipeNote = el('p', { id: 'film-recipe-note', className: 'note', hidden: true, textContent: H3_COMPARE_LIMIT });
+  // Puts the quality list in step with the choice: held at 480p for the speed test, the person's own pick otherwise.
+  function hold() {
+    const e = h3Engine(shown), on = recipe.value === H3_COMPARE;
+    resolution.disabled = on; recipeNote.hidden = !on;
+    if (e) resolution.value = on ? H3_COMPARE_RESOLUTION : picked.get(shown) ?? e.resolutions[0];
+  }
   const state = el('p', { id: 'film-h3-key', className: 'note', role: 'status' });
   const link = el('a', { tip: 'Opens the finished video in a new tab.', id: 'film-h3-link', textContent: 'Open the finished MiniMax H3 video', target: '_blank', rel: 'noopener noreferrer', hidden: true });
   // The person's declaration. It is never stored: it is unticked every time the page loads.
   const outside = el('input', { tip: 'Tick this only if it is true for you.', id: 'film-h3-territory', type: 'checkbox', autocomplete: 'off' });
   const terms = el('div', { id: 'film-h3-terms', hidden: true }, el('p', { className: 'note', textContent: H3_TERRITORY_LICENCE }), el('label', {}, outside, ` ${H3_TERRITORY_TICK}`));
-  const node = el('div', { id: 'film-h3-box', hidden: true }, el('div', { className: 'bar' }, el('label', { textContent: 'MiniMax H3 quality ' }, resolution)), state, terms);
+  const node = el('div', { id: 'film-h3-box', hidden: true }, el('div', { className: 'bar' }, el('label', { textContent: 'MiniMax H3 quality ' }, resolution)), recipeRow, recipeNote, state, terms);
   outside.addEventListener('change', () => onChange());
   resolution.addEventListener('change', () => { picked.set(shown, resolution.value); onChange(); });
+  recipe.addEventListener('change', () => { hold(); onChange(); });
   function draw() {
     const e = h3Engine(shown); if (!e) return;
     const k = keys.get(shown);
@@ -41,11 +54,13 @@ export function createH3Box({ onChange }) {
       shown = engine;
       const e = h3Engine(engine);
       resolution.replaceChildren(...e.resolutions.map((r, i) => el('option', { value: r, textContent: i ? r : `${r} (draft, cheapest)` })));
-      resolution.value = picked.get(engine) ?? e.resolutions[0];
       terms.hidden = !e.territory;
+      recipeRow.hidden = engine !== H3_MODAL_ID; recipe.value = ''; hold();
       draw();
     },
     resolution: () => resolution.value,
+    recipe: () => recipe.value,
+    usual() { recipe.value = ''; hold(); },
     terms: () => ({ territory: outside.checked, blocked }),
     block() { blocked = true; draw(); onChange(); },
     // Modal only: true when the router says MiniMax H3 is not offered here. The router answers by itself: Modal is not called, nothing is billed.

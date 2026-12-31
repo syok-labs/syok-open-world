@@ -6,6 +6,7 @@ import { createShot, transition, buildJobPackage, estimateCost, engineInfo, seri
 import { adapterById, adapterFor, canEverSend, firstSendable, engineOptions, NEW_SHOT_ENGINE } from '../src/engines.mjs';
 import { applyPoll, createTask, taskLine } from '../src/filmsend.mjs';
 import * as H from '../src/filmsend-h3.mjs';
+import { readJob } from '../src/filmjob.mjs';
 
 const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==', PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const shot = (engine, end = 3) => transition(createShot({ id: 's1', cameraId: 'c1', cameraName: 'Wide', start: 0, end, engine }), 'make_draft');
@@ -218,4 +219,40 @@ test('Modal: the estimate gives only the one measured run, and the confirm lines
   const lines = modal().confirmLines(modalRequest(), 0).join(' ');
   for (const re of [/MiniMax H3/, /your own Modal account/, /sent to your own Modal app/, /Cloudflare storage and kept there 3 days/, /download starts instead and no clip is made/, /tick the box/]) assert.match(lines, re);
   assert.match(buildJobPackage(shot('h3-modal')).needs.join(), /Syok Swap H3/);
+});
+
+test('speed test: only the own Modal app takes it, held at 5 s and 480p, and only it sends recipe=compare', async () => {
+  const a = modal(), usual = modalRequest(), cmp = a.buildRequest(shot('h3-modal'), { ...ctx('h3-modal'), pkg: { prompt: 'A street.' }, resolution: '1080p', recipe: 'compare' });
+  assert.equal(cmp.recipe, 'compare'); assert.equal(cmp.duration, 5); assert.equal(cmp.resolution, '480p');
+  assert.equal('recipe' in usual, false);
+  const fields = async (r) => { const { init } = a.start(r); return [...(await new Response(init.body, { headers: init.headers }).formData()).entries()].filter(([, v]) => typeof v === 'string'); };
+  assert.deepEqual((await fields(cmp)).filter(([k]) => k === 'recipe'), [['recipe', 'compare']]);
+  assert.deepEqual((await fields(usual)).map(([k]) => k), ['prompt', 'territory', 'resolution', 'length']);
+  assert.throws(() => a.buildRequest(shot('h3-modal'), { ...ctx('h3-modal', { territory: false }), pkg: { prompt: 'A street.' }, recipe: 'compare' }), /Tick/);
+  const fal = adapterById('h3-fal').buildRequest(shot('h3-fal'), { ...ctx('h3-fal'), pkg: { prompt: 'A street.' }, recipe: 'compare' });
+  assert.equal('recipe' in fal, false);
+  const v = a.estimate(shot('h3-modal'), { recipe: 'compare' });
+  assert.equal(v.usd, 0.4); assert.match(v.text, /up to about US\$0\.40 and about 3 to 5 minutes: a guess, not measured/);
+  const lines = a.confirmLines(cmp, 0).join(' ');
+  for (const re of [/Speed test: film this shot three ways in one clip, 5 s each/, /always 5 seconds at 480p/, /US\$0\.40/, /tick the box/]) assert.match(lines, re);
+});
+
+test('speed test: the times are read from the status answer and said in one plain line', () => {
+  const a = modal(), speeds = [{ name: 'usual', steps: 8, seconds: 40.2 }, { name: 'half', steps: 4, seconds: 21 }, { name: 'sparse', steps: 8, seconds: 24 }];
+  const done = a.parseStatus({ kind: 'film', swap: { state: 'done' }, speeds, sparse_ran: true });
+  assert.deepEqual(done.speeds, speeds); assert.equal(done.sparseRan, true);
+  assert.equal('speeds' in a.parseStatus({ kind: 'film', swap: { state: 'done' } }), false);                 // no key: an older app
+  assert.deepEqual(a.parseStatus({ kind: 'film', swap: { state: 'done' }, speeds: [] }).speeds, []);        // an empty list: a new app that could not read them
+  assert.equal(H.h3SpeedsLine(speeds, true), 'Usual 40 s, half the steps 21 s, skipping far parts 24 s');
+  assert.equal(H.h3SpeedsLine([...speeds].reverse(), true), 'Usual 40 s, half the steps 21 s, skipping far parts 24 s');
+  assert.equal(H.h3SpeedsLine(speeds, false), 'Usual 40 s, half the steps 21 s, skipping far parts 24 s. Skipping far parts did not run, so the third part was filmed the usual way.');
+  assert.match(H.h3SpeedsLine(speeds, null), /24 s\. It is not known whether the shortcut in the third part ran\.$/);
+  assert.equal(H.h3SpeedsLine([{ name: 'usual', seconds: null }, { name: 'half', seconds: 9.44 }], true), 'Half the steps 9.4 s');   // only what is there
+  assert.equal(H.h3SpeedsLine([], true), 'This clip holds the shot three ways, but the times could not be read');
+});
+
+test('speed test: a remembered job still says it was one', () => {
+  const rec = { engine: 'h3-modal', job: '0123456789abcdef', shotId: 's', take: 1, title: 't', prompt: 'p', resolution: '480p', aspect: '', duration: 5, startedAt: 1, recipe: 'compare' };
+  assert.equal(readJob(JSON.stringify(rec), ['h3-modal']).recipe, 'compare');
+  assert.equal('recipe' in readJob(JSON.stringify({ ...rec, recipe: undefined }), ['h3-modal']), false);
 });
