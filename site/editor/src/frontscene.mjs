@@ -3,7 +3,7 @@
 //   worldFronts(world) -> { list: [Front], region, asia, index: { item id: place in the list } } or null (no map buildings, or switched off)
 // The same object comes back while it is still right. Plain data: no DOM, no three.js.
 import { checkMapItem, EXTRUSION_KIND, RIBBON_KIND } from './mapitems.mjs';
-import { planFronts, feetOf, layFront } from './fronts.mjs';
+import { planFronts, feetOf, layFront, weathered } from './fronts.mjs';
 import { TERRAIN_KIND, validateTerrain, sampleHeight } from './terrain.mjs';
 import { materialFor } from './materials.mjs';
 import { ringArea, PAVEMENT_WIDTH } from './areamesh.mjs';
@@ -18,7 +18,7 @@ export function worldFronts(world) {
   if (!buildings.length) return null;
   const roads = world.layers.ground.items.filter((i) => i.kind === RIBBON_KIND && i.label === 'map_data' && !checkMapItem(i));
   const { lat = null, lon = null } = world.place ?? {};
-  const given = buildings.map(({ id, position, ring, y0, y1, roof, bottom, colour, use, shops, ridge, material }) => ({ id, position, ring, y0, y1, roof, bottom, colour: materialFor(material)?.colour ?? colour, use, shops, ridge }));
+  const given = buildings.map(({ id, position, ring, y0, y1, roof, bottom, colour, use, shops, ridge, material }) => ({ id, position, ring, y0, y1, roof, bottom, colour: materialFor(material)?.colour ?? (colour ? weathered(colour) : undefined), use, shops, ridge }));
   const ways = roads.map((r) => ({ pts: r.path.map((p) => [r.position[0] + p[0], r.position[2] + p[2]]), width: r.width, roadClass: r.roadClass }));
   const paving = world.layers.ground.items.some((i) => i.kind === 'area' && i.cover === 'pavement' && !checkMapItem(i)), key = JSON.stringify([given, ways, lat, lon, paving]);
   const terrain = world.layers.ground.items.find((i) => i.kind === TERRAIN_KIND && !validateTerrain(i)) ?? null;

@@ -184,6 +184,7 @@ export function createFrontRig(THREE) {
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nfloat kitByte = floor(vColor.a * 255.0 + 0.5); roughnessFactor = max(0.08, mod(kitByte, 16.0) / 15.0);')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (dot(normal, vec3(viewMatrix[1])) < -0.5) diffuseColor.rgb *= vec3(0.92, 0.74, 0.84);')   // as in frontpaint.mjs: the green light of the lawn would be wrong here
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = floor(kitByte / 16.0) / 15.0;');
     };
     material.customProgramCacheKey = () => 'front-kit';

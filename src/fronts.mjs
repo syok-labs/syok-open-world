@@ -28,6 +28,12 @@ export const GROUND = Object.freeze({ window: 0, glass: 1, shutter: 2, stall: 3,
 export const SHOP_KINDS = Object.freeze([GROUND.glass, GROUND.shutter, GROUND.stall]);
 const light = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 export const lightOf = (hex) => [1, 3, 5].map((i) => light(parseInt(hex.slice(i, i + 2), 16) / 255));   // '#rrggbb' -> the numbers the light takes
+// A colour the map gives a building, as paint looks after some years. Mappers often write "green" or "blue", which as a pure colour looks like a toy.
+export function weathered(hex) {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), hi = Math.max(...c), lo = Math.min(...c), mid = (hi + lo) / 2, strong = hi - lo;
+  const most = 0.3, keep = strong > most ? most / strong : 1, level = Math.min(0.86, Math.max(0.3, mid));
+  return '#' + c.map((v) => Math.round(Math.min(1, Math.max(0, level + (v - mid) * keep)) * 255).toString(16).padStart(2, '0')).join('');
+}
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const pick = (list, h) => list[h % list.length];
@@ -186,7 +192,7 @@ function styleOf(b, { asia }) {
   const trade = b.use === 'shops' || b.shops.length > 0;
   if (!tall) {
     if (b.area < 26) return 'house';
-    if (b.area > 2400 && high < 15) return 'hall';
+    if (b.area > 2400 && high < (b.use === 'shops' ? 15 : 8.5)) return 'hall';   // a shopping centre, or a low shed
     if (trade || b.ridge === 'across' || b.touches >= 2) return asia ? 'shophouse' : 'terrace';
     if (b.use === 'office') return 'office';
     if (b.use === 'hotel') return 'hotel';

@@ -91,9 +91,9 @@ test('vector plan: TileJSON request, version parsing, and z14 tile paths for Kua
   const p = M.planVectorTiles(klBox, VERSION);
   assert.equal(p.kind, 'vector'); assert.equal(p.zoom, 14); assert.deepEqual(p.sources, ['osm_ofm']);
   assert.ok(p.requests.some((r) => r.path === `/planet/${VERSION}/14/12819/8049.pbf`));
-  for (const r of p.requests) { assert.equal(r.hostKey, 'vector_ofm'); assert.equal(r.maxBytes, 1048576); assert.equal(M.checkRequest(r), null); }
+  for (const r of p.requests) { assert.equal(r.hostKey, 'vector_ofm'); assert.equal(r.maxBytes, 3145728 /* updated from 1048576: the tile with the middle of Paris is 1.1 MB, and that place could not be loaded */); assert.equal(M.checkRequest(r), null); }
   assert.ok(!/https?|:\/\//.test(JSON.stringify(p.requests)));
-  assert.equal(p.maxTotalBytes, p.requests.length * 1048576);
+  assert.equal(p.maxTotalBytes, p.requests.length * 3145728);
 });
 test('vector plan: a hostile or malformed TileJSON cannot change the host or smuggle a path', () => {
   const bad = [
@@ -121,7 +121,7 @@ test('checkRequest: strict shape, allowlisted key, safe path, byte cap', () => {
   assert.match(M.checkRequest({ ...ok, hostKey: 'evil' }), /allowlist/);
   assert.match(M.checkRequest({ ...ok, hostKey: 'constructor' }), /allowlist/);
   for (const path of ['a/b', '', '//evil.example/x', '/a/../b', '/a//b', '/a?b=1', '/a#b', '/a b', 'https://x.org/a', '/a\\b', '/%2e%2e/x', 5, null]) assert.match(M.checkRequest({ ...ok, path }), /path must/, String(path));
-  for (const maxBytes of [0, -1, 1.5, NaN, Infinity, '10', 1048577]) assert.match(M.checkRequest({ ...ok, maxBytes }), /maxBytes/, String(maxBytes));
+  for (const maxBytes of [0, -1, 1.5, NaN, Infinity, '10', 3145729]) assert.match(M.checkRequest({ ...ok, maxBytes }), /maxBytes/, String(maxBytes));
   assert.equal(M.checkRequest(null), 'request is not an object');
 });
 
