@@ -7,7 +7,7 @@ import { QUALITY, WIDTHS, NO_WEBGPU, NO_START, STALLED, LOST, GROUND_PHOTO_NOTE,
 import { fallsFrom, amountOf } from './src/weather.mjs';
 import { collectCredits } from './src/geo.mjs';
 import { AERIAL_CREDIT } from './src/groundphoto.mjs';
-import { copyScene, gather, countTriangles } from './photo-copy.js';
+import { copyScene, gather, countTriangles, solidFronts } from './photo-copy.js';
 import { keepClip } from './clip-keeper.js';
 import { offTip } from './src/editor/shell.mjs';
 
@@ -158,8 +158,11 @@ export function mountPhotoPicture({ app, adapter, say, log, world, view, grab, p
     try {
       await grab((page) => {
         if (!current()) return;
-        const falls = fallsFrom(sky), found = gather(page.scene, page.camera, { falls }), counts = countTriangles(found.meshes);
-        big = tooBig(counts, test?.limits ?? { maxBinding: gpu?.limits.maxStorageBufferBindingSize, memory: navigator.deviceMemory ?? 0 });
+        const falls = fallsFrom(sky), found = gather(page.scene, page.camera, { falls });
+        const limits = test?.limits ?? { maxBinding: gpu?.limits.maxStorageBufferBindingSize, memory: navigator.deviceMemory ?? 0 };
+        found.solid = solidFronts(found.meshes, page.camera, limits);
+        const counts = countTriangles(found.meshes, found.solid);
+        big = tooBig(counts, limits);
         if (!big) copy = copyScene(T, page, { falls, amount: falls ? amountOf(sky) : 0, found });
         if (test) test.last = { counts, big, dims, leftOut: copy ? [...copy.leftOut] : [], groundPhoto: !!copy?.groundPhoto, objects: copy?.scene.children.length ?? 0 };
       });
