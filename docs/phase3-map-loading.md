@@ -320,5 +320,7 @@ A roof over a covered street (Petaling Street's market, Kasturi Walk) is in the 
 
 An edit redraws the place in 140 to 180 ms with the fronts on, 115 to 145 ms with them off. `SyokOpenWorldFinishTest.time(n, [width, height])` (with `?finish-test=1`) measures this again.
 
+**Photo picture** draws the fronts too. Its path tracer knows solid surfaces only, not our painting, so `src/frontsolid.mjs` builds them: the walls cut out round every opening, panes, doors, shop rooms, signs and shutters, nearest buildings first and in full detail within 60 metres, while the picture's limit of triangles allows. Walls come out smoother than on the page (no stains), and a shop is seen through its open door, not through the glass.
+
 **Not in the exports yet:** the GLB, level and share pictures made from the plain shapes still show plain blocks with our roofs. Real shop names, signs in other languages and town houses in the style of each country are on the later list.
 
