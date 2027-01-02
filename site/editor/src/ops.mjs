@@ -1,5 +1,6 @@
 // Operation schema: words become a list of operations; each one is checked
 // before it touches a world. Unknown or malformed operations are refused.
+import { copyPlain } from './plaincopy.mjs';
 import { LAYERS, LABELS, validateWorld } from './world.mjs';
 import { KINDS, kindDef, clampParams } from './kinds.mjs';
 import { isAnimalKind } from './kinds-animals.mjs';
@@ -178,7 +179,9 @@ const checkSetSheet = (o) => {
 };
 // set_ground_photo (groundphoto.mjs): INTERNAL like set_bible. Switches the Dutch aerial photo on the ground off or on; only the setting is saved.
 const checkSetGroundPhoto = (o) => unknownMsg(o, ['on']) ?? (typeof o.on === 'boolean' ? null : 'on must be true or false');
-const INTERNAL_OPS = { set_ground_photo: checkSetGroundPhoto, set_sheet: checkSetSheet, set_texture: checkSetTexture, set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, act_person: checkActPerson, add_move: checkAddMove, remove_move: checkRemoveMove,
+// set_fronts: INTERNAL like set_ground_photo. Switches the windows, doors and shops drawn on the map's buildings off or on; only the setting is saved.
+const checkSetFronts = (o) => unknownMsg(o, ['on']) ?? (typeof o.on === 'boolean' ? null : 'on must be true or false');
+const INTERNAL_OPS = { set_ground_photo: checkSetGroundPhoto, set_fronts: checkSetFronts, set_sheet: checkSetSheet, set_texture: checkSetTexture, set_name: checkSetName, set_captured: checkSetCapturedFull, load_map: checkLoadMap, set_sound: checkSetSound, set_material: checkSetMaterial, set_look: checkSetLook, act_person: checkActPerson, add_move: checkAddMove, remove_move: checkRemoveMove,
   set_person_model: checkSetPersonModel,
   set_bible: checkSetBible, furnish_room: checkFurnishRoom,
   // Scene Builder packages: each check and apply function lives in the package's own module.
@@ -240,7 +243,7 @@ export const MAX_LOAD_ROADS = 3000;
 export const MAX_LOAD_AREAS = 60;
 export const MAX_LOAD_TREES = 200;
 const MAP_LAYERS = ['ground', 'build'];
-const LOAD_FIELDS = ['sources', 'credit', 'terrain', 'buildings', 'roads', 'areas', 'trees', 'clearOthers', 'place', 'aerialPhoto'];
+const LOAD_FIELDS = ['sources', 'credit', 'terrain', 'buildings', 'roads', 'areas', 'trees', 'clearOthers', 'place', 'aerialPhoto', 'fronts'];
 const idOk = (id, prefix) => typeof id === 'string' && new RegExp(`^${prefix}-\\d{1,6}$`).test(id);
 function checkLoadMap(o) {
   const u = unknownMsg(o, LOAD_FIELDS); if (u) return u;
@@ -251,6 +254,7 @@ function checkLoadMap(o) {
   if (o.credit.length > 2000) return 'credit is longer than 2000 characters';
   if (o.clearOthers !== undefined && typeof o.clearOthers !== 'boolean') return 'clearOthers must be true or false';
   if (o.aerialPhoto !== undefined && o.aerialPhoto !== false) return 'aerialPhoto may only be false';
+  if (o.fronts !== undefined && o.fronts !== false) return 'fronts may only be false';
   const pe = o.place === undefined ? null : checkPlace(o.place); if (pe) return pe;
   const B = o.buildings ?? [], R = o.roads ?? [];
   if (!Array.isArray(B) || !Array.isArray(R)) return 'buildings and roads must be lists';
@@ -373,7 +377,7 @@ const dropOrphanFollows = (w, gone) => {
 };
 
 function applyAll(world, ops, opts, at) {
-  const w = structuredClone(world);
+  const w = copyPlain(world);
   const castBefore = world.layers.cast.items.map((m) => m.id);
   for (const [i, o] of ops.entries()) {
     at.op = o;
@@ -391,6 +395,7 @@ function applyAll(world, ops, opts, at) {
       continue;
     }
     if (o.op === 'set_ground_photo') { if (o.on) delete w.aerialPhoto; else w.aerialPhoto = false; continue; }
+    if (o.op === 'set_fronts') { if (o.on) delete w.fronts; else w.fronts = false; continue; }
     if (o.op === 'load_map') {
       for (const name of MAP_LAYERS) {
         const layer = w.layers[name];
@@ -403,6 +408,7 @@ function applyAll(world, ops, opts, at) {
       w.layers.build.items.push(...structuredClone(o.trees ?? []));
       if (o.place) w.place = structuredClone(o.place); else delete w.place;
       if (o.aerialPhoto === false) w.aerialPhoto = false; else delete w.aerialPhoto;
+      if (o.fronts === false) w.fronts = false; else delete w.fronts;
       for (const name of MAP_LAYERS) {
         const layer = w.layers[name];
         if (layer.items.some((x) => (x.label ?? layer.label) === 'map_data')) layer.credit = o.credit; else delete layer.credit;

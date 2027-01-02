@@ -19,4 +19,10 @@ under the ODbL is an open question for the owner (docs/phase3-map-loading.md, "O
 `water`, `waterway`, `landcover`, `landuse` and `park` layers as well (for water, green areas, trees and pavements), and are checked to build the
 same things as the full tiles.
 
-`make-fixtures.mjs` and `make-rich-fixtures.mjs` are run by hand, not by the tests.
+`shops14-12820-8048.mvt` is a 300 m box of Petaling Street, Kuala Lumpur (3.1440 N, 101.6977 E), for the shops, uses and guessed heights
+(`src/mapshops.mjs`). Made by `make-shops-fixture.mjs` from `https://tiles.openfreemap.org/planet/20261227_080001_pt/14/12820/8048.pbf`, fetched
+2 Jan 2027. Of the `poi` points only `class`, `subclass` and `level` are kept (no shop names); street names stay in `transportation_name`. It is
+checked to build the same buildings, roads, areas and trees as the full tile. Tests use no terrain with it. OpenStreetMap data is (c) OpenStreetMap
+contributors under the ODbL 1.0 (openstreetmap.org/copyright); tiles by OpenFreeMap (openfreemap.org), (c) OpenMapTiles.
+
+`make-fixtures.mjs`, `make-rich-fixtures.mjs` and `make-shops-fixture.mjs` are run by hand, not by the tests.

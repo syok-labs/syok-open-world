@@ -2,6 +2,7 @@
 // Each applied batch is exactly one undo step. Pure: no DOM, no three.js.
 import { applyOperations } from '../ops.mjs';
 import { validateWorld } from '../world.mjs';
+import { copyPlain } from '../plaincopy.mjs';
 
 export function createStore(initialWorld, { limit = 200 } = {}) {
   const errors = validateWorld(initialWorld);
@@ -14,7 +15,7 @@ export function createStore(initialWorld, { limit = 200 } = {}) {
   const emit = () => { for (const f of listeners) f(); };
 
   return {
-    getWorld: () => structuredClone(world),
+    getWorld: () => copyPlain(world),
     // Applies a batch through ops.mjs. A refused batch changes nothing (no history entry).
     apply(ops, opts = {}) {
       if (!Array.isArray(ops) || ops.length === 0) throw new Error('ops must be a non-empty array');
@@ -24,14 +25,14 @@ export function createStore(initialWorld, { limit = 200 } = {}) {
       world = next;
       future = [];
       emit();
-      return structuredClone(world);
+      return copyPlain(world);
     },
     // Adds operations to the step just applied, with no undo step of its own (a walking route refined once the walking map has loaded).
     amend(ops, opts = {}) {
       world = applyOperations(world, ops, opts);
       future = [];
       emit();
-      return structuredClone(world);
+      return copyPlain(world);
     },
     // Swaps in a whole other world as ONE undo step (used by "Restore" in the Library). Checked first; a bad world changes nothing.
     replace(next) {
@@ -42,7 +43,7 @@ export function createStore(initialWorld, { limit = 200 } = {}) {
       world = structuredClone(next);
       future = [];
       emit();
-      return structuredClone(world);
+      return copyPlain(world);
     },
     // beginGroup/endGroup: every apply between them joins one undo step (the step exists once the first apply succeeds).
     beginGroup() { grouping = true; groupPushed = false; },
@@ -69,7 +70,7 @@ export function createStore(initialWorld, { limit = 200 } = {}) {
     // Read only, for replay: the world after each step still on the undo list, oldest first, the one on screen last. Changes nothing.
     history() {
       const steps = [...past, world];
-      return { length: steps.length, at: (i) => structuredClone(steps[i]) };
+      return { length: steps.length, at: (i) => copyPlain(steps[i]) };
     },
     subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
   };

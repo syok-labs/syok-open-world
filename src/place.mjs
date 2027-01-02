@@ -72,6 +72,13 @@ export function checkPlace(p) {
   return null;
 }
 export const creditsText = (place) => place.sources.map((s) => s.credit).join('\n');
+// What on the map's buildings is our guess and not from the map, as one sentence, or '' when there is nothing of the kind.
+export function guessNote(world) {
+  const built = (world?.layers?.build?.items ?? []).filter((x) => x.kind === 'extrusion');
+  const fronts = built.length > 0 && world.fronts !== false, heights = built.some((x) => x.guess === true);
+  if (fronts) return `Windows, doors${heights ? ', shop looks and some building heights' : ' and shop looks'} are our guess.`;
+  return heights ? 'Some building heights are our guess.' : '';
+}
 
 // A store with a byte limit: put() says false, and keeps nothing, when the value would pass it.
 export function makeKeep(maxBytes = MAX_KEPT_BYTES) {

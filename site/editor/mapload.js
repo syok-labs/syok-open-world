@@ -179,7 +179,7 @@ export async function loadArea({ lat, lon, sideMetres, clearOthers = false, name
     built.op.place = makePlace({
       name, lat, lon, sideMetres, polygon, loadedAt: new Date().toISOString(), missing,
       sources: built.op.sources.map((id) => ({ id, credit: creditFor([id]), dataVersion: id === 'osm_ofm' ? load.version : null })),
-      counts: { buildings: built.op.buildings.length, roads: built.op.roads.length },
+      counts: { buildings: built.report.buildings, roads: built.report.roads },
     });
     if (current === load) current = null;                           // finished: the kept tiles are let go
     return { op: built.op, streets: built.streets, report: built.report, notes, requests: spend.requests };

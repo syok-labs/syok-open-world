@@ -71,7 +71,7 @@ test('the preview numbers: size, area, the tiles a load asks for and the most th
   assert.ok(Math.abs(p.areaSquareMetres - 120000) < 100);
   assert.ok(p.vectorTiles >= 1 && p.terrainTiles >= 1);
   assert.equal(p.downloads, 1 + p.vectorTiles + p.terrainTiles);
-  assert.equal(p.maxBytes, 65536 + p.vectorTiles * 1048576 + p.terrainTiles * 524288);
+  assert.equal(p.maxBytes, 65536 + p.vectorTiles * 3145728 + p.terrainTiles * 524288);   // updated: a map tile may be 3 MiB now (was 1), so that the middle of Paris loads
   const text = previewText(p, null);
   assert.match(text, /Size: 400 m by 300 m\. Area: (119,9\d\d|120,0\d\d) square metres\./);
   assert.match(text, /Rough time: not measured yet in this browser\./);

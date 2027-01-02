@@ -18,7 +18,7 @@ export const HOSTS = Object.freeze({
 
 export const METHOD = 'GET';                             // the only method; there is no field to change it
 export const MAX_TERRAIN_TILE_BYTES = 512 * 1024;        // measured 36 to 100 KB per tile; five times headroom
-export const MAX_VECTOR_TILE_BYTES = 1024 * 1024;        // measured 311 KB for one dense z14 tile
+export const MAX_VECTOR_TILE_BYTES = 3 * 1024 * 1024;    // measured 311 KB for a busy z14 tile of Kuala Lumpur, 1.1 MB for the middle of Paris (unpacked)
 export const MAX_TILEJSON_BYTES = 64 * 1024;             // measured about 19 KB
 export const MAX_TILES = 16;                             // hard cap on tiles per layer, whatever the caller asks
 export const DEFAULT_MAX_TILES = 9;

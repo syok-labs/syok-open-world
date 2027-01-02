@@ -143,6 +143,7 @@ export function createSceneLook(THREE, renderer) {
       const parts = [];   // where each thing stands and how low it reaches
       object.updateWorldMatrix(true, true);
       for (const child of object.children) {
+        if (child.userData.footing) continue;   // the walls of a map building go on below the ground on purpose (worlddraw.mjs)
         box.setFromObject(child);
         if (box.isEmpty()) continue;
         low = Math.min(low, box.min.y);

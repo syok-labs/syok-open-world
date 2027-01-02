@@ -40,6 +40,7 @@ import { mountEditExport } from './edit-export.js';
 import { mountSettingsPanel } from './settings-panel.js';
 import { mountAgentPanel } from './agent-panel.js';
 import { createWorldDraw } from './src/worlddraw.mjs';
+import { frontKitFor } from './front-kit.js';
 import { mountSway } from './sway-view.js';
 import { createFinish, registerPass } from './finish.js';
 import { mountPhotoPicture } from './photo-picture.js';
@@ -395,6 +396,7 @@ if (!renderer) {
     root.traverse((o) => { for (const m of [].concat(o.material ?? [])) { into.add(m); if (o.customDepthMaterial) shadowOf.set(m, o.customDepthMaterial); } });
     return into;
   };
+  function redraw() { rebuild(); scene.userData.redrawTerrain?.(); invalidate(); }
   function rebuild(ev = {}) {
     scene.remove(group);
     keeper.retire(materialsOf(group));
@@ -402,7 +404,7 @@ if (!renderer) {
     const desc = app.getScene();
     look = finishOf(app.nlStore().getWorld()); sky = desc.sky;
     pipe.setFinish({ style: look.style });
-    draw.itemsInto(group, desc.meshes, { finish: finishNow() });
+    draw.itemsInto(group, desc.meshes, { finish: finishNow(), fronts: desc.fronts, kit: frontKitFor({ fronts: desc.fronts, level: finishNow().level, redraw }) });
     scene.add(group);
     if (keeper.waiting() > 1500) keeper.settle(materialsOf(scene)); // many changes with no frame drawn between them (another page is showing)
     ticking = null; built++;
@@ -424,7 +426,6 @@ if (!renderer) {
   };
   onPictures(() => invalidate()); // a material's pictures have arrived: draw now, not at the next idle redraw (up to half a second later)
 
-  const redraw = () => { rebuild(); scene.userData.redrawTerrain?.(); invalidate(); };
   // what the panels and the recorder use (they import only three and src copies)
   scene.userData.finish = {
     now: finishNow,
@@ -475,6 +476,22 @@ if (!renderer) {
       objects: () => group.children,
       // puts the camera at `from`, looking at `to` (test/e2e/maprich.mjs takes its pictures with this)
       look(from, to) { camera.position.set(...from); controls.target.set(...to); controls.update(); invalidate(); },
+      // Draws the view n times, one right after the other, and waits for the graphics chip each time. Returns the milliseconds of each picture.
+      // It does not wait for the screen, so it also measures in a window that is hidden. size: [width, height] in real pixels, put back afterwards.
+      time(n = 10, size = null) {
+        const gl = renderer.getContext(), one = new Uint8Array(4), ratio = renderer.getPixelRatio(), was = renderer.getSize(new THREE.Vector2()), out = [];
+        if (size) { renderer.setPixelRatio(1); renderer.setSize(size[0], size[1], false); camera.aspect = size[0] / size[1]; camera.updateProjectionMatrix(); }
+        for (let i = 0; i < n; i++) {
+          const t0 = performance.now();
+          pipe.render(scene, camera, { time: i / 30 });
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one);
+          out.push(performance.now() - t0);
+        }
+        const { calls, triangles } = renderer.info.render;
+        if (size) { renderer.setPixelRatio(ratio); renderer.setSize(was.x, was.y, false); camera.aspect = was.x / was.y; camera.updateProjectionMatrix(); }
+        invalidate();
+        return { ms: out, calls, triangles };
+      },
       programs: () => renderer.info.programs.map((p) => { const k = String(p.cacheKey).split(","); return `${k[0]}:${k.at(-1).slice(0, 40)}#${p.id}`; }), // the shader programs alive now (test/e2e/programs.mjs names the ones built again)
       // where an object's middle is on the page, in CSS pixels
       screenOf(object) {

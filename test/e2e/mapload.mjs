@@ -36,7 +36,7 @@ async function beforeGoto(page, srv) {
     if (u.pathname === "/planet" && mode.ofm !== "ok") return route.fulfill({ status: 200, headers: CORS, contentType: "application/json", body: fx("tilejson.json") });
     if (mode.ofm === "500") return route.fulfill({ status: 500, headers: CORS, contentType: "text/plain", body: "boom" });
     if (mode.ofm === "redirect") return route.fulfill({ status: 302, headers: { ...CORS, location: "https://evil.example/tile" } });
-    if (mode.ofm === "huge") return route.fulfill({ status: 200, headers: CORS, contentType: "application/vnd.mapbox-vector-tile", body: Buffer.alloc(1024 * 1024 + 1, 1) });
+    if (mode.ofm === "huge") return route.fulfill({ status: 200, headers: CORS, contentType: "application/vnd.mapbox-vector-tile", body: Buffer.alloc(3 * 1024 * 1024 + 1, 1) });
     if (mode.ofm === "html") return route.fulfill({ status: 200, headers: CORS, contentType: "text/html", body: "<p>hi</p>" });
     if (u.pathname === "/planet") return route.fulfill({ status: 200, headers: CORS, contentType: "application/json", body: fx("tilejson.json") });
     const m = /^\/planet\/20261220_080001_pt\/14\/12819\/(8048|8049)\.pbf$/.exec(u.pathname);
@@ -108,7 +108,7 @@ const steps = [
   { name: "the world holds map_data items with the credit on their layers, in metres, and the terrain Chrome decoded from the real webp equals the independent decode exactly", async run({ page, assert }) {
     const w = await savedWorld(page);
     const b = w.layers.build.items.filter((i) => i.kind === "extrusion"), r = w.layers.ground.items.filter((i) => i.kind === "ribbon"), t = w.layers.ground.items.find((i) => i.id === "terrain");
-    assert.equal(b.length, 43); assert.equal(r.length, 185); assert.ok(t);
+    assert.equal(b.length, 50); assert.equal(r.length, 185); assert.ok(t);   // updated from 43 (here and twice below): two of the 43 outlines are roofs over a street, drawn in 7 and 2 pieces
     assert.ok([...b, ...r, t].every((i) => i.label === "map_data"));
     for (const l of ["build", "ground"]) { assert.match(w.layers[l].credit, /OpenStreetMap contributors/); assert.match(w.layers[l].credit, /Mapterhorn/); }
     assert.ok(b.every((i) => Math.abs(i.position[0]) <= 250 && Math.abs(i.position[2]) <= 250), "inside the 500 m box, in metres from its centre");
@@ -123,7 +123,7 @@ const steps = [
     const file = path.join(here, "out", "mapload.glb"); await dl.saveAs(file);
     const glb = fs.readFileSync(file), json = parseGlb(glb);
     assert.equal(glb.readUInt32LE(0), 0x46546c67);
-    assert.equal(json.nodes.filter((n) => n.name.startsWith("build/map-b-")).length, 43);
+    assert.equal(json.nodes.filter((n) => n.name.startsWith("build/map-b-")).length, 50);
     assert.equal(json.nodes.filter((n) => n.name.startsWith("ground/map-r-")).length, 185);
     assert.ok(json.nodes.some((n) => n.name.startsWith("ground/terrain")));
     for (const part of ["OpenStreetMap contributors", "ODbL", "OpenFreeMap", "Mapterhorn"]) { assert.ok(json.asset.copyright.includes(part), part); assert.ok(json.asset.extras.credits.join(" ").includes(part), part); }
@@ -154,11 +154,11 @@ const steps = [
     const w = await savedWorld(page);
     assert.equal(w.layers.ground.items.some((i) => i.id === "terrain"), false);
     assert.ok(!/Terrain:/.test(w.layers.build.credit)); assert.match(w.layers.build.credit, /OpenStreetMap contributors/);
-    assert.equal(w.layers.build.items.length, 43);
+    assert.equal(w.layers.build.items.length, 50);
     mode.mh = "ok"; mode.aws = "ok";
   } },
   { name: "a building tile that answers 500, a redirect, an oversize body or the wrong type: the load fails with a plain message and the world does not change", async run({ page, assert }) {
-    for (const [m, re] of [["500", /unexpected status 500/], ["redirect", /could not reach tiles\.openfreemap\.org/], ["huge", /1048577 bytes, above the 1048576 byte limit/], ["html", /unexpected content type "text\/html"/]]) {
+    for (const [m, re] of [["500", /unexpected status 500/], ["redirect", /could not reach tiles\.openfreemap\.org/], ["huge", /3145729 bytes, above the 3145728 byte limit/ /* updated: the limit is 3 MiB now, so that the middle of Paris loads */], ["html", /unexpected content type "text\/html"/]]) {
       reset(); mode.ofm = m;
       const n = await shapes(page), undoDisabled = await page.locator("#undo").isDisabled();
       await press(page);

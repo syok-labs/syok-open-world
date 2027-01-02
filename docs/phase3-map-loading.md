@@ -77,7 +77,7 @@ Browser decoding to check in the live proof: draw the image with `createImageBit
 
 ### Size for a 500 m box
 
-- **OpenFreeMap:** a 500 m box is 1 to 4 z14 tiles (a z14 tile at 3 N is about 2.4 km wide). One real tile, Kuala Lumpur z14 `12819/8049`: **311,519 bytes**, measured. Plan cap is 1 MiB per tile and 9 tiles by default (16 hard). Worst case about 1 MiB x 4 for a corner box, so under 4 MiB. Decoded size is more than transferred size; not measured.
+- **OpenFreeMap:** a 500 m box is 1 to 4 z14 tiles (a z14 tile at 3 N is about 2.4 km wide). One real tile, Kuala Lumpur z14 `12819/8049`: **311,519 bytes**, measured. Plan cap is 3 MiB per tile and 9 tiles by default (16 hard); it was 1 MiB until January 2027, when the tile with the middle of Paris (`8299/5636`, 1,104,955 bytes unpacked) showed that the centre of a big city could not be loaded. Worst case about 3 MiB x 4 for a corner box, so under 12 MiB. Decoded size is more than transferred size; not measured.
 - Tile geometry is clipped at tile edges and simplified at z14, so a building that crosses a tile edge arrives as two pieces and shapes are slightly generalised. The importer has to merge or accept split buildings. Not tested.
 - **Overture:** the 22 Dec 2026 release `2026-12-16.0` holds `theme=buildings/type=building` as **512 files, 277.7 GB** (I summed object sizes from the bucket listing; each file is about 500 MB). A bounding-box query needs the Parquet footers (metadata) of the files that might hold the box, then the matching row groups. Overture's docs give the query form, `bbox.xmin BETWEEN ... ` with DuckDB `read_parquet(..., filename=true, hive_partitioning=1)`, but **do not say** whether DuckDB-WASM pushes it down over HTTP range requests (https://docs.overturemaps.org/getting-data/). I did not run it: I was told not to download large data. Treat the real size as **unverified**; it is plausibly several MB of range requests plus a 6 to 30 MB DuckDB-WASM download.
 - **Overpass:** a 500 m box in a dense city would be a few hundred KB of JSON. Not run.
@@ -108,13 +108,30 @@ OpenFreeMap z14 tiles for buildings and roads. Smallest and simplest, key-free, 
 
 ---
 
+### What the map says about a building, and what we guess (src/mapshops.mjs)
+
+Read only when the page asks for detail. Two more layers of the same tiles: `poi` (points) and `landuse` (polygons). No new host, no new request.
+
+- **Shops** (`shops: [[dx, dz, type]]`, at most 60 a building). A shop-like point goes to the building it is in, else to the nearest wall within 6 m,
+  else it is dropped and counted. Upstairs and basement points (`level` not 0) are left out. Two points closer than 1.5 m on one building count once.
+  Only where the place is and what sort it is are kept, never its name. Gates, parking, bus stops, artwork, toilets, cash machines and bollards are not shops.
+- **Use** (`use`), the first that fits: a place of worship inside: `worship`; over 400 m2 with a hotel inside: `hotel`; school, hospital, museum, town
+  hall, library, station or police (point inside, or school or hospital land under the middle): `public`; industrial land: `factory`; retail or
+  commercial land, or 2 or more shops on a building under 2000 m2: `shops`; residential land: `home`; an office inside: `office`. Else left out.
+- **Heights** (`guess: true`). OpenMapTiles writes 5 m when the map has neither a height nor a number of floors, so exactly 5 m (starting on the ground)
+  is replaced by our guess. A real 5 m building is guessed too: the tile does not say which it is. Buildings closer than 0.4 m form a row with one
+  number of floors. Rows with shops, on shop land or with 3 or more houses up to 8 m wide: 2 or 3 floors (mostly 2). A lone house under 200 m2: 1 or 2.
+  Other rows: 2. Under 30 m2: 1. Over 1200 m2: 2 floors of 4.5 m. Floors are 3.6 m (ground) and 3.1 m, plus 0.7 m of wall round a flat roof. The
+  choice comes from a hash of the place's position, so the same place always gets the same answer.
+- **Roofs** (`ridge: 'across'`). A house with a pitched roof and a neighbour against a long side has its ridge along the shorter side, as on shop rows.
+
 ## (c) Letting a page that makes zero requests fetch map data safely
 
 Today `test/site.test.mjs` pins: every shipped file we wrote has no URL except the router URL in `bridge.js` and the repo link; the editor files contain none of `fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts` nor `import(`, except `recorder.js` which may have one dynamic import of the pinned Mediabunny file; the directory listings are exact.
 
 ### Proposal
 
-1. **`src/mapplan.mjs` (this PR)** is the allowlist: `HOSTS` (bare host names, no scheme), `METHOD = 'GET'`, size caps (`MAX_TERRAIN_TILE_BYTES` 512 KiB, `MAX_VECTOR_TILE_BYTES` 1 MiB, `MAX_TILEJSON_BYTES` 64 KiB, `MAX_TILES` 16, `MAX_TOTAL_BYTES` 32 MiB), `FETCH_TIMEOUT_MS` 15 s, request plans `{ hostKey, path, maxBytes }` and nothing else, `checkRequest`, `checkPlan`, `checkResponse`, `makeByteLimiter`, and the credit guard. It contains no `fetch`, no scheme, and is copied to `site/editor/src/` by the existing build, so the existing "no network calls" test already covers it unchanged.
+1. **`src/mapplan.mjs` (this PR)** is the allowlist: `HOSTS` (bare host names, no scheme), `METHOD = 'GET'`, size caps (`MAX_TERRAIN_TILE_BYTES` 512 KiB, `MAX_VECTOR_TILE_BYTES` 3 MiB, `MAX_TILEJSON_BYTES` 64 KiB, `MAX_TILES` 16, `MAX_TOTAL_BYTES` 32 MiB), `FETCH_TIMEOUT_MS` 15 s, request plans `{ hostKey, path, maxBytes }` and nothing else, `checkRequest`, `checkPlan`, `checkResponse`, `makeByteLimiter`, and the credit guard. It contains no `fetch`, no scheme, and is copied to `site/editor/src/` by the existing build, so the existing "no network calls" test already covers it unchanged.
 2. **One new file, `site/editor/mapload.js`** (a later PR), is the only file allowed to call `fetch`. Its shape (this exact text is tested in `test/mapplan.test.mjs` as the model that passes the proposed rules):
    - the one scheme constant `const SCHEME = 'https://';`, joined as `SCHEME + hostFor(req.hostKey) + req.path`;
    - `checkRequest(req)` before, and `checkResponse(req, { status, contentType, contentLength })` on the headers, then `makeByteLimiter(req.maxBytes)` while reading the stream, then `checkResponse` again with the real byte count;
@@ -271,3 +288,41 @@ Limits in the page: at most 64 tiles and 8 MB for one place, 256 KB a tile, 2 at
 White parts along the border: a tile partly outside the pictures comes back part photo, part pure white (seen on real tiles near Antwerp and Aachen, 29 Dec 2026). For tiles within 300 m of the border or beyond it, white patches that reach the tile's edge and are mostly pure white are made see-through, so the painted ground shows (`clearNoData` in `src/groundphoto.mjs`). Inland tiles are not touched.
 
 The credit travels with what leaves the page, only while the photo is on the ground: Record saves it in `Credits.txt` beside the clips and inside the frames zip (the video itself carries no burnt-in text), and GLB and Godot downloads hold it in `asset.copyright` and `asset.extras.credits`. The photo itself is not written into GLB, Godot or level exports.
+
+## Fronts
+
+Buildings loaded from the map are plain blocks in the map data. The page gives them fronts: floors, windows, doors, balconies, and shops where the map has shops. **Every front is our guess, never the real building**, and the page says so under the tick box and in "About this place".
+
+- On by default. The Area panel box "Windows, doors and shops on buildings" (`#fronts-on`) is the choice for the next load; with a loaded place in the world it also switches that world at once. One Undo step.
+- Only the switched-off setting is saved (`world.fronts: false`, and `load_map` may carry `fronts: false`). A world without the field has fronts on, so older worlds get them too. Operation `set_fronts` (internal, never offered to a model).
+- Typed or spoken with no model (`src/frontswords.mjs`): "add windows to the buildings", "hide the windows on the buildings", "make the map buildings plain", "remove the shopfronts" and the like.
+- "About this place" and its "Copy credits" say what is a guess, including building heights where the map has none (`guess: true` on a building).
+
+### How a front is made
+
+Three ideas are put together: a grammar that divides a wall (as Blender's Buildify and the older CGA tools do), rules that read the map, and painted windows with a room behind them (as games do for a whole city).
+
+1. **Layout** (`src/fronts.mjs`, pure). `planFronts` walks each outline, joins edges that hardly bend into walls, and finds for each wall whether a neighbour hides it and which street it faces. `layFront` then divides it into floors and bays (one window or shop wide) and chooses what stands in every bay. The kind of building comes from the map's use, its height, its size and its neighbours: a row of shop houses, flats, a hotel, an office block, a house, a hall, a public building, a brick terrace (outside Asia), or a roof over a covered street. Where the map has shops (`shops`), a shop of that sort stands there, with a sign for the sort of shop ("RESTORAN", "FARMASI", "BAKERY"); real shop names are never read or shown. In Malaysia and Singapore a shop row gets the covered walk at its foot. Everything is worked out from the outline alone, so the same building always looks the same, also after it was moved.
+2. **Kept between edits** (`src/frontscene.mjs`). The plan is made once for the buildings and roads; a change to the ground lays out only the buildings that stand on it. `forecourts` paves the ground between a shop and its street (only when the world has pavements). `buildScene` hands the result on as `scene.fronts`, and each building's mesh says which front is its own.
+3. **Shape** (`src/frontmesh.mjs`). One mesh for each building, so that it can still be clicked and moved: walls, a ledge, a parapet or a tiled roof, and plain boxes for what sticks out (balconies, air conditioners, awnings, sun shades). They give the right shadows and outline at any distance. About 60 to 130 triangles a building.
+4. **Painting** (`src/frontpaint.mjs`). One material for the whole town. What each wall and bay holds is read from one small table of numbers (a float texture read with `texelFetch`), and the openings, frames, shutters, curtains, rooms, shops, signs, doors, dirt and roof tiles are worked out for each pixel: the look goes into the opening and ends on its side, on the pane, or on a wall of the room behind. No pictures are downloaded; the signs are written once into one picture. At level `plain` the same windows are drawn flat and without rooms.
+5. **Real parts near the camera** (`src/frontrig.mjs`). Within 55 metres (110 at level `best`) the plain boxes give way to ready-made 3D parts, and window cages, washing, plants, rain pipes, things on the roofs and things in front of the shops are added: 58 shapes in `site/editor/fronts/` (1.2 MB, fetched once from this site the first time a town is drawn with the Look; made by `tools/fronts/make-kit.mjs` from an MIT-licensed kit, see `NOTICE`). There is a fixed limit of triangles (90,000; 320,000 at `best`), nearest buildings first. A building shows its real parts only if all of them fit, so nothing is ever missing.
+
+**Limits** (`LIMITS` in `src/fronts.mjs`). A world file or a link may hold "buildings" and "roads" of any size up to 40 km, and this work grows with size. So a building wider or higher than 1.5 km, or with more wall or windows than any real one, keeps its plain block; what a town may hold in all is limited too; and the search for neighbours and streets ends after a fixed number of steps. The numbers are five to fifteen times what 1 km of Hong Kong, London, Paris, New York, Singapore or Kuala Lumpur needs. In the very largest places (half of a 1 km box of Hong Kong) the last buildings get windows but no balconies or air conditioners.
+
+A roof over a covered street (Petaling Street's market, Kasturi Walk) is in the map as an ordinary building. An outline without a height that is long and thin and has a street running through it from end to end is drawn as a roof on posts instead, in pieces of about 16 metres that step down with the street (`isStreetRoof` and `roofPieces` in `src/mapshops.mjs`).
+
+**Speed**, measured on 2 January 2027 on a small graphics chip (Intel UHD 620, view of 780 x 601 pixels, level `good`), milliseconds for one picture with the fronts off and on:
+
+| Place (500 m box) | At eye height | From above |
+|---|---|---|
+| George Town, 735 buildings | 20 off, 21 on | 41 off, 37 on |
+| Petaling Street, 473 buildings | 20 to 28 off, 23 to 26 on | 27 off, 32 on |
+| Tiong Bahru, 101 buildings | 15 to 17 off, 22 to 24 on | 19 off, 28 on |
+
+An edit redraws the place in 140 to 180 ms with the fronts on, 115 to 145 ms with them off. `SyokOpenWorldFinishTest.time(n, [width, height])` (with `?finish-test=1`) measures this again.
+
+**Photo picture** draws the fronts too. Its path tracer knows solid surfaces only, not our painting, so `src/frontsolid.mjs` builds them: the walls cut out round every opening, panes, doors, shop rooms, signs and shutters, nearest buildings first and in full detail within 60 metres, while the picture's limit of triangles allows. Walls come out smoother than on the page (no stains), and a shop is seen through its open door, not through the glass.
+
+**Not in the exports yet:** the GLB, level and share pictures made from the plain shapes still show plain blocks with our roofs. Real shop names, signs in other languages and town houses in the style of each country are on the later list.
+

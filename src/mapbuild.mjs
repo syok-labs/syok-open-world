@@ -12,6 +12,7 @@ import { EXTRUSION_KIND, RIBBON_KIND, MAX_RING_POINTS, MAX_PATH_POINTS, checkExt
 import { newSurroundings, collectTile, outlines, waterRings, levelWater, makeAreas, makeTrees, SURROUNDING_LAYERS } from './maparea.mjs';
 import { pavementRings } from './areamesh.mjs';
 import { blockerIndex } from './groundcover.mjs';
+import { SHOP_LAYERS, NO_HEIGHT, PARAPET, newShopData, collectShops, furnish, wallHeight, isStreetRoof, roofPieces, STREET_ROOF, LARGE_AREA, BIG_FLOOR } from './mapshops.mjs';
 
 export const MIN_SIDE_METRES = 100;
 export const MAX_SIDE_METRES = 1000;
@@ -89,6 +90,11 @@ export function clipLineToRect(line, x0, y0, x1, y1) {
   }
   return runs.filter((r) => r.length >= 2);
 }
+// The rise of the pitched roof we would guess on this outline, or 0 when it gets none (how low it must be is the caller's to check).
+function roofPitch(ring, area) {
+  const box = roofBox(ring);
+  return box && area >= ROOF_RULE.minArea && area < ROOF_RULE.maxArea && box.fill >= ROOF_RULE.minFill ? Math.min(2.2, Math.max(0.8, box.hw * 0.65)) : 0;
+}
 // Distance from a point to the edge of an open ring.
 function nearest(x, z, ring) {
   let best = Infinity;
@@ -125,7 +131,8 @@ export function buildTerrain(tiles, { lat, lon, sideMetres, size = TERRAIN_SIZE 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 // vectorTiles: [{ z, x, y, bytes }]. terrainItem: the item from buildTerrain, or null for flat ground.
 // Returns { buildings, roads, streets, report }. detail: true (the page asks for it) opens courtyards, takes the tile's building colours
-// and guesses pitched roofs on small houses; without it the buildings are plain flat-topped blocks, as before. With surroundings: true also { areas, trees, terrain (levelled under water, or the one given) };
+// and guesses pitched roofs on small houses, puts the map's shops and uses on the buildings and guesses the height of those the map has none
+// for (src/mapshops.mjs); without it the buildings are plain flat-topped blocks, as before. With surroundings: true also { areas, trees, terrain (levelled under water, or the one given) };
 // the pavements are among the areas.
 export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem = null, polygon = null, surroundings = false, detail = false }) {
   const box = areaBox({ lat, lon, sideMetres });
@@ -158,9 +165,12 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
   const skip = (why, n = 1) => skipped.set(why, (skipped.get(why) ?? 0) + n);
   let holesIgnored = 0, courtyards = 0, roofs = 0, coloured = 0, truncated = false;
   const seen = new Set();
+  const houses = [], shopData = newShopData();        // detail only: what src/mapshops.mjs works from, once every tile is read
   for (const tile of vectorTiles) {
-    const dec = decodeTile(tile.bytes, { layers: ['building', 'transportation', 'transportation_name'] });
+    const dec = decodeTile(tile.bytes, { layers: ['building', 'transportation', 'transportation_name', ...(detail ? SHOP_LAYERS : [])] });
     const toScene = sceneOf(tile);
+    if (detail) collectShops(shopData, dec.layers, { toScene: (extent, p) => { const q = toScene(extent, p); return [q.x, q.z]; }, polygonsOf: (g) => groupRings(g).polygons,
+      keep: (x, z) => Math.abs(x) <= hw && Math.abs(z) <= hh && (!shape || pointInShape(x, z, shape)) });
     const B = dec.layers.building;
     if (B) for (const f of B.features) {
       if (f.type !== 'polygon') continue;
@@ -206,13 +216,10 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
         const colour = detail ? tileColour(f.props.colour) : null;
         let y1 = ground + fp.top, rise = 0;
         const height = fp.top;
-        if (detail && !floating && !poly.holes.length && height <= ROOF_RULE.maxHeight) {
-          const box = roofBox(sc);
-          if (box && fp.area >= ROOF_RULE.minArea && fp.area < ROOF_RULE.maxArea && box.fill >= ROOF_RULE.minFill) {
-            rise = Math.min(2.2, Math.max(0.8, box.hw * 0.65));
-            const eave = Math.max(ROOF_RULE.minEave, height - rise);
-            y1 = ground + eave + rise;
-          }
+        const pitch = detail && !floating && !poly.holes.length ? roofPitch(sc, fp.area) : 0;
+        if (pitch && height <= ROOF_RULE.maxHeight) {
+          rise = pitch;
+          y1 = ground + Math.max(ROOF_RULE.minEave, height - rise) + rise;
         }
         const item = {
           id: `map-b-${buildings.length}`, kind: EXTRUSION_KIND, label: 'map_data', position: [r2(cx), 0, r2(cz)],
@@ -227,7 +234,12 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
         const key = item.position.join(',') + '|' + item.y1 + '|' + item.ring.length;
         if (seen.has(key)) { skip('duplicate'); continue; }
         seen.add(key); buildings.push(item);
-        courtyards += opened; if (rise) roofs++; if (colour) coloured++;
+        courtyards += opened; if (colour) coloured++;
+        if (detail) houses.push({ item, ring: sc, area: fp.area, floating, pitch, ground,
+          noHeight: !floating && f.props.render_height === NO_HEIGHT && !(f.props.render_min_height > 0),
+          // where it is in the whole world's tile pixels, so a guess does not change with the box that was loaded
+          key: [0, 1].map((k) => Math.round((k ? tile.y : tile.x) * B.extent + clipped.reduce((n, p) => n + p[k], 0) / clipped.length)) });
+        else if (rise) roofs++;
       }
     }
     const T = dec.layers.transportation;
@@ -273,6 +285,37 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
       }
     }
   }
+  // The roof of a covered street: pieces on posts that step down with the ground, at a height that is our guess. The first takes the building's place.
+  let roofExtras = 0;
+  const streetRoof = (h) => roofPieces(h.ring).forEach((ring, i) => {
+    if (i && buildings.length >= MAX_BUILDINGS) { truncated = true; return; }
+    const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]), cx = r2((Math.min(...xs) + Math.max(...xs)) / 2), cz = r2((Math.min(...zs) + Math.max(...zs)) / 2);
+    const y0 = Math.max(groundAt(cx, cz), ...ring.map(([x, z]) => groundAt(x, z))) + STREET_ROOF.y0;
+    const item = { id: i ? `map-b-${buildings.length}` : h.item.id, kind: EXTRUSION_KIND, label: 'map_data', position: [cx, 0, cz],
+      ring: ring.map(([x, z]) => [r2(x - cx), r2(z - cz)]), y0: r2(y0), y1: r2(y0 + STREET_ROOF.thick), bottom: true, guess: true };
+    const err = checkExtrusion(item);
+    if (err) throw new Error(`internal: ${item.id}: ${err}`);
+    if (i) { buildings.push(item); roofExtras++; } else buildings[buildings.indexOf(h.item)] = item;
+  });
+  let furnished = null;
+  if (detail) {
+    const ways = roads.map((r) => r.path.map((p) => [r.position[0] + p[0], r.position[2] + p[2]]));
+    for (const h of houses) if (isStreetRoof(h, ways)) Object.assign(h, { floating: true, noHeight: false, streetRoof: true });
+    furnished = furnish(houses, shopData);
+    for (const h of houses) {
+      const { item } = h, floors = furnished.floors.get(h);
+      if (h.streetRoof) { streetRoof(h); continue; }
+      if (floors) {            // our height: the floors the front needs, then a pitched roof on them or a low wall round a flat one
+        const walls = floors === 2 && h.area > LARGE_AREA ? 2 * BIG_FLOOR : wallHeight(floors);
+        delete item.roof;
+        if (h.pitch && walls <= ROOF_RULE.maxHeight) item.roof = r2(h.pitch);
+        item.y1 = r2(h.ground + walls + (item.roof ?? PARAPET));
+      }
+      if (item.roof) { roofs++; if (furnished.acrossFor(h)) item.ridge = 'across'; }
+      const err = checkExtrusion(item);
+      if (err) throw new Error(`internal: ${item.id}: ${err}`);
+    }
+  }
   let extra = null;
   if (around) {
     const world = (it, p) => [it.position[0] + p[0], it.position[2] + p[p.length - 1]];
@@ -284,7 +327,8 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
       report: { ...made.counts, trees: trees.items.length, pavedStreets: pave.streets, areasLeft: around.left, treesLeft: trees.left, narrowWaterways: around.narrow } };
   }
   const streetList = streets.list().map((s) => ({ ...s, y: r2(groundAt(s.x, s.z)), x: r2(s.x), z: r2(s.z) }));
-  const report = { tiles: vectorTiles.length, buildings: buildings.length, roads: roads.length, holesIgnored, ...(detail ? { courtyards, roofs, coloured } : {}), truncated, skipped: Object.fromEntries([...skipped].sort()) };
+  // a street's roof is one thing on the map, however many pieces it is drawn in
+  const report = { tiles: vectorTiles.length, buildings: buildings.length - roofExtras, roads: roads.length, holesIgnored, ...(detail ? { courtyards, roofs, coloured, shops: furnished.shops, shopBuildings: furnished.shopBuildings, shopsDropped: furnished.shopsDropped, streetRoofs: houses.filter((h) => h.streetRoof).length, guessedHeights: furnished.floors.size } : {}), truncated, skipped: Object.fromEntries([...skipped].sort()) };
   if (!extra) return { buildings, roads, streets: streetList, report };
   return { buildings, roads, streets: streetList, areas: extra.areas, trees: extra.trees, terrain, report: { ...report, surroundings: extra.report } };
 }

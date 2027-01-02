@@ -2,7 +2,8 @@
 // shaders the path tracer cannot run, so each one is read as data and rebuilt as an ordinary material with ordinary pictures.
 // Everything here runs inside one drawing of the page (pipe.grab), while the Look's sky, ground and lamps are in the scene, and
 // nothing of the page is changed. T is the bundle in site/vendor/pathtracer (its own copy of three.js classes).
-import { boxUv, bumpToNormal, rippleNormals, posed, flipWinding, groundTones, groundColours, groundGrey, paintOf, PAINT, GROUND_METRES, wetSnow, waterColour, WATER, windowShine } from './src/photopic.mjs';
+import { boxUv, bumpToNormal, rippleNormals, posed, flipWinding, groundTones, groundColours, groundGrey, paintOf, PAINT, GROUND_METRES, wetSnow, waterColour, WATER, windowShine, triangleLimit, MAX_DRAWN } from './src/photopic.mjs';
+import { solidTown } from './src/frontsolid.mjs';
 import { linear, GROUND_LOOK } from './src/groundshapes.mjs';
 import { copySky } from './photo-sky.js';
 
@@ -34,11 +35,39 @@ export function gather(scene, camera, { falls = null } = {}) {
   return { meshes, lights, leftOut };
 }
 
-// Triangles kept once for each shape (memory) and counted once for each copy of it (work).
-export function countTriangles(meshes) {
+// ---- the fronts of the map's buildings ----
+// Their windows and shops are painted by the page's own shader, which the path tracer cannot run, so each building is made again as ordinary shapes
+// (src/frontsolid.mjs). All of one surface becomes one object.
+
+const trianglesOf = (pieces) => pieces.reduce((n, p) => n + p.indices.length / 3, 0);
+const freeWalls = (material) => material?.userData.pictures?.uPhReady?.value > 0.5;
+
+// Map(mesh -> pieces) for the meshes that are building fronts, in as much detail as the picture still holds (solidTown).
+export function solidFronts(meshes, camera, limits = {}) {
+  const eye = camera.matrixWorld.elements, found = meshes.filter((o) => o.userData.front && (Array.isArray(o.material) ? o.material[0] : o.material)?.userData.fronts);
+  const town = found.map((o) => {
+    // which of its plain boxes are hidden behind real parts just now, and which materials its walls and roof have
+    const [walls, roof] = Array.isArray(o.material) ? o.material : [o.material], { uFrontData, uFrontNear } = walls.userData.fronts.uniforms;
+    const place = Math.round(uFrontData.value.image.data[(o.geometry.attributes.frontRef.getX(0) + 4) * 4 + 3]);
+    o.geometry.boundingBox || o.geometry.computeBoundingBox();
+    const { min, max } = o.geometry.boundingBox, m = o.matrixWorld.elements;
+    return {
+      front: o.userData.front, own: o.geometry.index.count / 3, with: { hidden: uFrontNear.value.image.data[place] ?? 0, own: freeWalls(walls), ownRoof: freeWalls(roof) },
+      far: Math.hypot(...[0, 1, 2].map((k) => { const at = eye[12 + k] - m[12 + k]; return Math.max(min.getComponent(k) - at, 0, at - max.getComponent(k)); })),
+    };
+  });
+  const { stored, drawn } = countTriangles(meshes), most = limits.memory > 0 && limits.memory <= 4 ? MAX_DRAWN / 2 : MAX_DRAWN;
+  const solid = solidTown(town, Math.min(triangleLimit(limits) - stored, most - drawn));
+  return new Map(found.map((o, i) => [o, solid[i]]));
+}
+
+// Triangles kept once for each shape (memory) and counted once for each copy of it (work). solid: the fronts' own shapes, which are copied instead.
+export function countTriangles(meshes, solid = null) {
   const seen = new Set();
   let stored = 0, drawn = 0;
   for (const o of meshes) {
+    const pieces = solid?.get(o);
+    if (pieces) { const n = trianglesOf(pieces); stored += n; drawn += n; continue; }
     const g = o.geometry, position = g?.attributes.position;
     if (!position) continue;
     const corners = g.index ? g.index.count : position.count;
@@ -158,8 +187,10 @@ function material(T, kit, m, o, leftOut) {
   M.normalMap = kit.texture(m.normalMap, false); if (m.normalScale) M.normalScale.set(m.normalScale.x, m.normalScale.y);
   M.roughnessMap = kit.texture(m.roughnessMap, false); M.metalnessMap = kit.texture(m.metalnessMap, false);
   if (M.isMeshPhysicalMaterial) for (const k of ['transmission', 'thickness', 'ior', 'clearcoat', 'clearcoatRoughness', 'sheen', 'specularIntensity', 'iridescence']) if (m[k] !== undefined) M[k] = m[k];
-  const result = { M, uv: null, colours: null, leaf: false };
+  const result = { M, uv: null, colours: null, leaf: false, casts: false };
+  if (o.userData.frontPart) kitPart(M, m, o, result);
 
+  if (o.userData.frontPart) return result;
   if (pictures?.uPhReady?.value > 0.5 && pictures.uPhColour.value) {   // a free material with photographed pictures
     M.map = kit.texture(pictures.uPhColour.value, true, true); M.color.setRGB(1, 1, 1); M.vertexColors = false;
     if (pictures.uPhHasNormal.value > 0.5) M.normalMap = kit.texture(pictures.uPhNormal.value, false, true);
@@ -195,6 +226,26 @@ function material(T, kit, m, o, leftOut) {
   }
   if (o.name === 'aerial-photo') result.lift = 0.012;   // it lies exactly on the ground, which only the page's depth offset can tell apart
   return result;
+}
+
+// A real part on a building front (src/frontrig.mjs). The fourth byte of its colours is how metallic and how rough it is, not how see-through.
+function kitPart(M, m, o, result) {
+  const colour = o.geometry.attributes.color, part = o.userData.frontPart;
+  if (part === 'glass') return;   // see-through, as its own material says
+  result.casts = true;            // the page spares itself their shadows; a photo picture draws them
+  let metal = 0, rough = 0;
+  const mean = [0, 0, 0];
+  for (let i = 0; i < colour.count; i++) {
+    const byte = colour.array[i * 4 + 3];
+    metal += (byte >> 4) / 15 / colour.count; rough += (byte & 15) / 15 / colour.count;
+    mean[0] += colour.getX(i) / colour.count; mean[1] += colour.getY(i) / colour.count; mean[2] += colour.getZ(i) / colour.count;
+  }
+  if (part === 'glow') {   // a lamp: it shines with its own colour and takes no light
+    M.emissive.setRGB(mean[0] * m.color.r, mean[1] * m.color.g, mean[2] * m.color.b); M.emissiveIntensity = 1; M.color.setRGB(0, 0, 0); M.vertexColors = false;
+    return;
+  }
+  M.roughness = Math.max(0.08, rough); M.metalness = metal;
+  result.colours = (corners) => corners.color;
 }
 
 function ground(T, kit, result, m, o, key) {
@@ -333,7 +384,7 @@ function build(T, kit, o, part, result) {
   if (!geometry.attributes.position.count) return [];
 
   // things the page never lets cast a shadow, and clear glass, let the light by
-  const casts = !(o.castShadow === false && (o.userData.finishOnly || (M.transparent && M.opacity < 0.5)));
+  const casts = result.casts || !(o.castShadow === false && (o.userData.finishOnly || (M.transparent && M.opacity < 0.5)));
   const place = (mesh, matrix) => {
     mesh.matrixAutoUpdate = false; mesh.matrix.copy(matrix); mesh.matrixWorldNeedsUpdate = true; mesh.visibleToShadowRays = casts;
     if (result.lift) mesh.matrix.elements[13] += result.lift;
@@ -391,6 +442,67 @@ function lamp(T, light) {
   return [l, l.target];
 }
 
+// The fronts of all the buildings as a few objects: one for each surface, and one for each free material on walls or roofs.
+function buildFronts(T, kit, solid, leftOut) {
+  const groups = new Map();
+  let shared = null;
+  for (const [o, pieces] of solid) {
+    const [walls, roof] = Array.isArray(o.material) ? o.material : [o.material], world = o.matrixWorld.elements;
+    shared = walls.userData.fronts.uniforms;
+    const night = shared.uFrontNight.value;
+    for (const piece of pieces) {
+      const surface = piece.surface === 'lit' && night <= 0.05 ? 'glass' : piece.surface;
+      const free = piece.own ? material(T, kit, piece.own === 'roof' ? roof : walls, o, leftOut) : null;
+      if (piece.own && !free) continue;
+      const key = free ? `own:${free.M.map?.uuid}:${free.M.color.getHexString()}:${free.uv?.tile}` : surface;
+      if (!groups.has(key)) groups.set(key, { surface, free, list: [] });
+      groups.get(key).list.push({ piece, world });
+    }
+  }
+  const out = [], night = shared?.uFrontNight.value ?? 0;
+  for (const { surface, free, list } of groups.values()) {
+    const corners = list.reduce((n, l) => n + l.piece.positions.length / 3, 0), indices = list.reduce((n, l) => n + l.piece.indices.length, 0);
+    const position = new Float32Array(corners * 3), normal = new Float32Array(corners * 3), index = new Uint32Array(indices);
+    const colour = list[0].piece.colours && !free ? new Float32Array(corners * 3) : null;
+    let uv = list[0].piece.uvs ? new Float32Array(corners * 2) : null, at = 0, i = 0;
+    for (const { piece, world } of list) {
+      const e = world, n = piece.positions.length / 3;
+      for (let k = 0; k < n; k++) {
+        const [x, y, z] = piece.positions.subarray(k * 3, k * 3 + 3), [a, b, c] = piece.normals.subarray(k * 3, k * 3 + 3);
+        for (let r = 0; r < 3; r++) { position[(at + k) * 3 + r] = e[r] * x + e[r + 4] * y + e[r + 8] * z + e[r + 12]; normal[(at + k) * 3 + r] = e[r] * a + e[r + 4] * b + e[r + 8] * c; }
+      }
+      if (colour) colour.set(piece.colours, at * 3);
+      if (uv) uv.set(piece.uvs, at * 2);
+      for (const v of piece.indices) index[i++] = v + at;
+      at += n;
+    }
+    let shape = { lists: { position: { array: position, size: 3 }, normal: { array: normal, size: 3 } }, index };
+    if (colour) shape.lists.color = { array: colour, size: 3 };
+    let M;
+    if (free) {   // a free material's pictures, laid on by position
+      M = free.M;
+      shape = unshare(shape);
+      uv = boxUv(shape.lists.position.array, { tile: free.uv?.tile ?? [1, 1] });
+    } else M = kit.keep(surface === 'glass' ? new T.MeshPhysicalMaterial() : new T.MeshStandardMaterial());
+    if (uv) shape.lists.uv = { array: uv, size: 2 };
+    if (!free) {
+      M.metalness = 0; M.vertexColors = !!colour; M.side = 2;   // both sides, so that the sun does not get into a shop through its ceiling
+      M.roughness = { wall: 0.9, inside: 1, frame: 0.6, sign: 0.45, glass: 0.05, lit: 0.6 }[surface];
+      // a pane is dark and mirrors the sky and the street; nothing is seen through it, which also keeps the work quick
+      if (surface === 'glass') { M.color.setRGB(0.012, 0.016, 0.02); M.ior = 1.9; }
+      if (surface === 'lit') { M.color.setRGB(0.02, 0.018, 0.015); M.emissive.setRGB(1, 0.72, 0.42); M.emissiveIntensity = 0.6 * night; }
+      if (surface === 'sign') {
+        M.map = kit.texture(shared.uFrontSigns.value, true);
+        if (night > 0.05) { M.emissiveMap = M.map; M.emissive.setRGB(1, 1, 1); M.emissiveIntensity = 0.9 * night; }
+      }
+    }
+    const mesh = new T.Mesh(geometryFrom(T, kit, shape), M);
+    mesh.name = `front-${free ? 'own' : surface}`;
+    out.push(mesh);
+  }
+  return out;
+}
+
 // The whole copy. page: { THREE, scene, camera, renderer } of the page, mid-drawing. sky: the world's own sky settings (for rain
 // and snow on the ground). Returns { scene, camera, exposure, tone, leftOut, groundPhoto, credits, dispose }.
 export function copyScene(T, page, { falls = null, amount = 0, found = null } = {}) {
@@ -401,9 +513,13 @@ export function copyScene(T, page, { falls = null, amount = 0, found = null } = 
   const out = new T.Scene(), credits = [];
   for (const light of lights) { const made = lamp(T, light); if (made.length) out.add(...made); }
 
+  const solid = found?.solid ?? solidFronts(meshes, camera);
+  const fronts = buildFronts(T, kit, solid, leftOut);
+  if (fronts.length) out.add(...fronts);
+
   for (const o of meshes) {
     const g = o.geometry;
-    if (!g?.attributes.position) continue;
+    if (!g?.attributes.position || solid.has(o)) continue;
     const draw = g.drawRange, whole = { start: draw.start, count: draw.count };
     const parts = Array.isArray(o.material) ? g.groups.map((group) => [o.material[group.materialIndex], group]) : [[o.material, whole]];
     for (const [m, range] of parts) {

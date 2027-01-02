@@ -17,6 +17,7 @@
 //   { do:'dig', verb, shape, into?, place?, prep?, factor? }   caves, tunnels and rock arches (./dig.mjs; never asked of the model)
 //   { do:'trees', act:'add'|'turn'|'remove', ... }   blossom, autumn and bare trees (./treewords.mjs; never asked of the model)
 //   { do:'water', act:'add'|'remove', what:'stream'|'lily_pads', ... }   a water stream and lily pads (./waterwords.mjs; never asked of the model)
+//   { do:'fronts', on }   windows, doors and shops on the map's buildings (./frontswords.mjs; never asked of the model)
 //   { do:'lookcheck', act:'check'|'fix' }   what looks fake (./lookcheckwords.mjs and ./lookcheck.mjs; never asked of the model)
 import { shapedGround, standY } from './walkgrid.mjs';
 import { weatherIntent, weatherWords } from './weather.mjs';
@@ -49,6 +50,7 @@ import { parseTrees, compileTrees } from './treewords.mjs';
 import { parseWater, compileWater } from './waterwords.mjs';
 import { sampleHeight, TERRAIN_ID, TERRAIN_KIND, validateTerrain } from './terrain.mjs';
 import { parseLookCheck } from './lookcheckwords.mjs';
+import { parseFronts } from './frontswords.mjs';
 import { planFixes, fixedSentence } from './lookcheck.mjs';
 import { briefPromptText, guardKeep } from './brief.mjs';
 
@@ -316,6 +318,8 @@ export function parseIntents(sentence, world) {
   if (check) return [{ do: 'lookcheck', ...check }];
   const lk = parseFinish(sentence);      // the Look: "make it look like a film", "plain look"; drawing only, never asked of the model
   if (lk) return [{ do: 'look', ...lk }];
+  const front = parseFronts(sentence);   // windows, doors and shops on the map's buildings; never asked of the model
+  if (front) return [{ do: 'fronts', ...front }];
   const dup = parseDuplicate(sentence, world);   // Duplicate: "duplicate the bench"; never asked of the model
   if (dup) return [dup];
   const shape = parseGround(sentence);   // the Ground tool: "make the ground snowy" paints the ground, it is not the weather
@@ -1019,6 +1023,13 @@ export function compileIntents(world, intents, context = {}) {
         later([{ op: 'set_finish', rays }], 'Look settings');
         const plain = finishOf(w).style === 'plain' ? ' They do not show with the plain look.' : '';
         notes.push((rays === 0 ? 'Look: sun rays off. Undo takes it back.' : `Look: sun rays ${rays > was ? 'stronger' : rays < was ? 'softer' : 'on'}. They show when you face a low sun. Undo takes it back.`) + plain);
+      }
+      else if (it.do === 'fronts') {
+        if (!w.layers.build.items.some((x) => x.kind === 'extrusion')) throw new Refuse('There are no map buildings in the world yet. Load a real place in the Area panel first.');
+        const on = it.on === true;
+        if ((w.fronts !== false) === on) throw new Refuse(on ? 'The map buildings already show windows, doors and shops.' : 'The map buildings are already plain.');
+        later([{ op: 'set_fronts', on }], 'Building fronts');
+        notes.push(on ? 'The map buildings now show windows, doors and shops. They are our guess, not the real buildings.' : 'The map buildings are plain now, without windows, doors or shops.');
       }
       else if (it.do === 'lookcheck') {
         if (it.act !== 'fix') throw new Refuse('Open the Scene Builder to see the Look check.');
