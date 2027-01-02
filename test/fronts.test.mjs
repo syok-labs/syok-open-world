@@ -1,0 +1,157 @@
+// The layout of the building fronts (src/fronts.mjs) on small hand-written places: the region, the street wall, hidden walls, shops, covered walks,
+// slopes, colours, what sticks out of the walls.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { regionOf, frontsOf, planFronts, feetOf, layFront, outworks, onWall, GROUND, SHOP_KINDS } from '../src/fronts.mjs';
+import { SIGNS } from '../src/frontsigns.mjs';
+import { KL, PARIS, SINGAPORE, house, street, row } from './helpers/fronts-places.mjs';
+
+const inKL = (buildings, more = {}) => frontsOf({ buildings, roads: [street(-6)], ...KL, ...more }).list;
+const facing = (f, nz) => f.walls.find((w) => w.edges[0].n[1] === nz && Math.abs(w.edges[0].n[0]) < 1e-9);
+const sides = (f) => f.walls.filter((w) => Math.abs(w.edges[0].n[0]) > 0.9);
+
+test('the region of a place', () => {
+  assert.equal(regionOf(3.144, 101.698), 'my', 'Kuala Lumpur');
+  assert.equal(regionOf(5.414, 100.329), 'my', 'George Town');
+  assert.equal(regionOf(1.29, 103.85), 'sg');
+  assert.equal(regionOf(13.756, 100.502), 'sea', 'Bangkok');
+  assert.ok(['sea', 'asia'].includes(regionOf(22.302, 114.177)), 'Hong Kong is in Asia, and is neither Malaysia nor Singapore');
+  assert.equal(regionOf(48.857, 2.352), 'other', 'Paris');
+  assert.equal(regionOf(null, null), 'other');
+  assert.equal(regionOf(), 'other');
+});
+
+test('a row of shop houses in Kuala Lumpur: style, side walls, street wall, covered walk', () => {
+  const list = inKL(row({ shops: undefined }));
+  assert.deepEqual(list.map((f) => f.style), ['shophouse', 'shophouse', 'shophouse']);
+  const mid = list[1];
+  assert.deepEqual(sides(mid).map((w) => w.hidden), [true, true], 'both side walls of the middle house touch a neighbour');
+  assert.deepEqual(sides(list[0]).map((w) => w.hidden).sort(), [false, true]);
+  for (const f of list) {
+    const front = facing(f, -1);
+    assert.equal(front.street, true); assert.equal(front.main, true); assert.equal(front.arcade, true);
+    assert.equal(f.walls.filter((w) => w.main).length, 1);
+    assert.ok(Math.abs(front.free - 2) < 0.01, `2 m from the wall to the road: ${front.free}`);
+    assert.equal(f.arcade, true);
+    assert.equal(front.bays.length, 2);
+    const back = facing(f, 1);
+    assert.equal(back.street, false); assert.equal(back.arcade, false);
+  }
+});
+
+test('a shop from the map gets the sign of its type, over its owner\'s whole share', () => {
+  // one shop at the middle house, just inside its street wall, in the west half
+  const buildings = row({ use: 'shops' });
+  buildings[1].shops = [[-1.5, -6.9, 'm']];
+  const mid = inKL(buildings)[1], front = facing(mid, -1);
+  assert.deepEqual(front.bays.map((b) => b.shop), ['m', 'm'], 'both bays belong to one owner');
+  for (const b of front.bays) { assert.ok(SHOP_KINDS.includes(b.kind)); assert.equal(SIGNS[b.sign][0], 'm'); }
+  assert.equal(front.bays[0].sign, front.bays[1].sign);
+});
+
+test('the same row in Paris has no covered walk', () => {
+  const list = frontsOf({ buildings: row(), roads: [street(-6)], ...PARIS }).list;
+  for (const f of list) { assert.equal(f.style, 'terrace'); assert.equal(f.arcade, false); assert.ok(f.walls.every((w) => !w.arcade)); }
+});
+
+test('a house with a garden: its door is in the middle of the front, and the ground to the road is not paved', () => {
+  const [f] = frontsOf({ buildings: [house('a', -5, 0, 5, 9, { use: 'home', y1: 6 })], roads: [street(-12, 6)], ...KL, paving: true }).list;
+  assert.equal(f.style, 'house');
+  const front = facing(f, -1);
+  assert.equal(front.main, true); assert.equal(front.court, false); assert.equal(front.arcade, false);
+  assert.deepEqual(front.bays.map((b) => b.kind), front.bays.map((_, i) => (i === Math.floor(front.bays.length / 2) ? GROUND.door : GROUND.window)));
+  assert.ok(front.bays.every((b) => b.shop === null && b.sign === -1));
+});
+
+test('a tower of flats in Singapore has an open ground floor, one in Kuala Lumpur does not', () => {
+  const tower = () => [house('t', -10, 0, 10, 14, { use: 'home', y1: 30 })];
+  const [sg] = frontsOf({ buildings: tower(), roads: [street(-12, 6)], ...SINGAPORE }).list;
+  assert.equal(sg.style, 'flats'); assert.ok(sg.floors >= 7);
+  assert.ok(sg.walls.flatMap((w) => w.bays).every((b) => b.kind === GROUND.open));
+  const [kl] = frontsOf({ buildings: tower(), roads: [street(-12, 6)], ...KL }).list;
+  assert.ok(kl.walls.flatMap((w) => w.bays).every((b) => b.kind !== GROUND.open));
+});
+
+test('on a slope the ground floor is set by the middle of the front, and a wall the slope covers too far is blank', () => {
+  const groundAt = (x, z) => z * 0.25;   // rises to the back
+  const [f] = frontsOf({ buildings: [house('a', -5, 0, 5, 14, { use: 'shops', y1: 9 })], roads: [street(-6)], ...KL, groundAt }).list;
+  assert.ok(Math.abs(f.base - (-0.125 + 0.15)) < 0.01, `the ground 0.5 m before the front, and 0.15: ${f.base}`);
+  const front = facing(f, -1), back = facing(f, 1);
+  assert.ok(front.low < 0.01);
+  assert.ok(back.low > f.ground * 0.45, `the ground at the back stands ${back.low} above the floor`);
+  assert.ok(back.bays.length && back.bays.every((b) => b.kind === GROUND.blank));
+  assert.ok(front.bays.every((b) => b.kind !== GROUND.blank));
+  for (const w of f.walls) for (const e of w.edges) for (const [p, g] of [[e.a, e.ga], [e.b, e.gb]]) assert.ok(Math.abs(g - (groundAt(p[0] + e.n[0] * 0.3, p[1] + e.n[1] * 0.3) - f.base)) < 0.02);
+});
+
+test('the user\'s own colour is on every bay', () => {
+  for (const f of inKL(row({ colour: '#123456' }))) {
+    assert.equal(f.colour, '#123456');
+    assert.ok(f.walls.flatMap((w) => w.bays).every((b) => b.colour === '#123456'));
+  }
+});
+
+test('the same input gives the same fronts, and the steps agree with the whole', () => {
+  const what = () => ({ buildings: [...row(), house('far', 200, 0, 212, 10, { y1: 24 })], roads: [street(-6)], ...KL, paving: true });
+  const groundAt = (x, z) => x * 0.01 + z * 0.02;
+  const a = frontsOf({ ...what(), groundAt }), b = frontsOf({ ...what(), groundAt });
+  assert.deepEqual(a, b);
+  const plan = planFronts(what());
+  assert.deepEqual(plan.all.map((h) => layFront(plan, h, feetOf(h, groundAt))), a.list);
+  assert.equal(a.region, 'my'); assert.equal(a.asia, true);
+});
+
+test('changing one building does not change buildings far from it', () => {
+  const far = [house('f0', 200, 0, 206, 14), house('f1', 206, 0, 212, 14)], roads = [street(-6, 8, 'minor', -60, 260)];
+  const a = frontsOf({ buildings: [...row(), ...far], roads, ...KL }).list.slice(-2);
+  const changed = row(); changed[1] = house('h1', -3, 0, 3, 22, { y1: 18, use: 'office' });
+  const b = frontsOf({ buildings: [...changed, house('new', 20, 0, 30, 10), ...far], roads, ...KL }).list.slice(-2);
+  assert.deepEqual(a, b);
+});
+
+const district = (more = {}) => [
+  house('a', -30, 0, -6, 16, { use: 'home', y1: 22, ...more }), house('b', -6, 0, 12, 16, { use: 'home', y1: 16, ...more }),
+  house('c', 12, 0, 18, 14, { use: 'shops', ...more }), house('d', 18, 0, 24, 14, { use: 'shops', ...more }),
+];
+
+test('outworks: nothing on a hidden wall or below what hides it, one air conditioner a pier, no awnings under a covered walk', () => {
+  let coolers = 0, balconies = 0;
+  for (const where of [KL, PARIS]) for (let shift = 0; shift < 6; shift++) {
+    const list = frontsOf({ buildings: district().map((h) => ({ ...h, position: [h.position[0] + shift * 0.5, 0, h.position[2]] })), roads: [street(-6)], ...where }).list;
+    for (const f of list) {
+      const out = outworks(f), piers = new Set();
+      for (const o of out) {
+        const wall = f.walls[o.wall];
+        assert.equal(wall.hidden, false, `${f.id} ${o.kind}`);
+        if (o.floor) assert.ok(o.floor >= wall.bays[o.bay].blind, `${f.id} ${o.kind} behind a neighbour`);
+        if (o.kind === 'balcony') { balconies++; assert.equal(wall.bays[o.bay].balcony, true); }
+        if (o.kind === 'cooler') {
+          coolers++;
+          const key = `${o.wall} ${o.floor} ${Math.round(o.u * 100)}`;
+          assert.ok(!piers.has(key), `${f.id}: two on one pier ${key}`); piers.add(key);
+          assert.equal(wall.bays[o.bay].balcony, false);
+          const side = o.u > wall.margin + (o.bay + 0.5) * wall.bay ? 1 : -1;
+          assert.equal(wall.bays[o.bay + side].balcony, false, `${f.id}: no air conditioner beside a balcony`);
+        }
+        if (o.kind === 'awning') assert.equal(wall.arcade, false);
+      }
+    }
+  }
+  assert.ok(coolers > 0 && balconies > 0, `the test has something to look at: ${coolers} ${balconies}`);
+  const awnings = (where) => { let n = 0; for (let k = 0; k < 8; k++) n += frontsOf({ buildings: row().map((h) => ({ ...h, position: [h.position[0] + k, 0, h.position[2]] })), roads: [street(-6)], ...where }).list.flatMap((f) => outworks(f).filter((o) => o.kind === 'awning' && f.walls[o.wall].main)).length; return n; };
+  assert.equal(awnings(KL), 0, 'under a covered walk there are no awnings');
+  assert.ok(awnings(PARIS) > 0);
+});
+
+test('a roof over a street has no bays and nothing on its walls', () => {
+  const [f] = frontsOf({ buildings: [house('r', -8, -20, 8, -4, { y0: 6.4, y1: 6.75, bottom: true })], roads: [street(-12)], ...KL }).list;
+  assert.equal(f.style, 'canopy'); assert.equal(f.lifted, true);
+  assert.ok(f.walls.every((w) => w.bays.length === 0 && !w.arcade));
+  assert.deepEqual(outworks(f), []);
+});
+
+test('onWall walks a wall from its left end', () => {
+  const [f] = inKL([house('a', -5, 0, 5, 14)]), w = facing(f, -1);
+  assert.deepEqual([onWall(w, 0).x, onWall(w, 0).z], [5, 0], 'seen from the north, the east end is on the left');
+  assert.deepEqual([onWall(w, w.len).x, onWall(w, w.len).z], [-5, 0]);
+});

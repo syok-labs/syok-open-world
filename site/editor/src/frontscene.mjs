@@ -6,7 +6,7 @@ import { checkMapItem, EXTRUSION_KIND, RIBBON_KIND } from './mapitems.mjs';
 import { planFronts, feetOf, layFront } from './fronts.mjs';
 import { TERRAIN_KIND, validateTerrain, sampleHeight } from './terrain.mjs';
 import { materialFor } from './materials.mjs';
-import { ringArea, PAVEMENT_WIDTH } from './areamesh.mjs';
+import { ringArea, cut, PAVEMENT_WIDTH } from './areamesh.mjs';
 
 export const frontsOn = (world) => world?.fronts !== false;
 const MAX_KEPT = 3;   // Scene Builder and View Maker can each have a world open
@@ -38,8 +38,32 @@ export function worldFronts(world) {
 }
 
 // The ground between a shop front and its street is paved, not grass: outlines (world metres, counter-clockwise) that join the pavements along the
-// streets (src/areamesh.mjs).
-export function forecourts(fronts) {
+// streets (src/areamesh.mjs). The pavement lies above the roads, so what would reach over a road, a lane or a path is cut away.
+// roads: [{ pts: [[x, z]], width }]
+function offRoads(ring, roads) {
+  let pieces = [ring];
+  for (const { pts, width } of roads) for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), half = width / 2 - 0.1;   // it may just reach under the edge
+    if (len < 1e-6 || half <= 0) continue;
+    if ([0, 1].some((k) => ring.every((p) => p[k] < Math.min(a[k], b[k]) - width) || ring.every((p) => p[k] > Math.max(a[k], b[k]) + width))) continue;
+    const ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len, along = a[0] * ux + a[1] * uz, across = -a[0] * uz + a[1] * ux;
+    // the road's strip as four half planes (n . p <= c), a little longer than the stretch so that bends leave no wedge
+    const strip = [[-uz, ux, across + half], [uz, -ux, half - across], [ux, uz, along + len + half / 2], [-ux, -uz, half / 2 - along]];
+    pieces = pieces.flatMap((piece) => {
+      const out = [];
+      let rest = piece;
+      for (const [nx, nz, c] of strip) {
+        const outside = cut(rest, -nx, -nz, -c);
+        if (outside.length > 2 && Math.abs(ringArea(outside)) > 0.05) out.push(outside);
+        rest = cut(rest, nx, nz, c);
+        if (rest.length < 3) break;
+      }
+      return out;
+    });
+  }
+  return pieces;
+}
+export function forecourts(fronts, roads = []) {
   const rings = [], SIDE = 0.45;   // neighbours' pavings overlap a little, so that no grass shows between them
   for (const f of fronts?.list ?? []) for (const w of f.walls) if (w.court) w.edges.forEach((e, i) => {
     // up to the middle of the street's own pavement, or just under the edge of a path; never onto a road
@@ -47,7 +71,7 @@ export function forecourts(fronts) {
     if (l + r < 0.1) return;
     const tx = ((e.b[0] - e.a[0]) / e.len) * SIDE, tz = ((e.b[1] - e.a[1]) / e.len) * SIDE, a = [e.a[0] - tx, e.a[1] - tz], b = [e.b[0] + tx, e.b[1] + tz];
     const ring = [a, b, [b[0] + nx * r, b[1] + nz * r], [a[0] + nx * l, a[1] + nz * l]].filter((c, k, all) => k === 0 || Math.hypot(c[0] - all[k - 1][0], c[1] - all[k - 1][1]) > 0.01);
-    if (ring.length > 2) rings.push(ringArea(ring) < 0 ? ring.reverse() : ring);
+    if (ring.length > 2) for (const piece of offRoads(ring, roads)) rings.push(ringArea(piece) < 0 ? piece.reverse() : piece);
   });
   return rings;
 }
