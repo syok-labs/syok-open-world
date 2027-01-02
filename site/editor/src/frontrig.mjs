@@ -211,7 +211,7 @@ export function createFrontRig(THREE) {
         mesh = new THREE.InstancedMesh(shape(place.part, size, group), materials[group], Math.ceil(places.length * 1.5) + 4);
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count * 3), 3);
         mesh.frustumCulled = false; mesh.receiveShadow = group !== 'glow'; mesh.raycast = () => {};
-        mesh.userData = { finishOnly: true };
+        mesh.userData = { finishOnly: true, frontPart: group };   // Photo picture reads the group
         copies.set(key, mesh); rig.add(mesh);
       }
       mesh.material = materials[group]; mesh.count = places.length; mesh.visible = true;

@@ -1041,6 +1041,11 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node fronts-page.mjs
+      - name: Run building fronts Photo picture e2e (a shop front at eye height has dark panes and a coloured sign; recorded tile, stand-in path tracer, software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node fronts-photo.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
