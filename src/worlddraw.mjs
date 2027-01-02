@@ -23,6 +23,7 @@ import { lampRig } from './surfacedraw.mjs';
 import './richkinds.mjs';
 import { Kit } from './buildkit.mjs';
 import { car, CAR_COLOURS } from './build-car.mjs';
+import { createFrontDraw } from './frontdraw.mjs';
 import { pictureSet, claimPictures, dressWithPictures, chooseParts, areaOf, wallsAndRoof, hideWhenDrawn } from './assetsurfaces.mjs';
 
 export const CAST_COLOURS = Object.freeze({ vehicle: 0xffb000, selected: 0xff2d55 });
@@ -130,12 +131,13 @@ export function createWorldDraw(THREE) {
     g.computeBoundingSphere();
     return g;
   }
-  const items = builder(), extras = builder();
+  const items = builder(), extras = builder(), fronts = createFrontDraw(THREE);
   const place = (obj, item) => { obj.position.set(...item.position); obj.rotation.set(0, item.rotationY * deg, 0); obj.scale.setScalar(item.scale); };
 
   // Every item of the scene into `group`. The height grid and the cast, cameras and routes are drawn separately.
   // Every object added is a direct child of `group` with userData { layer, id }, so picking, moving and falling work on it.
-  function itemsInto(group, meshes, { finish } = {}) {
+  // town: scene.fronts, the fronts of the map's buildings (frontdraw.mjs); without it they are plain blocks.
+  function itemsInto(group, meshes, { finish, fronts: town = null } = {}) {
     const rich = isRich(finish), done = new Map(); // "layer/id" -> drawn as one detailed shape
     const takers = new Map(), used = new Set(); // things that name a free material (drawn with it above 'plain' only)
     const taker = (m, part) => {
@@ -144,11 +146,21 @@ export function createWorldDraw(THREE) {
       if (!takers.has(key)) takers.set(key, { pictures: m.pictures, kind: m.kind, origin: m.item?.position ?? m.position, parts: [] });
       takers.get(key).parts.push(part);
     };
-    items.begin();
+    items.begin(); fronts.begin(town);
+    let sky = town ? fronts.sky() : null;   // one tick for the whole town
     for (const m of meshes) {
       if (m.type === 'terrain') continue;
       if (isPanelItem(m.layer, m)) continue;
       if (m.type === 'trimesh') { // a loaded building or road
+        if (town && m.front !== undefined && !m.selected) {   // a building with windows, doors and shops
+          const own = rich && m.pictures ? { ...(m.pictures.main ? { main: picturesFor(m.pictures.main, used) } : {}), ...(m.pictures.roof ? { roof: picturesFor(m.pictures.roof, used) } : {}) } : null;
+          const b = fronts.mesh(m, rich ? lookOf(finish) : null, own);
+          b.position.set(...m.position);
+          b.userData = { layer: m.layer, id: m.id, ...(sky ? { tick: sky } : {}) }; sky = null;
+          b.castShadow = b.receiveShadow = true;
+          group.add(b);
+          continue;
+        }
         const road = m.kind === 'ribbon' || m.kind === 'area';
         // water, lawns, wood floors and pavements take the Look's own surfaces above 'plain'
         const made = rich && m.kind === 'area' && !m.selected ? surfaceMaterial(THREE, { colour: m.colour, ...AREA_SURFACES[m.cover] }, { ...lookOf(finish), seed: seedOf(m.id), vertexColors: false, instanced: false, sway: false }) : null;

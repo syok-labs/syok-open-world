@@ -30,6 +30,7 @@ import { isEffectItem } from '../effects.mjs';
 import { keepOut, blockerIndex } from '../groundcover.mjs';
 import { picturesOf } from '../assetsurfaces.mjs';
 import { isBuilding } from '../sitefit.mjs';
+import { worldFronts } from '../frontscene.mjs';
 
 // Used only for items whose kind is not a parametric kind (for example the terrain grid or an unknown name).
 function fallbackShape(item) {
@@ -96,6 +97,7 @@ export function buildScene(world, selected = null) {
   let under;  // what the map's areas are drawn from, worked out once when there is one
   let keep;   // what stands on the ground, in world places: the Look grows no grass there (../groundcover.mjs)
   let air = 1;
+  const fronts = worldFronts(world);   // the windows, doors and shops of the map's buildings; a building's mesh says which front is its own
   for (const layerName of LAYERS) {
     const layer = world.layers[layerName];
     for (const item of layer.items) {
@@ -159,10 +161,11 @@ export function buildScene(world, selected = null) {
         const mesh = cachedMesh(item, item.kind === 'area' ? (under ??= areaContext(world)) : null);
         if (!mesh.indices.length) continue;   // an outline that covers no ground
         const own = materialFor(item.material)?.colour ?? item.colour ?? (item.kind === 'area' ? AREA_COLOURS[item.cover] : DEFAULT_COLOURS[item.kind]);
+        const front = item.kind === 'extrusion' ? fronts?.index[item.id] : undefined;
         meshes.push({
           key: `${layerName}/${item.id}#0`, layer: layerName, id: item.id, kind: item.kind, type: 'trimesh', size: [1, 1, 1],
           position: [r6(base[0]), r6(base[1]), r6(base[2])], rotation: [0, 0, 0], scale: [1, 1, 1],
-          colour: isSel ? SELECTED_COLOUR : own, label, selected: isSel, ...surfaceOf(item), ...(item.kind === 'area' ? { cover: item.cover, ...(label === 'map_data' && photoWanted(world) ? { photo: photoKey(world.place) } : {}) } : {}),
+          colour: isSel ? SELECTED_COLOUR : own, label, selected: isSel, ...surfaceOf(item), ...(item.kind === 'area' ? { cover: item.cover, ...(label === 'map_data' && photoWanted(world) ? { photo: photoKey(world.place) } : {}) } : {}), ...(front === undefined ? {} : { front }),
           trimesh: { positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, ...(mesh.uvs ? { uvs: mesh.uvs } : {}), ...roofTint(mesh, own) },
         });
         continue;
@@ -210,7 +213,7 @@ export function buildScene(world, selected = null) {
     if (pictures) for (const m of meshes) if (m.layer === layer && m.id === item.id) { m.pictures = pictures; if (m.item) m.item.pictures = pictures; }
   }
   const rays = world.finish?.rays;   // the Look's sun rays, only when the world sets their strength
-  return { name: world.name, sky: { ...skyView(world.sky, air), ...(rays === undefined ? {} : { rays }) }, meshes };
+  return { name: world.name, sky: { ...skyView(world.sky, air), ...(rays === undefined ? {} : { rays }) }, meshes, ...(fronts ? { fronts } : {}) };
 }
 
 // Scene -> parts for src/glb.mjs sceneToGlb. Round shapes use a unit shape (radius 0.5, height 1) stretched by size,

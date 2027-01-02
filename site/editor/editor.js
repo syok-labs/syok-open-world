@@ -402,7 +402,7 @@ if (!renderer) {
     const desc = app.getScene();
     look = finishOf(app.nlStore().getWorld()); sky = desc.sky;
     pipe.setFinish({ style: look.style });
-    draw.itemsInto(group, desc.meshes, { finish: finishNow() });
+    draw.itemsInto(group, desc.meshes, { finish: finishNow(), fronts: desc.fronts });
     scene.add(group);
     if (keeper.waiting() > 1500) keeper.settle(materialsOf(scene)); // many changes with no frame drawn between them (another page is showing)
     ticking = null; built++;

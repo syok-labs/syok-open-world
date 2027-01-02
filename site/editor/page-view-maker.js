@@ -438,7 +438,7 @@ export function mountPage({ root, frame }) {
   function buildWorld(world, desc, plan) {
     const { draw, owned, pipe } = worldStage, group = new THREE.Group();
     const look = finishOf(world), finish = { ...look, level: pipe.setFinish({ style: look.style }) };   // the Look, as in Scene Builder
-    draw.itemsInto(group, desc.meshes, { finish });
+    draw.itemsInto(group, desc.meshes, { finish, fronts: desc.fronts });
     const terrain = desc.meshes.find((m) => m.type === 'terrain');
     const extras = draw.terrainExtras(terrain, { finish });
     if (terrain) group.add(draw.terrainObject(terrain, { finish }));
