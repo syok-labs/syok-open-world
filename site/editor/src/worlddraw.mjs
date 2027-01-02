@@ -158,6 +158,8 @@ export function createWorldDraw(THREE) {
           const b = fronts.mesh(m, rich ? lookOf(finish) : null, own);
           b.position.set(...m.position);
           b.userData = { layer: m.layer, id: m.id, footing: true, ...(sky ? { tick: sky } : {}) }; sky = null;
+          // for Photo picture (site/editor/photo-copy.js), which cannot run the painting: not listed, so that nothing copies it
+          Object.defineProperty(b.userData, 'front', { value: town.list[m.front] });
           b.castShadow = b.receiveShadow = true;
           group.add(b);
           continue;

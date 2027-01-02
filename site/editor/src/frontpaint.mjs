@@ -361,6 +361,7 @@ vec3 frontGlow = vec3(0.0), frontFace = vec3(0.0, 0.0, 1.0);
     float code = floor(C0.x + 0.5), win = floor(code / 16.0), balcony = mod(floor(code / 8.0), 2.0), foot = mod(code, 8.0), sign = C0.y, cell = C0.z, blind = C0.w, type = C1.w;
     // the share of the wall that belongs to this bay's owner
     float first = floor(i / unit) * unit, own = min(unit, count - first), share = own * bay, inShare = count > 0.5 ? u - margin - (first + own * 0.5) * bay : 0.0, edge = share * 0.5 - abs(inShare);
+    float owner = fHash(vec2(first * 7.3 + 1.0, seed * 91.0 + vFrontRef.y * 0.013));   // the same for everything that one owner has done to the front
     FRONT_BASE
     // the painted wall: a little uneven, washed by rain from the top, splashed at the foot
     vec3 wall = paint * (0.90 + 0.13 * stain + 0.05 * (fine - 0.5)) * grain;
@@ -461,7 +462,9 @@ vec3 frontGlow = vec3(0.0), frontFace = vec3(0.0, 0.0, 1.0);
           else if (foot == 6.0) fCol = vec3(0.13, 0.13, 0.12);
           else {
             float bar = max(1.0 - fBox(q, h - 0.07, px), fBars(q.x + h.x, h.x, 0.06, px.x)); fCol = mix(vec3(0.03), vec3(0.45), bar);
-            fGlow = (shop ? vec3(0.30, 0.27, 0.22) * (0.5 * fDay + 1.2 * uFrontNight) * (0.5 + 0.5 * fHash(floor(vec2(q.x * 3.0, v * 2.6)) + cell * 9.0)) : fMirror(reflect(V, N)) * 0.4) * (1.0 - bar);
+            // shelves in the half dark, with the street mirrored over them
+            vec3 goods = vec3(0.20, 0.185, 0.165) * (0.45 + 0.55 * step(0.16, fract(v * 2.4))) * (0.72 + 0.28 * fHash(floor(vec2(q.x * 6.0, v * 2.4)) + owner * 9.0));
+            fGlow = (shop ? goods * (0.55 * fDay + 1.7 * uFrontNight) + fMirror(reflect(V, N)) * 0.10 : fMirror(reflect(V, N)) * 0.4) * (1.0 - bar);
           }
           float dusk = walk ? 0.45 : 1.0 - 0.4 * smoothstep(h.y - 0.7, h.y, q.y); fCol *= dusk; fGlow *= mix(dusk, 1.0, 0.6);
         #else
@@ -484,7 +487,7 @@ vec3 frontGlow = vec3(0.0), frontFace = vec3(0.0, 0.0, 1.0);
           else if (walk && foot == 5.0) drawn = false;
           if (!drawn) { fCol = paint * 0.95 * sun; fCol = mix(fCol, mix(wood, trim, 0.4) * sun * 0.9, step(yy, 0.9) * 0.6); }   // the wall behind the walk, its lower part painted darker
           else if (foot == 2.0) {                                   // a roller shutter
-            fCol = mix(vec3(0.44, 0.46, 0.46), vec3(0.30, 0.36, 0.40), step(0.66, cell)) * mix(0.62 + 0.42 * fract(yy / 0.085), 0.83, smoothstep(0.03, 0.08, blur)) * sun;
+            fCol = mix(vec3(0.44, 0.46, 0.46), vec3(0.30, 0.36, 0.40), step(0.66, owner)) * mix(0.62 + 0.42 * fract(yy / 0.085), 0.83, smoothstep(0.03, 0.08, blur)) * sun;
             fCol = mix(fCol, vec3(0.26, 0.15, 0.09), 0.3 * smoothstep(0.62, 0.8, fNoise(vec2(at.x * 2.0, yy * 0.8) + cell * 30.0))); fRough = 0.55;
           } else if (foot == 4.0) fDoor(o, oh, d, N, T, wood, trim, sun, w);
           else if (foot == 6.0) { fCol = vec3(0.12) * (0.8 + 0.3 * fine); fGlow = vec3(0.8, 0.9, 1.0) * uFrontNight * 0.12; }
@@ -505,7 +508,7 @@ vec3 frontGlow = vec3(0.0), frontFace = vec3(0.0, 0.0, 1.0);
             } else {
               fPane(at, d, N, T, look, 0.92);
               float bar = max(1.0 - fBox(vec2(lx, yy - top * 0.5), vec2(hw, top * 0.5) - 0.05, vec2(w)), max(fSpan(yy - 2.25, 0.035, w), shop ? fSpan(abs(lx) - hw * 0.34, 0.03, w) * step(yy, 2.25) : fSpan(lx, 0.03, w)));
-              fCol = mix(fCol, mix(vec3(0.55, 0.56, 0.56), vec3(0.14), step(0.55, cell)) * sun, bar); fGlow *= 1.0 - bar; fRough = mix(fRough, 0.45, bar);
+              fCol = mix(fCol, mix(vec3(0.55, 0.56, 0.56), vec3(0.14), step(0.55, owner)) * sun, bar); fGlow *= 1.0 - bar; fRough = mix(fRough, 0.45, bar);
             }
           }
         }
@@ -520,7 +523,7 @@ vec3 frontGlow = vec3(0.0), frontFace = vec3(0.0, 0.0, 1.0);
           vec2 a = clamp(vec2(sx / (2.0 * wide) * long_ + 0.5, (v - mid) / tall + 0.5), 0.012, 0.988);
           vec2 tile = vec2(${SIGN_COLUMNS}.0, ${SIGN_ROWS}.0), at = (vec2(mod(sign, tile.x), tile.y - 1.0 - floor(sign / tile.x)) + a) / tile, k = vec2(long_ / (2.0 * wide), 1.0 / tall) / tile;
           vec3 words = textureGrad(uFrontSigns, at, vec2(dFdx(u), dFdx(v)) * k, vec2(dFdy(u), dFdy(v)) * k).rgb;
-          fCol = mix(fCol, words * (0.86 + 0.14 * stain), board); fGlow = mix(fGlow, words * uFrontNight * 0.9 * step(0.25, cell), board); fRough = mix(fRough, 0.42, board); if (board > 0.5) fFace = vec3(0.0, 0.0, 1.0);
+          fCol = mix(fCol, words * (0.86 + 0.14 * stain), board); fGlow = mix(fGlow, words * uFrontNight * 0.9 * step(0.25, owner), board); fRough = mix(fRough, 0.42, board); if (board > 0.5) fFace = vec3(0.0, 0.0, 1.0);
         }
         fCol *= 1.0 - 0.35 * fSpan(sx, wide, px.x) * smoothstep(-0.18, 0.0, v - (mid - tall * 0.5)) * step(v, mid - tall * 0.5) * (1.0 - inside);
       }
@@ -558,6 +561,6 @@ export function paintFronts(THREE, material, shared, { plain = false, own = fals
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += frontGlow;');
   };
   material.customProgramCacheKey = () => `fronts${plain ? '-plain' : ''}${own ? '-own' : ''}|${key}`;
-  material.userData.fronts = shared;
+  Object.defineProperty(material.userData, 'fronts', { value: shared });   // for Photo picture; not listed, so that nothing copies it
   return material;
 }
