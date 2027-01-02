@@ -2,19 +2,18 @@
 // signs, ledges, roof tiles, dirt. It is an addition to a standard material: no pictures are loaded, and one material serves every building, so a whole
 // town costs about as much as its plain blocks did. What each wall and bay holds is read from one small table (packFronts).
 // THREE is handed in, as in worlddraw.mjs; nothing here touches the page, a clock or the network.
-//   frontShared(THREE, { region }) -> what the materials of one town share: { uniforms, fill(list, { asia }) -> rows, setNear(places), sky(dark, env), dispose }
+//   frontShared(THREE, { region }) -> what the materials of one town share: { uniforms, fill(list, { asia }) -> rows, setNear([[place, floors]]), sky(dark, env), dispose }
 //     fill writes the table and gives back Map(front id -> { building, bays: [] }): where each front's rows start. A front keeps its rows as long as
 //     they are long enough, so a change to one building leaves the meshes of the others alone.
 //   paintFronts(THREE, material, shared, { plain, own })   adds the painting; own: the wall keeps the material's own colour (a free material's pictures)
-import { STYLES } from './fronts.mjs';
+import { STYLES, lightOf } from './fronts.mjs';
 import { WALK } from './frontmesh.mjs';
+import { AWNING_PLAIN } from './frontrig.mjs';
 import { SHOP_TYPES } from './mapitems.mjs';
 import { SIGNS, signWords, SIGN_COLUMNS, SIGN_ROWS } from './frontsigns.mjs';
 
 export const TEXELS_WIDE = 1024;
 export const PER_BUILDING = 7, PER_BAY = 2;     // texels (four numbers each)
-const light = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-export const lightOf = (hex) => [1, 3, 5].map((i) => light(parseInt(hex.slice(i, i + 2), 16) / 255));
 
 // Where each front's rows are. place(list) -> Map(id -> { at, size }); `end`: one past the last texel in use.
 export function createRows() {
@@ -49,7 +48,7 @@ export function writeFronts(data, list, rows, { asia = false } = {}) {
     put(building + 3, [...lightOf(f.trim), f.unit]);
     put(building + 4, [...lightOf(f.roof), i]);
     put(building + 5, [...lightOf(f.colour), 0]);
-    put(building + 6, [...lightOf(f.wood), 0]);
+    put(building + 6, [...lightOf(f.wood), f.balconies === 'open' ? 1 : 0]);
     let next = building + PER_BUILDING;
     for (const w of f.walls) {
       bays.push(next);
@@ -114,10 +113,10 @@ export function frontShared(THREE, { region = 'other' } = {}) {
       uniforms.uFrontData.value.needsUpdate = true;
       return at;
     },
-    // places (in the list handed to fill) of the buildings whose real parts stand in front of the camera
-    setNear(places) {
+    // near: [[place in the list handed to fill, floors], ...]: the buildings whose real parts stand in front of the camera, up to that floor
+    setNear(near) {
       nearBytes.fill(0);
-      for (const i of places) nearBytes[i] = 255;
+      for (const [i, floors] of near) nearBytes[i] = Math.min(255, floors + 1);
       uniforms.uFrontNear.value.needsUpdate = true;
     },
     sky(dark, env) {
@@ -284,11 +283,15 @@ void fDoor(vec2 at, vec2 h, vec3 d, vec3 N, vec3 T, vec3 wood, vec3 trim, float 
   if (head > 0.5) fPane(at, d, N, T, vec3(0.05) * fDay + vec3(1.0, 0.75, 0.45) * uFrontNight * 0.5, 0.8);
   fCol = mix(fCol, trim * 0.85 * sun, bar); fGlow *= 1.0 - bar;
 }
-// The colour of an awning's cloth from a number 0..1: mostly plain, some with stripes.
+// The colour of an awning's cloth from a number 0..1. Above AWNING_PLAIN it has the stripes of the ready-made awnings (frontrig.mjs), four kinds in turn.
 vec3 fCloth(float tone, float x) {
-  float k = fract(tone * 7.0);
-  vec3 c = k < 0.22 ? vec3(0.10, 0.24, 0.17) : k < 0.42 ? vec3(0.12, 0.20, 0.33) : k < 0.60 ? vec3(0.42, 0.10, 0.08) : k < 0.80 ? vec3(0.58, 0.53, 0.42) : vec3(0.45, 0.25, 0.08);
-  return fract(tone * 3.0) < 0.45 ? mix(c, vec3(0.66, 0.64, 0.58), step(0.5, fract(x / 0.5))) : c;
+  if (tone < ${AWNING_PLAIN}) {
+    float k = tone / ${AWNING_PLAIN};
+    return k < 0.3 ? vec3(0.07, 0.17, 0.12) : k < 0.55 ? vec3(0.07, 0.12, 0.22) : k < 0.8 ? vec3(0.40, 0.36, 0.27) : vec3(0.26, 0.06, 0.05);
+  }
+  float k = floor((tone - ${AWNING_PLAIN}) / (1.0 - ${AWNING_PLAIN}) * 3.999);
+  vec3 c = k < 0.5 ? vec3(0.094, 0.235, 0.565) : k < 1.5 ? vec3(0.565, 0.047, 0.047) : k < 2.5 ? vec3(0.047, 0.33, 0.14) : vec3(0.68, 0.33, 0.05);
+  return mix(vec3(0.72), c, step(0.5, fract(x / 0.58)));
 }
 `;
 
@@ -319,18 +322,22 @@ vec3 frontGlow = vec3(0.0), frontFace = vec3(0.0, 0.0, 1.0);
     fCol = mix(fCol, vec3(0.13, 0.125, 0.10), 0.5 * smoothstep(0.5, 0.85, stain * 0.7 + fine * 0.3));
     fRough = 0.9;
   } else if (part == 3.0 || part == 4.0) {
-    fCol = (part == 4.0 ? vec3(0.17, 0.15, 0.13) : B3.rgb) * (0.84 + 0.22 * stain) * (1.0 - 0.22 * smoothstep(0.6, 0.8, fNoise(vec2(u * 3.0, v * 0.6) + seed * 9.0)));
+    fCol = (part == 4.0 ? vec3(0.20, 0.145, 0.13) : B3.rgb) * (0.84 + 0.22 * stain) * (1.0 - 0.22 * smoothstep(0.6, 0.8, fNoise(vec2(u * 3.0, v * 0.6) + seed * 9.0)));
     if (part == 4.0 && mod(B2.w, 2.0) >= 1.0) { fCol = B4.rgb * 0.5; fGlow = B4.rgb * fDay * 0.28 * (1.0 - 0.55 * max(fBars(u, 1.2, 0.07, px.x), fBars(v, 3.6, 0.14, px.y))); }   // daylight comes through the roof over a street
   } else if (part >= 5.0) {
     float tone = vFrontRef.y, index = floor(B4.w + 0.5), flat_ = step(0.5, abs(N.y));
     vec2 size = vFrontWall.xy;
-    if (part < 7.0 && texelFetch(uFrontNear, ivec2(int(index) % 256, int(index) / 256), 0).r > 0.5) discard;   // the real part stands here
+    if ((part < 7.0 || tone >= ${AWNING_PLAIN}) && vFrontRef.z < texelFetch(uFrontNear, ivec2(int(index) % 256, int(index) / 256), 0).r * 255.0 - 0.5) discard;   // the real part stands here
     if (part == 5.0) {                                              // a balcony: a plastered front with a rail, its floor lies deeper than its edge
       float rim = flat_ > 0.5 && N.y > 0.0 ? fBox(vec2(u - size.x * 0.5, v - vFrontWall.z * 0.5), vec2(size.x * 0.5 - 0.09, vFrontWall.z * 0.5 - 0.09), px) : 0.0;
       fCol = mix(B5.rgb, B3.rgb, 0.35) * grain * (0.90 + 0.14 * stain);
       fCol *= 1.0 - 0.25 * (1.0 - flat_) * (fSpan(v - size.y + 0.1, 0.012, px.y) + fSpan(v - 0.12, 0.012, px.y));
       fCol *= 1.0 - 0.28 * (1.0 - flat_) * smoothstep(0.45, 0.85, fNoise(vec2(u * 6.0, v * 0.5) + tone * 90.0));
       fCol = mix(fCol, vec3(0.10, 0.095, 0.09) * (0.8 + 0.6 * tone), rim);
+      if (flat_ < 0.5 && frontTexel(me + 6.0).w > 0.5 && v > 0.2) {   // rails: what shows between them is in the shade
+        float rail = max(fBars(u, 0.11, 0.022, px.x), fSpan(v - size.y + 0.03, 0.03, px.y));
+        fCol = mix(B5.rgb * 0.34, vec3(0.42, 0.43, 0.42), rail);
+      }
     } else if (part == 6.0) {                                       // the outdoor part of an air conditioner
       vec2 c = vec2(u - size.x * 0.40, v - size.y * 0.5); float r = length(c);
       fCol = vec3(0.60, 0.60, 0.57) * (0.82 + 0.2 * tone);
@@ -522,6 +529,7 @@ vec3 frontGlow = vec3(0.0), frontFace = vec3(0.0, 0.0, 1.0);
     // of an opening are lit like the wall, or they would sparkle with that picture's mistakes.
     fFace = mix(vec3(0.0, 0.0, 1.0), fFace, smoothstep(0.22, 0.5, s.z));
   }
+  if (N.y < -0.5) fCol *= vec3(0.92, 0.74, 0.84);                   // what faces the ground is lit from a lawn: in a town that green would be wrong
   diffuseColor.rgb = fCol; frontGlow = fGlow; frontFace = fFace;
 }
 `;

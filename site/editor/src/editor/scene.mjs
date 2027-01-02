@@ -30,7 +30,7 @@ import { isEffectItem } from '../effects.mjs';
 import { keepOut, blockerIndex } from '../groundcover.mjs';
 import { picturesOf } from '../assetsurfaces.mjs';
 import { isBuilding } from '../sitefit.mjs';
-import { worldFronts } from '../frontscene.mjs';
+import { worldFronts, forecourts } from '../frontscene.mjs';
 
 // Used only for items whose kind is not a parametric kind (for example the terrain grid or an unknown name).
 function fallbackShape(item) {
@@ -59,7 +59,7 @@ function cachedMesh(item, context) {
 // What the loaded map's water, green and pavements are drawn from (they save only outlines): the ground as it is now, the water, and
 // for pavements the roads and buildings. `stamp` changes when any of those do, so a built surface is kept only while it still fits.
 const stampOf = (text) => { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0; return `${text.length}:${h}`; };
-function areaContext(world) {
+function areaContext(world, fronts) {
   const list = (layer) => world.layers[layer].items;
   const terrain = list('ground').find((i) => i.kind === TERRAIN_KIND && !validateTerrain(i)) ?? null;
   const areas = list('ground').filter((i) => i.kind === 'area' && !checkMapItem(i));
@@ -71,7 +71,9 @@ function areaContext(world) {
     const buildings = list('build').filter((i) => i.kind === 'extrusion' && !checkMapItem(i));
     pavement = pavementRings(roads.map((r) => ({ pts: r.path.map((p) => at(r, p)), width: r.width, roadClass: r.roadClass })),
       { buildings: buildings.map((b) => b.ring.map((p) => at(b, p))), water: minus }, blockerIndex).rings;
-    streets = JSON.stringify([roads, buildings]);
+    const courts = forecourts(fronts);   // in front of the shops
+    pavement.push(...courts);
+    streets = JSON.stringify([roads, buildings, courts]);
   }
   const stamp = stampOf(JSON.stringify([terrain && [terrain.position, terrain.cell, terrain.heights], minus]) + streets);
   return { terrain, minus, pavement, stamp };
@@ -158,7 +160,7 @@ export function buildScene(world, selected = null) {
       }
       if (isMapItem(item) && !checkMapItem(item)) {
         // A loaded building or road: one triangle mesh, drawn by the page and written to the GLB as a trimesh.
-        const mesh = cachedMesh(item, item.kind === 'area' ? (under ??= areaContext(world)) : null);
+        const mesh = cachedMesh(item, item.kind === 'area' ? (under ??= areaContext(world, fronts)) : null);
         if (!mesh.indices.length) continue;   // an outline that covers no ground
         const own = materialFor(item.material)?.colour ?? item.colour ?? (item.kind === 'area' ? AREA_COLOURS[item.cover] : DEFAULT_COLOURS[item.kind]);
         const front = item.kind === 'extrusion' ? fronts?.index[item.id] : undefined;

@@ -40,6 +40,7 @@ import { mountEditExport } from './edit-export.js';
 import { mountSettingsPanel } from './settings-panel.js';
 import { mountAgentPanel } from './agent-panel.js';
 import { createWorldDraw } from './src/worlddraw.mjs';
+import { frontKitFor } from './front-kit.js';
 import { mountSway } from './sway-view.js';
 import { createFinish, registerPass } from './finish.js';
 import { mountPhotoPicture } from './photo-picture.js';
@@ -395,6 +396,7 @@ if (!renderer) {
     root.traverse((o) => { for (const m of [].concat(o.material ?? [])) { into.add(m); if (o.customDepthMaterial) shadowOf.set(m, o.customDepthMaterial); } });
     return into;
   };
+  function redraw() { rebuild(); scene.userData.redrawTerrain?.(); invalidate(); }
   function rebuild(ev = {}) {
     scene.remove(group);
     keeper.retire(materialsOf(group));
@@ -402,7 +404,7 @@ if (!renderer) {
     const desc = app.getScene();
     look = finishOf(app.nlStore().getWorld()); sky = desc.sky;
     pipe.setFinish({ style: look.style });
-    draw.itemsInto(group, desc.meshes, { finish: finishNow(), fronts: desc.fronts });
+    draw.itemsInto(group, desc.meshes, { finish: finishNow(), fronts: desc.fronts, kit: frontKitFor({ fronts: desc.fronts, level: finishNow().level, redraw }) });
     scene.add(group);
     if (keeper.waiting() > 1500) keeper.settle(materialsOf(scene)); // many changes with no frame drawn between them (another page is showing)
     ticking = null; built++;
@@ -424,7 +426,6 @@ if (!renderer) {
   };
   onPictures(() => invalidate()); // a material's pictures have arrived: draw now, not at the next idle redraw (up to half a second later)
 
-  const redraw = () => { rebuild(); scene.userData.redrawTerrain?.(); invalidate(); };
   // what the panels and the recorder use (they import only three and src copies)
   scene.userData.finish = {
     now: finishNow,

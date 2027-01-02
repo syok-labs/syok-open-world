@@ -3,7 +3,7 @@
 //   frontMesh(front, at) -> { positions, normals, uv, ref, wall, indices, roofFrom }     relative to the item's position, as extrusionMesh gives it
 //     uv   [u, v]                      metres along the wall from its left end, and above the ground floor
 //     ref  [building, bays, count, part]   where the building's and the wall's rows start in the table (frontpaint.mjs), how many bays (+ WALK), and PART
-//     wall [bay, margin, length, ground], or for what sticks out of a wall [width, height, depth, 0]; ref is then [building, a number 0..1, 0, part]   ground: how high the ground stands there above the ground floor
+//     wall [bay, margin, length, ground], or for what sticks out of a wall [width, height, depth, 0]; ref is then [building, a number 0..1, the floor it is on (an awning: 0), part]   ground: how high the ground stands there above the ground floor
 //     roofFrom: the first index that belongs to the roof
 import { roofBox, triangulate } from './mapitems.mjs';
 import { outworks, onWall } from './fronts.mjs';
@@ -74,7 +74,7 @@ export function frontMesh(front, { building = 0, bays = [] } = {}) {
   // ---- balconies, air conditioners, awnings, sun shades ----
   for (const o of outworks(front)) {
     const wall = front.walls[o.wall], c = onWall(wall, o.u), [nx, nz] = c.n, tx = nz, tz = -nx;   // (tx, tz): to the right as seen from outside
-    const part = o.kind === 'shade' ? PART.trim : PART[o.kind], tone = (o.seed % 1000) / 1000, ref = [building, tone, 0, part], size = [o.w, o.h, o.out, 0];
+    const part = o.kind === 'shade' ? PART.trim : PART[o.kind], tone = (o.seed % 1000) / 1000, ref = [building, tone, o.floor ?? 0, part], size = [o.w, o.h, o.out, 0];
     const at = (r, out) => [c.x + tx * r + nx * out, c.z + tz * r + nz * out], hw = o.w / 2, y = base + o.y, deep = o.out;
     const face = (pts, n, w, h) => quad(pts, n, [[0, 0], [w, 0], [w, h], [0, h]], ref, size);
     const p = (r, d, h) => { const q = at(r, d); return [q[0], h, q[1]]; };

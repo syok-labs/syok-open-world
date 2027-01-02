@@ -6,13 +6,14 @@ import { frontShared, paintFronts } from './frontpaint.mjs';
 import { surfaceMaterial } from './surfaces.mjs';
 import { dressWithPictures } from './assetsurfaces.mjs';
 import { nightTick } from './surfacedraw.mjs';
+import { createFrontRig } from './frontrig.mjs';
 
-// the wall pattern under the paint
-const WALLS = Object.freeze({ terrace: 'brick', hall: 'concrete', office: 'concrete' });
+const WALLS = Object.freeze({ terrace: 'brick' });   // the wall pattern under the paint; all others are plastered
 
 export function createFrontDraw(THREE) {
   let set = null, shared = null, region = null, rows = null, materials = new Map();
   const shapes = new Map();   // front id -> { front, building, geometry }
+  const rig = createFrontRig(THREE);
   function shapeOf(front) {
     const row = rows.get(front.id), had = shapes.get(front.id);
     if (had && had.front === front && had.building === row.building) return had.geometry;
@@ -60,6 +61,7 @@ export function createFrontDraw(THREE) {
     },
     // A tick (worlddraw.mjs) that keeps the painting in step with the sky. It moves nothing.
     sky: () => { const here = shared; return nightTick((dark, env) => here.sky(dark, env)); },
-    now: () => ({ set, shared }),
+    // the real parts near the camera, or null. kit: decodeKit (src/frontkit.mjs), or null while it is not there.
+    parts: (look, kit) => rig.object(set.list, shared, look, kit),
   };
 }

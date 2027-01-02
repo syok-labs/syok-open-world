@@ -136,8 +136,9 @@ export function createWorldDraw(THREE) {
 
   // Every item of the scene into `group`. The height grid and the cast, cameras and routes are drawn separately.
   // Every object added is a direct child of `group` with userData { layer, id }, so picking, moving and falling work on it.
-  // town: scene.fronts, the fronts of the map's buildings (frontdraw.mjs); without it they are plain blocks.
-  function itemsInto(group, meshes, { finish, fronts: town = null } = {}) {
+  // town: scene.fronts, the fronts of the map's buildings (frontdraw.mjs); without it they are plain blocks. kit: the ready-made parts for them
+  // (frontkit.mjs), or null while they are not loaded.
+  function itemsInto(group, meshes, { finish, fronts: town = null, kit = null } = {}) {
     const rich = isRich(finish), done = new Map(); // "layer/id" -> drawn as one detailed shape
     const takers = new Map(), used = new Set(); // things that name a free material (drawn with it above 'plain' only)
     const taker = (m, part) => {
@@ -212,6 +213,8 @@ export function createWorldDraw(THREE) {
     items.end();
     for (const t of takers.values()) pictureThing(t, used);
     claimPictures(itemsChannel, used);
+    const parts = town ? fronts.parts(rich ? lookOf(finish) : null, kit) : null;
+    if (parts) group.add(parts);
     // the Look: a few small real lights under the nearest lamps at night (surfacedraw.mjs)
     const rig = rich ? lampRig(THREE, group.children, lookOf(finish)) : null;
     if (rig) group.add(rig);

@@ -1,15 +1,17 @@
 // Fronts: what the walls of the map's buildings look like. The map gives an outline, a height, sometimes a use and where the shops are. This file
 // cuts each wall into floors and bays (one window or shop wide), finds which walls face a street, and chooses what stands in every bay. Everything
 // it chooses is OUR GUESS of a believable building, never the real one. Pure: no DOM, no clock, no random (the same place gives the same fronts).
-//   frontsOf({ buildings, roads, groundAt, lat, lon }) -> { list: [Front], region, asia }          everything at once
-//   planFronts({ buildings, roads, lat, lon }) -> plan;  feetOf(plan.all[i], groundAt) -> numbers;  layFront(plan, plan.all[i], feet) -> Front
+//   frontsOf({ buildings, roads, groundAt, lat, lon, paving }) -> { list: [Front], region, asia }          everything at once
+//   planFronts({ buildings, roads, lat, lon, paving }) -> plan;  feetOf(plan.all[i], groundAt) -> numbers;  layFront(plan, plan.all[i], feet) -> Front
 //     the same in steps: the plan is the slow part and does not know the ground, so digging under one house lays out that house only (frontscene.mjs)
 //     buildings: extrusion items (src/mapitems.mjs, with use, shops, guess, ridge); roads: [{ pts: [[x, z]], width, roadClass }];
-//     groundAt(x, z): height of the ground in metres
-//   Front = { id, at, style, variant, seed, arcade, base, top, ground, storey, floors, parapet, roofed, ridge?, win: { w, h, sill, reveal }, trim, wood, roof, ring, asia, walls: [Wall] }
-//     at: the item's position; ring: its outline in world metres, counter-clockwise in x-z
+//     groundAt(x, z): height of the ground in metres; paving: the world has pavements along its streets
+//   Front = { id, at, style, variant, seed, arcade, base, top, ground, storey, floors, parapet, roofed, ridge?, win: { w, h, sill, reveal }, trim, wood, roof, ring, asia, region, balconies, walls: [Wall] }
+//     at: the item's position; ring: its outline in world metres, counter-clockwise in x-z; box: [x0, z0, x1, z1] round it
 //     base: the height (metres, as the item's y0 and y1) of the ground floor; top: of the walls' upper edge
-//   Wall = { edges: [{ a, b, n, u0, len, ring, ga, gb }], len, street, main, hidden, arcade, low, bay, margin, bays: [Bay] }
+//   Wall = { edges: [{ a, b, n, u0, len, ring, ga, gb }], len, street, main, hidden, arcade, low, bay, margin, bays: [Bay], free, ahead, paved, court }
+//     free: metres between a street wall and its road; ahead: for each edge, metres straight ahead to a road from its two ends (null: none);
+//     paved: the road has a pavement; court: the ground between the wall and the road is paved.
 //     A wall can run over several edges of the outline that hardly bend. `u` is measured along it in metres, from the left end as seen from outside.
 //     ga, gb: how high the ground stands above `base` at the two ends of the edge; low: the highest of them. ring: which corner of the outline the
 //     edge starts from (as the mesh walks it). arcade: the covered walk (the "five-foot way") runs along the foot of this wall.
@@ -24,6 +26,8 @@ export const STYLES = Object.freeze(['shophouse', 'flats', 'hotel', 'office', 'h
 // what stands at the foot of a bay
 export const GROUND = Object.freeze({ window: 0, glass: 1, shutter: 2, stall: 3, door: 4, blank: 5, open: 6, lobby: 7 });
 export const SHOP_KINDS = Object.freeze([GROUND.glass, GROUND.shutter, GROUND.stall]);
+const light = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+export const lightOf = (hex) => [1, 3, 5].map((i) => light(parseInt(hex.slice(i, i + 2), 16) / 255));   // '#rrggbb' -> the numbers the light takes
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const pick = (list, h) => list[h % list.length];
@@ -138,6 +142,7 @@ export function onWall(wall, u) {
 // ---- which walls face a street ----
 // A back lane or a footpath counts as a street only when nothing better is near.
 const ROAD_COST = Object.freeze({ service: [1.6, 7], path: [1.2, 4], track: [1.6, 10] });
+const PAVED = (cls) => !['path', 'service', 'track'].includes(cls);
 const SEE = 32;   // metres from the wall to the middle of the road
 function streetFor(wall, roads, covered, self) {
   const mid = onWall(wall, wall.len / 2), [nx, nz] = mid.n, found = [];
@@ -152,9 +157,24 @@ function streetFor(wall, roads, covered, self) {
   for (const r of found) {   // the nearest one that no other building hides
     let hidden = false;
     for (let at = 1.2; at < r.free && !hidden; at += 2.4) hidden = covered(mid.x + (r.px / r.dist) * at, mid.z + (r.pz / r.dist) * at, self) !== null;
-    if (!hidden) return { cost: r.cost, dist: r.dist, cls: r.cls };
+    if (!hidden) return { cost: r.cost, dist: r.dist, cls: r.cls, free: Math.max(0, r.free) };
   }
   return null;
+}
+
+// Metres from a place straight ahead to the edge of the first road, or null when there is none within `far`.
+function roadAhead(x, z, [nx, nz], roads, far) {
+  let best = null;
+  roads.near(x + (nx * far) / 2, z + (nz * far) / 2, far / 2 + 8, (s) => {
+    const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], l = Math.hypot(dx, dz);
+    if (l < 1e-6) return;
+    const ux = dx / l, uz = dz / l, half = s.width / 2, off = (x - s.a[0]) * -uz + (z - s.a[1]) * ux, rate = nx * -uz + nz * ux, along = (x - s.a[0]) * ux + (z - s.a[1]) * uz;
+    if (Math.abs(off) <= half && along >= -half && along <= l + half) { best = 0; return; }   // the wall stands on the road
+    if (Math.abs(rate) < 0.05) return;
+    const t = (Math.sign(off) * half - off) / rate, at = along + (nx * ux + nz * uz) * t;
+    if (t >= 0 && t <= far && at >= -half && at <= l + half && (best === null || t < best)) best = t;
+  });
+  return best;
 }
 
 // ---- the kind of building ----
@@ -189,9 +209,11 @@ function floorsFor(size, high) {
   return { ground: size.ground * k, storey: size.storey * k, floors };
 }
 
+const COURT_STYLES = new Set(['shophouse', 'office', 'hotel', 'hall']), MAX_COURT = 11;
+const BALCONIES = Object.freeze(['open', 'solid', 'solid', 'mixed']);   // rails, a plastered front, or some of them glazed in
 const MAX_SHOPS = 60, TRADES = ['s', 'g', 'f', 'w', 's', 'r', 'm', 'c'];
 // Everything about the buildings that does not depend on the ground: their walls, what hides them, the street they face, the shops in them.
-export function planFronts({ buildings = [], roads = [], lat = null, lon = null } = {}) {
+export function planFronts({ buildings = [], roads = [], lat = null, lon = null, paving = false } = {}) {
   const region = regionOf(lat, lon), asia = region !== 'other';
   const homes = makeIndex(), streets = makeIndex();
   const all = buildings.map((it) => {
@@ -228,6 +250,7 @@ export function planFronts({ buildings = [], roads = [], lat = null, lon = null 
       w.hidden = [0.4, 1.1].some((d) => { const t = covered(mid.x + mid.n[0] * d, mid.z + mid.n[1] * d, b); return t !== null && t > b.top - 1.5; });
       if (w.hidden && w.len > 3) b.touches++;
       w.road = w.len >= 1.8 && !w.hidden ? streetFor(w, streets, covered, b) : null;
+      if (w.road) w.road.ahead = w.edges.map((e) => [roadAhead(e.a[0], e.a[1], e.n, streets, SEE), roadAhead(e.b[0], e.b[1], e.n, streets, SEE)]);
       // the front: near a good road, and not a narrow return
       const worth = w.road ? w.road.cost + (w.len < 3 ? 14 : 0) : w.hidden ? 1e6 : 1000 - w.len;
       if (!main || worth < main.worth) main = { w, worth };
@@ -247,7 +270,7 @@ export function planFronts({ buildings = [], roads = [], lat = null, lon = null 
       if (best) { const at = b.shopsAt.get(best.w) ?? []; at.push({ u: best.u, t: s.t }); b.shopsAt.set(best.w, at); }
     }
   }
-  return { all, region, asia, covered };
+  return { all, region, asia, paving, covered };
 }
 
 // The ground at the foot of one building: in front of the middle of its front, then at both ends of every edge of its walls.
@@ -261,16 +284,19 @@ export function feetOf(b, groundAt) {
 
 export function layFront(plan, b, feet) {
   const { region, asia, covered } = plan, { walls, front } = b;
-  // the floor inside is a small step above the pavement (which lies AREA_LIFT.pavement over the ground, areamesh.mjs), or above the bare ground
-  const step = front?.road && !['path', 'service', 'track'].includes(front.road.cls) ? AREA_LIFT.pavement + 0.08 : 0.15;
-  const base = b.lifted ? b.y0 : Math.min(feet[0] + step, b.top - 1);
-  const style = styleOf({ ...b, base }, { asia }), size = SIZES[style], high = b.top - base;
-  const { ground, storey, floors } = floorsFor(b.lifted ? { ...size, ground: size.storey } : size, high);
-  const variant = (b.seed >>> 9) % 4, paint = (h) => b.colour ?? pick(PAINTS[style], h);
+  const soil = b.lifted ? b.y0 : Math.min(feet[0] + 0.15, b.top - 1), style = styleOf({ ...b, base: soil }, { asia });
   // in Asia most houses of an old row by a street sell something, also where the map does not say so
-  const row = style === 'shophouse' && asia && !!front?.road && !['path', 'service', 'track'].includes(front.road.cls), unsaid = b.use === null && !b.shops.length;
-  const own = paint(b.seed >>> 5), trade = b.use === 'shops' || b.shops.length > 0 || (row && unsaid);
-  const arcade = style === 'shophouse' && COVERED_WALK.has(region) && floors > 0;
+  const unsaid = b.use === null && !b.shops.length, row = style === 'shophouse' && asia && !!front?.road && PAVED(front.road.cls);
+  const trade = b.use === 'shops' || b.shops.length > 0 || (row && unsaid);
+  // the ground between a shop, an office or a hotel and its street is paved (forecourts in frontscene.mjs); homes keep their gardens
+  const court = (road) => plan.paving && !b.lifted && !!road && road.free <= MAX_COURT && (trade || COURT_STYLES.has(style));
+  // the floor inside is a small step above the paving (which lies AREA_LIFT.pavement over the ground, areamesh.mjs), or above the bare ground
+  const stepUp = court(front?.road) || (plan.paving && !!front?.road && PAVED(front.road.cls) && front.road.free < 2.2);
+  const base = b.lifted || !stepUp ? soil : Math.min(feet[0] + AREA_LIFT.pavement + 0.08, b.top - 1);
+  const size = SIZES[style], high = b.top - base;
+  const { ground, storey, floors } = floorsFor(b.lifted ? { ...size, ground: size.storey } : size, high);
+  const variant = (b.seed >>> 9) % 4, paint = (h) => b.colour ?? pick(PAINTS[style], h), own = paint(b.seed >>> 5);
+  const arcade = style === 'shophouse' && COVERED_WALK.has(region) && floors > 0;   // the covered walk along the foot of a shop row
   const voidDeck = region === 'sg' && style === 'flats' && floors >= 7;
   // one row of shops is often drawn as one long building: then each owner has painted their own share
   const owners = (style === 'shophouse' || style === 'terrace') && !b.colour;
@@ -322,12 +348,12 @@ export function layFront(plan, b, feet) {
         colour: owners ? paint(uh >>> 3) : own, win: owners ? (uh >>> 11) % 4 : variant,
       });
     }
-    return { edges, len: w.len, street, main: isMain, hidden: w.hidden, arcade: arcade && street && !['path', 'service', 'track'].includes(w.road.cls) && low < 1, low: r3(low), bay, margin, bays };
+    return { edges, len: w.len, street, main: isMain, hidden: w.hidden, arcade: arcade && street && PAVED(w.road.cls) && low < 1, low: r3(low), bay, margin, bays, free: w.road ? r3(w.road.free) : 0, court: court(w.road), ahead: w.road?.ahead.map(([p, q]) => [p === null ? null : r3(p), q === null ? null : r3(q)]) ?? [], paved: w.road ? PAVED(w.road.cls) : false };
   });
   return {
     id: b.id, style, variant, seed: b.seed, arcade, base, top: b.top, y0: b.y0, y1: b.y1, ground, storey, floors,
     parapet: b.roofed ? 0 : Math.min(size.parapet, high * 0.14), roofed: b.roofed, lifted: b.lifted, area: b.area, win: size.win, unit: size.unit,
-    colour: own, trim: pick(TRIMS[style], b.seed >>> 7), wood: pick(WOODS[style], b.seed >>> 11), roof: pick(style === 'canopy' ? ROOFS.canopy : b.roofed ? ROOFS.tiled : ROOFS.flat, b.seed >>> 15), asia, walls: made, ring: b.ring, at: b.at, ...(b.ridge ? { ridge: b.ridge } : {}),
+    colour: own, trim: pick(TRIMS[style], b.seed >>> 7), wood: pick(WOODS[style], b.seed >>> 11), roof: pick(style === 'canopy' ? ROOFS.canopy : b.roofed ? ROOFS.tiled : ROOFS.flat, b.seed >>> 15), asia, balconies: BALCONIES[(b.seed >>> 6) % BALCONIES.length], region, walls: made, ring: b.ring, box: b.box, at: b.at, ...(b.ridge ? { ridge: b.ridge } : {}),
   };
 }
 
@@ -339,7 +365,7 @@ export function frontsOf({ groundAt = () => 0, ...what } = {}) {
 
 // ---- what sticks out of the walls: balconies, air conditioners, awnings, sun shades ----
 // The mesh (frontmesh.mjs) draws them as plain boxes, and the real parts near the camera (frontrig.mjs) stand in the same places.
-//   -> [{ kind: 'balcony' | 'cooler' | 'awning' | 'shade', wall: place in front.walls, u, y, w, out, h, seed }]    u: the middle; y: the lower edge, above `base`
+//   -> [{ kind: 'balcony' | 'cooler' | 'awning' | 'shade', wall: place in front.walls, u, y, w, out, h, seed, bay?, floor? }]    u: the middle; y: the lower edge, above `base`
 export const SHOP_TOP = (ground) => Math.max(ground - 1, ground * 0.7);   // the upper edge of a shop's opening; its sign is above it
 const COOLER_FLOORS = 8, MAX_BALCONIES = 500;   // a tower's upper floors are seen from afar only
 export function outworks(front) {
@@ -348,13 +374,20 @@ export function outworks(front) {
   const shades = style === 'flats' && front.variant % 2 === 1, coolers = front.asia && (style === 'flats' || style === 'shophouse' || style === 'house') ? (style === 'flats' ? 30 : 16) : 0;
   front.walls.forEach((w, wi) => {
     if (w.hidden || !w.bays.length) return;
+    const piers = new Set();
     w.bays.forEach((b, i) => {
       const u = w.margin + (i + 0.5) * w.bay;
       for (let j = 1; j <= floors; j++) {
         if (j < b.blind) continue;
         const y = ground + (j - 1) * storey, seed = h32(wi, i, j);
-        if (b.balcony) { if (balconies++ < MAX_BALCONIES) out.push({ kind: 'balcony', wall: wi, u, y: y - 0.1, w: Math.min(2.66, w.bay * 0.9), out: 1.05, h: 1.1, seed }); }
-        else if (j <= COOLER_FLOORS && seed % 100 < coolers && w.bay > 2.2) out.push({ kind: 'cooler', wall: wi, u: u + (seed & 256 ? 1 : -1) * Math.max(0, win.w / 2 - 0.45), y: y + Math.max(0.1, win.sill - 0.72), w: 0.82, out: 0.34, h: 0.56, seed });
+        if (b.balcony) { if (balconies++ < MAX_BALCONIES) out.push({ kind: 'balcony', wall: wi, u, y: y - 0.1, w: Math.min(2.66, w.bay * 0.9), out: 1.05, h: 1.1, seed, bay: i, floor: j }); }
+        else if (j <= COOLER_FLOORS && seed % 100 < coolers && w.bays.length > 1 && w.bay - win.w > 0.8) {   // on the pier beside the window
+          const side = i === 0 ? 1 : i === w.bays.length - 1 ? -1 : seed & 256 ? 1 : -1, next = w.bays[i + side];
+          const pier = `${Math.min(i, i + side)} ${j}`;
+          if (piers.has(pier) || next.balcony || (style === 'shophouse' && next.unit !== b.unit) || j < next.blind) continue;
+          piers.add(pier);
+          out.push({ kind: 'cooler', wall: wi, u: u + (side * w.bay) / 2, y: y + 0.55, w: 0.82, out: 0.34, h: 0.56, seed, bay: i, floor: j });
+        }
       }
       if (w.arcade || !SHOP_KINDS.includes(b.kind) || style === 'hall') return;
       const first = b.unit * front.unit, wide = Math.min(front.unit, w.bays.length - first);   // one awning for an owner's whole share

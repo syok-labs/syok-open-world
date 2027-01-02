@@ -18,6 +18,7 @@ import { buildCastPlan } from './src/editor/shoot-panel.mjs';
 import { collectCredits } from './src/geo.mjs';
 import { saveWorld } from './src/world.mjs';
 import { createWorldDraw } from './src/worlddraw.mjs';
+import { frontKitFor } from './front-kit.js';
 import { heldPhoto, AERIAL_CREDIT } from './src/groundphoto.mjs';
 import './assets-material.js';
 import { onPictures } from './src/assetsurfaces.mjs';
@@ -438,7 +439,7 @@ export function mountPage({ root, frame }) {
   function buildWorld(world, desc, plan) {
     const { draw, owned, pipe } = worldStage, group = new THREE.Group();
     const look = finishOf(world), finish = { ...look, level: pipe.setFinish({ style: look.style }) };   // the Look, as in Scene Builder
-    draw.itemsInto(group, desc.meshes, { finish, fronts: desc.fronts });
+    draw.itemsInto(group, desc.meshes, { finish, fronts: desc.fronts, kit: frontKitFor({ fronts: desc.fronts, level: finish.level, redraw: kitCame }) });
     const terrain = desc.meshes.find((m) => m.type === 'terrain');
     const extras = draw.terrainExtras(terrain, { finish });
     if (terrain) group.add(draw.terrainObject(terrain, { finish }));
@@ -505,6 +506,7 @@ export function mountPage({ root, frame }) {
     }
   }
   // Once the head model is in, the same world is built again with the real heads.
+  function kitCame() { if (current?.kind === 'world' && worldStage?.group) redrawWorld(); }   // the ready-made parts of the building fronts have arrived
   function redrawWorld() {
     const group = worldStage.group;
     worldStage.group = null;
