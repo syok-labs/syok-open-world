@@ -80,6 +80,7 @@ const REACH = [
   ['stand things in the photo', 'sky-photo'], ['turn the sky photo', 'sky-photo'], ['remove the sky photo', 'sky-photo'],
   ['load a real place', 'area'], ['find a street', 'area'],
   ['show the aerial photo', 'aerial-photo'], ['turn off the aerial photo', 'aerial-photo'], ['put the air photo on the ground', 'aerial-photo'],
+  ['add windows to the buildings', 'building-fronts'], ['show windows and doors on the buildings', 'building-fronts'], ['put shops on the buildings', 'building-fronts'], ['hide the windows on the buildings', 'building-fronts'], ['make the map buildings plain', 'building-fronts'], ['remove the shopfronts', 'building-fronts'],
   ['draw my area on the map', 'draw-area'], ['draw a shape on the map', 'draw-area'],
   ['about this place', 'about-place'], ['where is this map from', 'about-place'], ['copy the map credits', 'about-place'],
   ['jump to a city', 'city-jump'], ['search for a city', 'city-jump'],

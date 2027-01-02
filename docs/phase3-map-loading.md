@@ -271,3 +271,12 @@ Limits in the page: at most 64 tiles and 8 MB for one place, 256 KB a tile, 2 at
 White parts along the border: a tile partly outside the pictures comes back part photo, part pure white (seen on real tiles near Antwerp and Aachen, 29 Dec 2026). For tiles within 300 m of the border or beyond it, white patches that reach the tile's edge and are mostly pure white are made see-through, so the painted ground shows (`clearNoData` in `src/groundphoto.mjs`). Inland tiles are not touched.
 
 The credit travels with what leaves the page, only while the photo is on the ground: Record saves it in `Credits.txt` beside the clips and inside the frames zip (the video itself carries no burnt-in text), and GLB and Godot downloads hold it in `asset.copyright` and `asset.extras.credits`. The photo itself is not written into GLB, Godot or level exports.
+
+## Fronts
+
+Buildings loaded from the map are plain blocks in the map data. The page gives them fronts: floors, windows, doors, balconies, and shops where the map has shops. **Every front is our guess, never the real building**, and the page says so under the tick box and in "About this place".
+
+- On by default. The Area panel box "Windows, doors and shops on buildings" (`#fronts-on`) is the choice for the next load; with a loaded place in the world it also switches that world at once. One Undo step.
+- Only the switched-off setting is saved (`world.fronts: false`, and `load_map` may carry `fronts: false`). A world without the field has fronts on, so older worlds get them too. Operation `set_fronts` (internal, never offered to a model).
+- Typed or spoken with no model (`src/frontswords.mjs`): "add windows to the buildings", "hide the windows on the buildings", "make the map buildings plain", "remove the shopfronts" and the like.
+- "About this place" and its "Copy credits" say what is a guess, including building heights where the map has none (`guess: true` on a building).
