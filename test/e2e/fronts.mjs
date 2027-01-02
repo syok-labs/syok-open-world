@@ -73,6 +73,19 @@ const drawn = (page) => page.evaluate(() => {
     where: rig ? rig.children.filter((m) => m.visible).map((m) => `${m.count} ${Array.from(m.instanceMatrix.array.slice(12, 15), (v) => v.toFixed(1)).join()}`).join(";") : "" };
 });
 const programs = (page) => page.evaluate(() => window.SyokOpenWorldFinishTest.programs());
+// The programs once the view has been drawn and nothing new comes any more: a slow machine draws its first finished picture seconds after the load,
+// and the parts and pictures of the ground arrive after that. Counted again until five counts in a row, each after a newly drawn picture, are the same.
+async function settledPrograms(page) {
+  let last = [], same = 0;
+  for (let i = 0; i < 90 && same < 5; i++) {
+    await page.evaluate(() => { window.SyokOpenWorldFinishTest.time(1); });
+    const now = await programs(page);
+    same = now.length === last.length ? same + 1 : 0; last = now;
+    await sleep(600);
+  }
+  assert_(same >= 5, `the number of programs never came to rest: ${last.length}`);
+  return last;
+}
 const setBox = (page, on) => page.evaluate((v) => { const n = document.getElementById("fronts-on"); if (n.checked !== v) n.click(); }, on);
 async function hour(page, h) { await page.evaluate((v) => { const n = document.getElementById("sky-hour"); n.value = v; n.dispatchEvent(new Event("input", { bubbles: true })); n.dispatchEvent(new Event("change", { bubbles: true })); }, String(h)); }
 
@@ -82,14 +95,14 @@ const steps = [
     await ready(page);
     await load(page, 120);
     await sleep(1500);
+    few = await settledPrograms(page);
     const small = await drawn(page);
-    few = await programs(page);
     await page.evaluate(() => document.getElementById("undo").click());
     await load(page, 300);
     world = await savedWorld(page);
     view = inFrontOfAShop(world);
     await look(page, view, 2500);
-    const big = await drawn(page), many = await programs(page);
+    const many = await settledPrograms(page), big = await drawn(page);
     const count = (list, word) => list.filter((p) => p.includes(word)).length, others = (list) => list.filter((p) => !/front-kit|fronts/.test(p)).length;
     console.log(`  ${small.painted} then ${big.painted} buildings painted, ${few.length} then ${many.length} programs (painting: ${count(few, "fronts")} then ${count(many, "fronts")})`);
     assert.ok(small.painted > 3 && big.painted > small.painted * 3);
