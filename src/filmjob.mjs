@@ -17,7 +17,7 @@ export function readJob(text, engineIds) {
     const waiting = pending(j);
     if (!(isJob(j.job) || waiting) || !engineIds.includes(j.engine) || !Number.isFinite(j.startedAt)) return null;
     const send = waiting ? { requestId: j.requestId, send: Object.fromEntries(SENT.filter((k) => j.send[k] !== undefined).map((k) => [k, j.send[k]])) } : {};
-    return { ...send, engine: j.engine, job: j.job, shotId: clean(j.shotId, 60), take: Number.isInteger(j.take) && j.take > 0 ? j.take : 1, title: clean(j.title, 100) || 'Shot', prompt: clean(j.prompt, 2000), resolution: clean(j.resolution, 10), aspect: clean(j.aspect, 10), duration: Number(j.duration) > 0 ? Number(j.duration) : 0, startedAt: j.startedAt, ...(j.recipe === 'compare' ? { recipe: 'compare' } : {}) };
+    return { ...send, engine: j.engine, job: j.job, shotId: clean(j.shotId, 60), take: Number.isInteger(j.take) && j.take > 0 ? j.take : 1, title: clean(j.title, 100) || 'Shot', prompt: clean(j.prompt, 2000), resolution: clean(j.resolution, 10), aspect: clean(j.aspect, 10), duration: Number(j.duration) > 0 ? Number(j.duration) : 0, startedAt: j.startedAt };
   } catch { return null; }
 }
 // More than one job can be waiting at once (each is its own paid video). One is stored as it always was, several as a list.
