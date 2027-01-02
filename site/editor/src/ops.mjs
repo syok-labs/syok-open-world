@@ -1,5 +1,6 @@
 // Operation schema: words become a list of operations; each one is checked
 // before it touches a world. Unknown or malformed operations are refused.
+import { copyPlain } from './plaincopy.mjs';
 import { LAYERS, LABELS, validateWorld } from './world.mjs';
 import { KINDS, kindDef, clampParams } from './kinds.mjs';
 import { isAnimalKind } from './kinds-animals.mjs';
@@ -376,7 +377,7 @@ const dropOrphanFollows = (w, gone) => {
 };
 
 function applyAll(world, ops, opts, at) {
-  const w = structuredClone(world);
+  const w = copyPlain(world);
   const castBefore = world.layers.cast.items.map((m) => m.id);
   for (const [i, o] of ops.entries()) {
     at.op = o;

@@ -95,6 +95,8 @@ let view = null, world = null, few = 0, withFronts = null;
 const steps = [
   { name: "a small box, then the whole street: every building is painted and no program is built for each one", async run({ page, assert }) {
     await ready(page);
+    // the world the page opens with is drawn and its programs are built first: Undo below goes back to it, so they belong to both counts
+    await page.waitForFunction(() => document.getElementById("viewport").dataset.warmed !== undefined, null, { timeout: 90000 });
     let note = await warmed(page);
     await load(page, 120);
     few = await settledPrograms(page, note);
@@ -113,7 +115,8 @@ const steps = [
     assert.equal(count(few, "fronts"), 1);
     assert.equal(count(many, "fronts"), 1, "one program paints every building");
     assert.ok(count(many, "front-kit") <= 4, "one for each kind of surface of the parts");
-    assert.ok(others(many) <= others(few) + 1, `${others(few)} -> ${others(many)} (the larger box may add one of the ground)`);
+    const fresh = many.map((p) => p.split("#")[0]).filter((p) => !few.some((q) => q.startsWith(`${p}#`)));
+    assert.ok(others(many) <= others(few) + 1, `${others(few)} -> ${others(many)} (the larger box may add one of the ground); new: ${[...new Set(fresh)].join(" ").slice(0, 600)}`);
   } },
   { name: "the real parts arrive near the camera, within their budget, and follow it", async run({ page, assert }) {
     await page.waitForFunction(() => window.SyokOpenWorldFinishTest.objects().some((o) => o.userData.frontParts?.buildings > 0), null, { timeout: 60000 });
