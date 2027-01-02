@@ -297,3 +297,28 @@ Buildings loaded from the map are plain blocks in the map data. The page gives t
 - Only the switched-off setting is saved (`world.fronts: false`, and `load_map` may carry `fronts: false`). A world without the field has fronts on, so older worlds get them too. Operation `set_fronts` (internal, never offered to a model).
 - Typed or spoken with no model (`src/frontswords.mjs`): "add windows to the buildings", "hide the windows on the buildings", "make the map buildings plain", "remove the shopfronts" and the like.
 - "About this place" and its "Copy credits" say what is a guess, including building heights where the map has none (`guess: true` on a building).
+
+### How a front is made
+
+Three ideas are put together: a grammar that divides a wall (as Blender's Buildify and the older CGA tools do), rules that read the map, and painted windows with a room behind them (as games do for a whole city).
+
+1. **Layout** (`src/fronts.mjs`, pure). `planFronts` walks each outline, joins edges that hardly bend into walls, and finds for each wall whether a neighbour hides it and which street it faces. `layFront` then divides it into floors and bays (one window or shop wide) and chooses what stands in every bay. The kind of building comes from the map's use, its height, its size and its neighbours: a row of shop houses, flats, a hotel, an office block, a house, a hall, a public building, a brick terrace (outside Asia), or a roof over a covered street. Where the map has shops (`shops`), a shop of that sort stands there, with a sign for the sort of shop ("RESTORAN", "FARMASI", "BAKERY"); real shop names are never read or shown. In Malaysia and Singapore a shop row gets the covered walk at its foot. Everything is worked out from the outline alone, so the same building always looks the same, also after it was moved.
+2. **Kept between edits** (`src/frontscene.mjs`). The plan is made once for the buildings and roads; a change to the ground lays out only the buildings that stand on it. `forecourts` paves the ground between a shop and its street (only when the world has pavements). `buildScene` hands the result on as `scene.fronts`, and each building's mesh says which front is its own.
+3. **Shape** (`src/frontmesh.mjs`). One mesh for each building, so that it can still be clicked and moved: walls, a ledge, a parapet or a tiled roof, and plain boxes for what sticks out (balconies, air conditioners, awnings, sun shades). They give the right shadows and outline at any distance. About 60 to 130 triangles a building.
+4. **Painting** (`src/frontpaint.mjs`). One material for the whole town. What each wall and bay holds is read from one small table of numbers (a float texture read with `texelFetch`), and the openings, frames, shutters, curtains, rooms, shops, signs, doors, dirt and roof tiles are worked out for each pixel: the look goes into the opening and ends on its side, on the pane, or on a wall of the room behind. No pictures are downloaded; the signs are written once into one picture. At level `plain` the same windows are drawn flat and without rooms.
+5. **Real parts near the camera** (`src/frontrig.mjs`). Within 55 metres (110 at level `best`) the plain boxes give way to ready-made 3D parts, and window cages, washing, plants, rain pipes, things on the roofs and things in front of the shops are added: 58 shapes in `site/editor/fronts/` (1.2 MB, fetched once from this site the first time a town is drawn with the Look; made by `tools/fronts/make-kit.mjs` from an MIT-licensed kit, see `NOTICE`). There is a fixed limit of triangles (90,000; 320,000 at `best`), nearest buildings first. A building shows its real parts only if all of them fit, so nothing is ever missing.
+
+A roof over a covered street (Petaling Street's market, Kasturi Walk) is in the map as an ordinary building. An outline without a height that is long and thin and has a street running through it from end to end is drawn as a roof on posts instead, in pieces of about 16 metres that step down with the street (`isStreetRoof` and `roofPieces` in `src/mapshops.mjs`).
+
+**Speed**, measured on 2 January 2027 on a small graphics chip (Intel UHD 620, view of 780 x 601 pixels, level `good`), milliseconds for one picture with the fronts off and on:
+
+| Place (500 m box) | At eye height | From above |
+|---|---|---|
+| George Town, 735 buildings | 20 off, 21 on | 41 off, 37 on |
+| Petaling Street, 473 buildings | 20 to 28 off, 23 to 26 on | 27 off, 32 on |
+| Tiong Bahru, 101 buildings | 15 to 17 off, 22 to 24 on | 19 off, 28 on |
+
+An edit redraws the place in 140 to 180 ms with the fronts on, 115 to 145 ms with them off. `SyokOpenWorldFinishTest.time(n, [width, height])` (with `?finish-test=1`) measures this again.
+
+**Not in the exports yet:** the GLB, level and share pictures made from the plain shapes still show plain blocks with our roofs. Real shop names, signs in other languages and town houses in the style of each country are on the later list.
+

@@ -215,6 +215,8 @@ function floorsFor(size, high) {
   return { ground: size.ground * k, storey: size.storey * k, floors };
 }
 
+// What a building looks like follows from its outline, so it keeps its look when it is moved or when the place is loaded again.
+const lookOf = (ring) => ring.reduce((h, [x, z]) => hash32(Math.round(x * 100), Math.round(z * 100), h & 0xffff), 11);
 const COURT_STYLES = new Set(['shophouse', 'office', 'hotel', 'hall']), MAX_COURT = 11;
 const BALCONIES = Object.freeze(['open', 'solid', 'solid', 'mixed']);   // rails, a plastered front, or some of them glazed in
 const MAX_SHOPS = 60, TRADES = ['s', 'g', 'f', 'w', 's', 'r', 'm', 'c'];
@@ -227,7 +229,7 @@ export function planFronts({ buildings = [], roads = [], lat = null, lon = null,
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     const lift = it.position[1] ?? 0;
-    const b = { id: it.id, ring, box: [x0, z0, x1, z1], area: Math.abs(areaOf(ring)), seed: hash32(Math.round(it.position[0] * 4), Math.round(it.position[2] * 4), 11), at: [...it.position],
+    const b = { id: it.id, ring, box: [x0, z0, x1, z1], area: Math.abs(areaOf(ring)), seed: lookOf(it.ring), at: [...it.position],
       lift, y0: it.y0, y1: it.y1, top: it.y1 - (it.roof ?? 0), roofed: !!it.roof, use: it.use ?? null, ridge: it.ridge ?? null, lifted: !!it.bottom, colour: it.colour ?? null,
       shops: (Array.isArray(it.shops) ? it.shops : []).slice(0, MAX_SHOPS).map(([x, z, t]) => ({ x: x + it.position[0], z: z + it.position[2], t })) };
     homes.add(x0, z0, x1, z1, b);
