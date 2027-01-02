@@ -12,7 +12,7 @@ import { EXTRUSION_KIND, RIBBON_KIND, MAX_RING_POINTS, MAX_PATH_POINTS, checkExt
 import { newSurroundings, collectTile, outlines, waterRings, levelWater, makeAreas, makeTrees, SURROUNDING_LAYERS } from './maparea.mjs';
 import { pavementRings } from './areamesh.mjs';
 import { blockerIndex } from './groundcover.mjs';
-import { SHOP_LAYERS, NO_HEIGHT, PARAPET, newShopData, collectShops, furnish, wallHeight, LARGE_AREA, BIG_FLOOR } from './mapshops.mjs';
+import { SHOP_LAYERS, NO_HEIGHT, PARAPET, newShopData, collectShops, furnish, wallHeight, isStreetRoof, roofPieces, STREET_ROOF, LARGE_AREA, BIG_FLOOR } from './mapshops.mjs';
 
 export const MIN_SIDE_METRES = 100;
 export const MAX_SIDE_METRES = 1000;
@@ -285,11 +285,25 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
       }
     }
   }
+  // The roof of a covered street: pieces on posts that step down with the ground, at a height that is our guess. The first takes the building's place.
+  const streetRoof = (h) => roofPieces(h.ring).forEach((ring, i) => {
+    if (i && buildings.length >= MAX_BUILDINGS) { truncated = true; return; }
+    const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]), cx = r2((Math.min(...xs) + Math.max(...xs)) / 2), cz = r2((Math.min(...zs) + Math.max(...zs)) / 2);
+    const y0 = Math.max(groundAt(cx, cz), ...ring.map(([x, z]) => groundAt(x, z))) + STREET_ROOF.y0;
+    const item = { id: i ? `map-b-${buildings.length}` : h.item.id, kind: EXTRUSION_KIND, label: 'map_data', position: [cx, 0, cz],
+      ring: ring.map(([x, z]) => [r2(x - cx), r2(z - cz)]), y0: r2(y0), y1: r2(y0 + STREET_ROOF.thick), bottom: true, guess: true };
+    const err = checkExtrusion(item);
+    if (err) throw new Error(`internal: ${item.id}: ${err}`);
+    if (i) buildings.push(item); else buildings[buildings.indexOf(h.item)] = item;
+  });
   let furnished = null;
   if (detail) {
+    const ways = roads.map((r) => r.path.map((p) => [r.position[0] + p[0], r.position[2] + p[2]]));
+    for (const h of houses) if (isStreetRoof(h, ways)) Object.assign(h, { floating: true, noHeight: false, streetRoof: true });
     furnished = furnish(houses, shopData);
     for (const h of houses) {
       const { item } = h, floors = furnished.floors.get(h);
+      if (h.streetRoof) { streetRoof(h); continue; }
       if (floors) {            // our height: the floors the front needs, then a pitched roof on them or a low wall round a flat one
         const walls = floors === 2 && h.area > LARGE_AREA ? 2 * BIG_FLOOR : wallHeight(floors);
         delete item.roof;
@@ -312,7 +326,7 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
       report: { ...made.counts, trees: trees.items.length, pavedStreets: pave.streets, areasLeft: around.left, treesLeft: trees.left, narrowWaterways: around.narrow } };
   }
   const streetList = streets.list().map((s) => ({ ...s, y: r2(groundAt(s.x, s.z)), x: r2(s.x), z: r2(s.z) }));
-  const report = { tiles: vectorTiles.length, buildings: buildings.length, roads: roads.length, holesIgnored, ...(detail ? { courtyards, roofs, coloured, shops: furnished.shops, shopBuildings: furnished.shopBuildings, shopsDropped: furnished.shopsDropped, guessedHeights: furnished.floors.size } : {}), truncated, skipped: Object.fromEntries([...skipped].sort()) };
+  const report = { tiles: vectorTiles.length, buildings: buildings.length, roads: roads.length, holesIgnored, ...(detail ? { courtyards, roofs, coloured, shops: furnished.shops, shopBuildings: furnished.shopBuildings, shopsDropped: furnished.shopsDropped, streetRoofs: houses.filter((h) => h.streetRoof).length, guessedHeights: furnished.floors.size } : {}), truncated, skipped: Object.fromEntries([...skipped].sort()) };
   if (!extra) return { buildings, roads, streets: streetList, report };
   return { buildings, roads, streets: streetList, areas: extra.areas, trees: extra.trees, terrain, report: { ...report, surroundings: extra.report } };
 }

@@ -2,14 +2,16 @@
 // corner also says where it is on its wall, in metres, so that the material (src/frontpaint.mjs) can paint the windows. Pure.
 //   frontMesh(front, at) -> { positions, normals, uv, ref, wall, indices, roofFrom }     relative to the item's position, as extrusionMesh gives it
 //     uv   [u, v]                      metres along the wall from its left end, and above the ground floor
-//     ref  [building, bays, count, part]   where the building's and the wall's rows start in the data (packFronts), how many bays, and PART
-//     wall [bay, margin, length, ground]   ground: how high the ground stands there above the ground floor
+//     ref  [building, bays, count, part]   where the building's and the wall's rows start in the table (frontpaint.mjs), how many bays (+ WALK), and PART
+//     wall [bay, margin, length, ground], or for what sticks out of a wall [width, height, depth, 0]; ref is then [building, a number 0..1, 0, part]   ground: how high the ground stands there above the ground floor
 //     roofFrom: the first index that belongs to the roof
 import { roofBox, triangulate } from './mapitems.mjs';
+import { outworks, onWall } from './fronts.mjs';
 
-export const PART = Object.freeze({ wall: 0, flat: 1, tiled: 2, trim: 3, under: 4 });
-const LEDGE = Object.freeze({ shophouse: 0.16, flats: 0.09, hotel: 0.22, office: 0, house: 0.28, hall: 0.12, public: 0.32, terrace: 0.24 });
+export const PART = Object.freeze({ wall: 0, flat: 1, tiled: 2, trim: 3, under: 4, balcony: 5, cooler: 6, awning: 7 });
+const LEDGE = Object.freeze({ shophouse: 0.16, flats: 0.09, hotel: 0.22, office: 0, house: 0.28, hall: 0.12, public: 0.32, terrace: 0.24, canopy: 0 });
 const PARAPET_THICK = 0.2;
+export const WALK = 4096;   // added to a wall's count of bays when the covered walk runs along its foot
 
 // The outline moved inwards (d > 0) by d metres, corner by corner, or null when it does not survive that.
 export function insetRing(ring, d) {   // ring counter-clockwise in x-z
@@ -39,7 +41,7 @@ export function frontMesh(front, { building = 0, bays = [] } = {}) {
 
   // ---- walls ----
   front.walls.forEach((w, i) => {
-    const ref = [building, bays[i] ?? 0, w.bays.length, PART.wall];
+    const ref = [building, bays[i] ?? 0, w.bays.length + (w.arcade ? WALK : 0), PART.wall];
     for (const e of w.edges) {
       const n = [e.n[0], 0, e.n[1]], u0 = e.u0, u1 = e.u0 + e.len, foot = (h) => [w.bay, w.margin, w.len, h];
       const k = [[e.a, y0, u0, e.ga], [e.b, y0, u1, e.gb], [e.b, top, u1, e.gb], [e.a, top, u0, e.ga]].map(([p, y, u, h]) => vertex(p[0], y, p[1], n, u, v(y), ref, foot(h)));
@@ -65,6 +67,40 @@ export function frontMesh(front, { building = 0, bays = [] } = {}) {
         face([[a[0], lo, a[1]], [b[0], lo, b[1]], [B[0], lo, B[1]], [A[0], lo, A[1]]], [0, -1, 0], out);
         if (e === first) quad([[a[0], lo, a[1]], [A[0], lo, A[1]], [A[0], hi, A[1]], [a[0], hi, a[1]]], [-tx, 0, -tz], [[0, 0], [out, 0], [out, hi - lo], [0, hi - lo]], trim, plain);
         if (e === last) quad([[B[0], lo, B[1]], [b[0], lo, b[1]], [b[0], hi, b[1]], [B[0], hi, B[1]]], [tx, 0, tz], [[0, 0], [out, 0], [out, hi - lo], [0, hi - lo]], trim, plain);
+      }
+    }
+  }
+
+  // ---- balconies, air conditioners, awnings, sun shades ----
+  for (const o of outworks(front)) {
+    const wall = front.walls[o.wall], c = onWall(wall, o.u), [nx, nz] = c.n, tx = nz, tz = -nx;   // (tx, tz): to the right as seen from outside
+    const part = o.kind === 'shade' ? PART.trim : PART[o.kind], tone = (o.seed % 1000) / 1000, ref = [building, tone, 0, part], size = [o.w, o.h, o.out, 0];
+    const at = (r, out) => [c.x + tx * r + nx * out, c.z + tz * r + nz * out], hw = o.w / 2, y = base + o.y, deep = o.out;
+    const face = (pts, n, w, h) => quad(pts, n, [[0, 0], [w, 0], [w, h], [0, h]], ref, size);
+    const p = (r, d, h) => { const q = at(r, d); return [q[0], h, q[1]]; };
+    if (o.kind === 'awning') {   // a sloping cloth with a hanging edge
+      const hi = y + o.h, l = Math.hypot(deep, o.h * 0.64), low = y + o.h * 0.36, up = [(nx * o.h * 0.64) / l, deep / l, (nz * o.h * 0.64) / l];
+      quad([p(-hw, deep, low), p(hw, deep, low), p(hw, 0.02, hi), p(-hw, 0.02, hi)], up, [[0, 0], [o.w, 0], [o.w, l], [0, l]], ref, size);
+      quad([p(-hw, 0.02, hi - 0.02), p(hw, 0.02, hi - 0.02), p(hw, deep, low - 0.02), p(-hw, deep, low - 0.02)], up.map((v) => -v), [[0, l], [o.w, l], [o.w, 0], [0, 0]], ref, size);
+      quad([p(-hw, deep, y), p(hw, deep, y), p(hw, deep, low), p(-hw, deep, low)], [nx, 0, nz], [[0, -o.h * 0.36], [o.w, -o.h * 0.36], [o.w, 0], [0, 0]], ref, size);
+      continue;
+    }
+    face([p(-hw, deep, y), p(hw, deep, y), p(hw, deep, y + o.h), p(-hw, deep, y + o.h)], [nx, 0, nz], o.w, o.h);
+    face([p(hw, deep, y), p(hw, 0, y), p(hw, 0, y + o.h), p(hw, deep, y + o.h)], [tx, 0, tz], deep, o.h);
+    face([p(-hw, 0, y), p(-hw, deep, y), p(-hw, deep, y + o.h), p(-hw, 0, y + o.h)], [-tx, 0, -tz], deep, o.h);
+    face([p(-hw, deep, y + o.h), p(hw, deep, y + o.h), p(hw, 0, y + o.h), p(-hw, 0, y + o.h)], [0, 1, 0], o.w, deep);
+    face([p(-hw, 0, y), p(hw, 0, y), p(hw, deep, y), p(-hw, deep, y)], [0, -1, 0], o.w, deep);
+  }
+  // the posts of a roof over a street, down to the ground
+  if (front.style === 'canopy') for (const w of front.walls) {
+    if (w.len < 6) continue;
+    const n = Math.max(1, Math.round(w.len / 7.5));
+    for (let i = 0; i <= n; i++) {
+      const u = 0.5 + ((w.len - 1) * i) / n, c = onWall(w, u), e = w.edges.find((q) => u <= q.u0 + q.len) ?? w.edges.at(-1), t = (u - e.u0) / e.len;
+      const x = c.x - c.n[0] * 0.5, z = c.z - c.n[1] * 0.5, foot = base + e.ga + (e.gb - e.ga) * t - 0.2, r = 0.09;
+      for (const [nx, nz] of [[c.n[0], c.n[1]], [-c.n[1], c.n[0]], [-c.n[0], -c.n[1]], [c.n[1], -c.n[0]]]) {
+        const a = [x + nx * r - nz * r, z + nz * r + nx * r], b = [x + nx * r + nz * r, z + nz * r - nx * r];
+        quad([[a[0], foot, a[1]], [b[0], foot, b[1]], [b[0], y0 + 0.02, b[1]], [a[0], y0 + 0.02, a[1]]], [nx, 0, nz], [[0, 0], [2 * r, 0], [2 * r, y0 - foot], [0, y0 - foot]], trim, plain);
       }
     }
   }

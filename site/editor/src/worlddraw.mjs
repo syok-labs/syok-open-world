@@ -156,7 +156,7 @@ export function createWorldDraw(THREE) {
           const own = rich && m.pictures ? { ...(m.pictures.main ? { main: picturesFor(m.pictures.main, used) } : {}), ...(m.pictures.roof ? { roof: picturesFor(m.pictures.roof, used) } : {}) } : null;
           const b = fronts.mesh(m, rich ? lookOf(finish) : null, own);
           b.position.set(...m.position);
-          b.userData = { layer: m.layer, id: m.id, ...(sky ? { tick: sky } : {}) }; sky = null;
+          b.userData = { layer: m.layer, id: m.id, footing: true, ...(sky ? { tick: sky } : {}) }; sky = null;
           b.castShadow = b.receiveShadow = true;
           group.add(b);
           continue;
@@ -170,7 +170,7 @@ export function createWorldDraw(THREE) {
         const tm = new THREE.Mesh(trimeshGeometry(m.trimesh), material);
         tm.position.set(...m.position);
         if (m.rotation) tm.rotation.set(m.rotation[0] * Math.PI / 180, m.rotation[1] * Math.PI / 180, m.rotation[2] * Math.PI / 180);
-        tm.userData = { layer: m.layer, id: m.id, ...(made?.tick ? { tick: made.tick } : {}) };
+        tm.userData = { layer: m.layer, id: m.id, ...(m.kind === 'extrusion' ? { footing: true } : {}), ...(made?.tick ? { tick: made.tick } : {}) };
         tm.receiveShadow = true;
         tm.castShadow = m.kind !== 'area';
         if (m.kind === 'area' && m.photo && heldPhoto(m.photo)) Object.assign(tm, { visible: false, raycast: () => {} });   // the aerial photo already shows what lies there, and what is hidden is not clicked

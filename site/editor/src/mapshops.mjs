@@ -3,6 +3,7 @@
 // Names of shops are read by nobody here and saved nowhere: only where the place is and what sort it is.
 import { pointInShape } from './polygon.mjs';
 import { roofBox } from './mapitems.mjs';
+import { cut, ringArea } from './areamesh.mjs';
 
 export const SHOP_LAYERS = ['poi', 'landuse'];
 export const SHOP_REACH = 6;                  // metres: a place outside every building goes to the nearest wall this close
@@ -12,6 +13,37 @@ export const ROW_GAP = 0.4;                   // metres: buildings closer than t
 export const NO_HEIGHT = 5;                   // OpenMapTiles writes this height when the map has neither a height nor a number of floors
 export const GROUND_FLOOR = 3.6, UPPER_FLOOR = 3.1, PARAPET = 0.7, BIG_FLOOR = 4.5;
 export const SHED_AREA = 30, SMALL_AREA = 200, LARGE_AREA = 1200, NARROW_WIDTH = 8;
+
+// ---- a roof over a street ----
+// A long thin outline without a height that a street runs through from end to end is the roof of a covered street (a market, a station way), not a
+// house that stands on the street. It is drawn as a thin roof on posts, so that one can walk under it and see the shops behind.
+export const STREET_ROOF = Object.freeze({ maxWidth: 26, minLength: 18, longer: 3, share: 0.6, y0: 6.4, thick: 0.35, piece: 16 });
+// entry: as for furnish; ways: [[[x, z], ...]], the middle lines of the roads
+export function isStreetRoof(entry, ways) {
+  if (!entry.noHeight || entry.floating) return false;
+  const r = roofBox(entry.ring), R = STREET_ROOF;
+  if (!r || 2 * r.hw > R.maxWidth || 2 * r.hl < R.minLength || r.hl < R.longer * r.hw) return false;
+  const [x0, z0, x1, z1] = boxOf(entry.ring);
+  let inside = 0;
+  for (const pts of ways) for (let i = 1; i < pts.length; i++) {
+    const [a, b] = [pts[i - 1], pts[i]];
+    if (Math.max(a[0], b[0]) < x0 || Math.min(a[0], b[0]) > x1 || Math.max(a[1], b[1]) < z0 || Math.min(a[1], b[1]) > z1) continue;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(len / 2));
+    for (let k = 0; k < n; k++) { const t = (k + 0.5) / n; if (pointInShape(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, entry.ring)) inside += len / n; }
+  }
+  return inside >= R.share * 2 * r.hl;
+}
+
+// The outline cut across into pieces of about STREET_ROOF.piece metres, in order, so that the roof can step down with a sloping street.
+export function roofPieces(ring) {
+  const r = roofBox(ring), n = Math.max(1, Math.round((2 * r.hl) / STREET_ROOF.piece)), [ux, uz] = r.u, mid = r.c[0] * ux + r.c[1] * uz, out = [];
+  for (let i = 0; i < n; i++) {
+    const from = mid - r.hl + (2 * r.hl * i) / n, to = mid - r.hl + (2 * r.hl * (i + 1)) / n;
+    const piece = cut(cut(ring, -ux, -uz, i ? -from : Infinity), ux, uz, i < n - 1 ? to : Infinity);
+    if (piece.length >= 3 && Math.abs(ringArea(piece)) > 1) out.push(piece);
+  }
+  return out;
+}
 
 // ---- what sort of place a point is ----
 const WEAR = new Set(['clothes', 'shoes', 'bag', 'bags', 'jewelry', 'jewellery', 'fabric', 'tailor', 'watches', 'boutique']);
