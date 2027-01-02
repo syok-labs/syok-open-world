@@ -203,7 +203,7 @@ export function createEditorApp({ adapter, template = DEFAULT_TEMPLATE } = {}) {
     loadMap(op) {
       if (!op || op.op !== 'load_map') return { ok: false, message: 'Could not do that: this is not a map load.' };
       try { store.apply([op], { internal: true }); } catch (e) { return fail(e); }
-      const n = (op.buildings?.length ?? 0), r = (op.roads?.length ?? 0);
+      const n = op.place?.counts.buildings ?? op.buildings?.length ?? 0, r = (op.roads?.length ?? 0);   // place counts what the map holds: a long street roof is one building, drawn in pieces
       emit(true);
       return { ok: true, message: `Loaded ${n} buildings and ${r} road pieces${op.terrain ? ' with terrain' : ' on flat ground'}. Undo takes it back.` };
     },

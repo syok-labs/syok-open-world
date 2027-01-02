@@ -168,7 +168,7 @@ test('recorded Petaling Street: shops, uses and rows of shop houses, kept throug
   // updated: two long thin outlines with no height that a street runs through are now roofs on posts, cut into 19 and 2 pieces (226 - 2 + 21 = 245).
   // They held three places: one of them has no other building within 6 m (214 - 1 = 213 shops, 18 + 1 dropped), the other two went to neighbours
   // that had shops already (161 - 2 = 159). They are no longer buildings with a guessed number of floors (106 - 2 = 104).
-  assert.equal(op.buildings.length, 245); assert.equal(report.shops, 213); assert.equal(report.shopBuildings, 159); assert.equal(report.shopsDropped, 19); assert.equal(report.guessedHeights, 104);
+  assert.equal(op.buildings.length, 245); assert.equal(report.buildings, 226, 'a roof in pieces is counted once'); assert.equal(report.shops, 213); assert.equal(report.shopBuildings, 159); assert.equal(report.shopsDropped, 19); assert.equal(report.guessedHeights, 104);
   assert.equal(report.streetRoofs, 2);
   const roofs = op.buildings.filter((b) => b.bottom);
   assert.equal(roofs.length, 21);

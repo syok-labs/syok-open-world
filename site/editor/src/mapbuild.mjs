@@ -286,6 +286,7 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
     }
   }
   // The roof of a covered street: pieces on posts that step down with the ground, at a height that is our guess. The first takes the building's place.
+  let roofExtras = 0;
   const streetRoof = (h) => roofPieces(h.ring).forEach((ring, i) => {
     if (i && buildings.length >= MAX_BUILDINGS) { truncated = true; return; }
     const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]), cx = r2((Math.min(...xs) + Math.max(...xs)) / 2), cz = r2((Math.min(...zs) + Math.max(...zs)) / 2);
@@ -294,7 +295,7 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
       ring: ring.map(([x, z]) => [r2(x - cx), r2(z - cz)]), y0: r2(y0), y1: r2(y0 + STREET_ROOF.thick), bottom: true, guess: true };
     const err = checkExtrusion(item);
     if (err) throw new Error(`internal: ${item.id}: ${err}`);
-    if (i) buildings.push(item); else buildings[buildings.indexOf(h.item)] = item;
+    if (i) { buildings.push(item); roofExtras++; } else buildings[buildings.indexOf(h.item)] = item;
   });
   let furnished = null;
   if (detail) {
@@ -326,7 +327,8 @@ export function buildFeatures(vectorTiles, { lat, lon, sideMetres, terrainItem =
       report: { ...made.counts, trees: trees.items.length, pavedStreets: pave.streets, areasLeft: around.left, treesLeft: trees.left, narrowWaterways: around.narrow } };
   }
   const streetList = streets.list().map((s) => ({ ...s, y: r2(groundAt(s.x, s.z)), x: r2(s.x), z: r2(s.z) }));
-  const report = { tiles: vectorTiles.length, buildings: buildings.length, roads: roads.length, holesIgnored, ...(detail ? { courtyards, roofs, coloured, shops: furnished.shops, shopBuildings: furnished.shopBuildings, shopsDropped: furnished.shopsDropped, streetRoofs: houses.filter((h) => h.streetRoof).length, guessedHeights: furnished.floors.size } : {}), truncated, skipped: Object.fromEntries([...skipped].sort()) };
+  // a street's roof is one thing on the map, however many pieces it is drawn in
+  const report = { tiles: vectorTiles.length, buildings: buildings.length - roofExtras, roads: roads.length, holesIgnored, ...(detail ? { courtyards, roofs, coloured, shops: furnished.shops, shopBuildings: furnished.shopBuildings, shopsDropped: furnished.shopsDropped, streetRoofs: houses.filter((h) => h.streetRoof).length, guessedHeights: furnished.floors.size } : {}), truncated, skipped: Object.fromEntries([...skipped].sort()) };
   if (!extra) return { buildings, roads, streets: streetList, report };
   return { buildings, roads, streets: streetList, areas: extra.areas, trees: extra.trees, terrain, report: { ...report, surroundings: extra.report } };
 }

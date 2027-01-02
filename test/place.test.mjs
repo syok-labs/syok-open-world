@@ -121,7 +121,8 @@ test('one failed building tile: the good one is kept, a second try asks only for
     // the ground height failed too (Node cannot decode pictures), so it is missing and asked for again; the good building tile is not
     assert.deepEqual(state.log.filter((p) => p.endsWith('.pbf') || p === '/planet'), [`/planet/${VERSION}/14/12819/8049.pbf`]);
     assert.equal(done.op.place.name, 'KL');
-    assert.deepEqual(done.op.place.counts, { buildings: done.op.buildings.length, roads: done.op.roads.length });
+    assert.deepEqual(done.op.place.counts, { buildings: 43, roads: done.op.roads.length });   // updated: what is on the map. Two of the 43 are roofs over a street,
+    assert.equal(done.op.buildings.length, 50);                                                //  drawn in 7 and 2 pieces
     assert.deepEqual(done.op.place.missing, ['The ground height did not load, so the ground is flat.']);
     assert.equal(done.op.place.sources[0].dataVersion, VERSION);
   });
