@@ -62,7 +62,8 @@ const steps = [
     const ground = world.layers.ground.items, build = world.layers.build.items;
     for (const cover of ["water", "grass", "wood", "pavement"]) assert.ok(ground.some((i) => i.kind === "area" && i.cover === cover), cover);
     assert.ok(build.filter((i) => i.kind === "tree").length > 50);
-    assert.equal(build.filter((i) => i.kind === "extrusion").length, 43);
+    assert.equal(build.filter((i) => i.kind === "extrusion").length, 50);   // updated from 43: two long outlines with a street running through them are roofs on posts now, in 7 and 2 pieces
+    assert.equal(build.filter((i) => i.kind === "extrusion" && i.bottom && i.y1 - i.y0 < 1).length, 9);
     const drawn = await hook(page, () => window.SyokOpenWorldFinishTest.objects().filter((o) => /^map-a-/.test(o.userData.id)).length);
     assert.equal(drawn, ground.filter((i) => i.kind === "area").length);
     const saved = saveWorld(loadWorld(JSON.stringify(world))).length, link = worldToFragment(world).length;
