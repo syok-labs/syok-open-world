@@ -1634,3 +1634,26 @@ jobs:
         with:
           name: e2e-people-screenshots
           path: test/e2e/out/*.png
+  # The drawing of building fronts: a job of its own, about two minutes of software GL on the recorded town.
+  e2e-fronts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install e2e deps (pinned)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: npm ci
+      - name: Run building fronts e2e (painted windows and shops, one program for all, the real parts near the camera, selection, night, the plain level; recorded tiles, software GL, no network)
+        working-directory: test/e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node fronts.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-fronts-screenshots
+          path: test/e2e/out/*.png
