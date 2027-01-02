@@ -28,6 +28,8 @@ export function saysMore(report) {
     if (s.narrowWaterways) out.push('Streams and drains are not drawn.');
   }
   if (report.roofs) out.push(`${n(report.roofs, 'small house', 'small houses')} got a pitched roof, which is our guess.`);
+  if (report.shops) out.push(report.shops === 1 ? '1 shop, cafe or other place from the map is on the buildings.' : `${report.shops} shops, cafes and other places from the map are on the buildings.`);
+  if (report.guessedHeights) out.push(report.guessedHeights === 1 ? 'The map has no height for 1 building, so its height is our guess.' : `The map has no height for ${report.guessedHeights} buildings, so theirs is our guess.`);
   return out;
 }
 
