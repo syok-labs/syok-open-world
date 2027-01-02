@@ -60,8 +60,8 @@ const steps = [
   { name: "a new shot starts on MiniMax H3 on the own Modal, with the one measured run in its note, and nothing is asked of the router", async run({ page, assert }) {
     await start(page);
     assert.equal(await engine(page), "h3-modal");
-    assert.match(await text(page, "#film-engine-note"), /run once from this page, on 27 Dec 2026: 5 s at 480p took 102 seconds and cost at most about US\$0\.18/);
-    assert.match(await text(page, "#film-estimate"), /one run is the only guide \(estimate, not a bill\)/);
+    assert.match(await text(page, "#film-engine-note"), /run twice from this page\. On 27 Dec 2026, 5 s at 480p took 102 seconds and cost at most about US\$0\.18/);
+    assert.match(await text(page, "#film-estimate"), /two runs are the only guide \(estimate, not a bill\)/);
     assert.match(await text(page, "#film-h3-key"), /checked when you press Make it real/);
     assert.equal(await page.evaluate(() => window.__calls.length), 0);
   } },
