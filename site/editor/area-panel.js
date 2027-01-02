@@ -41,6 +41,7 @@ export function mountAreaPanel({ app, say }) {
   const side = el('input', { tip: 'Set how wide the square area is, in metres.', id: 'area-side', type: 'number', min: MIN_SIDE_METRES, max: MAX_SIDE_METRES, step: 50, value: EXAMPLE.side });
   const clear = el('input', { tip: 'Removes what is in the scene before loading.', id: 'area-clear', type: 'checkbox', checked: true });
   const around = el('input', { tip: 'Adds mapped water, parks, trees and pavements.', id: 'area-surroundings', type: 'checkbox', checked: true });
+  const fronts = el('input', { tip: 'Draws floors, windows, doors, balconies and shops on the loaded blocks.', id: 'fronts-on', type: 'checkbox', checked: true });
   const go = el('button', { tip: 'Builds the real streets and buildings of that area.', id: 'area-load', type: 'button', textContent: 'Load this area' });
   const status = el('p', { id: 'area-status', className: 'note', role: 'status', textContent: `Example: ${EXAMPLE.name}, ${EXAMPLE.side} m box. Pressing the button downloads map data from OpenFreeMap and Mapterhorn.` });
   status.setAttribute('aria-live', 'polite');
@@ -59,8 +60,22 @@ export function mountAreaPanel({ app, say }) {
   const box = el('fieldset', { className: 'panel' }, el('legend', { textContent: 'Area' }),
     el('p', { className: 'note', textContent: 'Load the real buildings, roads and ground height around a point, in metres. The credit lines of the map data are saved in the project and written into the exported GLB.' }),
     el('div', { className: 'bar' }, field('Latitude', lat), field('Longitude', lon), field('Box side (metres)', side)),
-    el('div', { className: 'bar' }, field('Replace the ground and buildings now in the world', clear), field('Water, parks, trees and pavements', around), go), status, choice, credit, streetBox);
+    el('div', { className: 'bar' }, field('Replace the ground and buildings now in the world', clear), field('Water, parks, trees and pavements', around), field('Windows, doors and shops on buildings', fronts), go),
+    el('p', { id: 'fronts-note', className: 'note', textContent: 'Floors, windows, doors and shop looks are our guess, not the real buildings.' }), status, choice, credit, streetBox);
   root.append(box);
+
+  // Windows, doors and shops: before a load it is the choice for that load; with a loaded place in the world it also switches that world
+  // at once, and it follows Undo and Redo (as the aerial photo box of aerial.js does).
+  let frontsOff = false;
+  const world = () => app.nlStore().getWorld();
+  const loadedHere = (w) => !!w.place || w.layers.build.items.some((x) => x.kind === 'extrusion');
+  const showFronts = () => { const w = world(); fronts.checked = loadedHere(w) ? w.fronts !== false : !frontsOff; };
+  fronts.addEventListener('change', () => {
+    frontsOff = !fronts.checked;
+    if (loadedHere(world())) app.applyInternal([{ op: 'set_fronts', on: fronts.checked }]);
+    showFronts();
+  });
+  app.subscribe(showFronts); showFronts();
 
   // The city search box (cities-box.js) announces a picked city; only the two fields are filled, nothing is loaded until the button is pressed.
   let picked = null; // the last named place that filled the fields, so the saved record can carry its name
@@ -155,6 +170,7 @@ export function mountAreaPanel({ app, say }) {
     } catch (e) { show('error', e.message); return; }
     input.polygon = drawn && drawn.fields === fieldsNow() ? drawn.polygon : null;
     input.aerialOff = !!root.querySelector('#aerial-row:not([hidden]) #aerial-on:not(:checked)');   // the box of aerial.js
+    input.frontsOff = !fronts.checked;
     offer(null);
     run(input, false);
   });
@@ -170,6 +186,7 @@ export function mountAreaPanel({ app, say }) {
   function finish(input, r, requests) {
     loading = true;
     if (input.aerialOff) r.op.aerialPhoto = false;   // unticked before the load: the same single Undo step
+    if (input.frontsOff) r.op.fronts = false;
     let done;
     try { done = app.loadMap(r.op); } finally { loading = false; }
     const left = Object.entries(r.report.skipped).filter(([k]) => !/outside/.test(k)).reduce((n, [, v]) => n + v, 0);

@@ -125,7 +125,7 @@ export function mountDirectorPanel({ app, nlCtl, walking = null }) {
     if (r.select) app.select(r.select.layer, r.select.id);
     input.value = '';
     const walk = app.takeRouteNote(), message = walk && !r.message.includes(walk) ? `${r.message} ${walk}` : r.message;
-    const what = reportChange(app, { tool: intents.some((i) => i.do === 'lookcheck') ? 'look-check' : 'director', sentence, before });
+    const what = reportChange(app, { tool: intents.some((i) => i.do === 'lookcheck') ? 'look-check' : intents.some((i) => i.do === 'fronts') ? 'building-fronts' : 'director', sentence, before });
     if (!what.changed) { emit({ phase: 'idle', message: r.note ? `${what.line} ${r.note}` : what.line, applied: 0 }); return { ok: false, unchanged: true }; }
     emit({ phase: 'done', message: `${message}${more} Undo reverses it.`, applied: r.ops.length, change: what.line, ...(r.note ? { note: r.note } : {}) });
     return { ok: true, applied: r.ops.length };
