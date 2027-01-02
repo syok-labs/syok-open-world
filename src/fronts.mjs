@@ -75,7 +75,7 @@ export function regionOf(lat, lon) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return 'other';
   if (lat > 1.15 && lat < 1.48 && lon > 103.59 && lon < 104.1) return 'sg';
   if (lat > 0.85 && lat < 7.4 && ((lon > 99.6 && lon < 104.5 && !(lat > 6.3 && lon > 100.6 && lon < 101.9)) || (lon > 109.5 && lon < 119.3))) return 'my';
-  if (lat > -11 && lat < 24 && lon > 92 && lon < 128) return 'sea';
+  if (lat > -11 && lat < 24 && lon > 92 && lon < 128 && !(lat > 20.5 && lon > 108.5)) return 'sea';   // not Hong Kong, the coast beside it and Taiwan
   if (lat > 5 && lat < 46 && lon > 66 && lon < 146) return 'asia';
   return 'other';
 }

@@ -2,7 +2,7 @@
 // slopes, colours, what sticks out of the walls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { regionOf, frontsOf, planFronts, feetOf, layFront, outworks, onWall, GROUND, SHOP_KINDS } from '../src/fronts.mjs';
+import { regionOf, frontsOf, planFronts, feetOf, layFront, outworks, onWall, weathered, GROUND, SHOP_KINDS } from '../src/fronts.mjs';
 import { SIGNS } from '../src/frontsigns.mjs';
 import { KL, PARIS, SINGAPORE, house, street, row } from './helpers/fronts-places.mjs';
 
@@ -117,7 +117,7 @@ const district = (more = {}) => [
 test('outworks: nothing on a hidden wall or below what hides it, one air conditioner a pier, no awnings under a covered walk', () => {
   let coolers = 0, balconies = 0;
   for (const where of [KL, PARIS]) for (let shift = 0; shift < 6; shift++) {
-    const list = frontsOf({ buildings: district().map((h) => ({ ...h, position: [h.position[0] + shift * 0.5, 0, h.position[2]] })), roads: [street(-6)], ...where }).list;
+    const list = frontsOf({ buildings: district().map((h) => ({ ...h, ring: h.ring.map(([x, z]) => [x, z * (1 + shift * 0.01)]) })), roads: [street(-6)], ...where }).list;
     for (const f of list) {
       const out = outworks(f), piers = new Set();
       for (const o of out) {
@@ -138,7 +138,7 @@ test('outworks: nothing on a hidden wall or below what hides it, one air conditi
     }
   }
   assert.ok(coolers > 0 && balconies > 0, `the test has something to look at: ${coolers} ${balconies}`);
-  const awnings = (where) => { let n = 0; for (let k = 0; k < 8; k++) n += frontsOf({ buildings: row().map((h) => ({ ...h, position: [h.position[0] + k, 0, h.position[2]] })), roads: [street(-6)], ...where }).list.flatMap((f) => outworks(f).filter((o) => o.kind === 'awning' && f.walls[o.wall].main)).length; return n; };
+  const awnings = (where) => { let n = 0; for (let k = 0; k < 8; k++) n += frontsOf({ buildings: row().map((h) => ({ ...h, ring: h.ring.map(([x, z]) => [x, z * (1 + k * 0.01)]) })), roads: [street(-6)], ...where }).list.flatMap((f) => outworks(f).filter((o) => o.kind === 'awning' && f.walls[o.wall].main)).length; return n; };
   assert.equal(awnings(KL), 0, 'under a covered walk there are no awnings');
   assert.ok(awnings(PARIS) > 0);
 });
@@ -154,4 +154,21 @@ test('onWall walks a wall from its left end', () => {
   const [f] = inKL([house('a', -5, 0, 5, 14)]), w = facing(f, -1);
   assert.deepEqual([onWall(w, 0).x, onWall(w, 0).z], [5, 0], 'seen from the north, the east end is on the left');
   assert.deepEqual([onWall(w, w.len).x, onWall(w, w.len).z], [-5, 0]);
+});
+
+test('a building keeps its look when it is moved: what it looks like follows from its outline', () => {
+  const look = (f) => [f.style, f.variant, f.colour, f.trim, f.wood, f.roof, f.balconies, f.walls.map((w) => w.bays.map((b) => [b.colour, b.win, b.balcony]))];
+  const one = (x, z) => frontsOf({ buildings: [{ ...district()[0], position: [x, 0, z] }], roads: [], ...KL }).list[0];
+  assert.deepEqual(look(one(0, 0)), look(one(37.25, -12.5)));
+  const other = frontsOf({ buildings: [{ ...district()[0], ring: district()[0].ring.map(([x, z]) => [x * 1.07, z]) }], roads: [], ...KL }).list[0];
+  assert.notEqual(other.seed, one(0, 0).seed);
+});
+
+test('weathered: the colours the map gives are toned down, greys and soft paints stay', () => {
+  assert.equal(weathered('#008000'), '#267326');   // "green" in the map
+  assert.equal(weathered('#0000ff'), '#5959a6');
+  assert.equal(weathered('#d2b48c'), '#d2b48c');
+  assert.equal(weathered('#808080'), '#808080');
+  assert.equal(weathered('#ffffff'), '#dbdbdb');
+  assert.equal(weathered('#000000'), '#4d4d4d');
 });

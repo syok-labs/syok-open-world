@@ -39,17 +39,40 @@ export function worldFronts(world) {
 
 // The ground between a shop front and its street is paved, not grass: outlines (world metres, counter-clockwise) that join the pavements along the
 // streets (src/areamesh.mjs). The pavement lies above the roads, so what would reach over a road, a lane or a path is cut away.
-// roads: [{ pts: [[x, z]], width }]
-function offRoads(ring, roads) {
-  let pieces = [ring];
+// The stretches of all roads, found by place: each(stretch) for those near a box.
+function stretchesOf(roads) {
+  const CELL = 24, cells = new Map();
+  let round = 0;
   for (const { pts, width } of roads) for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), half = width / 2 - 0.1;   // it may just reach under the edge
+    const a = pts[i - 1], b = pts[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), half = width / 2 - 0.1;   // the paving may just reach under the edge
     if (len < 1e-6 || half <= 0) continue;
-    if ([0, 1].some((k) => ring.every((p) => p[k] < Math.min(a[k], b[k]) - width) || ring.every((p) => p[k] > Math.max(a[k], b[k]) + width))) continue;
+    const box = [0, 1].map((k) => [Math.min(a[k], b[k]) - width, Math.max(a[k], b[k]) + width]), s = { a, b, len, half, box, seen: 0 };
+    for (let x = Math.floor(box[0][0] / CELL); x <= Math.floor(box[0][1] / CELL); x++) for (let z = Math.floor(box[1][0] / CELL); z <= Math.floor(box[1][1] / CELL); z++) {
+      const key = x * 100003 + z;
+      if (cells.has(key)) cells.get(key).push(s); else cells.set(key, [s]);
+    }
+  }
+  return (x0, z0, x1, z1) => {
+    const out = [];
+    round++;
+    for (let x = Math.floor(x0 / CELL); x <= Math.floor(x1 / CELL); x++) for (let z = Math.floor(z0 / CELL); z <= Math.floor(z1 / CELL); z++) for (const s of cells.get(x * 100003 + z) ?? []) {
+      if (s.seen === round) continue;
+      s.seen = round;
+      if (s.box[0][0] <= x1 && s.box[0][1] >= x0 && s.box[1][0] <= z1 && s.box[1][1] >= z0) out.push(s);
+    }
+    return out;
+  };
+}
+function offRoads(ring, near) {
+  let pieces = [ring];
+  const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+  for (const { a, b, len, half } of near(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs))) {
     const ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len, along = a[0] * ux + a[1] * uz, across = -a[0] * uz + a[1] * ux;
     // the road's strip as four half planes (n . p <= c), a little longer than the stretch so that bends leave no wedge
     const strip = [[-uz, ux, across + half], [uz, -ux, half - across], [ux, uz, along + len + half / 2], [-ux, -uz, half / 2 - along]];
     pieces = pieces.flatMap((piece) => {
+      // all of it on one side of the strip: nothing to cut
+      if (strip.some(([nx, nz, c]) => piece.every((p) => p[0] * nx + p[1] * nz >= c - 1e-9))) return [piece];
       const out = [];
       let rest = piece;
       for (const [nx, nz, c] of strip) {
@@ -63,15 +86,22 @@ function offRoads(ring, roads) {
   }
   return pieces;
 }
+const courts = new WeakMap();   // kept with the fronts: the same fronts always come with the same roads
 export function forecourts(fronts, roads = []) {
-  const rings = [], SIDE = 0.45;   // neighbours' pavings overlap a little, so that no grass shows between them
-  for (const f of fronts?.list ?? []) for (const w of f.walls) if (w.court) w.edges.forEach((e, i) => {
+  if (!fronts) return [];
+  let rings = courts.get(fronts);
+  if (!rings) courts.set(fronts, rings = forecourtsOf(fronts, roads));
+  return rings;
+}
+function forecourtsOf(fronts, roads) {
+  const near = stretchesOf(roads), rings = [], SIDE = 0.45;   // neighbours' pavings overlap a little, so that no grass shows between them
+  for (const f of fronts.list) for (const w of f.walls) if (w.court) w.edges.forEach((e, i) => {
     // up to the middle of the street's own pavement, or just under the edge of a path; never onto a road
     const short = w.paved ? PAVEMENT_WIDTH / 2 : -0.1, [p, q] = w.ahead[i], far = (v) => Math.max(0, (v ?? Math.min(p ?? w.free, q ?? w.free, w.free)) - short), [nx, nz] = e.n, l = far(p), r = far(q);
     if (l + r < 0.1) return;
     const tx = ((e.b[0] - e.a[0]) / e.len) * SIDE, tz = ((e.b[1] - e.a[1]) / e.len) * SIDE, a = [e.a[0] - tx, e.a[1] - tz], b = [e.b[0] + tx, e.b[1] + tz];
     const ring = [a, b, [b[0] + nx * r, b[1] + nz * r], [a[0] + nx * l, a[1] + nz * l]].filter((c, k, all) => k === 0 || Math.hypot(c[0] - all[k - 1][0], c[1] - all[k - 1][1]) > 0.01);
-    if (ring.length > 2) for (const piece of offRoads(ring, roads)) rings.push(ringArea(piece) < 0 ? piece.reverse() : piece);
+    if (ring.length > 2) for (const piece of offRoads(ring, near)) rings.push(ringArea(piece) < 0 ? piece.reverse() : piece);
   });
   return rings;
 }

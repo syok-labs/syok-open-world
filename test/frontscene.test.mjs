@@ -7,6 +7,7 @@ import { applyOperations } from '../src/ops.mjs';
 import { creditFor } from '../src/mapplan.mjs';
 import { createTerrain, TERRAIN_KIND } from '../src/terrain.mjs';
 import { worldFronts, forecourts, frontsOn } from '../src/frontscene.mjs';
+import { weathered } from '../src/fronts.mjs';
 import { buildScene } from '../src/editor/scene.mjs';
 import { pointInShape } from '../src/polygon.mjs';
 import { materialFor } from '../src/materials.mjs';
@@ -55,12 +56,12 @@ test('no fronts when they are switched off or there are no map buildings', () =>
   assert.deepEqual(forecourts(null), []);
 });
 
-test('a material colour or the item\'s colour is the front\'s colour', () => {
+test('a material colour or the map\'s colour (toned down) is the front\'s colour', () => {
   const w = structuredClone(load());
   w.layers.build.items[0].colour = '#123456';
   w.layers.build.items[1].material = 'brick';
   const got = worldFronts(w).list;
-  assert.equal(got[0].colour, '#123456');
+  assert.equal(got[0].colour, weathered('#123456'));
   assert.equal(got[1].colour, materialFor('brick').colour);
   assert.ok(got[1].walls.flatMap((x) => x.bays).every((b) => b.colour === got[1].colour), 'one colour all over');
 });
