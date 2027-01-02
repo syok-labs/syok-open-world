@@ -395,3 +395,10 @@ track, and any sound whose file cannot be read, are made by this project's own c
 
 The files were rendered once with earshot (github.com/Leonxlnx/earshot, commit 613c86743cc9), MIT License, Copyright (c) 2026 Leon Lin, from its models of
 recordings published under CC0 1.0. earshot itself is not part of this project.
+
+Building front parts (site/editor/fronts/: parts.bin and parts.json). Made from the kit of the Chinese building style of ProceduralBuildingsThreeJS by
+achrefelouafi (the copy SugarVei/procedural-buildings, commit 8484d43), MIT License, Copyright (c) 2026 mohamedachrefelouafi; the licence text is in
+site/editor/fronts/LICENSE. Taken: the shapes of air conditioners, awnings, balconies, window grilles, laundry, pipes, plants, roof things, shop fronts,
+goods, street things, a door and a window. Changed by tools/fronts/make-kit.mjs: cut down to fewer triangles in one or two sizes; the picture textures
+are not used (colours picked by eye, with soft shading baked into them); leaves rebuilt as small solid shapes; shutters rebuilt as slats; the Chinese
+lettering left out; the dish given a strut to its pole and a flat plate left off the solar heater. None of that project's code runs here.

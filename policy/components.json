@@ -24,6 +24,7 @@
     { "name": "three-mesh-bvh", "kind": "library", "licence": "MIT", "version": "0.10.1", "note": "ray search tree by Garrett Johnson, built into site/vendor/pathtracer" },
     { "name": "universal-animation-library", "kind": "data", "licence": "CC0-1.0", "version": "1 and 2 Standard", "note": "78 movements by Quaternius as site/editor/movements (copied unchanged from Syok 3D Studio; SHA-256 pinned in test/movements.test.mjs); fetched only when a world has people" },
     { "name": "syok-3d-studio-motion", "kind": "library", "licence": "MIT", "note": "joint list, reading and fitting of the movements, ported into src/skeleton.mjs and src/movements.mjs" },
-    { "name": "syok-3d-studio-rig", "kind": "library", "licence": "MIT", "note": "Auto-rig of Syok 3D Studio (same organisation), ported and changed in src/personrig.mjs; loaded only when an imported person is posed; credit in NOTICE" }
+    { "name": "syok-3d-studio-rig", "kind": "library", "licence": "MIT", "note": "Auto-rig of Syok 3D Studio (same organisation), ported and changed in src/personrig.mjs; loaded only when an imported person is posed; credit in NOTICE" },
+    { "name": "procedural-buildings-kit", "kind": "data", "licence": "MIT", "note": "building front parts made from the kit of ProceduralBuildingsThreeJS by achrefelouafi as site/editor/fronts (tools/fronts/make-kit.mjs), credit in NOTICE" }
   ]
 }
