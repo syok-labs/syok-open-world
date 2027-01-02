@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildFeatures, buildMap, SINK } from '../src/mapbuild.mjs';
 import { shopType, pointUse, placeHash, rowFloors, wallHeight, MAX_SHOPS, PARAPET } from '../src/mapshops.mjs';
-import { checkExtrusion, extrusionMesh, roofBox, BUILDING_USES, SHOP_TYPES } from '../src/mapitems.mjs';
+import { checkExtrusion, extrusionMesh, roofBox, areaOf, BUILDING_USES, SHOP_TYPES } from '../src/mapitems.mjs';
 import { latLonToTileFloat } from '../src/elevation.mjs';
 import { createWorld, saveWorld, loadWorld } from '../src/world.mjs';
 import { createStore } from '../src/editor/store.mjs';
@@ -154,6 +154,9 @@ test('the sentences under the Load button, singular and plural', () => {
   assert.deepEqual(saysMore({ shops: 1, guessedHeights: 1 }), ['1 shop, cafe or other place from the map is on the buildings.', 'The map has no height for 1 building, so its height is our guess.']);
   assert.deepEqual(saysMore({ shops: 12, guessedHeights: 7 }), ['12 shops, cafes and other places from the map are on the buildings.', 'The map has no height for 7 buildings, so theirs is our guess.']);
   assert.deepEqual(saysMore({ shops: 0, guessedHeights: 0 }), []);
+  assert.deepEqual(saysMore({ streetRoofs: 1 }), ['1 covered street got a roof on posts, which is our guess.']);
+  assert.deepEqual(saysMore({ roofs: 2, streetRoofs: 3, shops: 1 }), ['2 small houses got a pitched roof, which is our guess.', '3 covered streets got a roof on posts, which is our guess.', '1 shop, cafe or other place from the map is on the buildings.']);
+  assert.deepEqual(saysMore({ streetRoofs: 0 }), []);
 });
 
 const bytes = new Uint8Array(readFileSync(new URL('./fixtures/map/shops14-12820-8048.mvt', import.meta.url)));
@@ -162,11 +165,31 @@ const REAL = [{ z: 14, x: 12820, y: 8048, bytes }];
 test('recorded Petaling Street: shops, uses and rows of shop houses, kept through load, save and a share link', () => {
   assert.ok(bytes.length < 60 * 1024);
   const { op, report } = buildMap({ ...AREA, vectorTiles: REAL, surroundings: true, detail: true, clearOthers: true });
-  assert.equal(op.buildings.length, 226); assert.equal(report.shops, 214); assert.equal(report.shopBuildings, 161); assert.equal(report.guessedHeights, 106);
+  // updated: two long thin outlines with no height that a street runs through are now roofs on posts, cut into 19 and 2 pieces (226 - 2 + 21 = 245).
+  // They held three places: one of them has no other building within 6 m (214 - 1 = 213 shops, 18 + 1 dropped), the other two went to neighbours
+  // that had shops already (161 - 2 = 159). They are no longer buildings with a guessed number of floors (106 - 2 = 104).
+  assert.equal(op.buildings.length, 245); assert.equal(report.shops, 213); assert.equal(report.shopBuildings, 159); assert.equal(report.shopsDropped, 19); assert.equal(report.guessedHeights, 104);
+  assert.equal(report.streetRoofs, 2);
+  const roofs = op.buildings.filter((b) => b.bottom);
+  assert.equal(roofs.length, 21);
+  for (const b of roofs) {
+    assert.ok(b.y0 > 0 && b.y1 > b.y0, `${b.id} is raised above the flat ground`);
+    assert.equal(b.guess, true); assert.equal(b.use, undefined); assert.equal(b.shops, undefined); assert.equal(b.roof, undefined);
+  }
+  assert.equal(new Set(op.buildings.map((b) => b.id)).size, op.buildings.length, 'ids are unique');
+  // without detail the same two outlines are plain blocks: the pieces cover what they covered
+  const plain = buildMap({ ...AREA, vectorTiles: REAL, surroundings: true, detail: false, clearOthers: true }).op.buildings;
+  const size = (list) => list.reduce((n, b) => n + Math.abs(areaOf(b.ring)), 0);
+  for (const [id, pieces] of [['map-b-0', roofs.filter((b) => !['map-b-47', 'map-b-244'].includes(b.id))], ['map-b-47', roofs.filter((b) => ['map-b-47', 'map-b-244'].includes(b.id))]]) {
+    const old = size(plain.filter((b) => b.id === id));
+    assert.equal(pieces.length, id === 'map-b-0' ? 19 : 2);
+    assert.ok(old > 100 && Math.abs(size(pieces) - old) < old * 0.02, `${id}: ${size(pieces)} of ${old}`);
+  }
   assert.equal(op.buildings.reduce((n, b) => n + (b.shops?.length ?? 0), 0), report.shops);
   assert.ok(op.buildings.filter((b) => b.use === 'shops').length > 150);
   for (const b of op.buildings) { assert.equal(checkExtrusion(b), null); extrusionMesh(b); }
-  const guessed = op.buildings.filter((b) => b.guess);
+  const guessed = op.buildings.filter((b) => b.guess && !b.bottom);   // updated: a roof over a street is a guess too, but has no floors
+  assert.equal(guessed.length, report.guessedHeights);
   assert.ok(guessed.filter((b) => [wallHeight(2), wallHeight(3)].includes(walls(b))).length > 0.9 * guessed.length, 'shop houses of 2 and 3 floors');
   assert.ok(guessed.some((b) => b.ridge === 'across'));
   const store = createStore(createWorld('p'));

@@ -31,7 +31,9 @@ async function say(page, text, answer) {
   await page.fill("#nl-input", text); await page.click("#nl-build");
   await page.waitForFunction((s) => new RegExp(s).test(document.getElementById("nl-status").textContent), answer.source, { timeout: 60000 });
 }
-const GUESS = "Windows, doors and shop looks are our guess.";
+// updated: the recorded tiles have buildings the map gives no height for, so "About this place" names the guessed heights too, with the box on or off
+const GUESS = "Windows, doors, shop looks and some building heights are our guess.", HEIGHTS = "Some building heights are our guess.";
+const guessed = (w) => w.layers.build.items.filter((i) => i.guess).length;
 
 const steps = [
   { name: "the box is there, on by default, with its tip and note, and words answer plainly with no map building", async run({ page, assert }) {
@@ -48,6 +50,7 @@ const steps = [
     const w = await savedWorld(page);
     assert.equal("fronts" in w, false);
     assert.ok(buildings(w) > 10);
+    assert.ok(guessed(w) > 0);
     assert.equal(await page.textContent("#place-guess"), GUESS);
     await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.__copied = t; } } }));
     await reveal(page, "#about-place-box > summary");
@@ -60,7 +63,7 @@ const steps = [
     await page.uncheck("#fronts-on");
     const off = await savedWorld(page);
     assert.equal(off.fronts, false);
-    assert.equal(await page.locator("#place-guess").count(), 0);
+    assert.equal(await page.textContent("#place-guess"), HEIGHTS);
     await page.click("#undo");
     assert.equal(await page.isChecked("#fronts-on"), true);
     const on = await savedWorld(page);
@@ -102,7 +105,7 @@ const steps = [
     assert.equal(w.fronts, false);
     assert.ok(buildings(w) > 10);
     assert.equal(await page.isChecked("#fronts-on"), false);
-    assert.equal(await page.locator("#place-guess").count(), 0);
+    assert.equal(await page.textContent("#place-guess"), HEIGHTS);
     await page.click("#undo");
     const back = await savedWorld(page);
     assert.equal(buildings(back), 0);

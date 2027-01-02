@@ -5,7 +5,7 @@
 //     ref  [building, bays, count, part]   where the building's and the wall's rows start in the table (frontpaint.mjs), how many bays (+ WALK), and PART
 //     wall [bay, margin, length, ground], or for what sticks out of a wall [width, height, depth, 0]; ref is then [building, a number 0..1, the floor it is on (an awning: 0), part]   ground: how high the ground stands there above the ground floor
 //     roofFrom: the first index that belongs to the roof
-import { roofBox, triangulate } from './mapitems.mjs';
+import { roofBox, triangulate, bridgeHoles } from './mapitems.mjs';
 import { outworks, onWall } from './fronts.mjs';
 
 export const PART = Object.freeze({ wall: 0, flat: 1, tiled: 2, trim: 3, under: 4, balcony: 5, cooler: 6, awning: 7 });
@@ -19,7 +19,7 @@ export function insetRing(ring, d) {   // ring counter-clockwise in x-z
   const dir = ring.map((p, i) => { const q = ring[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; });
   for (let i = 0; i < n; i++) {
     const e = dir[(i + n - 1) % n], f = dir[i], c = e[0] * f[0] + e[1] * f[1];
-    if (c < -0.94) return null;   // a needle, or the way in to a courtyard
+    if (c < -0.94) return null;   // a needle
     // the inside of a counter-clockwise outline is on the left of its way: (-dz, dx)
     const mx = -e[1] - f[1], mz = e[0] + f[0], k = d / (1 + c);
     out.push([ring[i][0] + mx * k, ring[i][1] + mz * k]);
@@ -29,6 +29,24 @@ export function insetRing(ring, d) {   // ring counter-clockwise in x-z
     if ((q[0] - p[0]) * dir[i][0] + (q[1] - p[1]) * dir[i][1] <= 0.02) return null;
   }
   return out;
+}
+
+// The loops of an outline: itself, or, when courtyards are joined into it (bridgeHoles), the outline and each yard apart, without the ways in.
+function loopsOf(ring) {
+  const n = ring.length, key = (p) => `${p[0]},${p[1]}`, edges = ring.map((p, i) => [p, ring[(i + 1) % n]]);
+  const there = new Set(edges.map(([p, q]) => `${key(p)} ${key(q)}`)), open = edges.filter(([p, q]) => !there.has(`${key(q)} ${key(p)}`));
+  if (open.length === n) return [ring];
+  const loops = [];
+  while (open.length) {
+    const [first, next] = open.shift(), loop = [first];
+    for (let at = next; key(at) !== key(first);) {
+      const i = open.findIndex(([p]) => key(p) === key(at));
+      if (i < 0) break;
+      loop.push(at); [[, at]] = open.splice(i, 1);
+    }
+    loops.push(loop);
+  }
+  return loops;
 }
 
 export function frontMesh(front, { building = 0, bays = [] } = {}) {
@@ -146,11 +164,14 @@ export function frontMesh(front, { building = 0, bays = [] } = {}) {
     }
     cap(ring, top - 0.02, PART.under, -1);
   } else {
-    const moved = front.parapet > 0.15 ? insetRing(ring, PARAPET_THICK) : null, inner = moved && triangulate(moved) ? moved : null, deck = inner ? top - front.parapet : top;
-    if (inner) {
-      const m = ring.length;
+    const loops = loopsOf(ring), moved = front.parapet > 0.15 ? loops.map((loop) => insetRing(loop, PARAPET_THICK)) : [null];
+    let inner = moved.every(Boolean) ? (moved.length > 1 ? bridgeHoles(moved[0], moved.slice(1)) : moved[0]) : null;
+    if (inner && !triangulate(inner)) inner = null;
+    const deck = inner ? top - front.parapet : top;
+    if (inner) for (const [k, loop] of loops.entries()) {
+      const m = loop.length;
       for (let i = 0; i < m; i++) {
-        const p = ring[i], q = ring[(i + 1) % m], a = inner[i], b = inner[(i + 1) % m], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        const p = loop[i], q = loop[(i + 1) % m], a = moved[k][i], b = moved[k][(i + 1) % m], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
         if (len < 1e-6) continue;
         const nx = (q[1] - p[1]) / len, nz = -(q[0] - p[0]) / len;
         quad([[q[0], top, q[1]], [p[0], top, p[1]], [a[0], top, a[1]], [b[0], top, b[1]]], [0, 1, 0], [[len, 0], [0, 0], [0, PARAPET_THICK], [len, PARAPET_THICK]], trim, plain);

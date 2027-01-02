@@ -69,9 +69,10 @@ function areaContext(world, fronts) {
     const at = (it, p) => [it.position[0] + p[0], it.position[2] + p[p.length - 1]];
     const roads = list('ground').filter((i) => i.kind === 'ribbon' && i.label === 'map_data' && !checkMapItem(i));
     const buildings = list('build').filter((i) => i.kind === 'extrusion' && !checkMapItem(i));
-    pavement = pavementRings(roads.map((r) => ({ pts: r.path.map((p) => at(r, p)), width: r.width, roadClass: r.roadClass })),
+    const ways = roads.map((r) => ({ pts: r.path.map((p) => at(r, p)), width: r.width, roadClass: r.roadClass }));
+    pavement = pavementRings(ways,
       { buildings: buildings.map((b) => b.ring.map((p) => at(b, p))), water: minus }, blockerIndex).rings;
-    const courts = forecourts(fronts);   // in front of the shops
+    const courts = forecourts(fronts, ways);   // in front of the shops, off the roads
     pavement.push(...courts);
     streets = JSON.stringify([roads, buildings, courts]);
   }
