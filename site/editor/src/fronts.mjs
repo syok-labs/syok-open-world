@@ -57,7 +57,7 @@ const TRIMS = Object.freeze({ shophouse: ['#f1eee6', '#e6e1d4', '#dfe1dc', '#ece
   office: ['#5d6468', '#3f4549', '#8b8d88'], house: ['#f1efe8', '#e3ddcf', '#d8d9d4'], hall: ['#9aa0a1', '#81898b', '#aba69d'], public: ['#f0ece1', '#d8ceb9'], terrace: ['#e8e2d6', '#d5cbb9', '#c4b9a6'], canopy: ['#7c8583', '#9aa19e', '#6b7573'] });
 const WOODS = Object.freeze({ shophouse: ['#6e4a34', '#456352', '#46616f', '#e2ddd0', '#7a4034', '#59707a', '#8a8c86', '#54493f'], flats: ['#a3a7a7', '#6a6d6c', '#4a4744', '#d9d8d2'], hotel: ['#3c3a37', '#5a5854'],
   office: ['#3b4145', '#70777a'], house: ['#f0ede5', '#6f4a35', '#4f5c61', '#8d8f8b'], hall: ['#6b7173', '#50575a'], public: ['#5b4433', '#e9e4d8', '#47544d'], terrace: ['#ece7dc', '#2f3836', '#44372e', '#e3ddcf'], canopy: ['#7c8583'] });
-const ROOFS = Object.freeze({ flat: ['#8f8d87', '#9b978d', '#7e7f7c', '#a39f95'], tiled: ['#94574a', '#855045', '#9c6450', '#77493d', '#6d5a50', '#8d6a58'], canopy: ['#8fa79b', '#9aa9b0', '#b3b6ae', '#87a08f'] });
+const ROOFS = Object.freeze({ flat: ['#8f8d87', '#9b978d', '#7e7f7c', '#a39f95'], tiled: ['#94574a', '#855045', '#9c6450', '#77493d', '#6d5a50', '#8d6a58'], canopy: ['#8fa79b'] });
 
 // Which part of the world a place is in, for the words on the signs and the things people hang on their walls.
 //   'my' Malaysia and Brunei, 'sg' Singapore, 'sea' the rest of South-East Asia, 'asia' the rest of South and East Asia, 'other'

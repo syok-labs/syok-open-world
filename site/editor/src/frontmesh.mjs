@@ -94,7 +94,7 @@ export function frontMesh(front, { building = 0, bays = [] } = {}) {
   // the posts of a roof over a street, down to the ground
   if (front.style === 'canopy') for (const w of front.walls) {
     if (w.len < 6) continue;
-    const n = Math.max(1, Math.round(w.len / 7.5));
+    const n = Math.max(1, Math.floor(w.len / 14));   // at the corners, and between them only on a long side: none in the middle of the street
     for (let i = 0; i <= n; i++) {
       const u = 0.5 + ((w.len - 1) * i) / n, c = onWall(w, u), e = w.edges.find((q) => u <= q.u0 + q.len) ?? w.edges.at(-1), t = (u - e.u0) / e.len;
       const x = c.x - c.n[0] * 0.5, z = c.z - c.n[1] * 0.5, foot = base + e.ga + (e.gb - e.ga) * t - 0.2, r = 0.09;
