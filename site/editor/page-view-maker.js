@@ -427,11 +427,17 @@ export function mountPage({ root, frame }) {
   }
 
   // ---------- opening a world ----------
+  // Frees the materials of a group that is gone, except those that `next` still uses (the town's fronts share one: building its program again takes a second).
+  function dropMaterials(group, next = null) {
+    const used = new Set();
+    next?.traverse((o) => { for (const m of [o.material].flat()) used.add(m); });
+    group.traverse((o) => { for (const m of [o.material].flat()) if (!used.has(m)) m?.dispose?.(); });
+  }
   function clearWorld() {
     if (!worldStage?.group) return;
     const { group, owned, scene: s } = worldStage;
     s.remove(group);
-    group.traverse((o) => o.material?.dispose?.());
+    dropMaterials(group);
     for (const x of owned.splice(0)) x.dispose();
     worldStage.group = null;
   }
@@ -513,7 +519,7 @@ export function mountPage({ root, frame }) {
     const owned = worldStage.owned.splice(0);
     const next = buildWorld(current.world, current.desc, current.plan);
     worldStage.scene.remove(group);
-    group.traverse((o) => o.material?.dispose?.());
+    dropMaterials(group, next);
     for (const x of owned) x.dispose();
     worldStage.group = next; worldStage.scene.add(next); stamp++;
   }

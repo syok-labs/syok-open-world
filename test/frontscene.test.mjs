@@ -119,3 +119,20 @@ test('paving only where the world has pavements', () => {
   assert.ok(f.list.every((x) => x.walls.every((y) => !y.court)));
   assert.deepEqual(forecourts(f), []);
 });
+
+test('a building too large for a front keeps its plain block, and its neighbours keep their own fronts', () => {
+  const w = load(), plain = structuredClone(w);
+  plain.layers.build.items.push({ ...structuredClone(w.layers.build.items[0]), id: 'huge', position: [3000, 0, 3000], ring: [[0, 0], [9000, 0], [9000, 9000], [0, 9000]], y1: 50 });
+  const fronts = worldFronts(plain), scene = buildScene(plain), mesh = scene.meshes.find((m) => m.id === 'huge');
+  assert.equal(fronts.index.huge, undefined);
+  assert.ok(mesh, 'it is still drawn'); assert.equal(mesh.front, undefined);
+  for (const m of scene.meshes.filter((x) => x.kind === 'extrusion' && x.id !== 'huge')) assert.equal(scene.fronts.list[m.front].id, m.id);
+});
+
+test('paving round a knot of roads stays within its steps and never fails', () => {
+  const w = load(), fronts = worldFronts(w);
+  const knot = Array.from({ length: 400 }, (_, i) => ({ pts: Array.from({ length: 400 }, (_, k) => [-20 + ((k * 7 + i) % 60), -12 + ((k * 5 + i * 3) % 14)]), width: 2 }));
+  const t = Date.now(), rings = forecourts({ ...fronts }, knot);
+  assert.ok(Array.isArray(rings) && rings.every((r) => r.length > 2 && r.flat().every(Number.isFinite)));
+  assert.ok(Date.now() - t < 20000, 'it ends');
+});

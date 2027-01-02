@@ -58,18 +58,17 @@ function place(front) {
       for (let j = Math.max(1, b.blind); j <= floors && j < 14; j++) {
         if (taken.has(`${wi} ${i} ${j}`)) continue;
         const r = roll(wi, i, j), a = r % 100, c = (r >>> 9) % 100, y = base + ground + (j - 1) * storey + win.sill;
-        if (a < 15) put(extra, cage, wall(w), u, y, { scale: [size[0] * 0.98, size[1], 0.8] });
-        else if (a < 26) put(extra, 'grille-flat', wall(w), u, y, { out: 0.05, scale: size });
-        else if (c < 9) put(extra, region === 'sg' || region === 'my' ? 'laundry-pole' : 'laundry-rack', wall(w), u, y);
-        else if (c < 12) put(extra, 'laundry-sheets', wall(w), u, y);
-        else if (c < 18) put(extra, 'plant-sill', wall(w), u, y, { out: 0.06 });
+        if (a < 15) put(extra, cage, w, u, y, { scale: [size[0] * 0.98, size[1], 0.8] });
+        else if (a < 26) put(extra, 'grille-flat', w, u, y, { out: 0.05, scale: size });
+        else if (c < 9) put(extra, region === 'sg' || region === 'my' ? 'laundry-pole' : 'laundry-rack', w, u, y);
+        else if (c < 12) put(extra, 'laundry-sheets', w, u, y);
+        else if (c < 18) put(extra, 'plant-sill', w, u, y, { out: 0.06 });
       }
     });
     // a rain pipe at the end of a wall
-    if (['flats', 'shophouse', 'house', 'terrace'].includes(style) && w.len > 4.5 && roll(wi, 3, 3) % 3) put(extra, 'pipe', wall(w), 0.24, base, { out: 0.07, scale: [1, front.top - base, 1] });
+    if (['flats', 'shophouse', 'house', 'terrace'].includes(style) && w.len > 4.5 && roll(wi, 3, 3) % 3) put(extra, 'pipe', w, 0.24, base, { out: 0.07, scale: [1, front.top - base, 1] });
     if (w.street && !front.lifted) street(w, wi);
   });
-  function wall(w) { return w; }
   // what stands in front of the shops, where there is room between the wall and the road
   function street(w, wi) {
     if (w.free < 1.25) return;

@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { frontsOf } from '../src/fronts.mjs';
-import { frontSolid } from '../src/frontsolid.mjs';
+import { frontMesh } from '../src/frontmesh.mjs';
+import { frontSolid, solidTown } from '../src/frontsolid.mjs';
 
 const box = (id, x, w, d, h, more = {}) => ({ id, position: [x, 0, 0], ring: [[0, 0], [w, 0], [w, d], [0, d]], y0: 0, y1: h, ...more });
 const roads = [{ pts: [[-40, -7], [200, -7]], width: 7, roadClass: 'minor' }];
@@ -21,6 +22,7 @@ const triangles = (pieces, want) => pieces.filter((p) => !want || want.includes(
   for (let i = 0; i < p.indices.length; i += 3) out.push({ p, k: [p.indices[i], p.indices[i + 1], p.indices[i + 2]] });
   return out;
 });
+const all = (pieces) => pieces.reduce((n, p) => n + p.indices.length / 3, 0);
 // panes of the upper floors: each is one rectangle of two triangles
 const windows = (front, pieces) => triangles(pieces, ['glass', 'lit']).filter(({ p, k }) => k.every((i) => corner(p, i)[1] > front.base + front.ground)).length / 2;
 
@@ -106,4 +108,30 @@ test('plain boxes that real parts stand in front of are left out, up to the floo
 
 test('the same front gives the same shapes', () => {
   for (const front of Object.values(BUILDINGS)) for (const near of [false, true]) assert.deepEqual(frontSolid(front, { near }), frontSolid(front, { near }));
+});
+
+test('bare walls: no windows, and never more triangles than the building has on the page', () => {
+  for (const [name, front] of Object.entries(BUILDINGS)) {
+    const pieces = frontSolid(front, { bare: true });
+    assert.deepEqual(pieces.map((p) => p.surface), ['wall'], name);
+    assert.ok(all(pieces) <= frontMesh(front).indices.length / 3, `${name}: ${all(pieces)} against ${frontMesh(front).indices.length / 3}`);
+  }
+});
+
+test('a town takes as much detail as the picture still holds: cut out near, laid on farther off, bare when it is full', () => {
+  const list = Object.values(BUILDINGS).map((front, i) => ({ front, far: [70, 20, 0, 300, 59, 61, 100, 5][i % 8], own: frontMesh(front).indices.length / 3, with: {} }));
+  const grade = (pieces, { front }) => ['near', 'far', 'bare'].find((g) => all(pieces) === all(frontSolid(front, { near: g === 'near', bare: g === 'bare' })));
+  const roomy = solidTown(list, 1e7);
+  assert.deepEqual(roomy.map((p, i) => grade(p, list[i])), list.map((b) => (b.far <= 60 ? 'near' : 'far')));
+  const full = solidTown(list, 0);
+  assert.ok(full.every((p, i) => grade(p, list[i]) === 'bare'));
+  assert.ok(full.reduce((n, p) => n + all(p), 0) <= list.reduce((n, b) => n + b.own, 0), 'a town whose plain blocks fit always fits');
+  // in between: whatever the room, it is never passed, and the nearest building is never in less detail than one farther off
+  const order = { bare: 0, far: 1, near: 2 }, most = roomy.reduce((n, p) => n + all(p), 0) - list.reduce((n, b) => n + b.own, 0);
+  for (const room of [200, 1000, 3000, most / 2, most - 1]) {
+    const got = solidTown(list, room), nearest = list.map((b, i) => [b.far, order[grade(got[i], b)]]).sort((a, b) => a[0] - b[0]);
+    assert.ok(got.reduce((n, p) => n + all(p), 0) - list.reduce((n, b) => n + b.own, 0) <= room, `room ${room}`);
+    const first = nearest.findIndex(([, g]) => g === 0);
+    assert.ok(first < 0 || nearest.slice(first).every(([, g]) => g === 0), `room ${room}: ${nearest}`);
+  }
 });

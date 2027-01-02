@@ -15,6 +15,7 @@
 //     A wall can run over several edges of the outline that hardly bend. `u` is measured along it in metres, from the left end as seen from outside.
 //     ga, gb: how high the ground stands above `base` at the two ends of the edge; low: the highest of them. ring: which corner of the outline the
 //     edge starts from (as the mesh walks it). arcade: the covered walk (the "five-foot way") runs along the foot of this wall.
+//   bare: nothing sticks out of its walls (LIMITS.boxed).
 //   Bay = { kind, balcony, sign, shop, blind, colour, win, unit, seed }     kind: GROUND; blind: how many floors from the ground up a neighbour hides
 import { areaOf } from './mapitems.mjs';
 import { AREA_LIFT } from './areamesh.mjs';
@@ -83,12 +84,14 @@ const COVERED_WALK = new Set(['my', 'sg']);   // the "five-foot way"
 
 // ---- where things are: squares of 16 metres, each with what touches it ----
 const CELL = 16;
-function makeIndex() {
+function makeIndex(meter) {   // meter: { left: steps that may still be made }
   const cells = new Map(), key = (i, k) => i * 100003 + k;
-  let round = 0;
+  let round = 0, squares = 0;
   return {
+    squares: () => squares,
     add(x0, z0, x1, z1, thing) {
       thing.seen = 0;
+      squares += (Math.floor(x1 / CELL) - Math.floor(x0 / CELL) + 1) * (Math.floor(z1 / CELL) - Math.floor(z0 / CELL) + 1);
       for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let k = Math.floor(z0 / CELL); k <= Math.floor(z1 / CELL); k++) {
         const at = key(i, k), list = cells.get(at);
         if (list) list.push(thing); else cells.set(at, [thing]);
@@ -100,7 +103,9 @@ function makeIndex() {
       round++;
       for (let i = Math.floor((x - far) / CELL); i <= Math.floor((x + far) / CELL); i++) for (let k = Math.floor((z - far) / CELL); k <= Math.floor((z + far) / CELL); k++) {
         const list = cells.get(key(i, k));
-        if (list) for (const t of list) if (t.seen !== round) { t.seen = round; each(t); }
+        if (!list || meter.left <= 0) continue;
+        meter.left -= list.length;
+        for (const t of list) if (t.seen !== round) { t.seen = round; each(t); }
       }
     },
   };
@@ -220,30 +225,64 @@ const lookOf = (ring) => ring.reduce((h, [x, z]) => hash32(Math.round(x * 100), 
 const COURT_STYLES = new Set(['shophouse', 'office', 'hotel', 'hall']), MAX_COURT = 11;
 const BALCONIES = Object.freeze(['open', 'solid', 'solid', 'mixed']);   // rails, a plastered front, or some of them glazed in
 const MAX_SHOPS = 60, TRADES = ['s', 'g', 'f', 'w', 's', 'r', 'm', 'c'];
+// ---- how much is worked out ----
+// A world file or a link may hold "buildings" and "roads" of any size up to 40 km, and the work here grows with size. So what no town holds keeps its
+// plain block, and the search for neighbours and streets ends after a fixed number of steps (walls after that stand free). The largest boxes a person
+// can load, 1 km of Hong Kong, London, Paris, New York, Singapore and Kuala Lumpur, need at most (January 2027, counted as below) a side of 213 m, a
+// height of 635 m, 398 bays and 8,160 windows for a building, and 61,000 bays, 580,000 windows, 16,000 corners, 18,000 squares and 4 million steps.
+export const LIMITS = Object.freeze({
+  side: 1500, high: 1500, bays: 4000, windows: 100000,                                  // one building
+  townBays: 400000, townWindows: 3000000, townCorners: 150000, townSquares: 150000,     // all of them
+  streetSide: 1500, streetSquares: 200000, steps: 60000000,
+  boxed: 400000,   // windows: the buildings after that keep their windows, but nothing sticks out of their walls (outworks): part of a 1 km Hong Kong
+});
+export const tooLong = (a, b) => Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) > LIMITS.streetSide;   // no stretch of a real street: the map's are cut every 10 m
+// Which buildings get a front: { fits: [item], bare: Set of those without outworks }. In the order given, so the answer is always the same.
+export function choose(buildings) {
+  const fits = [], bare = new Set(), town = { bays: 0, windows: 0, corners: 0, squares: 0 };
+  for (const it of buildings) {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, round = 0, [px, pz] = it.ring.at(-1);
+    for (const [x, z] of it.ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); round += Math.hypot(x - px, z - pz); px = x; pz = z; }
+    const high = it.y1 - it.y0, bays = Math.ceil(round / 2.4), windows = bays * Math.ceil(high / 2.8), squares = (Math.floor((x1 - x0) / CELL) + 2) * (Math.floor((z1 - z0) / CELL) + 2);
+    if (x1 - x0 > LIMITS.side || z1 - z0 > LIMITS.side || high > LIMITS.high || bays > LIMITS.bays || windows > LIMITS.windows) continue;
+    const next = { bays: town.bays + bays, windows: town.windows + windows, corners: town.corners + it.ring.length, squares: town.squares + squares };
+    if (next.bays > LIMITS.townBays || next.windows > LIMITS.townWindows || next.corners > LIMITS.townCorners || next.squares > LIMITS.townSquares) continue;
+    Object.assign(town, next);
+    fits.push(it);
+    if (town.windows > LIMITS.boxed) bare.add(it);
+  }
+  return { fits, bare, town };
+}
+
 // Everything about the buildings that does not depend on the ground: their walls, what hides them, the street they face, the shops in them.
 export function planFronts({ buildings = [], roads = [], lat = null, lon = null, paving = false } = {}) {
-  const region = regionOf(lat, lon), asia = region !== 'other';
-  const homes = makeIndex(), streets = makeIndex();
-  const all = buildings.map((it) => {
+  const region = regionOf(lat, lon), asia = region !== 'other', meter = { left: LIMITS.steps }, { fits, bare } = choose(buildings);
+  const homes = makeIndex(meter), streets = makeIndex(meter);
+  const all = fits.map((it) => {
     const local = areaOf(it.ring) < 0 ? it.ring.slice().reverse() : it.ring, ring = local.map(([x, z]) => [x + it.position[0], z + it.position[2]]);
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     const lift = it.position[1] ?? 0;
     const b = { id: it.id, ring, box: [x0, z0, x1, z1], area: Math.abs(areaOf(ring)), seed: lookOf(it.ring), at: [...it.position],
       lift, y0: it.y0, y1: it.y1, top: it.y1 - (it.roof ?? 0), roofed: !!it.roof, use: it.use ?? null, ridge: it.ridge ?? null, lifted: !!it.bottom, colour: it.colour ?? null,
+      bare: bare.has(it),
       shops: (Array.isArray(it.shops) ? it.shops : []).slice(0, MAX_SHOPS).map(([x, z, t]) => ({ x: x + it.position[0], z: z + it.position[2], t })) };
     homes.add(x0, z0, x1, z1, b);
     return b;
   });
   for (const r of roads) for (let i = 1; i < r.pts.length; i++) {
     const a = r.pts[i - 1], b = r.pts[i];
+    if (tooLong(a, b) || streets.squares() > LIMITS.streetSquares) continue;
     streets.add(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), { a, b, width: r.width ?? 6, cls: r.roadClass });
   }
   // the top of the highest other building that stands at this place, in this building's own heights, or null
   const covered = (x, z, self) => {
     let top = null;
     for (const o of homes.at(x, z)) {
+      if (meter.left <= 0) return null;
+      meter.left--;
       if (o === self || o.lifted || x < o.box[0] || x > o.box[2] || z < o.box[1] || z > o.box[3]) continue;
+      meter.left -= o.ring.length;
       const t = o.top + o.lift - self.lift;
       if ((top === null || t > top) && pointInShape(x, z, o.ring)) top = t;
     }
@@ -278,7 +317,7 @@ export function planFronts({ buildings = [], roads = [], lat = null, lon = null,
       if (best) { const at = b.shopsAt.get(best.w) ?? []; at.push({ u: best.u, t: s.t }); b.shopsAt.set(best.w, at); }
     }
   }
-  return { all, region, asia, paving, covered };
+  return { all, region, asia, paving, covered, meter };
 }
 
 // The ground at the foot of one building: in front of the middle of its front, then at both ends of every edge of its walls.
@@ -290,6 +329,7 @@ export function feetOf(b, groundAt) {
   return out;
 }
 
+// plan.meter is filled again (LIMITS.steps) by whoever lays out a town's fronts, before the first one.
 export function layFront(plan, b, feet) {
   const { region, asia, covered } = plan, { walls, front } = b;
   const soil = b.lifted ? b.y0 : Math.min(feet[0] + 0.15, b.top - 1), style = styleOf({ ...b, base: soil }, { asia });
@@ -352,14 +392,14 @@ export function layFront(plan, b, feet) {
       const isShop = SHOP_KINDS.includes(kind) && style !== 'hall', t = call ?? (isShop ? pick(TRADES, uh >>> 4) : null);
       bays.push({
         kind, shop: isShop ? t : null, sign: isShop ? signFor(t, region, uh >>> 8) : -1, blind, unit, seed: (h >>> 8) % 4096 / 4096,
-        balcony: style === 'flats' && !blind && count > 1 && bay > 2.75 && i % period === shift && high > 6,
+        balcony: style === 'flats' && !b.bare && !blind && count > 1 && bay > 2.75 && i % period === shift && high > 6,
         colour: owners ? paint(uh >>> 3) : own, win: owners ? (uh >>> 11) % 4 : variant,
       });
     }
     return { edges, len: w.len, street, main: isMain, hidden: w.hidden, arcade: arcade && street && PAVED(w.road.cls) && low < 1, low: r3(low), bay, margin, bays, free: w.road ? r3(w.road.free) : 0, court: court(w.road), ahead: w.road?.ahead.map(([p, q]) => [p === null ? null : r3(p), q === null ? null : r3(q)]) ?? [], paved: w.road ? PAVED(w.road.cls) : false };
   });
   return {
-    id: b.id, style, variant, seed: b.seed, arcade, base, top: b.top, y0: b.y0, y1: b.y1, ground, storey, floors,
+    id: b.id, style, variant, seed: b.seed, arcade, ...(b.bare ? { bare: true } : {}), base, top: b.top, y0: b.y0, y1: b.y1, ground, storey, floors,
     parapet: b.roofed ? 0 : Math.min(size.parapet, high * 0.14), roofed: b.roofed, lifted: b.lifted, area: b.area, win: size.win, unit: size.unit,
     colour: own, trim: pick(TRIMS[style], b.seed >>> 7), wood: pick(WOODS[style], b.seed >>> 11), roof: pick(style === 'canopy' ? ROOFS.canopy : b.roofed ? ROOFS.tiled : ROOFS.flat, b.seed >>> 15), asia, balconies: BALCONIES[(b.seed >>> 6) % BALCONIES.length], region, walls: made, ring: b.ring, box: b.box, at: b.at, ...(b.ridge ? { ridge: b.ridge } : {}),
   };
@@ -367,6 +407,7 @@ export function layFront(plan, b, feet) {
 
 export function frontsOf({ groundAt = () => 0, ...what } = {}) {
   const plan = planFronts(what);
+  plan.meter.left = LIMITS.steps;
   return { list: plan.all.map((b) => layFront(plan, b, feetOf(b, groundAt))), region: plan.region, asia: plan.asia };
 }
 
@@ -375,9 +416,10 @@ export function frontsOf({ groundAt = () => 0, ...what } = {}) {
 // The mesh (frontmesh.mjs) draws them as plain boxes, and the real parts near the camera (frontrig.mjs) stand in the same places.
 //   -> [{ kind: 'balcony' | 'cooler' | 'awning' | 'shade', wall: place in front.walls, u, y, w, out, h, seed, bay?, floor? }]    u: the middle; y: the lower edge, above `base`
 export const SHOP_TOP = (ground) => Math.max(ground - 1, ground * 0.7);   // the upper edge of a shop's opening; its sign is above it
-const COOLER_FLOORS = 8, MAX_BALCONIES = 500;   // a tower's upper floors are seen from afar only
+const COOLER_FLOORS = 8, MAX_BALCONIES = 500, MAX_SHADES = 2000;   // a tower's upper floors are seen from afar only
 export function outworks(front) {
-  let balconies = 0;
+  if (front.bare) return [];
+  let balconies = 0, shaded = 0;
   const out = [], { ground, storey, floors, win, style } = front, h32 = (a, b, c) => hash32(front.seed ^ (a * 7919), b, c);
   const shades = style === 'flats' && front.variant % 2 === 1, coolers = front.asia && (style === 'flats' || style === 'shophouse' || style === 'house') ? (style === 'flats' ? 30 : 16) : 0;
   front.walls.forEach((w, wi) => {
@@ -402,7 +444,7 @@ export function outworks(front) {
       if (i === first && h32(wi, b.unit, 77) % 10 < 6) out.push({ kind: 'awning', wall: wi, u: w.margin + (first + wide / 2) * w.bay, y: SHOP_TOP(ground) - 0.42, w: wide * w.bay - 0.3, out: 1.35, h: 0.5, seed: h32(wi, b.unit, 78) });
     });
     if (shades) for (let j = 1; j <= floors; j++) {
-      if (w.bays.some((b) => j < b.blind)) continue;
+      if (w.bays.some((b) => j < b.blind) || shaded++ >= MAX_SHADES) continue;
       out.push({ kind: 'shade', wall: wi, u: w.len / 2, y: ground + (j - 1) * storey + Math.min(win.sill + win.h + 0.12, storey - 0.2), w: w.len - 2 * w.margin, out: 0.55, h: 0.09, seed: 0 });
     }
   });

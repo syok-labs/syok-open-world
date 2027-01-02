@@ -2,7 +2,7 @@
 // slopes, colours, what sticks out of the walls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { regionOf, frontsOf, planFronts, feetOf, layFront, outworks, onWall, weathered, GROUND, SHOP_KINDS } from '../src/fronts.mjs';
+import { regionOf, frontsOf, planFronts, feetOf, layFront, outworks, onWall, weathered, choose, LIMITS, GROUND, SHOP_KINDS } from '../src/fronts.mjs';
 import { SIGNS } from '../src/frontsigns.mjs';
 import { KL, PARIS, SINGAPORE, house, street, row } from './helpers/fronts-places.mjs';
 
@@ -171,4 +171,49 @@ test('weathered: the colours the map gives are toned down, greys and soft paints
   assert.equal(weathered('#808080'), '#808080');
   assert.equal(weathered('#ffffff'), '#dbdbdb');
   assert.equal(weathered('#000000'), '#4d4d4d');
+});
+
+// A world file or a link may hold buildings and roads of any size up to 40 km: what no town holds keeps its plain block, and the work has an end.
+const star = (r, n = 200) => Array.from({ length: n }, (_, i) => { const a = (2 * Math.PI * i) / n, q = i % 2 ? r : r * 0.2; return [q * Math.cos(a), q * Math.sin(a)]; });
+const block = (id, ring, high, at = [0, 0]) => ({ id, kind: 'extrusion', label: 'map_data', position: [at[0], 0, at[1]], ring, y0: 0, y1: high });
+const square = (w) => [[0, 0], [w, 0], [w, w], [0, w]];
+
+test('buildings no town holds get no front; the largest real ones do', () => {
+  const fits = (b) => choose([b]).fits.length === 1;
+  assert.equal(fits(block('a', square(20000), 30)), false, 'too wide');
+  assert.equal(fits(block('b', square(30), 9000)), false, 'too high');
+  assert.equal(fits(block('c', star(1400), 30)), false, 'too much wall');
+  assert.equal(fits(block('d', square(1000), 1400)), false, 'too many windows');
+  assert.equal(fits(block('e', [[0, 0], [1060, 0], [1060, 480], [0, 480]], 35)), true, 'an aircraft factory');
+  assert.equal(fits(block('f', square(70), 830)), true, 'the highest tower');
+  const { list } = frontsOf({ buildings: [block('a', square(20000), 30), block('g', square(20), 12)], roads: [street(-6)], ...KL });
+  assert.deepEqual(list.map((f) => f.id), ['g']);
+});
+
+test('a crowd of buildings in one spot, or a knot of roads, ends after the fixed number of steps', () => {
+  const crowd = Array.from({ length: 900 }, (_, i) => block(`c${i}`, star(20), 30, [i % 3, 0])), plan = planFronts({ buildings: crowd, roads: [street(-6)], ...KL });
+  assert.ok(plan.all.length <= LIMITS.townCorners / 200, `${plan.all.length} of 900`);
+  assert.ok(plan.meter.left <= 0 && plan.meter.left > -1000, `${plan.meter.left}: it stops as soon as the steps are used up`);
+  assert.ok(plan.all.every((b) => b.walls.length > 0), 'every building that was taken has its walls');
+  const knot = Array.from({ length: 300 }, (_, i) => ({ pts: Array.from({ length: 400 }, (_, k) => [(k % 2) * 30 + i * 0.01, -6 + (k % 3)]), width: 6, roadClass: 'minor' }));
+  const lanes = planFronts({ buildings: row(), roads: knot, ...KL });
+  assert.equal(lanes.all.length, row().length);
+  assert.ok(lanes.meter.left > -LIMITS.streetSquares, `${lanes.meter.left}`);
+});
+
+test('no stretch of a real street is longer than 1.5 km: a longer one is not looked at', () => {
+  const long = { pts: [[-19000, -6], [19000, -6]], width: 7, roadClass: 'minor' }, one = (roads) => frontsOf({ buildings: row(), roads, ...KL }).list[0];
+  assert.equal(one([long]).walls.some((w) => w.street), false);
+  assert.equal(one([street(-6)]).walls.some((w) => w.street), true);
+});
+
+test('bare: after very many windows the next buildings keep their windows, but nothing sticks out of their walls', () => {
+  const towers = Array.from({ length: 60 }, (_, i) => block(`t${i}`, square(50), 300, [(i % 10) * 80, 60 + Math.floor(i / 10) * 80])).map((b) => ({ ...b, use: 'home' }));
+  const { bare } = choose(towers), { list } = frontsOf({ buildings: towers, roads: [street(-6)], ...KL });
+  assert.ok(bare.size > 0 && bare.size < 60, `${bare.size}`);
+  list.forEach((f, i) => {
+    assert.equal(!!f.bare, bare.has(towers[i]), f.id);
+    assert.equal(outworks(f).length > 0, !f.bare, f.id);
+    if (f.bare) assert.ok(f.walls.some((w) => w.bays.length) && f.walls.every((w) => w.bays.every((b) => !b.balcony)), f.id);
+  });
 });

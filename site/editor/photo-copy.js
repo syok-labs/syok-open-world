@@ -3,14 +3,13 @@
 // Everything here runs inside one drawing of the page (pipe.grab), while the Look's sky, ground and lamps are in the scene, and
 // nothing of the page is changed. T is the bundle in site/vendor/pathtracer (its own copy of three.js classes).
 import { boxUv, bumpToNormal, rippleNormals, posed, flipWinding, groundTones, groundColours, groundGrey, paintOf, PAINT, GROUND_METRES, wetSnow, waterColour, WATER, windowShine, triangleLimit, MAX_DRAWN } from './src/photopic.mjs';
-import { frontSolid } from './src/frontsolid.mjs';
+import { solidTown } from './src/frontsolid.mjs';
 import { linear, GROUND_LOOK } from './src/groundshapes.mjs';
 import { copySky } from './photo-sky.js';
 
 const TEXTURE_LIMIT = 1024, GROUND_PIXELS = 1024;
 const SKIP = new Set(['finish-sky', 'sky-photo', 'sky-photo-shadows']);   // the sky is read by photo-sky.js
 const GROUNDISH = /look-ground|weather-ground|look-patch/;
-const FRONT_NEAR = 60;   // metres from the camera within which a building front gets its openings cut into the wall
 
 const keyOf = (material) => material.customProgramCacheKey?.() ?? '';
 const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
@@ -43,33 +42,23 @@ export function gather(scene, camera, { falls = null } = {}) {
 const trianglesOf = (pieces) => pieces.reduce((n, p) => n + p.indices.length / 3, 0);
 const freeWalls = (material) => material?.userData.pictures?.uPhReady?.value > 0.5;
 
-// What a building's front looks like here and now: which of its plain boxes are hidden behind real parts, and which materials its walls and roof have.
-function frontOf(o, near) {
-  const front = o.userData.front, [walls, roof] = Array.isArray(o.material) ? o.material : [o.material];
-  const { uFrontData, uFrontNear } = walls.userData.fronts.uniforms, ref = o.geometry.attributes.frontRef;
-  const place = Math.round(uFrontData.value.image.data[(ref.getX(0) + 4) * 4 + 3]), hidden = uFrontNear.value.image.data[place] ?? 0;
-  return frontSolid(front, { near, hidden, own: freeWalls(walls), ownRoof: freeWalls(roof) });
-}
-
-// Map(mesh -> pieces) for the meshes that are building fronts. Every building is made far off first; then the ones near the camera are made again
-// with their openings, nearest first, for as long as the picture still holds them: a town that fitted before still fits.
+// Map(mesh -> pieces) for the meshes that are building fronts, in as much detail as the picture still holds (solidTown).
 export function solidFronts(meshes, camera, limits = {}) {
-  const solid = new Map(), near = [], eye = camera.matrixWorld.elements, most = limits.memory > 0 && limits.memory <= 4 ? MAX_DRAWN / 2 : MAX_DRAWN;
-  for (const o of meshes) {
-    if (!o.userData.front || !(Array.isArray(o.material) ? o.material[0] : o.material)?.userData.fronts) continue;
-    solid.set(o, frontOf(o, false));
+  const eye = camera.matrixWorld.elements, found = meshes.filter((o) => o.userData.front && (Array.isArray(o.material) ? o.material[0] : o.material)?.userData.fronts);
+  const town = found.map((o) => {
+    // which of its plain boxes are hidden behind real parts just now, and which materials its walls and roof have
+    const [walls, roof] = Array.isArray(o.material) ? o.material : [o.material], { uFrontData, uFrontNear } = walls.userData.fronts.uniforms;
+    const place = Math.round(uFrontData.value.image.data[(o.geometry.attributes.frontRef.getX(0) + 4) * 4 + 3]);
     o.geometry.boundingBox || o.geometry.computeBoundingBox();
     const { min, max } = o.geometry.boundingBox, m = o.matrixWorld.elements;
-    const far = Math.hypot(...[0, 1, 2].map((k) => { const at = eye[12 + k] - m[12 + k]; return Math.max(min.getComponent(k) - at, 0, at - max.getComponent(k)); }));
-    if (far <= FRONT_NEAR) near.push([far, o]);
-  }
-  let { stored, drawn } = countTriangles(meshes, solid);
-  for (const [, o] of near.sort((a, b) => a[0] - b[0])) {
-    const pieces = frontOf(o, true), more = trianglesOf(pieces) - trianglesOf(solid.get(o));
-    if (stored + more > triangleLimit(limits) || drawn + more > most) break;
-    solid.set(o, pieces); stored += more; drawn += more;
-  }
-  return solid;
+    return {
+      front: o.userData.front, own: o.geometry.index.count / 3, with: { hidden: uFrontNear.value.image.data[place] ?? 0, own: freeWalls(walls), ownRoof: freeWalls(roof) },
+      far: Math.hypot(...[0, 1, 2].map((k) => { const at = eye[12 + k] - m[12 + k]; return Math.max(min.getComponent(k) - at, 0, at - max.getComponent(k)); })),
+    };
+  });
+  const { stored, drawn } = countTriangles(meshes), most = limits.memory > 0 && limits.memory <= 4 ? MAX_DRAWN / 2 : MAX_DRAWN;
+  const solid = solidTown(town, Math.min(triangleLimit(limits) - stored, most - drawn));
+  return new Map(found.map((o, i) => [o, solid[i]]));
 }
 
 // Triangles kept once for each shape (memory) and counted once for each copy of it (work). solid: the fronts' own shapes, which are copied instead.

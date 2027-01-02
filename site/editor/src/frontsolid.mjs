@@ -1,10 +1,12 @@
 // A building front (src/fronts.mjs) as ordinary shapes with ordinary colours, for "Photo picture": that path tracer cannot run the page's shader, which
 // paints the windows and shops on flat walls (src/frontpaint.mjs). Positions and sizes follow the shader. Pure: no DOM, no three.js, no clock, no random.
-//   frontSolid(front, { near, own, ownRoof, hidden }) -> [{ surface, own?, positions, normals, colours?, uvs?, indices }]
+//   solidTown(list, room) -> [pieces]   all the buildings of a picture, in as much detail as it still holds (below)
+//   frontSolid(front, { near, bare, own, ownRoof, hidden }) -> [{ surface, own?, positions, normals, colours?, uvs?, indices }]
 //     positions relative to front.at, in the same frame as frontMesh gives them; triangles run counter-clockwise seen from the side their normal points to
 //     surface: 'wall' (painted walls, trims, roofs and what sticks out; colours), 'glass' (dark panes), 'inside' (the room or shop behind; colours),
 //       'frame' (window frames, shutters, doors; colours), 'sign' (uvs into the signs picture), 'lit' (panes that glow at night; glass by day)
 //     near: openings are cut into the wall, with their sides, frames and what is behind; else the wall is plain, with quads standing 1 cm in front of it
+//     bare: walls and roofs only, no windows at all: no more triangles than the building's mesh on the page has
 //     own: the walls have a photographed material, so they come as an extra { surface: 'wall', own: 'walls' } with white colours; ownRoof: the same
 //       for the roof ({ own: 'roof' }). hidden: floors below this number show real kit parts instead of their plain boxes (setNear in frontpaint.mjs)
 import { lightOf, SHOP_TOP, GROUND } from './fronts.mjs';
@@ -146,12 +148,39 @@ function onto(out, front, wall) {
   return api;
 }
 
-export function frontSolid(front, { near = false, own = false, ownRoof = false, hidden = 0 } = {}) {
+const NEAR = 60;   // metres from the camera within which the openings are cut into the walls
+const trianglesOf = (pieces) => pieces.reduce((n, p) => n + p.indices.length / 3, 0);
+// The nearest building comes first. Within NEAR metres its openings are cut into the walls, farther off windows are laid on them, and once the picture
+// holds no more its walls stay bare. So a town whose plain blocks fit into a picture always fits.
+//   list: [{ front, far, own, with }]   metres from the camera, the triangles of its mesh on the page, and what frontSolid is told about it
+//   room: triangles the picture still holds on top of those meshes
+export function solidTown(list, room) {
+  const out = new Array(list.length);
+  let full = false;
+  for (const i of list.map((_, k) => k).sort((a, b) => list[a].far - list[b].far || a - b)) {
+    const { front, far, own } = list[i], openings = front.walls.reduce((n, w) => n + w.bays.length, 0) * (front.floors + 1);
+    const grades = full ? [] : far <= NEAR && openings * 6 < room ? [{ near: true }, {}] : [{}];   // a front cut out comes to about ten triangles an opening
+    let pieces = null;
+    for (const grade of grades) {
+      pieces = frontSolid(front, { ...list[i].with, ...grade });
+      if (trianglesOf(pieces) - own <= room) break;
+      pieces = null; full = !grade.near;
+    }
+    out[i] = pieces ?? frontSolid(front, { ...list[i].with, bare: true });
+    room -= trianglesOf(out[i]) - own;
+  }
+  return out;
+}
+
+export function frontSolid(front, { near = false, bare = false, own = false, ownRoof = false, hidden = 0 } = {}) {
   const out = makeOut(), style = STYLE[front.style] ?? 1, seed = f32((front.seed % 9973) / 9973);
   const trim = lightOf(front.trim), wood = lightOf(front.wood), roof = lightOf(front.roof), paint = lightOf(front.colour);
   const metal = style === 0 || style === 7 || style === 4 || style === 6 ? wood : chance(front.seed % 977, 5.7) < 0.62 ? [0.35, 0.36, 0.36] : [0.03, 0.03, 0.028];
   mesh(out, front, { own, ownRoof, hidden, trim, roof, paint });
-  for (const wall of front.walls) walls(out, front, wall, { near, own, style, seed, trim, wood, metal, paint });
+  for (const wall of front.walls) {
+    if (bare) onto(out, front, wall).strips(0, wall.len, front.y0 - front.base, front.top - front.base, [], 0, [], () => (own ? WHITE : times(lightOf(wall.bays[wall.bays.length >> 1]?.colour ?? front.colour), 0.95)), own ? 'walls' : null);
+    else walls(out, front, wall, { near, own, style, seed, trim, wood, metal, paint });
+  }
   return out.list();
 }
 
