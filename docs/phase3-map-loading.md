@@ -108,6 +108,23 @@ OpenFreeMap z14 tiles for buildings and roads. Smallest and simplest, key-free, 
 
 ---
 
+### What the map says about a building, and what we guess (src/mapshops.mjs)
+
+Read only when the page asks for detail. Two more layers of the same tiles: `poi` (points) and `landuse` (polygons). No new host, no new request.
+
+- **Shops** (`shops: [[dx, dz, type]]`, at most 60 a building). A shop-like point goes to the building it is in, else to the nearest wall within 6 m,
+  else it is dropped and counted. Upstairs and basement points (`level` not 0) are left out. Two points closer than 1.5 m on one building count once.
+  Only where the place is and what sort it is are kept, never its name. Gates, parking, bus stops, artwork, toilets, cash machines and bollards are not shops.
+- **Use** (`use`), the first that fits: a place of worship inside: `worship`; over 400 m2 with a hotel inside: `hotel`; school, hospital, museum, town
+  hall, library, station or police (point inside, or school or hospital land under the middle): `public`; industrial land: `factory`; retail or
+  commercial land, or 2 or more shops on a building under 2000 m2: `shops`; residential land: `home`; an office inside: `office`. Else left out.
+- **Heights** (`guess: true`). OpenMapTiles writes 5 m when the map has neither a height nor a number of floors, so exactly 5 m (starting on the ground)
+  is replaced by our guess. A real 5 m building is guessed too: the tile does not say which it is. Buildings closer than 0.4 m form a row with one
+  number of floors. Rows with shops, on shop land or with 3 or more houses up to 8 m wide: 2 or 3 floors (mostly 2). A lone house under 200 m2: 1 or 2.
+  Other rows: 2. Under 30 m2: 1. Over 1200 m2: 2 floors of 4.5 m. Floors are 3.6 m (ground) and 3.1 m, plus 0.7 m of wall round a flat roof. The
+  choice comes from a hash of the place's position, so the same place always gets the same answer.
+- **Roofs** (`ridge: 'across'`). A house with a pitched roof and a neighbour against a long side has its ridge along the shorter side, as on shop rows.
+
 ## (c) Letting a page that makes zero requests fetch map data safely
 
 Today `test/site.test.mjs` pins: every shipped file we wrote has no URL except the router URL in `bridge.js` and the repo link; the editor files contain none of `fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts` nor `import(`, except `recorder.js` which may have one dynamic import of the pinned Mediabunny file; the directory listings are exact.

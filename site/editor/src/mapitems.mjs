@@ -3,7 +3,9 @@
 //   extrusion: a building. { id, kind: 'extrusion', label: 'map_data', position: [x, 0, z], ring: [[dx, dz], ...], y0, y1, bottom?, colour? }
 //     ring is open (the last corner is not repeated) and relative to position; y0 and y1 are absolute heights (metres) of the
 //     lowest and highest point; bottom: true also draws the underside (parts that start above the ground); roof: metres of a pitched roof
-//     at the top of y0..y1 (our guess for a small house, not map data). A courtyard is part of the ring itself: the ring goes in to the
+//     at the top of y0..y1 (our guess for a small house, not map data); ridge: 'across' (only with roof) runs the ridge along the SHORTER side.
+//     use?: one of BUILDING_USES (absent = the map does not say); shops?: [[dx, dz, letter of SHOP_TYPES]] where places are, from position;
+//     guess?: true when the map gives no height, so the height is ours (src/mapshops.mjs). A courtyard is part of the ring itself: the ring goes in to the
 //     courtyard, round it the other way and back out along the same line (bridgeHoles), so "inside the ring" is false in the courtyard.
 //   area: water, grass, wood floor or pavement lying on the ground. { id, kind: 'area', cover, label: 'map_data', position: [0, 0, 0],
 //     shapes?: [outline text], lines?: [outline text] with widths?: [metres] (rivers), frame?: [x0, z0, x1, z1] (the loaded box, water only),
@@ -18,6 +20,10 @@ export const MAP_KINDS = [EXTRUSION_KIND, RIBBON_KIND, AREA_KIND];
 export const AREA_COVERS = ['water', 'grass', 'wood', 'pavement'];
 export const AREA_COLOURS = Object.freeze({ water: '#3a78b5', grass: '#66a04a', wood: '#46703a', pavement: '#b8b3a8' });
 export const ROOF_COLOUR = '#96503c';
+export const BUILDING_USES = Object.freeze(['shops', 'office', 'hotel', 'home', 'factory', 'public', 'worship']);
+// f restaurant, c cafe or bakery, b bar, g groceries, w clothes and jewellery, m pharmacy or clinic, h hotel, o bank or office, r hairdresser or laundry, s any other shop
+export const SHOP_TYPES = Object.freeze(['f', 'c', 'b', 'g', 'w', 'm', 'h', 'o', 'r', 's']);
+const MAX_ITEM_SHOPS = 60;
 export const MAX_AREA_RINGS = 20000;       // outlines in one area item
 export const MAX_RING_POINTS = 200;
 export const MAX_PATH_POINTS = 400;
@@ -47,6 +53,13 @@ export function checkExtrusion(it) {
   if (!(it.y1 > it.y0)) return 'y1 must be above y0';
   if (it.bottom !== undefined && typeof it.bottom !== 'boolean') return 'bottom must be true or false';
   if (it.roof !== undefined && !(fin(it.roof) && it.roof > 0 && it.roof < it.y1 - it.y0)) return 'roof must be a height above 0 and lower than the building';
+  if (it.use !== undefined && !BUILDING_USES.includes(it.use)) return `use must be one of ${BUILDING_USES.join(', ')}`;
+  if (it.shops !== undefined) {
+    if (!Array.isArray(it.shops) || it.shops.length > MAX_ITEM_SHOPS) return `shops must be a list of at most ${MAX_ITEM_SHOPS}`;
+    if (!it.shops.every((s) => Array.isArray(s) && s.length === 3 && pt(s.slice(0, 2), 2) && SHOP_TYPES.includes(s[2]))) return `every shop must be [dx, dz, type], the type one of ${SHOP_TYPES.join(', ')}`;
+  }
+  if (it.guess !== undefined && it.guess !== true) return 'guess must be true, or left out';
+  if (it.ridge !== undefined && !(it.ridge === 'across' && it.roof !== undefined)) return 'ridge can only be "across", on a building with a roof';
   if (Math.abs(areaOf(it.ring)) < 0.01) return 'ring has zero area';
   return null;
 }
@@ -155,7 +168,8 @@ export function bridgeHoles(outer, holes) {
 }
 
 // The smallest rectangle (turned as needed) round a ring: { c: [x, z], u: [x, z] along the long side, hl, hw (half sizes), fill: share of it the ring covers }.
-export function roofBox(ring) {
+// With across, u runs along the short side instead (and hl, hw change places): the frame of a roof whose ridge runs across.
+export function roofBox(ring, across = false) {
   let best = null;
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i], b = ring[(i + 1) % ring.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -167,7 +181,9 @@ export function roofBox(ring) {
     const sm = (s0 + s1) / 2, tm = (t0 + t1) / 2, long = s1 - s0 >= t1 - t0;
     best = { size, c: [sm * ux - tm * uz, sm * uz + tm * ux], u: long ? [ux, uz] : [-uz, ux], hl: Math.max(s1 - s0, t1 - t0) / 2, hw: Math.min(s1 - s0, t1 - t0) / 2 };
   }
-  return best && best.size > 0 ? { c: best.c, u: best.u, hl: best.hl, hw: best.hw, fill: Math.abs(areaOf(ring)) / best.size } : null;
+  if (!best || !(best.size > 0)) return null;
+  const { c, u, hl, hw } = best;
+  return { c, ...(across ? { u: [-u[1], u[0]], hl: hw, hw: hl } : { u, hl, hw }), fill: Math.abs(areaOf(ring)) / best.size };
 }
 
 // ---- meshes: { positions, normals, indices } as flat arrays, relative to the item's position (the scene places it) ----
@@ -195,7 +211,7 @@ export function extrusionMesh(it) {
     for (const p of ring) { positions.push(p[0], y, p[1]); normals.push(0, ny, 0); }
     for (const [a, c, d] of tris) indices.push(b + a, flip ? b + d : b + c, flip ? b + c : b + d);
   };
-  const box = it.roof ? roofBox(ring) : null;
+  const box = it.roof ? roofBox(ring, it.ridge === 'across') : null;
   if (box) {
     // a gable roof over the rectangle round the footprint: two slopes, two end walls and a ceiling that closes it
     const { c, u, hl, hw } = box, at = (s, t, y) => [c[0] + u[0] * s - u[1] * t, y, c[1] + u[1] * s + u[0] * t];
